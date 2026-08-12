@@ -68,10 +68,11 @@ freenode years. Names from this era carry their full Matrix ID, like
 
 ### How much of Slack came from IRC
 
-Nearly everything, at first. Message counts below cover both channels together,
-since much of the conversation moved from `#selenium` to `#selenium-tlc` once
-that opened. The IRC column is `#selenium` only — the bridges are what carried
-it, and their share fell steadily as the community settled on Slack directly:
+Nearly everything, at first. Counts combine `#selenium` and `#selenium-tlc` so
+the table reflects project chat volume, not just traffic in one channel — much
+of the conversation moved to `#selenium-tlc` once it opened. The IRC column is
+`#selenium` only, since the bridges never carried the other channel, and their
+share fell steadily as the community settled on Slack directly:
 
 | Year | Messages | From IRC | Share |
 | --- | --- | --- | --- |

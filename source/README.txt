@@ -27,6 +27,8 @@ Then, from the repository root:
 
     python3 scripts/build_slack.py
 
-The IRC logs under selenium/YYYY/MM-irc/ are not generated from anything here.
-They were recovered from the Wayback Machine's copies of botbot.me, which no
-longer exists, and are checked in as-is. See the README for that history.
+The older IRC logs under selenium/ are not generated from anything here. They
+sit in a few shapes depending on where they came from -- flat .log files in
+2011, plain month directories through 2015-08, and -irc suffixed months where
+an IRC and a Slack record cover the same period. All are checked in as-is.
+See the README for that history.
