@@ -1,0 +1,913 @@
+[2016-06-30 00:55:53] errant_rider: howdy who knows javascript pretty well?
+[2016-06-30 00:59:49] smccarthy: :ask
+[2016-06-30 00:59:50] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2016-06-30 01:00:05] errant_rider: cute :-P
+[2016-06-30 01:00:42] errant_rider: so i need a sample async javascript script that I can run from a dev console that will do 2 things, display a popup that says Hello and Goodbye. I have this code: driver.executeAsyncScript("setInterval(function(){ alert('Hello');},5000); setInterval(function(){ alert('Goodbye');},5000);"); but it throws an error
+[2016-06-30 01:00:42] errant_rider: any thoughts?
+[2016-06-30 01:00:45] errant_rider: what am I missing?
+[2016-06-30 01:00:51] errant_rider: <-JS noob
+[2016-06-30 01:01:50] errant_rider: it does show the dialogs, but throws an error…need to find a way to do it without the error....
+[2016-06-30 01:02:20] errant_rider: error is: ScriptTimeoutError: Timed out waiting for an asynchronous script result after 1 ms
+[2016-06-30 01:02:59] errant_rider: smccarthy: thoughts?
+[2016-06-30 01:05:48] juangj: when you use executeAsyncScript, the driver waits for you to call a callback, which you're never doing
+[2016-06-30 01:07:02] juangj: if you don't want the driver to wait, just use executeScript -- the alerts should still fire (every 5 seconds after executeScript returns)
+[2016-06-30 01:07:08] errant_rider: they do fire
+[2016-06-30 01:07:29] errant_rider: so just put a callback(); at the end there?
+[2016-06-30 01:07:57] juangj: arguments[arguments.length - 1]()
+[2016-06-30 01:08:09] errant_rider: i need a way to test out async with the safari driver, so just a sample async statement there
+[2016-06-30 01:08:27] errant_rider: I modified it to driver.executeAsyncScript("setInterval(function(){ alert('Hello');},5000); setInterval(function(){ alert('Goodbye');},5000);callback()"); but it just spit up that it doesn't like modal dialogs....
+[2016-06-30 01:08:35] errant_rider: have a sample line of code I can use @juan?
+[2016-06-30 01:10:39] errant_rider: (in the air flying, so might drop off, but will check the channel log....)
+[2016-06-30 01:14:12] juangj: errant_rider: https://gist.github.com/anonymous/4e4ac29b9e49c...
+[2016-06-30 01:14:34] juangj: (python was the first language i had handy, but same principle)
+[2016-06-30 01:15:06] juangj: i call the callback inside the setTimeout function, so execute_async_script will block until after the console.log call
+[2016-06-30 01:16:51] errant_rider: got a ScriptTimeoutError in safari when running: driver.executeAsyncScript('var callback = arguments[arguments.length - 1]; setTimeout(function() { console.log("hi!"); callback(); }, 5000);')
+[2016-06-30 01:16:54] errant_rider: did i screw up your code?
+[2016-06-30 01:17:22] juangj: you have to set the script timeout, too -- it defaults to something low (0, possibly)
+[2016-06-30 01:17:45] errant_rider: isn't it set to 5000 there?
+[2016-06-30 01:18:00] juangj: oh, that's the argument to setTimeout
+[2016-06-30 01:18:15] juangj: the driver itself has a timeout for how long it will wait for an injected script to complete
+[2016-06-30 01:18:52] juangj: so in java, you'd set it with driver.manage().timeouts().setScriptTimeout(10, TimeUnit.SECONDS) or something like that
+[2016-06-30 01:19:33] juangj: ... apparently it's the same in the JS API. i guess that makes sense.
+[2016-06-30 01:19:43] juangj: (except it takes one argument, in milliseconds)
+[2016-06-30 01:20:21] errant_rider: aaah ok
+[2016-06-30 01:20:30] errant_rider: TiemUnit.SECONDS throws an issue
+[2016-06-30 01:20:47] errant_rider: Can't find variable: TimeUnit
+[2016-06-30 01:21:13] juangj: import java.util.concurrent.TimeUnit;
+[2016-06-30 01:21:35] errant_rider: unexpect use of reserved word import
+[2016-06-30 01:21:56] juangj: wait is this java or javascript?
+[2016-06-30 01:22:13] errant_rider: js
+[2016-06-30 01:22:17] juangj: they look the same out of context
+[2016-06-30 01:22:25] juangj: oh yeah i guess you said you're using the safaridriver from the console
+[2016-06-30 01:22:29] errant_rider: yep
+[2016-06-30 01:22:30] juangj: then setScriptTimeout(10000)
+[2016-06-30 01:23:02] errant_rider: setScriptTimeout is not a valid call
+[2016-06-30 01:23:06] errant_rider: driver.setScriptTimeout?
+[2016-06-30 01:23:09] errant_rider: also doesn't work
+[2016-06-30 01:23:09] juangj: yeah
+[2016-06-30 01:23:12] juangj: er
+[2016-06-30 01:23:18] juangj: driver.manage().timeouts().setScriptTimeout(10000)
+[2016-06-30 01:23:40] errant_rider: BOOM
+[2016-06-30 01:23:44] juangj: so then when you call executeAsyncScript, it blocks until your injected script calls the callback (arguments[arguments.length - 1])
+[2016-06-30 01:23:55] juangj: or it throws the timeout exception if the timeout that you just configured elapses first
+[2016-06-30 01:25:19] errant_rider: hrm
+[2016-06-30 01:25:19] errant_rider: it never logged "hi" to the console tho
+[2016-06-30 01:25:36] juangj: as far as using alert(), i could imagine the driver isn't a big fan of modal dialogs. so... maybe find some other way to signal that the script executed
+[2016-06-30 01:26:31] juangj: document.body.style.background = 'red'; is pretty visible
+[2016-06-30 01:27:41] errant_rider: didn't update
+[2016-06-30 01:27:51] errant_rider: driver.executeAsyncScript('var callback = arguments[arguments.length - 1]; setTimeout(function() { document.body.style.background = "red"; callback(); }, 5000);');
+[2016-06-30 01:27:57] errant_rider: oh wait yes it did
+[2016-06-30 01:27:58] errant_rider: haha
+[2016-06-30 01:28:02] errant_rider: forgot about the 5000
+[2016-06-30 01:28:10] juangj: yeah, you could change that to whatever you want
+[2016-06-30 01:28:34] juangj: for that matter if you don't care how long it takes, you could just eliminate the setTimeout
+[2016-06-30 01:28:50] juangj: so that it does stuff and calls the callback immediately
+[2016-06-30 01:29:26] errant_rider: cool
+[2016-06-30 01:29:35] errant_rider: this is proving tht safaridriver works well as we were discussing yesterday
+[2016-06-30 01:29:43] juangj: ah
+[2016-06-30 01:32:27] errant_rider: just confirmin that /session/:sessionId/execute and /session/:sessionId/executeAsync correspond to execute and executeAsync? I would assume I'm not an idiot when I say that....
+[2016-06-30 01:32:48] juangj: that's correct
+[2016-06-30 01:33:31] errant_rider: thanks
+[2016-06-30 01:41:22] Selenium-Github: [13selenium] 15juangj pushed 1 new commit to 06master: 02https://git.io/voAbf
+[2016-06-30 01:41:22] Selenium-Github: 13selenium/06master 1491b3777 15Jason Juang: Delete debugging println calls.
+[2016-06-30 03:49:23] jagdish: help
+[2016-06-30 03:50:02] jagdish: i am not able to download android-server-2.32.0.apk
+[2016-06-30 03:51:28] smccarth_: why not
+[2016-06-30 03:53:42] jagdish: http://code.google.com/p/selenium/downloads/det... does not allow it.
+[2016-06-30 04:57:06] Leo__: Has anybody used singleton pattern with Selenium in Java?
+[2016-06-30 06:12:16] Selenium-Github: [13selenium] 15kennyschuoler opened pull request #2410: Enable custom port lock for FirefoxDriver (06master...06bugfix/enable-custom-lock-port) 02https://git.io/voxIa
+[2016-06-30 07:25:27] thomas29: good morning everyone
+[2016-06-30 07:28:09] thomas29: I'm using HtmlUnit 2.22 and Selenium 2.53 - I've created a script that logs-in to Google but randomly my script fails because it's not finding one element after the login is done. Looking at the logs I see that there are cookies that are rejected coming from doubleclick.com (different domain than Google.com) so as per standard HttpClient rejects it.
+[2016-06-30 07:28:57] thomas29: Anyone can give me a hint on how can I handle this situation? it's not always failing, just 1 out of 10 times I would say
+[2016-06-30 07:29:25] thomas29: But this ratio of failure is not acceptable
+[2016-06-30 07:31:04] thomas29: As far as I've read, Webclient uses BROWSER_COMPATIBILITY cookie policy by default - I used to have HttpClient 3.2 before and all works smoothly so my guess is that new version of HttpClient (4.5.2) is a bit more restrictive cookies-wise?
+[2016-06-30 07:43:21] Raj_: After running all the codes, again it starting from first again. I dont know reason. Can anyone help me ?
+[2016-06-30 07:46:10] Raj_: After running all the codes, again it starting from first again. I dont know reason. Can anyone help me ?
+[2016-06-30 09:44:23] SaouLLaBiT: Hi there
+[2016-06-30 09:47:54] SaouLLaBiT: let's try ....
+[2016-06-30 09:49:00] SaouLLaBiT: I try to click somewhere on a web page but ... of course it does not work
+[2016-06-30 09:49:09] SaouLLaBiT: I tried with xpath
+[2016-06-30 09:49:15] SaouLLaBiT: cssselector
+[2016-06-30 09:50:02] SaouLLaBiT: it's like a dropdown menu
+[2016-06-30 09:50:31] WhereIsMySpoon: if its a dropdown menu you'll probably need to use the actions class to hover over parts of the menu
+[2016-06-30 09:50:52] SaouLLaBiT: It is not a "common" dropdown
+[2016-06-30 09:51:07] SaouLLaBiT: jQuery stuff I would say
+[2016-06-30 09:53:07] SaouLLaBiT: When I launch the test it's written
+[2016-06-30 09:53:08] SaouLLaBiT: Element is not currently visible and so may not be interacted with
+[2016-06-30 09:53:27] SaouLLaBiT: the element is visible ... of course
+[2016-06-30 09:54:00] WhereIsMySpoon: doesnt matter if itsd common or not, if its a "hover over and select items" dropdown you'll need to use action
+[2016-06-30 09:54:06] WhereIsMySpoon: *actions
+[2016-06-30 11:02:04] LTCD: Hey me again. I am trying to type into an input box, but there's a number at end which is randomly generated. The id is called webMessage... Someone mind checking this please? //input[contains(text(),'webMessageSubjectcreateWebMessageModule-window-')]
+[2016-06-30 11:12:35] AutomatedTester: LTCD: the input has webMessageSubjectcreateWebMessageModule-window-?
+[2016-06-30 11:12:38] AutomatedTester: or is that the id?
+[2016-06-30 11:14:06] LTCD: It's the id, not the text.
+[2016-06-30 11:14:17] LTCD: //input[contains(id,'webMessageSubjectcreateWebMessageModule-window-')]
+[2016-06-30 11:14:36] Cipi_: test
+[2016-06-30 11:14:39] Cipi_: //input[@id='YOUR_ID']
+[2016-06-30 11:14:49] LTCD: Ohhhh yeah
+[2016-06-30 11:14:51] Cipi_: I always forget I can't start with \
+[2016-06-30 11:15:23] LTCD: //input[contains(@id='webMessageSubjectcreateWebMessageModule-window-')]
+[2016-06-30 11:15:42] AutomatedTester: LTCD: //input[contains(@id,'webMessageSubjectcreateWebMessageModule-window-')]
+[2016-06-30 11:15:50] AutomatedTester: the = after @id is wrong
+[2016-06-30 11:16:20] Cipi_: you don't need the contains
+[2016-06-30 11:16:57] Cipi_: and since you use IDE you can simply write id=YOUR_ID
+[2016-06-30 11:17:25] Cipi_: if the id is unique
+[2016-06-30 11:17:32] Cipi_: I heard unique IDs is not a thing
+[2016-06-30 11:18:05] LTCD: I need contains since there's a random number at end
+[2016-06-30 11:18:24] LTCD: It worked thanks.
+[2016-06-30 11:18:31] Cipi_: aaah. ok then
+[2016-06-30 11:19:00] LTCD: It's ExtJS which makes this all a b**ch.
+[2016-06-30 11:48:22] zathras: Given: <select class="ui-datepicker-month" data-handler="selectMonth" data-event="change"> <option value="5" selected="selected">jun</option>
+[2016-06-30 11:48:28] zathras: I tried: calmonthnr = driver.find_element_by_css_selector('select.ui-datepicker-month > selected="selected"').get_attribute("value")
+[2016-06-30 11:49:09] zathras: but that errors. How should I handle the select please? (both setting and reading)
+[2016-06-30 11:49:41] zathras: (in python)\
+[2016-06-30 11:55:06] Cipi_: I dunno css, but I can give you an xpath: //select[@class='ui-datepicker-month' and ./option[@selected="selected"]]
+[2016-06-30 11:56:32] Cipi_: zathras: ^
+[2016-06-30 11:56:53] zathras: ty Cipi_ . Anyone with a hint why my CSS selector failed?
+[2016-06-30 12:05:58] WhereIsMySpoon: zathras: becauuse selected="selected" is not a valid thing to follow from '>'
+[2016-06-30 12:06:25] WhereIsMySpoon: what you were probably looking for was something like this: "select.ui-datepicker-month option[selected='selected']"
+[2016-06-30 12:06:36] WhereIsMySpoon: er, with the > before option
+[2016-06-30 12:06:41] WhereIsMySpoon: but that doesnt really matter
+[2016-06-30 12:08:49] zathras: works like a charm. ty WhereIsMySpoon & Cipi_
+[2016-06-30 12:08:50] zathras: bye
+[2016-06-30 12:08:56] zathras: got to run :-(
+[2016-06-30 12:15:33] bobmarley: hi
+[2016-06-30 12:15:34] bobmarley: hi
+[2016-06-30 12:15:34] bobmarley: hi
+[2016-06-30 12:15:37] bobmarley: Hi five
+[2016-06-30 12:15:41] bobmarley: bob marley
+[2016-06-30 12:15:43] bobmarley: is here
+[2016-06-30 12:15:47] bobmarley: this is the good news
+[2016-06-30 12:15:58] bobmarley: cs
+[2016-06-30 12:16:31] bobmarley: o
+[2016-06-30 12:17:48] WhereIsMySpoon: wtf
+[2016-06-30 12:18:52] Tal_: i wish i could live in his world for just a few minutes
+[2016-06-30 12:22:10] WhereIsMySpoon: lol
+[2016-06-30 12:43:03] pauluchon: To use FF47, you need to use latest selenium webdriver (2.53.1), ok. But do we need to use marionnette ?
+[2016-06-30 12:45:28] WhereIsMySpoon: pauluchon: no
+[2016-06-30 12:45:32] WhereIsMySpoon: for 48+, you will
+[2016-06-30 12:48:06] lucast: sigh... love being gone a day and having to check all the failures from the tests the guy before me wrote
+[2016-06-30 12:48:40] pauluchon: WhereIsMySpoon: I'm having some issues then. When I use the geckodriver I have a problem with executeScript which is still incomplete. And I couldn't launch FF without marionnette..
+[2016-06-30 12:49:41] WhereIsMySpoon: pauluchon: you using the latest ff ?
+[2016-06-30 12:49:42] lucast: pauluchon did you upgrade to FF47.0.1?
+[2016-06-30 12:49:46] WhereIsMySpoon: ^
+[2016-06-30 12:50:06] pauluchon: Ok I'm out
+[2016-06-30 12:50:09] lucast: https://www.mozilla.org/en-US/firefox/47.0.1/re...
+[2016-06-30 12:51:18] lucast: how's it going across the pond WhereIsMySpoon
+[2016-06-30 12:52:01] WhereIsMySpoon: lucast: we have a possible leadership of either theresa may aka Thatcher v2 or gove aka useless man
+[2016-06-30 12:52:06] LTCD: Hey. I have this HTML http://pastebin.com/PcbHL8ta I need to type something into it using Selenium IDE, how should I go about it?
+[2016-06-30 12:52:12] WhereIsMySpoon: so yeah great
+[2016-06-30 12:52:16] lucast: bleh
+[2016-06-30 12:52:33] WhereIsMySpoon: LTCD: you want to type into a body element/
+[2016-06-30 12:52:34] WhereIsMySpoon: ?*
+[2016-06-30 12:52:35] lucast: things must be crazy over there
+[2016-06-30 12:52:37] pauluchon: WhereIsMySpoon, lucast: Ok my bad... Feel stupid to not think about it.. Thank's
+[2016-06-30 12:52:42] WhereIsMySpoon: ...how?
+[2016-06-30 12:52:47] WhereIsMySpoon: pauluchon: :D
+[2016-06-30 12:54:02] lucast: would either of those be worse than Trump?
+[2016-06-30 12:54:15] LTCD: WhereIsMySpoon Amazingly yes, IDK who on Earth coded this :/
+[2016-06-30 12:54:27] WhereIsMySpoon: lucast: ...no...
+[2016-06-30 12:54:34] WhereIsMySpoon: LTCD: you cant type into a body element
+[2016-06-30 12:54:42] lucast: well i guess there's that then...
+[2016-06-30 12:55:08] lucast: would it have been better if Cameron stayed
+[2016-06-30 12:55:21] WhereIsMySpoon: he couldnt stay, really
+[2016-06-30 12:55:25] WhereIsMySpoon: he was strongly for remain
+[2016-06-30 12:55:27] LTCD: lucast I agree Cameron #1.
+[2016-06-30 12:55:27] selbot2: 03krosenvold closed Please accept this documentation update - https://github.com/SeleniumHQ/selenium/pull/1 []
+[2016-06-30 12:55:31] WhereIsMySpoon: and the country voted leave
+[2016-06-30 12:55:47] WhereIsMySpoon: there's also the issue of him not wanting to push the button
+[2016-06-30 12:55:49] lucast: =/
+[2016-06-30 12:55:53] WhereIsMySpoon: but then also, he couldnt push it and then leave
+[2016-06-30 12:55:55] LTCD: And what if we did? Just checked FTSE100 is back up to level before we left.
+[2016-06-30 12:55:57] WhereIsMySpoon: that would be wors
+[2016-06-30 12:56:18] LTCD: WhereIsMySpoon Damn, on my age there is a big white space to type into though.
+[2016-06-30 12:56:21] WhereIsMySpoon: the ftse will bang about for weeks
+[2016-06-30 12:56:26] lucast: so kinda like the guy from Lost
+[2016-06-30 12:56:33] WhereIsMySpoon: LTCD: can you give me a bigger html snippet then please
+[2016-06-30 12:56:38] lucast: except he had to push the button
+[2016-06-30 12:56:39] WhereIsMySpoon: a simple body element will not allow typing into
+[2016-06-30 12:56:47] LTCD: LMAO! lucast
+[2016-06-30 12:56:48] WhereIsMySpoon: there must be something more going on
+[2016-06-30 12:56:59] LTCD: I'll check
+[2016-06-30 12:58:00] Cipi_: pauluchon: I updated FF and selenium webdriver and it works fine. no marionette
+[2016-06-30 12:58:30] pauluchon: Cipi_: Yes, my bad I forgot to update FF...
+[2016-06-30 12:59:26] LTCD: WhereIsMySpoon If this isn't enough I will. <textarea tabindex="-1" class=" x-form-textarea x-form-field x-hidden x-form-invalid" style="width: 485px; height: 271px; border: 0px none;" autocomplete="off" id="webMessageEditorcreateWebMessageModule-window-1467285801856" name="details"></textarea>
+[2016-06-30 12:59:33] WhereIsMySpoon: ah, a textarea
+[2016-06-30 12:59:50] WhereIsMySpoon: that you can type into
+[2016-06-30 12:59:56] WhereIsMySpoon: :D
+[2016-06-30 13:00:01] LTCD: Sorry Inspect Element gave me something weird last time :/
+[2016-06-30 13:00:21] WhereIsMySpoon: excuses
+[2016-06-30 13:00:23] LTCD: Actually I've got this.
+[2016-06-30 13:00:33] WhereIsMySpoon: ok
+[2016-06-30 13:00:37] WhereIsMySpoon: \o/
+[2016-06-30 13:01:04] Cipi_: ....|\......\o/..... shark attack
+[2016-06-30 13:01:34] WhereIsMySpoon: D:
+[2016-06-30 13:05:53] drsara: hello
+[2016-06-30 13:06:30] LTCD: WhereIsMySpoon type //textarea[contains(@name,'details')] hello sadly didn't work. It goes green when though when clicked on.
+[2016-06-30 13:06:53] LTCD: drsara Please ask your question, don't wait for a reply.
+[2016-06-30 13:07:09] drsara: ok
+[2016-06-30 13:07:55] LTCD: drsara Don't ask to ask, just ask the question.
+[2016-06-30 13:08:12] WhereIsMySpoon: LTCD: that selector works for me
+[2016-06-30 13:08:26] WhereIsMySpoon: i think you want sendKeys
+[2016-06-30 13:08:29] WhereIsMySpoon: not type
+[2016-06-30 13:08:43] WhereIsMySpoon: i dont know what type is
+[2016-06-30 13:10:25] drsara: I use C# selenium and landing to this url --> http://www.agoda.com/centara-grand-at-central-p...
+[2016-06-30 13:11:09] drsara: but somehow selenium cannot execute a simple command like driver.FindElement
+[2016-06-30 13:11:22] WhereIsMySpoon: drsara: put your selenium code in a :gist
+[2016-06-30 13:11:23] selbot2: Please paste >3 lines of text to https://gist.github.com
+[2016-06-30 13:11:28] WhereIsMySpoon: give us the link generated
+[2016-06-30 13:11:38] drsara: It's always return error like "The HTTP request to the remote WebDriver server for URL http://localhost:7055/hub/session/9206d73c-e886... timed out after 60 seconds."
+[2016-06-30 13:11:59] WhereIsMySpoon: drsara: are you using firefox 47?
+[2016-06-30 13:12:33] drsara: Nope, 45
+[2016-06-30 13:12:52] drsara: This error can reproduce for 100%
+[2016-06-30 13:13:10] drsara: I putting the code in gist.
+[2016-06-30 13:13:22] Cipi_: is your element in an iframe?
+[2016-06-30 13:13:38] lucast: his command isnt getting to webdriver it seems
+[2016-06-30 13:14:09] lucast: yet the get works?
+[2016-06-30 13:15:10] WhereIsMySpoon: lucast: thats not quite what that error could mean, could just be a timeout based on a wait
+[2016-06-30 13:15:50] LTCD: WhereIsMySpoon It didn't work, also tried this: //textarea[contains(@id,'webMessageEditorcreateWebMessageModule-window-')]
+[2016-06-30 13:15:59] drsara: I already put my simple code to gist.
+[2016-06-30 13:16:15] drsara: my element is not in IFrame.
+[2016-06-30 13:16:19] lucast: you need to link the gist to us
+[2016-06-30 13:16:32] drsara: https://gist.github.com/anonymous/9edb539e6eb0c...
+[2016-06-30 13:18:08] WhereIsMySpoon: drsara: there is no element with that id on that page
+[2016-06-30 13:18:52] gebbione_: hi folks, i am trying to run a node-chrome container within docker-compose but for some reason the container exits ... should i run it with a specific command?
+[2016-06-30 13:19:18] drsara: yes, but if selenium work fine, selenium will return no such element immediately.
+[2016-06-30 13:19:56] drsara: but for my case it hang and timeout on driver.FindElement line.
+[2016-06-30 13:20:45] WhereIsMySpoon: drsara: do you have implicit wait set anywhere
+[2016-06-30 13:20:45] drsara: no
+[2016-06-30 13:20:45] WhereIsMySpoon: are u sure
+[2016-06-30 13:20:45] drsara: yes
+[2016-06-30 13:20:53] drsara: I never use implicit wait.
+[2016-06-30 13:21:02] WhereIsMySpoon: well thats good
+[2016-06-30 13:21:12] WhereIsMySpoon: what about on your node? how do u start ur node
+[2016-06-30 13:21:26] WhereIsMySpoon: i think there is some variable on it that can also affect things..
+[2016-06-30 13:21:42] drsara: I use FirefoxDriver for this.
+[2016-06-30 13:21:44] WhereIsMySpoon: also, do u set pageLoadTimeo9ut
+[2016-06-30 13:21:48] WhereIsMySpoon: Timeout*
+[2016-06-30 13:21:59] drsara: not need to start selenium server.
+[2016-06-30 13:22:04] WhereIsMySpoon: ah right true
+[2016-06-30 13:22:08] drsara: it just open my firefox.
+[2016-06-30 13:22:19] WhereIsMySpoon: so literally you are just running *exactly* that code?
+[2016-06-30 13:22:19] lucast: what's your selenium version?
+[2016-06-30 13:22:25] WhereIsMySpoon: and i mean exactly
+[2016-06-30 13:22:28] WhereIsMySpoon: nothing else at all
+[2016-06-30 13:22:29] drsara: 2.53
+[2016-06-30 13:22:38] WhereIsMySpoon: what firefox version
+[2016-06-30 13:22:56] drsara: 45 for firefox
+[2016-06-30 13:23:01] drsara: 32 bit.
+[2016-06-30 13:23:06] WhereIsMySpoon: ok and now my previous q?
+[2016-06-30 13:23:29] drsara: my code have 2 lines
+[2016-06-30 13:24:03] drsara: no, three lines
+[2016-06-30 13:24:07] drsara: IWebDriver Driver = new FirefoxDriver(); Driver.Navigate().GoToUrl("http://www.agoda...; IWebElement bangkokText = Driver.FindElement(By.Id("recommende-hotel-title"));
+[2016-06-30 13:24:27] drsara: https://gist.github.com/anonymous/9edb539e6eb0c...
+[2016-06-30 13:24:41] drsara: you can find the code in this link
+[2016-06-30 13:27:15] WhereIsMySpoon: one min
+[2016-06-30 13:27:40] drsara: https://gist.github.com/anonymous/014fe1a7bef43...
+[2016-06-30 13:27:47] drsara: try this link
+[2016-06-30 13:28:04] drsara: I just update my exacly code that i run
+[2016-06-30 13:29:36] gebbione_: is a specific port required by node-chrome?
+[2016-06-30 13:29:47] gebbione_: does it expose any ports?
+[2016-06-30 13:33:30] WhereIsMySpoon: drsara: i cant find anything wrong with that code, if i use java and chrome it works fine, i cant use firefox atm as i cant get 2.53.1 java bindings until theyre in maven
+[2016-06-30 13:33:34] WhereIsMySpoon: speaking of
+[2016-06-30 13:33:37] WhereIsMySpoon: AutomatedTester: when is 2.53.1 in maven?
+[2016-06-30 13:33:53] AutomatedTester: WhereIsMySpoon: when someone with Maven keys puts it there
+[2016-06-30 13:33:57] AutomatedTester: soz
+[2016-06-30 13:34:00] WhereIsMySpoon: who has those
+[2016-06-30 13:34:04] WhereIsMySpoon: :D
+[2016-06-30 13:34:11] AutomatedTester: Luke or Simon
+[2016-06-30 13:34:24] WhereIsMySpoon: alrighty
+[2016-06-30 13:34:25] WhereIsMySpoon: thanks
+[2016-06-30 13:34:26] AutomatedTester: I dont even have the keys to put stuff on GCC
+[2016-06-30 13:34:35] WhereIsMySpoon: AutomatedTester: theres no standalone either
+[2016-06-30 13:34:36] drsara: I tried chrome, it works fine too.
+[2016-06-30 13:35:06] AutomatedTester: WhereIsMySpoon: oh, I thought that Jim did that
+[2016-06-30 13:35:18] drsara: https://gist.github.com/anonymous/7eec1e03f8bbe...
+[2016-06-30 13:35:24] WhereIsMySpoon: oh wait, nvm
+[2016-06-30 13:35:28] WhereIsMySpoon: the url i was using was wrong
+[2016-06-30 13:35:30] drsara: the link above is my java code.
+[2016-06-30 13:35:42] drsara: still got problem with java
+[2016-06-30 13:35:52] AutomatedTester: WhereIsMySpoon: AFAIK, only maven isnt done
+[2016-06-30 13:35:58] WhereIsMySpoon: yeah, my bad :D
+[2016-06-30 13:35:58] AutomatedTester: but who uses maven anyway
+[2016-06-30 13:36:00] WhereIsMySpoon: .....
+[2016-06-30 13:36:07] WhereIsMySpoon: D:
+[2016-06-30 13:36:07] LTCD: AutomatedTester I do!
+[2016-06-30 13:36:14] WhereIsMySpoon: AutomatedTester: i keel you.
+[2016-06-30 13:37:24] WhereIsMySpoon: drsara: ok, got it up on firefox, and it works fine there too
+[2016-06-30 13:37:25] WhereIsMySpoon: im using java
+[2016-06-30 13:37:40] AutomatedTester: WhereIsMySpoon: http://i.imgur.com/8Kxjz.gif
+[2016-06-30 13:37:46] WhereIsMySpoon: i can only assume there is either some issue in ff45 or in the .net bindings
+[2016-06-30 13:37:48] WhereIsMySpoon: AutomatedTester: cant see imgur
+[2016-06-30 13:37:56] WhereIsMySpoon: snag.gy
+[2016-06-30 13:38:06] AutomatedTester: no
+[2016-06-30 13:38:13] WhereIsMySpoon: rip then
+[2016-06-30 13:38:45] drsara: T^T
+[2016-06-30 13:38:46] AutomatedTester: WhereIsMySpoon: why is your company so backwards
+[2016-06-30 13:38:48] WhereIsMySpoon: actually since you said it worked fine in chrome
+[2016-06-30 13:38:55] WhereIsMySpoon: then its gotta be a firefox 45 issue
+[2016-06-30 13:39:08] AutomatedTester: no imgur, uses java...
+[2016-06-30 13:39:10] drsara: I also tried with firefox 46
+[2016-06-30 13:39:11] WhereIsMySpoon: AutomatedTester: to stop accidental uploads of company confidential data
+[2016-06-30 13:39:17] drsara: got the same problem
+[2016-06-30 13:39:26] AutomatedTester: WhereIsMySpoon: lolwat
+[2016-06-30 13:39:27] WhereIsMySpoon: drsara: ur sol
+[2016-06-30 13:39:40] WhereIsMySpoon: AutomatedTester: thats the official line
+[2016-06-30 13:39:49] WhereIsMySpoon: its part of auditing
+[2016-06-30 13:41:43] WhereIsMySpoon: i assume its something like the auditors go "have you made steps to limit uploads of data"
+[2016-06-30 13:41:43] WhereIsMySpoon: and we can go yes
+[2016-06-30 13:41:51] WhereIsMySpoon: and whats so wrong with java
+[2016-06-30 13:41:52] drsara: it hang
+[2016-06-30 13:41:52] drsara: no return error
+[2016-06-30 13:41:52] WhereIsMySpoon: drsara: i dont have a clue, if you truly are only running -just- that code
+[2016-06-30 13:41:52] WhereIsMySpoon: im not running your code
+[2016-06-30 13:41:53] WhereIsMySpoon: im doing the equivalenmt in java
+[2016-06-30 13:41:53] AutomatedTester: WhereIsMySpoon: you should ask Simon the story of the FactoryFactoryFactory class in their test builder code
+[2016-06-30 13:42:05] WhereIsMySpoon: AutomatedTester: I think i can already sense it
+[2016-06-30 13:42:11] WhereIsMySpoon: :p
+[2016-06-30 13:42:31] WhereIsMySpoon: drsara: you can maybe ask jimevans when he comes online, he's the c# guy
+[2016-06-30 13:42:37] AutomatedTester: WhereIsMySpoon: "their" === Google
+[2016-06-30 13:42:46] drsara: ok
+[2016-06-30 13:42:46] WhereIsMySpoon: tell him u tried that exact code using ff46
+[2016-06-30 13:42:52] WhereIsMySpoon: AutomatedTester: nice
+[2016-06-30 13:43:01] drsara: so, when does he online?
+[2016-06-30 13:43:14] WhereIsMySpoon: sometimes about now, sometimes not for another 1-2 hours
+[2016-06-30 13:43:14] AutomatedTester: WhereIsMySpoon: I think it was jleyba who did it...
+[2016-06-30 13:43:34] WhereIsMySpoon: AutomatedTester: surely the principle of :whobrokeit stands here
+[2016-06-30 13:43:34] selbot2: simonstewart
+[2016-06-30 13:44:00] WhereIsMySpoon: :P
+[2016-06-30 13:45:15] drsara: WhereIsMySpoon : thank you very much :)
+[2016-06-30 13:46:29] LTCD: sendKeys goes red, type is green but neither do anything. //textarea[contains(@name,'details')]
+[2016-06-30 13:46:57] WhereIsMySpoon: LTCD: cant help you. the selector you have is fine
+[2016-06-30 13:47:06] WhereIsMySpoon: you're having ide problems
+[2016-06-30 13:47:08] WhereIsMySpoon: i feel bad for you son
+[2016-06-30 13:47:12] WhereIsMySpoon: i got 99 problems but ide aint one
+[2016-06-30 13:47:23] LTCD: xD I think it's because there's an iFrame.
+[2016-06-30 13:47:35] WhereIsMySpoon: i dont even know how to do iframe swithcing in ide
+[2016-06-30 13:47:37] WhereIsMySpoon: google it
+[2016-06-30 13:47:52] satya4ever: WhereIsMySpoon, I am using fedora 45 and selenium 2.52
+[2016-06-30 13:47:59] WhereIsMySpoon: thats good for you
+[2016-06-30 13:48:01] satya4ever: got this error ---> E URLError: <urlopen error [Errno 111] Connection refused>
+[2016-06-30 13:48:09] WhereIsMySpoon: satya4ever: are you using ff47
+[2016-06-30 13:48:17] satya4ever: no
+[2016-06-30 13:48:29] WhereIsMySpoon: then i cant help you without more info
+[2016-06-30 13:48:46] satya4ever: I am using firefox 45
+[2016-06-30 13:48:57] WhereIsMySpoon: i mean code, a full error trace
+[2016-06-30 13:48:58] WhereIsMySpoon: in :gist
+[2016-06-30 13:48:59] selbot2: Please paste >3 lines of text to https://gist.github.com
+[2016-06-30 13:50:06] LTCD: http://stackoverflow.com/questions/7515981/typi...
+[2016-06-30 13:53:54] satya4ever: WhereIsMySpoon, here is gist link --> https://gist.github.com/anonymous/6a83960f4ab15...
+[2016-06-30 13:54:43] WhereIsMySpoon: LTCD: there u go then
+[2016-06-30 13:55:08] WhereIsMySpoon: satya4ever: that isnt the full error trace and you havent pasted your code either
+[2016-06-30 13:56:01] PDL: Any news on the 2.53.1 release?
+[2016-06-30 13:56:33] Tal_: pretty sure it is out if that is what you are asking
+[2016-06-30 13:58:43] WhereIsMySpoon: PDL: it's released in various formats
+[2016-06-30 13:59:49] Tal_: i have a sudden urge for tea
+[2016-06-30 14:01:50] WhereIsMySpoon: Tal_: tea is always good
+[2016-06-30 14:02:00] PDL: Where can I find it WhereIsMySpoon ?
+[2016-06-30 14:02:24] WhereIsMySpoon: PDL: what are you looking for? java bindings?
+[2016-06-30 14:02:32] PDL: Standalone server
+[2016-06-30 14:02:50] WhereIsMySpoon: AutomatedTester: what does need to be done is update the website
+[2016-06-30 14:02:50] wardevour: latest:
+[2016-06-30 14:02:57] WhereIsMySpoon: AutomatedTester: standalone server is still 2.53.0 there
+[2016-06-30 14:03:01] wardevour: :latest
+[2016-06-30 14:03:01] selbot2: standalone-server: http://goo.gl/Z4Z4aM Python: http://goo.gl/PXpx0Q IEDriverServer(32bit): http://bit.ly/1jik2D9 IEDriverServer(64bit): http://bit.ly/1lHYaTF
+[2016-06-30 14:03:16] WhereIsMySpoon: had to go to a url shortener peeker and extract the standalone url and change it to 2.53.1
+[2016-06-30 14:04:22] WhereIsMySpoon: that link is wrong
+[2016-06-30 14:04:56] WhereIsMySpoon: the 2.53.1 standalone is 20,734kb
+[2016-06-30 14:05:01] WhereIsMySpoon: that latest one is 29,001kb
+[2016-06-30 14:05:24] WhereIsMySpoon: i dunno what version the "latest" url is but..yeah
+[2016-06-30 14:07:33] wardevour: Sorry about that. I'm in love with selbot2
+[2016-06-30 14:07:39] WhereIsMySpoon: lol
+[2016-06-30 14:12:41] wardevour: Does the npm package, "selenium-webdriver" v2.53.3, work with Firefox 47.0.? apt-get says I'm on the latest Firefox from the repos.
+[2016-06-30 14:13:57] WhereIsMySpoon: wardevour: you'll need firefox 47.0.1
+[2016-06-30 14:14:05] WhereIsMySpoon: if you wanna work with not marionette
+[2016-06-30 14:14:11] WhereIsMySpoon: as for npm, dunno
+[2016-06-30 14:15:21] wardevour: Hmm, I'll have to upgrade manually then huh? I'll see if I can't find a launchpad.
+[2016-06-30 14:16:13] WhereIsMySpoon: wardevour: firefox should update itself if you go to help -> about
+[2016-06-30 14:16:13] AutomatedTester: jimevans: hey, did you upload the java stuff from leg-rc?
+[2016-06-30 14:17:15] lucast: wardevour the latest command is giving the latest from HEAD (so 3.0 beta)
+[2016-06-30 14:17:15] selbot2: 03juangj about 13 hours ago - Delete debugging println calls. | https://github.com/SeleniumHQ/selenium/commit/9...
+[2016-06-30 14:18:10] wardevour: WhereIsMySpoon, it seems Ubuntu 14.04 only has 47.0 available and the about page doesn't say anything about updating.
+[2016-06-30 14:18:36] WhereIsMySpoon: wardevour: oh =/ you might need to add a secondary repo, ubuntu is more debian-like
+[2016-06-30 14:18:42] WhereIsMySpoon: and 47.0.1 is a bugfix version
+[2016-06-30 14:19:27] wardevour: Yeah looks like 16 has 47.0.2 even. I'll see about finding an alternative repo
+[2016-06-30 14:19:55] WhereIsMySpoon: oh, you're 2 versions behind
+[2016-06-30 14:20:01] WhereIsMySpoon: that's also gonna hinder you :P
+[2016-06-30 14:20:37] WhereIsMySpoon: i dont like ubuntu
+[2016-06-30 14:21:46] WhereIsMySpoon: i much prefer arch
+[2016-06-30 14:22:32] WhereIsMySpoon: if i was to work on linux
+[2016-06-30 14:22:32] wardevour: lol i was waiting for tha
+[2016-06-30 14:22:39] lucast: wardevour can you install from tar?
+[2016-06-30 14:22:39] WhereIsMySpoon: takes an hour or two to setup arch but once its there it's so easy to maintain
+[2016-06-30 14:22:40] WhereIsMySpoon: even if you leave it for months
+[2016-06-30 14:22:40] wardevour: lucast, not sure. I've never installed Firefox with a tar. I believe the Docker files in the Selenium repos have scripts I can look at, since they're Ubuntu based.
+[2016-06-30 14:23:24] Ria: Hi
+[2016-06-30 14:23:24] wardevour: WhereIsMySpoon, I'd really like to have rolling release. Arch is on my list of things I need to try. I put it on my rig at home and never got a DE installed XD
+[2016-06-30 14:23:47] Ria: I want to know if we can click on those links which were not clicked before
+[2016-06-30 14:23:52] Ria: Kindly help
+[2016-06-30 14:24:12] WhereIsMySpoon: wardevour: it may be a little "scary" as its just console-based installation but its really not that bad
+[2016-06-30 14:24:22] WhereIsMySpoon: there's a -really- good wiki
+[2016-06-30 14:24:47] WhereIsMySpoon: Ria: yes...you can click on links that you've not clicked on before
+[2016-06-30 14:25:00] WhereIsMySpoon: selenium would be a bit rubbish if you could only ever click on links you'd clicked before, you'd never be able to click anything
+[2016-06-30 14:26:09] Ria: WhereIsMySpoon : Please be more clear
+[2016-06-30 14:26:16] Ria: I didnt get what you are saying
+[2016-06-30 14:26:51] WhereIsMySpoon: id like to ask you the same question tbh
+[2016-06-30 14:27:00] WhereIsMySpoon: what do you mean "links which were not clicked before"
+[2016-06-30 14:27:05] lucast: wardevour well if you want to try, you can get it from https://ftp.mozilla.org/pub/firefox/releases/47...
+[2016-06-30 14:27:10] WhereIsMySpoon: you can click on any link you like provided its visible
+[2016-06-30 14:27:36] lucast: wardevour just tried on my ubuntu VM and it works
+[2016-06-30 14:27:48] Ria: Suppose if I have two links with the same name , and no id, and I clicked one, and next time I should not click the same link , which has same name
+[2016-06-30 14:28:13] WhereIsMySpoon: then you need a different selector
+[2016-06-30 14:28:42] Ria: can you give an example please
+[2016-06-30 14:28:50] WhereIsMySpoon: or use findElements and get the first one in the array the first time
+[2016-06-30 14:28:55] WhereIsMySpoon: and the second one the second time
+[2016-06-30 14:28:58] WhereIsMySpoon: no i cant, i dont have your html
+[2016-06-30 14:31:25] wardevour: lucast, I'm going to try the first part of this script: https://github.com/SeleniumHQ/docker-selenium/b...
+[2016-06-30 14:31:25] LTCD: selectFrame css=iframe.widget[<a_css_identifier>] I need something unique, but it's generated code so any ideas? This is the HTML.<iframe src="about:blank" style="overflow: auto; width: 491px; height: 275px;" name="ext-gen114" frameborder="0"></iframe>
+[2016-06-30 14:31:25] lucast: wardevour: looks promising
+[2016-06-30 14:31:25] wardevour: lucast, looks like it should stop updating with apt-get if i do that
+[2016-06-30 14:31:33] WhereIsMySpoon: how about css=iframe[name*='ext-gen']
+[2016-06-30 14:31:57] WhereIsMySpoon: or are there many iframes with that partial name
+[2016-06-30 14:32:32] LTCD: WhereIsMySpoon There are sadly :-(
+[2016-06-30 14:32:42] WhereIsMySpoon: then you'll need to use the html of the parents to identify it
+[2016-06-30 14:33:12] WhereIsMySpoon: and go and shoot your extjs devs
+[2016-06-30 14:34:08] wardevour: lucast, o wow im dumb. no verbose made me think the command wasnt executing lol
+[2016-06-30 14:35:11] LTCD: WhereIsMySpoon ExtJS puts people off of programming for life.
+[2016-06-30 14:36:38] LTCD: It's inside of a div with class called x-html-editor-wrap
+[2016-06-30 14:37:07] WhereIsMySpoon: then try css=div.x-html-editor-wrap > iframe
+[2016-06-30 14:42:25] LTCD: WhereIsMySpoon No luck sorry.
+[2016-06-30 14:42:25] LTCD: selectFrame | css=div.x-html-editor-wrap > iframe |
+[2016-06-30 14:42:25] WhereIsMySpoon: i cant help you very much if you keep feeding me the html in tiny snippets
+[2016-06-30 14:42:27] LTCD: I'm trying to not get my butt ripped open by breaking some law.
+[2016-06-30 14:42:27] WhereIsMySpoon: i see
+[2016-06-30 14:42:27] WhereIsMySpoon: what browser are u using
+[2016-06-30 14:42:30] LTCD: FireFox
+[2016-06-30 14:42:33] WhereIsMySpoon: if you can use chrome, you can open inspect elements and right click the element in the inspect ui and go copy -> selector
+[2016-06-30 14:42:43] LTCD: Okay
+[2016-06-30 14:42:52] WhereIsMySpoon: it wont be a very nice selector
+[2016-06-30 14:42:54] WhereIsMySpoon: but it will be unique
+[2016-06-30 14:43:12] Tal_: firebug is ok if you need to use firefox
+[2016-06-30 14:43:17] Tal_: i think that is what it is called
+[2016-06-30 14:43:24] WhereIsMySpoon: dunno dont use firefox
+[2016-06-30 14:43:55] Tal_: it is an extension that adds some dev tools for the inspector
+[2016-06-30 14:44:11] WhereIsMySpoon: im aware of firebug, dunno that it offers the selector thingy
+[2016-06-30 14:44:35] LTCD: I am on site in chrome. I have got Developer Tools open, I right clicked but only see "inspect" not the selector part sorry
+[2016-06-30 14:44:50] Tal_: it does, i use it when im lazy if FF is already open
+[2016-06-30 14:45:05] LTCD: Got it
+[2016-06-30 14:45:09] Tal_: LTCD: inspect the element you want and right click on that
+[2016-06-30 14:45:32] LTCD: Okay selector for iFrame: #ext-gen86 > iframe
+[2016-06-30 14:46:44] Cipi_: I am doing this: $driver.action.move_to($driver.find_element(:xpath, "//div[@id='resourceContainer']/div/div/div/div/div[2]"), 408, 401).click.perform
+[2016-06-30 14:47:02] Cipi_: and firefox tries to click at 703, 517.31232something
+[2016-06-30 14:47:13] Cipi_: which is outside the element and it crashes
+[2016-06-30 14:47:29] LTCD: Tal_ Did I do it properly?
+[2016-06-30 14:47:30] Cipi_: the element I am clicking is inside a scaled element
+[2016-06-30 14:48:07] Cipi_: my question: why is firefox trying to click at 703, 517 instead of the 408, 401 I told him and how do I fix it?
+[2016-06-30 14:48:49] Cipi_: in chrome and ie 11 it's doing it normally
+[2016-06-30 14:49:21] Tal_: LTCD: if that is what the selector is giving you then yes
+[2016-06-30 14:49:47] Tal_: Cipi_: that xpath is intense
+[2016-06-30 14:49:55] Cipi_: yeah. nevermind that :D
+[2016-06-30 14:49:59] Tal_: lol
+[2016-06-30 14:50:09] Ria: WhereisMySpoon- how to check if the loop is running second time
+[2016-06-30 14:50:09] LTCD: Tal_ I right clicked on the code, then went to copy -> selector. Problem is #ext-gen86 > iframe is generated.
+[2016-06-30 14:50:20] Tal_: i dont use actions too much at all i dont know :(
+[2016-06-30 14:50:46] Cipi_: Tal_: I need to click at a certain location and actions is the way I found to do it
+[2016-06-30 14:53:00] Tal_: LTCD: yes, that is the css path of whatever element you copied it from, isn't that what you needed?
+[2016-06-30 14:58:03] barancev: AutomatedTester: java 2.53.1 is uploaded to the storage, but not deployed to maven repo yet
+[2016-06-30 14:58:03] AutomatedTester: thanks barancev
+[2016-06-30 14:58:29] LTCD: Tal_ The problem is 86 will change :( #ext-gen86 > iframe
+[2016-06-30 14:58:35] LTCD: It's generated
+[2016-06-30 14:58:59] Tal_: is the page public i can look at?
+[2016-06-30 15:00:46] jimevans: AutomatedTester: yeah, what barancev said. i don't have the keys to the kingdom for maven.
+[2016-06-30 15:00:46] LTCD: Tal_ I'm sorry it's not.
+[2016-06-30 15:00:55] Tal_: i mean, if you really need to you can use xpath and do like //*[contains(@class, ext-gen')]
+[2016-06-30 15:01:06] AutomatedTester: jimevans: I wasnt worried about maven, just checking if we pushed to GCC
+[2016-06-30 15:01:06] AutomatedTester: and it looks like it was
+[2016-06-30 15:01:10] AutomatedTester: thank you <3
+[2016-06-30 15:01:23] jimevans: yeah, i pushed that yesterday afternoon, concurrent with the .NET upload.
+[2016-06-30 15:01:42] jimevans: tried to announce it far and wide (via twitter and mailing lists)
+[2016-06-30 15:02:50] jimevans: in other news, i very nearly have approval to be in london in november. :)
+[2016-06-30 15:03:42] jimevans: and in case folks missed it, for SeConf in london in november, speaker travel and accommodations are provided.
+[2016-06-30 15:03:59] jimevans: ohai, lukeis! welcome back, merry wanderer!
+[2016-06-30 15:04:00] XgizmoX_: nice
+[2016-06-30 15:04:19] LTCD: It didn't work, sorry.
+[2016-06-30 15:04:23] lukeis: g'day jimevans, thanks! not quite all the way back in mind ;)
+[2016-06-30 15:04:31] LTCD: Tal_ It didn't work, sorry.
+[2016-06-30 15:04:31] jimevans: (of course, it means that the conference ticket price will be more expensive than i ordinarily would, but...)
+[2016-06-30 15:05:03] jimevans: lukeis: well, i need your help with something, so shake off the cobwebs. :)
+[2016-06-30 15:05:09] lukeis: heh
+[2016-06-30 15:05:30] lukeis: IT disabled my data on my phone… i didn't alert them properly to my travels apparently ;)
+[2016-06-30 15:05:52] jimevans: d'oh!
+[2016-06-30 15:06:07] lukeis: at least it wasn't disabled when i had the emergency landing...
+[2016-06-30 15:06:13] XgizmoX_: damn IT people
+[2016-06-30 15:08:12] Marco_: when saving a screenshot, how can I make the name random
+[2016-06-30 15:08:32] Marco_: i'm pulling ScreenShot.captureScreenShot(driver, result.getName());
+[2016-06-30 15:08:32] XgizmoX_: random()
+[2016-06-30 15:08:37] Marco_: ok
+[2016-06-30 15:08:45] XgizmoX_: I kid I kid
+[2016-06-30 15:14:24] jimevans: lukeis: when you get a moment, we could use a maven release of 2.53.1.
+[2016-06-30 15:14:40] lukeis: was it done from the leg-rc branch?
+[2016-06-30 15:14:50] jimevans: yep. though i forgot to tag the release.
+[2016-06-30 15:15:24] lukeis: HEAD of the branch?
+[2016-06-30 15:15:27] jimevans: yes.
+[2016-06-30 15:15:29] Marco_: @XgizmoX- i don't know how to add the random() onto my code
+[2016-06-30 15:15:49] Marco_: i'm adding it to result.getName()
+[2016-06-30 15:15:54] jimevans: it's been pushed to the storage drop already, and .net's been pushed to *sigh* nuget.
+[2016-06-30 15:16:42] Marco_: ideally, would like to increment my getName+1
+[2016-06-30 15:16:50] Marco_: so the screnshots are in order
+[2016-06-30 15:16:53] Marco_: or date and time them
+[2016-06-30 15:21:28] Cipi_: I am doing this TWO times: $driver.action.move_to($driver.find_element(:xpath, "//div[@id='resourceContainer']/div/div/div/div/div[2]"), 408, 401).click.perform
+[2016-06-30 15:22:24] Cipi_: the SECOND time I try to do it it clicks at 703, 514 instead
+[2016-06-30 15:22:24] Cipi_: in FF only
+[2016-06-30 15:22:29] Cipi_: and when the element is scaled down
+[2016-06-30 15:27:23] jimevans: this is your periodic reminder that the IE driver drops support for IE 7 and 8 on 19 july.
+[2016-06-30 15:27:32] jimevans: s/support/active support/
+[2016-06-30 15:28:40] WhereIsMySpoon: jimevans: you should push an iedriver release that has if(ie.version == 7 || ie.version == 8) { quit(); }
+[2016-06-30 15:28:46] WhereIsMySpoon: go hardcore
+[2016-06-30 15:28:49] WhereIsMySpoon: :p
+[2016-06-30 15:29:01] jimevans: nope. that would be, as they say, a dick move.
+[2016-06-30 15:29:20] WhereIsMySpoon: true, but maybe you'd push ie7/8 out the door that much faster
+[2016-06-30 15:29:25] WhereIsMySpoon: :p
+[2016-06-30 15:29:52] Cipi_: put a while(1) instead of the quit
+[2016-06-30 15:30:04] WhereIsMySpoon: "its doing things(tm)"
+[2016-06-30 15:30:08] jimevans: but starting on that date, if you come at me with an issue report that says, "this only happens against IE8," my response will be, "too bad. sorry to hear it. good luck with your project."
+[2016-06-30 15:30:24] WhereIsMySpoon: jimevans: fair enough :)
+[2016-06-30 15:44:50] lucast: Marco_: use the unix timestamp?
+[2016-06-30 16:01:01] Tebe: anyone been able to get marionette to work with ff47
+[2016-06-30 16:01:01] AutomatedTester: Tebe: yes
+[2016-06-30 16:02:36] titusfortner: yup
+[2016-06-30 16:02:36] titusfortner: all the Ruby specs pass in one go now. :-D
+[2016-06-30 16:03:37] Cipi_: even with actions?
+[2016-06-30 16:03:37] wardevour: Is there a way to wait until an element has become hidden?
+[2016-06-30 16:04:27] WhereIsMySpoon: wardevour: yes
+[2016-06-30 16:04:27] Tebe: I am trying to get it to work on a Mac
+[2016-06-30 16:04:32] WhereIsMySpoon: wardevour: language?
+[2016-06-30 16:04:33] Cipi_: wardevour: check a few times if it's hidden
+[2016-06-30 16:04:33] Tebe: Javascript
+[2016-06-30 16:04:33] wardevour: WhereIsMySpoon, javascript
+[2016-06-30 16:04:33] WhereIsMySpoon: zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz rip
+[2016-06-30 16:04:33] WhereIsMySpoon: i dont know anythinig about js
+[2016-06-30 16:04:33] WhereIsMySpoon: sorry D:
+[2016-06-30 16:04:33] WhereIsMySpoon: but it is possible
+[2016-06-30 16:04:33] WhereIsMySpoon: you'll need to make up some sort of explicit wait using element.displayed
+[2016-06-30 16:04:43] WhereIsMySpoon: or is_displayed or isDisplayed() whatever it is in js
+[2016-06-30 16:05:17] wardevour: OK thanks
+[2016-06-30 16:05:34] WhereIsMySpoon: in java there's an easy expectedconditions for it
+[2016-06-30 16:05:38] Tebe: AutomatedTester: any information on steps to take?
+[2016-06-30 16:06:28] AutomatedTester: Tebe: have you followed https://developer.mozilla.org/en-US/docs/Mozill... ?
+[2016-06-30 16:07:09] lukeis: simon made me do buck in india, the bastard ;) SeleniumHQ/buck#1
+[2016-06-30 16:07:09] selbot2: 03lukeis open Javadoc - https://github.com/SeleniumHQ/buck/pull/1 []
+[2016-06-30 16:07:10] AutomatedTester: Tebe: the selenium-webdriver module in npm works
+[2016-06-30 16:07:27] AutomatedTester: lukeis: can you push java stuff to maven from leg-rc please?
+[2016-06-30 16:07:39] lukeis: maybe...
+[2016-06-30 16:07:56] Tebe: AutomatedTester : Yes I followed the Javascript(Nodejs)
+[2016-06-30 16:08:07] Tebe: and got stuck
+[2016-06-30 16:08:12] Ryan______: can anyone help me in using a:visited to test if a link is visited
+[2016-06-30 16:08:58] Tebe: AutomatedTester: Which of the langges did you get it to work in
+[2016-06-30 16:10:18] AutomatedTester: Tebe: I know Java, .NET, python and Ruby all work with it
+[2016-06-30 16:11:04] lukeis: AutomatedTester: does firefox do a < check or a <= check on maxVersion? i thought it would have been <=
+[2016-06-30 16:11:47] AutomatedTester: lukeis: it's <= but we didnt put anything for minor versions
+[2016-06-30 16:11:52] AutomatedTester: or there might be a bug
+[2016-06-30 16:17:45] Tebe: AutomatedTester: I will try Java and see
+[2016-06-30 16:20:20] CSWookie: Hey, all. I'm trying to use webdriver with Firefox 47.0.1 and marionette, and Firefox crashes with errors saying it can't connect to port 7055.
+[2016-06-30 16:21:03] Cipi_: how do you guys click an element at coordinates? I tried with move_to from actions but it didn't work as expected
+[2016-06-30 16:21:04] CSWookie: I only get this problem when using RemoteDriver, the local driver works fine.
+[2016-06-30 16:21:04] Cipi_: CSWookie: dunno, but the latest ff works without marionette also
+[2016-06-30 16:21:30] CSWookie: Cipi_: Sure. But 48 won't, and I don't want to have fart around with it later.
+[2016-06-30 16:21:56] CSWookie: I've already downgraded to 46.0.1 in respose the the 47 bug, I don't want to have to do it again come 48.
+[2016-06-30 16:24:50] lukeis: AutomatedTester: minVersion was specified… seems like another firefox bug ;)
+[2016-06-30 16:26:37] SaouLLaBiT: back
+[2016-06-30 16:26:41] SaouLLaBiT: Sorry
+[2016-06-30 16:26:46] SaouLLaBiT: Ok for Action
+[2016-06-30 16:27:06] SaouLLaBiT: but, I have to click once on a field
+[2016-06-30 16:27:18] SaouLLaBiT: then content of the drop down is calculated
+[2016-06-30 16:27:30] SaouLLaBiT: then I have to click on ... a choice
+[2016-06-30 16:27:48] SaouLLaBiT: then send a CTRL + S
+[2016-06-30 16:27:50] SaouLLaBiT: (used Robot)
+[2016-06-30 16:28:11] SaouLLaBiT: sh1t .... have to go !!!!!
+[2016-06-30 16:28:20] SaouLLaBiT: I leave it open
+[2016-06-30 16:28:49] WhereIsMySpoon: o.o
+[2016-06-30 16:29:13] Ryan______: can anyone help me in using a:visited to test if a link is visited
+[2016-06-30 16:29:37] CSWookie: AutomatedTester: Are you the guy to ask about my marionette+RemoteDriver woes? I see your name on the github thread.
+[2016-06-30 16:32:10] Tal_: Ryan______: you want to force the visited state on an element to see if that works or something?
+[2016-06-30 16:32:47] jimevans: CSWookie: what language bindings are you using?
+[2016-06-30 16:32:52] CSWookie: jimevans: Python
+[2016-06-30 16:33:58] CSWookie: jimevans: Version 2.53.6
+[2016-06-30 16:34:18] CSWookie: selenium version 2.53.6, that is.
+[2016-06-30 16:34:24] Ryan______: I want to find all links that were visited using the css selector a:visited
+[2016-06-30 16:35:07] Ryan______: i am doing something like this : driver.findElements(table#someId tbody tr td a:visited)
+[2016-06-30 16:35:28] WhereIsMySpoon: Ryan______: so use By.cssSelector
+[2016-06-30 16:35:31] WhereIsMySpoon: and that will find them
+[2016-06-30 16:35:43] Ryan______: but this is repeatedly giving the same number zero , even if the links are present
+[2016-06-30 16:35:59] WhereIsMySpoon: and are u sure they are in the visited state?
+[2016-06-30 16:36:00] Ryan______: yes I am using css selector @FindBy(css="table#someId tbody tr td a:visited")
+[2016-06-30 16:36:04] Ryan______: yes
+[2016-06-30 16:36:14] jimevans: Ryan______: how would you do it in javascript?
+[2016-06-30 16:36:19] Ryan______: there are few links which are clicked
+[2016-06-30 16:36:40] jimevans: in other words, go into your browser's developer console, and do a `document.querySelector('<your selector here')`
+[2016-06-30 16:36:59] jimevans: and see what it returns.
+[2016-06-30 16:37:00] wardevour: Ryan______, driver.findElement(webdriver.By.css('table#someId tbody tr td a:visited'));
+[2016-06-30 16:37:02] jimevans: if it returns what you expected (the visited links), then you have a webdriver problem.
+[2016-06-30 16:37:12] Ryan______: i dont have the visited attribute in my a tag
+[2016-06-30 16:37:13] wardevour: sorry that was for jimevans
+[2016-06-30 16:37:16] jimevans: if it doesn't return what you expect, then the css selector doesn't work the way you think it would
+[2016-06-30 16:37:23] Ryan______: i am depending on brower
+[2016-06-30 16:37:46] jimevans: wardevour: huh?
+[2016-06-30 16:38:07] jimevans: my point is that i don't think you can find "visited" links by querying on css selector.
+[2016-06-30 16:38:16] WhereIsMySpoon: no, doesnt look like it
+[2016-06-30 16:38:26] jimevans: if you can, you should be able to do so in javascript, using document.querySelector()
+[2016-06-30 16:38:33] wardevour: jimevans, to find by css in javascript try something like "driver.findElement(webdriver.By.css('table#someId tbody tr td a:visited'));"
+[2016-06-30 16:39:38] jimevans: so let's get selenium/webdriver out of the equation.
+[2016-06-30 16:41:25] CSWookie: Looks like it's creating a session for capabilities marionette=false... wierd.
+[2016-06-30 16:41:25] Ryan______: Wardevour- driver.findElement("'table#someId tbody tr td a:visited'" ) would return no such element exception if there are no visited links
+[2016-06-30 16:41:25] jimevans: wardevour: no, i'm saying don't do that.
+[2016-06-30 16:41:25] Ryan______: findElements wont
+[2016-06-30 16:41:25] wardevour: oo sorry
+[2016-06-30 16:41:25] jimevans: wardevour: i'm saying use the browser's developer console directly, in which case you don't have findElement. you use document.querySelector()
+[2016-06-30 16:41:27] jimevans: Ryan______: have you tried my suggestion yet.
+[2016-06-30 16:41:27] jimevans: ?
+[2016-06-30 16:41:27] Ryan______: document.querySelector()?
+[2016-06-30 16:41:27] jimevans: yes.
+[2016-06-30 16:41:28] Ryan______: ok
+[2016-06-30 16:41:28] jimevans: in the browser developers' console.
+[2016-06-30 16:41:28] jimevans: (not using selenium's executeScript)
+[2016-06-30 16:41:28] Ryan______: u mean doing f12 on web page?
+[2016-06-30 16:41:28] WhereIsMySpoon: yes
+[2016-06-30 16:42:36] jimevans: Ryan______: however you activate the developer console (i wouldn't presume to be able to predict how every browser does that. IE/Edge, you use f12, yes. chrome/firefox/others, i don't know what the shortcut key is)
+[2016-06-30 16:42:36] WhereIsMySpoon: it doesnt seem like :visited is something that can be selected via the querySelector
+[2016-06-30 16:42:36] WhereIsMySpoon: which is odd considering it can be used in css
+[2016-06-30 16:42:59] Ryan______: I did f12 on IE
+[2016-06-30 16:43:01] jimevans: i didn't much believe it would be, but that's always the thing to check, whenever you have css query problems
+[2016-06-30 16:43:08] WhereIsMySpoon: http://stackoverflow.com/questions/16030576/doc...
+[2016-06-30 16:43:09] WhereIsMySpoon: https://www.w3.org/TR/selectors-api/#privacy
+[2016-06-30 16:43:11] Ryan______: I dont see any difference after the link is clicked
+[2016-06-30 16:43:31] WhereIsMySpoon: Ryan______: short answer: your thing isnt possible
+[2016-06-30 16:43:55] WhereIsMySpoon: the more you know, I guess
+[2016-06-30 16:44:35] titusfortner: lukeis: how was India?
+[2016-06-30 16:44:39] titusfortner: (welcome back)
+[2016-06-30 16:45:03] jimevans: okay, i give up. i can't seem to make myself clear. or people just aren't listening. so carry on, folks.
+[2016-06-30 16:45:05] lukeis: thanks! india was pretty good! the travel home, not so much
+[2016-06-30 16:45:19] Ryan______: thank you all for helping me
+[2016-06-30 16:49:35] titusfortner: Any good synopsis on what happened there, or how things went?
+[2016-06-30 16:49:35] CSWookie: jimevans: Are you able to help me?
+[2016-06-30 16:49:35] titusfortner: What are the current major blockers you guys found there for a Se3 beta release? :)
+[2016-06-30 16:49:35] jimevans: CSWookie: i doubt it. i have no idea what's happening between the python bindings and the java remote server.
+[2016-06-30 16:49:40] CSWookie: jimevans: OK... Just checking.
+[2016-06-30 17:03:44] CSWookie: WhereIsMySpoon: Well, if I CAN'T fix that problem, nobody else can either, so I don't have to be frustrated with others.
+[2016-06-30 17:13:42] Mnau: Hi.. I am having a issue in running my selenium scripts on firefox in linux box..
+[2016-06-30 17:13:42] Mnau: I am seeing error org.openqa.selenium.firefox.NotConnectedException: Unable to connect to host 127.0.0.1 on port 7055 after 45000 ms. Firefox console output: Error: no display specified
+[2016-06-30 17:13:42] Mnau: I am using selenium version 2.53.0
+[2016-06-30 17:13:42] Mnau: Can anyone help me on this?
+[2016-06-30 17:13:43] liuedx: Mnau, how did you setup to run in linux box?
+[2016-06-30 17:13:57] Mnau: Through Jenkins..
+[2016-06-30 17:14:59] Mnau: My scripts are running fine when i run with Phantom
+[2016-06-30 17:14:59] Mnau: but getting failed while running on firefox
+[2016-06-30 17:15:20] liuedx: it shoubld be the firefox driver issue
+[2016-06-30 17:16:14] liuedx: did you try different firefox version?
+[2016-06-30 17:16:21] Mnau: Actually i cannot upgrade\downgrade firefox versions by myself as i need to raise a ticket with admin team..
+[2016-06-30 17:17:14] Mnau: currently i am using selenium 2.53.0 version..
+[2016-06-30 17:18:39] Mnau: which firefox version will be compataible to this?
+[2016-06-30 17:19:45] liuedx: it compatible with the newest firefox version
+[2016-06-30 17:19:45] jimevans: no, it isn't
+[2016-06-30 17:19:45] jimevans: there is no version of the legacy (non-marionette) firefox driver that is compatible with firefox 47. only 2.53.1 is compatible with firefox 47.0.1.
+[2016-06-30 17:19:45] jimevans: (again speaking of the legacy, or non-marionette, firefox driver)
+[2016-06-30 17:19:49] Mnau: so do i need to upgrade my selenium version to 2.53.1?
+[2016-06-30 17:20:03] WhereIsMySpoon: and firefox to 47.0.1
+[2016-06-30 17:20:04] Mnau: and have firefox version as 47.0.1?
+[2016-06-30 17:21:59] Mnau: Okay.. I will try this.. I hope it will get solved..Thank you all :-)
+[2016-06-30 17:24:22] CSWookie: WhereIsMySpoon: It would appear that if it is a pebkac problem, it's not THAT pebkac problem.
+[2016-06-30 17:26:03] CSWookie: WhereIsMySpoon: I get the following error: "selenium.common.exceptions.WebDriverException: Message: Invalid requested size, cannot maximize (WARNING: The server did not provide any stacktrace information)"
+[2016-06-30 17:26:59] WhereIsMySpoon: CSWookie: it may be that marionette doesnt support maximising or something?
+[2016-06-30 17:26:59] WhereIsMySpoon: dunno
+[2016-06-30 17:26:59] WhereIsMySpoon: AutomatedTester: can you provide knowledge, O Great One
+[2016-06-30 17:27:21] lukeis: jimevans / AutomatedTester / titusfortner: version number bump to firefox.xpi wasn't checked in…
+[2016-06-30 17:27:28] Selenium-Github: [13selenium] 15lukeis pushed 1 new commit to 06leg-rc: 02https://git.io/vop6y
+[2016-06-30 17:27:36] Selenium-Github: 13selenium/06leg-rc 14a36b8b1 15Luke Inman-Semerau: 2.53.1 version number bump
+[2016-06-30 17:29:42] titusfortner: will that affect anything practically?
+[2016-06-30 17:29:43] lukeis: stack traces may report 2.53.0 instead of 2.53.1
+[2016-06-30 17:29:46] jimevans: that one's on me, i guess.
+[2016-06-30 17:29:46] lukeis: i can update the standalone-server in google storage
+[2016-06-30 17:29:46] WhereIsMySpoon: lukeis: thats already done
+[2016-06-30 17:29:46] WhereIsMySpoon: the website needs updating though
+[2016-06-30 17:29:46] lukeis: WhereIsMySpoon: don't think you're listening to me ;)
+[2016-06-30 17:29:46] jimevans: WhereIsMySpoon: no, it needs another update.
+[2016-06-30 17:29:46] WhereIsMySpoon: oh :D
+[2016-06-30 17:29:46] CSWookie: The weird thing is, I'm not tryin gto maximize it... I wonder if it's the VM being to small for the resolution I gave it.
+[2016-06-30 17:29:46] WhereIsMySpoon: sorry
+[2016-06-30 17:29:53] WhereIsMySpoon: was trying to help you not duplicate work :p
+[2016-06-30 17:30:31] WhereIsMySpoon: CSWookie: oh...maybe
+[2016-06-30 17:30:31] WhereIsMySpoon: lukeis: the website still does need updating though :p
+[2016-06-30 17:30:31] lukeis: WhereIsMySpoon: pub time? :-D
+[2016-06-30 17:30:31] WhereIsMySpoon: seleniumhq.org/download
+[2016-06-30 17:30:40] lukeis: WhereIsMySpoon: most anybody can update that… it doesn't rely on me
+[2016-06-30 17:30:42] jimevans: i've been a little distracted trying to untangle someone else's code here at work, that i can't see how it ever did what it was supposed to.
+[2016-06-30 17:30:51] lukeis: heh
+[2016-06-30 17:31:50] WhereIsMySpoon: jimevans: I know -that- feeling
+[2016-06-30 17:31:55] CSWookie: I feel that way often, jimevans.
+[2016-06-30 17:31:55] jimevans: and i *still* can't figure out how to make the thing do what it *needs* to do, even if i could figure our how it worked before.
+[2016-06-30 17:32:44] CSWookie: WhereIsMySpoon: That appears to be that. If you run marionette in a vm that is smaller than the requested resolution, things barf.
+[2016-06-30 17:32:44] titusfortner: So I need to do another gem release to make sure the stack traces are correct?
+[2016-06-30 17:33:32] WhereIsMySpoon: CSWookie: tbf, i think webdriver does that normally too
+[2016-06-30 17:33:34] WhereIsMySpoon: im sure ive seen it before
+[2016-06-30 17:33:45] CSWookie: WhereIsMySpoon: It's never done it to me.
+[2016-06-30 17:33:50] WhereIsMySpoon: hm
+[2016-06-30 17:33:52] WhereIsMySpoon: ok then
+[2016-06-30 17:34:51] CSWookie: I'll work out a minimal reproduction after my upcoming meeting, I suppose, and report a bug.
+[2016-06-30 17:47:11] Selenium-Github: [13selenium] 15lukeis tagged 062.53.1 at 06leg-rc: 02https://git.io/vop1K
+[2016-06-30 17:51:48] lalbright: Using the IDE (2.9.1) does anyone know if you can access the test case property "Title" from the suite?
+[2016-06-30 17:52:05] lalbright: that is, during the execution
+[2016-06-30 18:05:55] Selenium-Github: [13selenium] 15jleyba pushed 1 new commit to 06master: 02https://git.io/vopyF
+[2016-06-30 18:05:55] Selenium-Github: 13selenium/06master 1496ed95a 15Jason Leyba: [js] Fix proxy configuration for geckodriver...
+[2016-06-30 18:06:06] lalbright: Using the IDE (2.9.1) does anyone know if you can access the test case property "Title" from the suite?
+[2016-06-30 18:20:37] asasmita: Hi Guys, is it possible to run multiple instance of selenium python script with phantomjs? If I run 1 instance it is fine, but with multiple intance it cause problems. thx before :)
+[2016-06-30 18:44:23] dude-x: asasmita depends on the test runner
+[2016-06-30 18:44:30] dude-x: or how you generate the list of tests
+[2016-06-30 19:13:18] asasmita: dude-x : im just running it through shell calling the python script multiple times as background process
+[2016-06-30 19:13:47] dude-x: i see
+[2016-06-30 19:13:59] dude-x: that should work fine, so long as you distribute the tests in some way
+[2016-06-30 19:15:30] lalbright: Using the IDE (2.9.1) does anyone know if you can access the test case property "Title" from the suite?
+[2016-06-30 19:17:06] jimevans: lalbright: you've asked the same question at least three times. i can tell you not many in this channel are going to have much experience with or interest in selenium ide.
+[2016-06-30 19:18:03] wardevour: the IDE only works with Firefox, right?
+[2016-06-30 19:18:19] lukeis: wardevour: correct
+[2016-06-30 19:18:22] jimevans: selenium ide is a firefox extension yes.
+[2016-06-30 19:20:46] lukeis: there's non-zero amount of work to make the IDE work in Chrome, it's conceivable, just would take someone a decent amount of time
+[2016-06-30 19:21:13] lukeis: not sure what Edge's extension model looks like (will look like?)
+[2016-06-30 19:22:07] wardevour: Edge has a webdriver, right?
+[2016-06-30 19:22:07] lukeis: safari is also conceivable… but then again, time / motivation (I have none of either for IDE)
+[2016-06-30 19:22:11] lukeis: yes
+[2016-06-30 19:22:12] lalbright: Thanks Jim ... do you happen to know if there is an IDE specific IRC channel?
+[2016-06-30 19:22:22] jimevans: wardevour: yes, edge has a driver implementation.
+[2016-06-30 19:22:28] lukeis: lalbright: there is not
+[2016-06-30 19:22:30] jimevans: lalbright: nope. not that i know of.
+[2016-06-30 19:22:38] lalbright: ok, thx guys ... sorry
+[2016-06-30 19:22:50] lukeis: sorry it's not well supported by a community...
+[2016-06-30 19:23:23] jimevans: i find myself having the discussion of how poorly ide is regarded by the current core contributor community, and how i personally don't believe at all in record-playback.
+[2016-06-30 19:23:25] wardevour: lalbright, depending on what you're testing for, you probably want a way to test more than just Firefox
+[2016-06-30 19:23:31] wardevour: i was too late
+[2016-06-30 19:23:58] jimevans: i seem to be having that discussion a lot lately.
+[2016-06-30 19:24:36] wardevour: jimevans, well it seems awfully pointless to test only in Firefox
+[2016-06-30 19:25:57] jimevans: wardevour: you'd be surprised for how many people the snake oil of record-playback is extremely compelling. (look! i don't have to know how to code! i can get these done for super-cheap because i don't have to worry about paying people for their development knowledge).
+[2016-06-30 19:25:58] Tal_: companies seem to hire for ide only users too, i find that weird like, why go that route if you are going to have a team for it
+[2016-06-30 19:29:31] jleyba: I still don't know why IDE is part of Selenium
+[2016-06-30 19:29:47] jleyba: None of the core contributors care for it. If the community really wants it, let it live (or die) as a standalone project
+[2016-06-30 19:29:52] liuedx: if IDE is so good, why need webdriver?
+[2016-06-30 19:29:55] lukeis: there's a non-zero amount of users who demand it?
+[2016-06-30 19:30:09] wardevour: jimevans, seems strange anyone would use it with how many languages you can use the webdrivers with. Especially with how easy it was to install the node package and write in js, which I hate
+[2016-06-30 19:30:11] lukeis: liuedx: IDE is not so good ;)
+[2016-06-30 19:30:34] jleyba: wardevour, you're writing tests in js but hate js?
+[2016-06-30 19:30:49] liuedx: I never used IDE, starting of webdriver since my career
+[2016-06-30 19:31:35] jleyba: liuedx, IDE is from the Selenium 1.0 days. WebDriver support was added after the fact. If you don't use it, don't start using it
+[2016-06-30 19:31:36] wardevour: jleyba, I needed something easy for my peers to install and they're familiar with node. Id like to try out python, my self. pip is fricken awesome.
+[2016-06-30 19:32:38] liuedx: I am currently using webdriver with jave, I love it
+[2016-06-30 19:32:46] jleyba: wardevour, Ok. Fair warning: the target audience for the node bindings are developers comfortable with JS and asynchronous programming (last part is key)
+[2016-06-30 19:33:08] liuedx: anyone there is any benefit on top of it with python or other language like C# and PHP?
+[2016-06-30 19:33:18] wardevour: jleyba, lol yeah i noticed, spent a whole day reading about promises. Its kinda neat tho
+[2016-06-30 19:34:09] jimevans: liuedx: the various "official" language bindings for webdriver are mainly at parity. which you use boils down to pure personal preference.
+[2016-06-30 19:34:23] jimevans: note carefully that the project does not provide official php language bindings.
+[2016-06-30 19:40:50] Selenium-Github: [13selenium] 15lukeis pushed 1 new commit to 06leg-rc: 02https://git.io/vohfg
+[2016-06-30 19:40:50] Selenium-Github: 13selenium/06leg-rc 14b17dc0c 15Luke Inman-Semerau: change the htmlunit dependency for maven
+[2016-06-30 19:42:48] lucast: jimevans: sounds like ol' selbot could use an :ide command
+[2016-06-30 19:43:33] lukeis: PR's welcome
+[2016-06-30 19:43:41] lucast: just need the blanket statement
+[2016-06-30 19:52:09] github-bot: [13www.seleniumhq.org] 15lukeis pushed 1 new commit to 06master: 02https://git.io/vohUE
+[2016-06-30 19:52:10] github-bot: 13www.seleniumhq.org/06master 148057f57 15Luke Inman-Semerau: updating references for 2.53.1, updating chromedriver to 2.22
+[2016-06-30 20:12:24] wardevour: Can you find an element by link text using unicode? I have some links using font awesome icons for example.
+[2016-06-30 20:16:46] dude-x: wardevour what language?
+[2016-06-30 20:16:54] dude-x: selenium defaults to utf-8
+[2016-06-30 20:17:59] wardevour: the site's lang is en and charset is utf-8
+[2016-06-30 20:21:43] dude-x: that should work then
+[2016-06-30 20:21:47] wardevour: I'm going to try looking for link text == 'Checkout &#f178', which should be a long arrow pointing right.
+[2016-06-30 20:21:50] dude-x: wardevour what programming language?
+[2016-06-30 20:22:02] wardevour: dude-x, JavaScript
+[2016-06-30 20:22:13] dude-x: oh
+[2016-06-30 20:24:57] dude-x: wardevour i think link text should match the actual string and not the HTML representation of the string
+[2016-06-30 20:26:53] wardevour: dude-x, well I can't seem to copy paste the picture of the arrow. I had given up and used an id on another page, but I was hoping I didn't have to do that again.
+[2016-06-30 20:27:17] dude-x: find the element by regular css selector or xpath
+[2016-06-30 20:27:25] dude-x: print the .text of the element
+[2016-06-30 20:27:33] dude-x: use that string that javascript spits back
+[2016-06-30 20:27:50] dude-x: but honestly i don't have much experience programming in javascript, so i am not sure if you need to do other contortions
+[2016-06-30 20:30:10] wardevour: well I was using a ridiculously long css selector from the inspector and was hoping to just find by link text. It's no biggie, thanks anyway.
+[2016-06-30 20:36:28] jleyba: wardevour, what's the unicode for your arrow?
+[2016-06-30 20:41:04] wardevour: jleyba, f178
+[2016-06-30 20:41:50] wardevour: http://fontawesome.io/icon/long-arrow-right/
+[2016-06-30 20:44:07] jleyba: Are you rendering it the same way? <i class="fa fa-long-arrow-right">
+[2016-06-30 20:45:45] wardevour: yes, i tried looking for 'Checkout <i class="fa fa-long-arrow-right">' and 'Checkout '. I was going to try 'Checkout &#f178'
+[2016-06-30 20:47:15] jleyba: so the arrow is actually rendered in a pseudo element
+[2016-06-30 20:47:21] jleyba: .fa-long-arrow-right:before
+[2016-06-30 20:48:46] wardevour: So it shouldn't be included in the link's text?
+[2016-06-30 20:48:52] jleyba: It won't be, no
+[2016-06-30 20:50:34] wardevour: I bet my issue is with the stupid white space then. In the html its defined 'Checkout &nbsp;<i class="fa fa-long-arrow-right"></i>'
+[2016-06-30 20:50:58] jleyba: what's the container element?
+[2016-06-30 20:51:06] wardevour: <a></a>
+[2016-06-30 20:51:30] wardevour: i gave up and added an id already tho
+[2016-06-30 20:52:02] jleyba: :gist
+[2016-06-30 20:52:02] selbot2: Please paste >3 lines of text to https://gist.github.com
+[2016-06-30 20:53:20] wardevour: how much you want? just the whole anchor element?
+[2016-06-30 20:53:28] jleyba: sorry, was grabbing the link for myself
+[2016-06-30 20:53:36] wardevour: lol o ok
+[2016-06-30 21:01:31] vidplace7: Hey guys, anyone had luck using the chromedriver packaged for debian jessie? https://packages.debian.org/jessie/chromedriver
+[2016-06-30 21:01:42] jleyba: wardevour, https://gist.github.com/anonymous/463d9e4f10588...
+[2016-06-30 21:02:13] vidplace7: I just keep getting this:
+[2016-06-30 21:02:13] vidplace7: WebDriverException: Message: chrome not reachable
+[2016-06-30 21:02:13] vidplace7: (Driver info: chromedriver=2.21 (undefined),platform=Linux 4.4.14-moby x86_64)
+[2016-06-30 21:02:48] lucast: sure you have chrome installed?
+[2016-06-30 21:03:58] wardevour: jleyba, cool I'll give that a shot
+[2016-06-30 21:04:38] vidplace7: lucast: chromedriver in the jessie repo depends on chromium
+[2016-06-30 21:05:10] vidplace7: When it says "chrome is not reachable" is it talking generally, or saying that it specifically can't find the "chrome" binary file in the PATH
+[2016-06-30 21:05:20] jleyba: wardevour, see the docs on findElement. You can also pass a function that eventually produces a WebElement (if you need more complex logic)
+[2016-06-30 21:05:21] jleyba: http://seleniumhq.github.io/selenium/docs/api/j...
+[2016-06-30 21:07:37] wardevour: jleyba, thanks that ought to help me with a few different cases
+[2016-06-30 21:08:31] lucast: vidplace7 my guess is that it cant find the binary
+[2016-06-30 21:08:48] lucast: vidplace7 check https://sites.google.com/a/chromium.org/chromed... and try adding the path to chromium as a chromeoption
+[2016-06-30 21:09:00] lucast: 'Using a Chrome executable in a non-standard location'
+[2016-06-30 21:09:08] wardevour: vidplace7, have you checked if your chromedriver is in your $PATH?
+[2016-06-30 21:09:30] vidplace7: wardevour: yeah, I've made double sure it is :)
+[2016-06-30 21:14:49] wardevour: I was able to get it working on Ubuntu 14.04 by installing Chrome 51 with the .deb provided by Google and installing chromedriver 2.22 to /usr/local/bin
+[2016-06-30 21:17:08] wardevour: here is where i got the chromedriver: http://chromedriver.storage.googleapis.com/inde...
+[2016-06-30 21:22:21] vidplace7: lucast: I'm just gonna cheat and ln /usr/bin/chromium /usr/bin/chrome
+[2016-06-30 21:22:48] lucast: heh
+[2016-06-30 21:23:04] vidplace7: Tests are running in a docker container on travis, fuck it.
+[2016-06-30 21:27:38] wardevour: vidplace7, did you see there are Dockerfiles in the selenium git repos? https://github.com/SeleniumHQ/docker-selenium
+[2016-06-30 21:27:59] vidplace7: wardevour: Yeah, I actually JUST found that a few seconds ago
+[2016-06-30 21:28:09] vidplace7: Chrome doesn't like running in docker, of course it doesn't!
+[2016-06-30 21:28:51] wardevour: I'm not too familiar with Docker. I was thinking of using Selenium to get my feet wet
+[2016-06-30 21:30:15] lucast: vidplace7: i was able to run with chromium by passing the binary option
+[2016-06-30 21:31:39] lucast: add the experimental option of 'binary' with a value of the path to your chromium binary
+[2016-06-30 21:32:35] selbot2-commits: [13selbot2] 15lmtierney opened pull request #43: Add IDE, EdgeDriver, and Marionette commands (06master...06master) 02https://git.io/vohcD
+[2016-06-30 21:36:12] wardevour: Thanks for everyones help today, bye
+[2016-06-30 21:38:09] selbot2-commits: [13selbot2] 15lukeis closed pull request #26: Live factoid addition (06master...06live_factoid_addition) 02https://git.io/vohCX
+[2016-06-30 21:39:55] selbot2-commits: [13selbot2] 15lukeis closed pull request #38: adding `:cla <github-name>` :gift_heart: (06master...06cla) 02https://git.io/vI4MS
+[2016-06-30 21:39:55] selbot2: http://goo.gl/qC50R
+[2016-06-30 21:41:02] selbot2-commits: [13selbot2] 15lukeis pushed 1 new commit to 06master: 02https://git.io/vohWv
+[2016-06-30 21:41:03] selbot2-commits: 13selbot2/06master 14d165c5f 15Lucas Tierney: Add IDE, EdgeDriver, and Marionette commands (#43)...
+[2016-06-30 21:41:58] lukeis: :ide
+[2016-06-30 21:41:59] selbot2: Selenium IDE is no longer being maintained. You can ask a question, but most people here will be unable to help you. Instead, consider using WebDriver (http://www.seleniumhq.org/projects/webdriver/).
+[2016-06-30 21:42:03] lukeis: :edge
+[2016-06-30 21:42:03] selbot2: Download: https://developer.microsoft.com/en-us/microsoft... | Status: https://developer.microsoft.com/en-us/microsoft...
+[2016-06-30 21:42:06] lukeis: :gecko
+[2016-06-30 21:42:06] selbot2: Info: https://developer.mozilla.org/en-US/docs/Mozill... | Status: https://developer.mozilla.org/en-US/docs/Mozill...
+[2016-06-30 21:42:11] lukeis: +1
+[2016-06-30 21:43:06] lukeis: thanks lucast
+[2016-06-30 21:43:11] juangj: waiting until tomorrow to test that other command?
+[2016-06-30 21:43:17] lukeis: indeed
+[2016-06-30 21:43:46] lukeis: although i still will like using the yt command for it
+[2016-06-30 21:58:45] AutomatedTester: whats tomorrow?
+[2016-06-30 21:59:20] AutomatedTester: oh hawt... our autorelease stuff worked
+[2016-06-30 22:46:53] jasonrobot: Here's a question that I think the answer to is "no". Is it possible to do something like WebDriverWait.until(), but based off of a SearchContext rather than a WebDriver?
+[2016-06-30 22:48:19] jasonrobot: basically, I have some By objects, and I'm trying to reuse them. Maybe there's a better way to do that in the first place...
+[2016-06-30 22:49:15] jasonrobot: like having a locator for a container, then a locator for something within the container, without having to duplicate the whole string of the css selector for the container
+[2016-06-30 23:05:25] AutomatedTester: lukeis: #2401 we have a test for that
+[2016-06-30 23:05:26] selbot2: 03richardrl closed Selenium unable to deal with disappearing iFrames - https://github.com/SeleniumHQ/selenium/issues/2401 []
+[2016-06-30 23:05:38] lukeis: who's 'we'
+[2016-06-30 23:05:43] AutomatedTester: Selenium
+[2016-06-30 23:05:56] lukeis: i know we have tests for iframes...
+[2016-06-30 23:06:01] AutomatedTester: I wrote it and the original fix like 7 years ago
+[2016-06-30 23:06:09] AutomatedTester: we used to have a test for that
+[2016-06-30 23:06:23] lukeis: thus why they got my boilerplate of please provide a reproducible test case
+[2016-06-30 23:06:46] AutomatedTester: I would just replied... "Bitch... please..."
+[2016-06-30 23:06:54] AutomatedTester: but this is why I dont do triaging
+[2016-06-30 23:06:56] AutomatedTester: :P
+[2016-06-30 23:07:12] lukeis: was easier for me to click my bookmarklet and type less than i have to you about it already ;)
+[2016-06-30 23:07:37] AutomatedTester: :)
+[2016-06-30 23:10:41] lukeis: christ…. selenium ci looks like shit
+[2016-06-30 23:10:55] lukeis: :whobrokeit
+[2016-06-30 23:10:55] selbot2: simonstewart
+[2016-06-30 23:13:07] lukeis: juangj: can you get any of the log files in this workspace http://ci.seleniumhq.org:8080/job/Firefox%2045%... like buck-out? for me
+[2016-06-30 23:16:04] Selenium-Github: [13selenium] 15lukeis pushed 1 new commit to 06master: 02https://git.io/voh2o
+[2016-06-30 23:16:04] Selenium-Github: 13selenium/06master 1465facb1 15tommywo: Corrected link to buck fork (#2399)
+[2016-06-30 23:32:40] juangj: lukeis: where would you like them?
+[2016-06-30 23:32:55] lukeis: a gist?
+[2016-06-30 23:33:02] lukeis: or anything else easy for you
+[2016-06-30 23:33:14] juangj: how about i paste them into irc ;)
+[2016-06-30 23:33:16] lukeis: zip to a google file
+[2016-06-30 23:33:21] lukeis: :-P
+[2016-06-30 23:37:10] juangj: lukeis: https://gist.github.com/anonymous/bd20f242d7513...
+[2016-06-30 23:37:26] juangj: only took two tried to get the escaping right on my scp command!
+[2016-06-30 23:37:42] lukeis: juangj: nothing in a buck-out folder?
+[2016-06-30 23:38:09] juangj: no, sorry
+[2016-06-30 23:38:15] juangj: just 3 text files
+[2016-06-30 23:38:24] lukeis: oh.. hmm, where's the selenium folder?
+[2016-06-30 23:38:35] lukeis: like with the content from github
+[2016-06-30 23:39:08] lukeis: hmm, no rule implies the file system doesn't have it...
+[2016-06-30 23:39:12] lukeis: weird
+[2016-06-30 23:39:43] juangj: there *are* buck-out directories on disk, but i don't know which build they're for
+[2016-06-30 23:40:24] lukeis: there's no selenium-trunk folder in that workspace
+[2016-06-30 23:40:25] lukeis: ?
+[2016-06-30 23:40:35] lukeis: or selenium-trunk-r$svnrevision.tgz
+[2016-06-30 23:41:06] lukeis: where the revision is 96ed95a97405fa267eea09c4008cda9e7703e84d
+[2016-06-30 23:41:07] selbot2: 03jleyba about 6 hours ago - [js] Fix proxy configuration for geckodriver | https://github.com/SeleniumHQ/selenium/commit/9...
+[2016-06-30 23:42:27] juangj: ah, there's a selenium-trunk-r* file
+[2016-06-30 23:42:44] juangj: ... i wonder where this is being served from
+[2016-06-30 23:42:54] lukeis: from http://ci.seleniumhq.org/selenium-trunk-r96ed95...
+[2016-06-30 23:43:11] lukeis: but the node uses "jenkins-master" as the host name instead
+[2016-06-30 23:43:32] juangj: oh, i was trying port 8080, that explains that
+[2016-06-30 23:44:09] lukeis: looks sufficiently large enough to be the real deal...
+[2016-06-30 23:44:21] lukeis: are the nodes out of disk space?
+[2016-06-30 23:45:18] juangj: doesn't look like it
+[2016-06-30 23:45:58] lukeis: then i'm unsure why the tar extraction failed :-/
+[2016-06-30 23:47:08] lukeis: oh… "Deleting project workspace... " dammit
+[2016-06-30 23:47:28] lukeis: guess i'll just archive some of the logs first then!
+[2016-06-30 23:52:38] juangj: hm, /jenkins/workspace on the slaves is empty, except for a couple directories named "luke_test" "zzz_luke_testing"
+[2016-06-30 23:52:49] juangj: so i suppose it cleaned up after the build failed
+[2016-06-30 23:52:58] juangj: which is understandable but sort of annoying
+[2016-06-30 23:53:52] lukeis: you can delete those directories… they were my playground :)
