@@ -8,8 +8,10 @@ Line format matches SeleniumHQ/irc-logs:
 
     [YYYY-MM-DD HH:MM:SS] nick: message
 
-Times are UTC. Messages relayed from IRC by the Matrix bridge (bot
-B0VMC3LJK) are attributed to the IRC nick, not to the bot.
+Times are UTC. Messages relayed from IRC by the slack-irc bridge that ran on
+freenode from 2016 to 2021 are attributed to the IRC nick, not to the bot.
+The later Matrix bridge used a different bot id but sets `username` the same
+way, so it is attributed correctly without being special-cased.
 """
 
 import argparse
@@ -137,7 +139,6 @@ def reactions(msg, names):
 def collect(channel_dir, names):
     """Read every day file; return messages keyed by the day they belong on."""
     threads = defaultdict(list)   # thread_ts -> replies
-    parents = {}                  # thread_ts -> parent message
     standalone = []
 
     for path in sorted(os.listdir(channel_dir)):
@@ -159,12 +160,11 @@ def collect(channel_dir, names):
             if tts and msg.get("ts") != tts:
                 threads[tts].append(item)
             elif tts:
-                parents[tts] = item
                 item["thread_ts"] = tts
                 standalone.append(item)
             else:
                 standalone.append(item)
-    return standalone, threads, parents
+    return standalone, threads
 
 
 def month_dir(out_root, channel, day):
@@ -197,7 +197,7 @@ def line(item, indent=""):
 def build(channel, source_root, out_root):
     names = load_users(os.path.join(source_root, "users.json"))
     channel_dir = os.path.join(source_root, channel)
-    standalone, threads, parents = collect(channel_dir, names)
+    standalone, threads = collect(channel_dir, names)
 
     days = defaultdict(list)   # date -> list of (sort_key, rendered lines)
 
