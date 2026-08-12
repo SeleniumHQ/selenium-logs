@@ -1,0 +1,175 @@
+[2023-05-08 06:38:01] Parrot: Can i give sleep time in google webdriver when i have 100s of urls
+[2023-05-08 13:21:02] -> Deepak Gunasekaran replied in thread started 2023-05-03 08:15:51 (see 2023/05/03.txt)
+[2023-05-08 13:30:12] -> titusfortner replied in thread started 2023-05-03 08:15:51 (see 2023/05/03.txt)
+[2023-05-08 14:09:02] robin: Parrot- A better option would be explicit waits
+[2023-05-08 14:36:52] X Eng: Hey all, How do I ensure that the remote webdriver is running the correct drivers for selenium/standalone-chrome ?
+[2023-05-08 14:40:05] X Eng: Can I do someting like this srv=Service(ChromeDriverManager().install()) with webdriver.Remote ()
+[2023-05-08 16:51:07] diemol: @X Eng the docker images have matching drivers and browsers, no need to do that
+[2023-05-08 17:08:21] Vlad: Hi there.
+  | Is it possible to get the browser version by its binary?
+  | I run Chrome 98 binary with
+  | ```WebDriverManager.chromedriver().driverVersion("98").setup();```
+  | But if I don't set the version, then getting an error:
+  | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: This version of ChromeDriver only supports Chrome version 113
+  | Current browser version is 96.0.4664.174 with binary path C:\Users\...\AppData\Local\Microsoft\Teams\current\Teams.exe```
+    [2023-05-08 17:10:46] bonigarcia: Use the following instead:
+      | 
+      | ```WebDriverManager.chromedriver().browserVersion("98").setup();```
+    [2023-05-08 17:12:12] Vlad: the question is how to get this '98'
+    [2023-05-08 17:16:21] bonigarcia: It is possible using the method `browserVersionDetectionCommand()`  (see doc (https://bonigarcia.dev/webdrivermanager/#advanced-configuration))
+    [2023-05-08 17:16:24] bonigarcia: some examples:
+    [2023-05-08 17:16:25] bonigarcia: https://github.com/bonigarcia/webdrivermanager/blob/master/src/test/java/io/github/bonigarcia/wdm/test/chrome/ChromeBetaTest.java ChromeBetaTest.java (https://github.com/bonigarcia/webdrivermanager/blob/master/src/test/java/io/github/bonigarcia/wdm/test/chrome/ChromeBetaTest.java )
+    [2023-05-08 17:16:28] bonigarcia: https://github.com/bonigarcia/webdrivermanager/blob/master/src/test/java/io/github/bonigarcia/wdm/test/chrome/ChromeBetaWindowsTest.java ChromeBetaWindowsTest.java (https://github.com/bonigarcia/webdrivermanager/blob/master/src/test/java/io/github/bonigarcia/wdm/test/chrome/ChromeBetaWindowsTest.java )
+    [2023-05-08 17:33:13] Vlad: tried now
+      | ```WebDriverManager.chromedriver().browserVersionDetectionCommand(
+      |                     "cmd.exe /C wmic datafile where name=\"" +
+      |                             TEAMS_DESKTOP_CONFIG.browserBinary()+
+      |                             "\" get Version /value").setup();```
+      | got the same error as before :(
+    [2023-05-08 17:47:43] Vlad: ```wmic datafile where name="C:\\Users\\...\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe" get Version /value```
+      | gives me version of Teams, but not the version of Chrome inside it :slightly_smiling_face:
+    [2023-05-08 18:08:06] titusfortner: It only manages the driver, not the browser.
+      | We're hoping to get Boni to work on the built-in Selenium Manager so that it will manage the browser as well as the driver, just by setting the version in the Options class
+    [2023-05-08 18:13:38] Vlad: both
+      | ```WebDriverManager.chromedriver().browserVersion("98").setup();
+      | WebDriverManager.chromedriver().driverVersion("98").setup();```
+      | allows me to start Teams
+      | As I see in log error, selenium recognizes the version
+      | I can wrap the start into try-catch, parce version from the error, but would like to find a better solution
+    [2023-05-08 18:15:50] titusfortner: If you are using the latest version of Selenium, the built-in Selenium Manager might work for you:
+      | ```ChromeOptions options = new ChromeOptions();
+      | options.setBinary(new File("/path/to/browser"));
+      | ChromeDriver driver = new ChromeDriver(options);```
+    [2023-05-08 18:30:18] Vlad: Yes, this is almost the same as what I do to set binary
+      | I don't have troubles with it
+      | And this code also needs to know the version before starting.
+      | Is it possible to get the browser version before the error?
+    [2023-05-08 18:31:02] Vlad: Or at least get version as a separate string without parsing the error message
+    [2023-05-08 18:34:30] titusfortner: The above code should work if you:
+      | 1. Use Selenium 4.9.1
+      | 2. Don't use WebDriverManager,
+      | 3. Don't have `chromedriver` on `PATH`
+    [2023-05-08 18:34:53] titusfortner: It'll get the right driver for the version of Chrome passed in as the binary
+    [2023-05-08 18:42:32] Vlad: unfortunately, not working [file: file]
+    [2023-05-08 18:44:12] titusfortner: Is there another driver on the machine? If Selenium finds something already there, it won't manage the driver.
+    [2023-05-08 18:45:34] titusfortner: Oh, 4.9.1
+    [2023-05-08 18:45:53] titusfortner: If you use latest you can also get logs:
+      | ```        Logger.getLogger(SeleniumManager.class.getName()).setLevel(Level.FINEST);
+      |         Arrays.stream(Logger.getLogger("").getHandlers()).forEach(handler -> {handler.setLevel(Level.FINEST);});```
+    [2023-05-08 19:14:04] Vlad: ```May 08, 2023 3:12:02 PM org.openqa.selenium.manager.SeleniumManager getDriverPath
+      | INFO: Applicable driver not found; attempting to install with Selenium Manager (Beta)
+      | May 08, 2023 3:12:02 PM org.openqa.selenium.manager.SeleniumManager runCommand
+      | FINE: Executing Process: [C:\Users\VVELIC~1\AppData\Local\Temp\selenium-manager34844676272180014930125731098921607\selenium-manager.exe, --browser, chrome, --output, json, --browser-path, C:\Users\vvelichko\AppData\Local\Microsoft\Teams\current\Teams.exe, --debug]
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Using shell command to find out chrome version
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Running command: "wmic datafile where name='C:\\Users\\vvelichko\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe' get Version /value"
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Output: "\r\r\n\r\r\n\r"
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: The version of chrome cannot be detected. Trying with latest driver version
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Reading chromedriver version from https://chromedriver.storage.googleapis.com/LATEST_RELEASE
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Required driver: chromedriver 113.0.5672.63
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Running command: "chromedriver --version"
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Output: ""
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: chromedriver 113.0.5672.63 already in the cache
+      | May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager getDriverPath
+      | FINE: Using driver at location: C:\Users\vvelichko\.cache\selenium\chromedriver\win32\113.0.5672.63\chromedriver.exe
+      | SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+      | SLF4J: Defaulting to no-operation (NOP) logger implementation
+      | SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+      | Starting ChromeDriver 113.0.5672.63 (0e1a4471d5ae5bf128b1bd8f4d627c8cbd55f70c-refs/branch-heads/5672@{#912}) on port 21531
+      | Only local connections are allowed.
+      | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+      | ChromeDriver was started successfully.
+      | Exception in thread "main" org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: This version of ChromeDriver only supports Chrome version 113
+      | Current browser version is 96.0.4664.174 with binary path C:\Users\vvelichko\AppData\Local\Microsoft\Teams\current\Teams.exe 
+      | Host info: host: 'USC02-JJVYSQ3', ip: '10.194.164.131'
+      | Build info: version: '4.9.1', revision: 'eb2032df7f'
+      | System info: os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '17.0.7'
+      | Driver info: org.openqa.selenium.chrome.ChromeDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: chrome, goog:chromeOptions: {args: [--remote-allow-origins=*, --remote-debugging-port=1111], binary: C:\Users\vvelichko\AppData\..., extensions: [], windowTypes: [webview]}}]}]
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:136)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:94)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:68)
+      | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:165)
+      | 	at org.openqa.selenium.remote.service.DriverCommandExecutor.invokeExecute(DriverCommandExecutor.java:183)
+      | 	at org.openqa.selenium.remote.service.DriverCommandExecutor.execute(DriverCommandExecutor.java:158)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:543)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:229)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)
+      | 	at org.openqa.selenium.chromium.ChromiumDriver.<init>(ChromiumDriver.java:101)
+      | 	at org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:88)
+      | 	at org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:84)
+      | 	at org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:73)
+      | 	at org.example.Main.main(Main.java:22)```
+    [2023-05-08 19:29:20] titusfortner: Hmm, yeah, this is a bug:
+      | ```May 08, 2023 3:12:03 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Output: "\r\r\n\r\r\n\r"```
+    [2023-05-08 19:31:01] titusfortner: Of course you have passed in `Teams.exe`  instead of an expected browser.
+      | @bonigarcia is this another issue with escaping spaces?
+    [2023-05-08 19:31:04] Vlad: anyway it returns Teams version, not Chrome [file: file]
+    [2023-05-08 19:31:19] titusfortner: Right the driver recognizes it
+    [2023-05-08 19:31:47] titusfortner: but Selenium manager isn't getting the version of it so it can get the right version of the driver
+    [2023-05-08 19:33:37] bonigarcia: The current release of Selenium Manager is very sensitive to the path separator. We are going to improve that for upcoming releases, but so far, the correct way to specify the browser path in Windows is using double `\`
+      + :+1: titusfortner
+    [2023-05-08 19:33:52] bonigarcia: in this case, I think it is as follows:
+    [2023-05-08 19:34:05] bonigarcia: `C:\\Users\\vvelichko\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe`
+    [2023-05-08 19:35:40] titusfortner: That looks to be what he used, and he got: `"\r\r\n\r\r\n\r"`
+    [2023-05-08 19:39:32] bonigarcia: here I see simple quotes:
+      | 
+      | ```FINE: Executing Process: [C:\Users\VVELIC~1\AppData\Local\Temp\selenium-manager34844676272180014930125731098921607\selenium-manager.exe, --browser, chrome, --output, json, --browser-path, C:\Users\vvelichko\AppData\Local\Microsoft\Teams\current\Teams.exe, --debug]```
+    [2023-05-08 19:40:20] bonigarcia: In Java it should be `\\\\`
+    [2023-05-08 19:41:11] bonigarcia: also for the value of `LOCALAPPDATA`
+    [2023-05-08 19:42:22] titusfortner: This looks like what Ruby had to fix last version. Do we need to do some substitution in Java bindings, or will the fixes to Selenium Manager address this?
+    [2023-05-08 19:42:35] titusfortner: @diemol did we update Selenium Manager with 4.9.1 release?
+    [2023-05-08 19:43:31] bonigarcia: I think the best is that Selenium Manager manages the path separator
+      + :+1: titusfortner
+    [2023-05-08 19:43:47] Vlad: [file: file]
+    [2023-05-08 20:38:35] bonigarcia: That last command seems correct, so I don’t know what’s the problem, sorry
+      + :+1: Vlad
+    [2023-05-12 10:33:45] diemol: @titusfortner no
+    [2023-05-12 10:33:51] diemol: but will do that for 4.10.0
+[2023-05-08 17:17:23] elgatov: is there a way to use chrome devtool's `monitorEvents` in selenium? i am investigating the `DevToolsSession` but have no idea which `ICommand`there are
+[2023-05-08 17:17:37] elgatov: also, the API docs for dotnet redirect to an empty page
+[2023-05-08 18:11:37] diemol: Link?
+[2023-05-08 18:12:24] diemol: @elgatov https://www.selenium.dev/selenium/docs/api/dotnet/api/index.html (https://www.selenium.dev/selenium/docs/api/dotnet/api/index.html)
+[2023-05-08 18:12:36] diemol: Open the hamburger menu
+[2023-05-08 18:13:16] diemol: Thanks to @Nikolay Borisenko we have api docs again. They need refinement but they are there.
+  + :tada: titusfortner, Luis Correia
+[2023-05-08 18:14:20] elgatov: @diemol for some reason, coming from the documentation link, it does not load the list on the left [file: file]
+[2023-05-08 18:14:48] elgatov: from https://www.selenium.dev/downloads/ > https://goo.gl/uutZjZ (that is the url listed) Downloads
+[2023-05-08 18:17:07] titusfortner: Good catch
+[2023-05-08 18:17:59] diemol: Yes, click on the hamburger menu
+[2023-05-08 18:18:13] diemol: Click on api documentation
+[2023-05-08 18:19:41] elgatov: @diemol, oh i see
+[2023-05-08 18:20:12] elgatov: ok, it works, i just did not expect it to work like that
+[2023-05-08 18:20:18] titusfortner: @diemol we should move the docs to `dotnet/index.html` though
+[2023-05-08 18:20:47] titusfortner: We don't need "articles"
+[2023-05-08 18:20:54] titusfortner: (imo)
+[2023-05-08 18:23:21] diemol: I know. But we have api docs now, which is better than before. Again, we just need to iterate and refine.
+  + :100: titusfortner
+[2023-05-08 18:25:08] titusfortner: Yup, not disparaging it :slightly_smiling_face:
+[2023-05-08 18:37:01] elgatov: regarding the `monitorEvents` thing, is it possible?
+[2023-05-08 18:42:24] jimevans: @elgatov What are you referring to when you say `monitorEvents`?
+[2023-05-08 18:52:06] elgatov: the devtools command: https://briangrinstead.com/blog/chrome-developer-tools-monitorevents/ Chrome Developer Tools - monitorEvents - Brian Grinstead
+[2023-05-08 19:03:06] jimevans: @elgatov To answer the questions (1) "Is it possible?" and (2) "How do I do it?" the answer is another question: How does the DevTools Console accomplish it? If you can figure out how that is done, you can probably recreate that using the CDP integration. I have no idea how the DevTools Console does it though.
+[2023-05-08 19:34:51] Nikolay Borisenko: @elgatov please post the issue about empty page. @diemol I also think we should remove `articles` at all and generate only api docs because, most likely, main docs are available on selenium.dev (http://selenium.dev) (and we don't plan to create C# specific articles?).
+  + :+1: diemol
+[2023-05-08 19:40:07] knarph: Question (since I've been struggling a bit to find a definite answer): Is it possible to mock/stub network request responses in Selenium 4 the same way as in Cypress?
+[2023-05-08 19:40:09] elgatov: @jimevans i believe the code for monitorEvents is in https://source.chromium.org/chromium/chromium/src/+/refs/heads/main:third_party/blink/[…]0d24aaa54727dc0a8bc4b159ccdf80d3f5d8d;l=607?q=monitorevents (https://source.chromium.org/chromium/chromium/src/+/refs/heads/main:third_party/blink/renderer/core/inspector/thread_debugger_common_impl.cc;drc=e0e0d24aaa54727dc0a8bc4b159ccdf80d3f5d8d;l=607?q=monitorevents):
+  | 
+  | ```if (enabled)
+  |       event_target->addEventListener(AtomicString(types[i]), event_listener);``` Search and explore code
+[2023-05-08 19:49:00] elgatov: @Nikolay Borisenko https://github.com/SeleniumHQ/selenium/issues/12009 #12009 [:bug: Bug]: C# API Docs link does not redirect to the API Docs homepage
+  + :+1: Nikolay Borisenko
+[2023-05-08 22:58:41] Jessica Lee: Anyone here using TestRail for test case management ?
+    [2023-05-09 00:37:09] Nicolas: shoot
+    [2023-05-09 02:03:01] Vlad: not for management, just for reporting to TR
+    [2023-05-09 02:16:34] Nicolas: what do you mean by TR actually ?
+    [2023-05-09 02:17:30] Nicolas: shoot your question please

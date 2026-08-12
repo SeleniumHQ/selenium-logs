@@ -1,0 +1,69 @@
+[2024-03-21 03:26:08] -> Scott Babcock replied in thread started 2024-03-19 18:42:23 (see 2024/03/19.txt)
+[2024-03-21 13:50:07] simonstewart: Two small things:
+  | 
+  | 1. I guess we don’t want anyone who does a `bazel build py/...` to upload a new version of the Python bindings to Pypi?
+  | 2. Uploading (and downloading) during a `build` is poor form as it breaks hermeticity. The Bazel Way is to generate a script which you can then `bazel run`
+  | Context is this target in the python tree (https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel#L18-L27)
+[2024-03-21 13:53:12] diemol: Oh, so that would do a release, right… @titusfortner did you see this by chance?
+[2024-03-21 13:54:56] titusfortner: It does require 2FA still
+[2024-03-21 13:55:04] titusfortner: but yeah, I guess that's not the right way to do it :smile:
+[2024-03-21 13:55:12] titusfortner: Tell me how to change it
+[2024-03-21 13:55:36] titusfortner: I was just happy I figured out how to get something to work
+[2024-03-21 13:56:45] titusfortner: The thing I was trying to workaround was making it so we didn't need to install pip or twine
+[2024-03-21 14:00:01] simonstewart: We can just write a py_bibary to do the work.
+[2024-03-21 14:00:08] simonstewart: I’ll have a bash at it.
+[2024-03-21 14:00:52] titusfortner: thanks. I was a little over my head with what I was doing :joy:
+[2024-03-21 14:06:00] simonstewart: NP :slightly_smiling_face:
+[2024-03-21 14:07:03] simonstewart: I’ve pushed a quick fix. Now for a proper one
+  + :tada: titusfortner
+[2024-03-21 14:14:35] simonstewart: Proper fix is in
+    [2024-03-21 14:16:01] simonstewart: Which is this (https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel#L13-L31). Basically we build a python binary which we can execute when we want to BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel )
+[2024-03-21 14:14:48] simonstewart: @titusfortner, what do I need to modify so that the publishing happens as we expect?
+[2024-03-21 14:18:02] titusfortner: I'm wrapping things with Rake:
+  | https://github.com/SeleniumHQ/selenium/blob/trunk/Rakefile#L549-L553 Rakefile (https://github.com/SeleniumHQ/selenium/blob/trunk/Rakefile )
+[2024-03-21 14:19:12] titusfortner: Is that what you mean?
+[2024-03-21 14:19:45] simonstewart: That’s the bit
+  + :+1: titusfortner
+[2024-03-21 14:20:02] simonstewart: I’ll fix that now
+  + :pray: titusfortner
+[2024-03-21 14:21:10] simonstewart: Done
+[2024-03-21 15:25:14] titusfortner: @simonstewart does it still make sense for  `--stamp` to be an argument of  `bazel run //py:selenium-release` ?
+[2024-03-21 15:26:29] titusfortner: Does run still build the dependencies?
+[2024-03-21 15:26:40] simonstewart: Yeah. When you do a release `--stamp` should be a flag you use
+[2024-03-21 15:27:11] simonstewart: `run` is a superset of `build`. It’ll do everything `build` does, but will then execute the executable that’s produced
+  + :+1: titusfortner
+[2024-03-21 15:28:23] titusfortner: Oh, it's the `py_build` rule that's doing the work I was looking inside for dependencies
+[2024-03-21 15:31:22] simonstewart: Yeah, the `py_binary` is doing the work
+[2024-03-21 15:32:36] titusfortner: That's what I meant
+[2024-03-21 15:32:36] titusfortner: :joy:
+[2024-03-21 15:37:05] simonstewart: And it’s all using the hermetic toolchains and python deps from the bazel build. No need to install anything
+  + :white_check_mark: Prachi Tiwari
+[2024-03-21 15:37:23] simonstewart: (You might want to make sure it works, because I hacked it together without being able to actually test it)
+  + :+1: titusfortner
+[2024-03-21 15:51:34] titusfortner: My plan was to record doing the next release to show off the added automation.
+  | That plan was to do that this week, but life is conspiring against me this month.
+    [2024-03-22 03:35:11] Krishnan: I think I remember seeing @diemol do a LinkedIn event which showed the release being done
+      | 
+      | https://www.linkedin.com/events/seleniumjava4-5-1-release6988173376909418496/comments/
+      | 
+      | Are you planning something similar to this ? Selenium Java 4.5.1 - Release | LinkedIn
+[2024-03-21 15:58:47] simonstewart: One day is better than never
+[2024-03-21 15:58:53] simonstewart: You’ll get there
+[2024-03-21 16:04:04] MichaelMintz: I'm planning a new Selenium video.
+  | My last one from a few months ago picked up over 13K views and over 500 likes on YouTube.
+[2024-03-21 16:09:39] simonstewart: Nice stats
+  + :green_heart: MichaelMintz
+[2024-03-21 16:12:14] simonstewart: Riddle me this. If we have `N` language bindings and `M` browsers, do we need to run `MN` tests (all bindings, all tests) or `M+N` (all bindings with one browser, all browsers with one binding)? With the obvious caveat that there are some inescapable tests that need to be run for all browsers for all bindings (eg. checking that we can start a session)
+[2024-03-21 16:13:18] simonstewart: Given that we now use `bazel` for the builds, I’m tempted to remove the `DevMode` support class.
+[2024-03-21 16:25:13] simonstewart: Getting close (https://gypsum.cluster.engflow.com/invocations/default/ee8226de-014e-46dd-83f1-caa1306901c0#targets) to landing Bazel 7 (without `bzlmod` enabled) in the repo
+  + :raised_hands: MichaelMintz, diemol, p0deje, Puja Jagani
+[2024-03-21 16:26:03] MichaelMintz: Video stats if people were wondering on exact numbers: [file: file]
+[2024-03-21 16:37:45] titusfortner: Ok, this is pretty cool: https://www.youtube.com/watch?v=wQRGpWX3fsk WebdriverIO Tutorials: Snapshot Testing
+[2024-03-21 16:38:00] titusfortner: nice job @Wim Selles!
+[2024-03-21 19:57:41] titusfortner: I finally figured out how to filter out pages in our Algolia searches in our website. It looks like we are indexing *all of `https://www.selenium.dev/selenium/docs/api/**` does anyone think there is an advantage to including all the api docs? I think it's going to make it harder to find things, and we may even be exceeding the maximum allowed for our free OSS plan
+[2024-03-21 20:33:51] titusfortner: Ok, excluded a bunch of things (including the legacy section), so the site search should now be based on the right documentation; down to 584 docs (mostly blog posts and docs)
+[2024-03-21 20:35:06] titusfortner: (and maybe we don't need to search all the blog posts?) Either way we shouldn't be hitting any limits any more, and results should be more accurate
+[2024-03-21 22:58:36] diemol: Is there any reason why we don’t want to merge this?
+  | https://github.com/SeleniumHQ/selenium/pull/13430 #13430 [atoms] use css locators in dom.js
+[2024-03-21 23:27:35] titusfortner: Let's do it and see if anyone complains :joy:
+    [2024-03-22 05:31:22] diemol: That’s the attitude!

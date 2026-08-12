@@ -1,0 +1,67 @@
+[2022-04-22 10:10:18] diemol: Lint in Ruby is failing
+  | https://github.com/SeleniumHQ/selenium/runs/6126410801?check_suite_focus=true
+  | I tried to run it locally but I have Ruby 2.6
+  | and I tried to install Ruby 3 but somehow when I run `bazel run //rb:lint` still uses `/usr/bin/ruby`
+[2022-04-22 13:31:47] titusfortner: I'll take a look, but:
+  | brew install rbenv
+  | rbenv install 3.1
+  | rbenv local 3.1
+    [2022-04-27 09:53:53] diemol: Do I still need to do something else? I still get
+      | ```[DEPRECATED] The --binstubs option will be removed in favor of `bundle binstubs`
+      | Bundler found conflicting requirements for the Ruby version:
+      |   In Gemfile:
+      |     Ruby
+      | 
+      |     selenium-webdriver was resolved to 4.1.0, which depends on
+      |       Ruby (>= 2.7)```
+    [2022-04-27 09:56:35] diemol: I wanted to build and release the gem for devtools
+    [2022-04-27 09:59:15] diemol: ```ruby --version
+      | ruby 3.1.2p20 (2022-04-12 revision 4491bb740a) [arm64-darwin21]```
+    [2022-04-27 12:38:25] titusfortner: Use rbenv
+    [2022-04-27 12:38:52] titusfortner: rbenv local
+    [2022-04-27 12:38:59] titusfortner: Tells you which ruby is used
+    [2022-04-27 12:54:15] diemol: I get this
+      | ``` rbenv local
+      | 3.1.0```
+    [2022-04-27 13:48:02] titusfortner: Hmm, did I not update devtools gemspec
+    [2022-04-27 13:49:23] titusfortner: No, it's updated
+    [2022-04-27 13:52:52] titusfortner: Go to rb/
+      | Delete gemfile.lock
+      | Rbenv local 3.1
+      | Bundle update
+      | cd ../
+      | bazel build //rb:selenium-devtools
+    [2022-04-28 07:47:39] diemol: Just seeing this, let me try
+    [2022-04-28 08:54:46] diemol: hm
+    [2022-04-28 08:55:03] diemol: I do not have a gemfile.lock in ny `rb` directory :thinking_face:
+    [2022-04-28 22:22:13] titusfortner: Let's pair in the morning
+    [2022-04-29 08:40:09] diemol: sounds good, thank you
+    [2022-04-29 12:53:05] titusfortner: Well, my laptop is completely dead and I don't have a charger (long story) so not as easy to pair. The lock file shows up when you do a bundle install if it's not there, just do bundle install or bundle update
+    [2022-04-29 13:18:18] diemol: I assumed I had to do `bundle install` but I also guessed I had to do something with bazel first
+    [2022-04-29 13:18:39] diemol: let me try that in a moment, I am doing something for next week's workwhop
+    [2022-04-29 13:27:33] titusfortner: I don't think you should need to do this, but need to figure out where the error is coming from
+    [2022-05-04 12:07:35] diemol: I was trying this again after doing `bundle install` in the `rb` directory but still getting the error
+    [2022-05-04 12:08:00] diemol: Somehow bazel picks the binary from the system
+    [2022-05-04 12:33:54] diemol: good and bad news
+    [2022-05-04 12:34:05] diemol: the bad news are:
+      | `gem owner selenium-devtools --add diemol@gmail.com`
+    [2022-05-04 12:34:11] diemol: I am not able to push the gem
+    [2022-05-04 12:34:44] diemol: good news are, if I do
+      | `rules_ruby_select_sdk(version = "3.0.2")`
+      | in `WORKSPACE` a ruby env is created and then I can generate them
+    [2022-05-04 12:35:31] diemol: should I push that change to the file?
+      | and also, can you please add me to the gem?
+    [2022-05-04 16:47:45] titusfortner: Huh, weird, wonder what it wasn't liking
+[2022-04-22 14:20:07] titusfortner: Yeah I recently fixed linter and set it to auto-update error codes which probably a mistake
+[2022-04-22 16:51:30] titusfortner: @diemol
+  | https://github.com/SeleniumHQ/docker-selenium/issues/1507
+  | What does Grid do to manage requests that exceed the available sessions? #1507 [:bug: Bug]: org.openqa.selenium.json.JsonException: Expected to read a START_MAP but instead have: END. Last 0 characters read: (https://github.com/SeleniumHQ/docker-selenium/issues/1507)
+[2022-04-22 16:53:49] titusfortner: Sauce uses have seen the same error before when we send the redirect command at the 45 second mark (what Sauce does to prevent the http client from doing a read timeout)
+[2022-04-22 16:54:43] titusfortner: Simon did something to fix this before he left, but I don't think it was the full fix
+[2022-04-22 21:23:10] diemol: the redirect thing was fixed in 4.1.2 I think
+  | the http was not following redirects, and was an issue with a Sauce customer
+[2022-04-22 21:24:14] diemol: to answer the question, when requests exceed the available slots they stay in the queue until they get processed or until they timeout (5 minutes is the timeout, I think)
+[2022-04-22 21:29:56] titusfortner: so grid doesn't do any fancy redirects
+[2022-04-22 21:42:48] diemol: no, only uses timeouts
+  | those redirects are only happening in Sauce
+[2022-04-22 21:43:11] titusfortner: ah, was hoping might both be the same issue :smile:

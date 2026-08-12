@@ -1,0 +1,47 @@
+[2024-09-10 00:21:22] -> Scott Babcock replied in thread started 2024-09-04 09:37:37 (see 2024/09/04.txt)
+[2024-09-10 10:49:54] -> Nikolay Borisenko replied in thread started 2024-09-09 15:39:14 (see 2024/09/09.txt)
+[2024-09-10 11:00:42] -> harsha509 replied in thread started 2024-09-09 15:39:14 (see 2024/09/09.txt)
+[2024-09-10 16:08:18] Nikolay Borisenko: Do we need so detailed BiDi code examples? https://www.selenium.dev/documentation/webdriver/bidi/w3c/browsing_context/ Looks like unit tests instead of use cases...
+    [2024-09-10 17:20:10] Philip Becker: I think they are used as unit tests aren't they?
+    [2024-09-10 18:03:50] Nikolay Borisenko: I guess it is examples
+    [2024-09-10 18:04:35] Philip Becker: I'm saying they're both, I thought. I thought the examples run nightly
+[2024-09-10 18:37:54] -> Scott Babcock replied in thread started 2024-09-04 09:37:37 (see 2024/09/04.txt)
+[2024-09-10 18:56:07] Nikolay Borisenko: BiDi common question: we have an issue that event handlers are invoked in background and in unpredictable way:
+  | ```        try (BrowsingContextInspector inspector = new BrowsingContextInspector(driver)) {
+  |             CompletableFuture<NavigationInfo> future = new CompletableFuture<>();
+  |             inspector.onNavigationStarted(future::complete);
+  | 
+  |             BrowsingContext context = new BrowsingContext(driver, driver.getWindowHandle());
+  |             context.navigate("https://www.selenium.dev/selenium/web/bidi/logEntryAdded.html", ReadinessState.COMPLETE);
+  | 
+  |             NavigationInfo navigationInfo = future.get(5, TimeUnit.SECONDS);```
+  | This is why we require from user to introduce any kind of synchronization, like wait until my event handler is invoked at least once.
+  | 
+  | The same for .net:
+  | ```        var browsingContext = await driver.AsBidirectionalContextAsync();
+  | 
+  |         TaskCompletionSource<NavigationInfo> tcs = new();
+  | 
+  |         await browsingContext.OnNavigationStartedAsync(tcs.SetResult);
+  | 
+  |         await browsingContext.NavigateAsync("https://www.selenium.dev/selenium/web/bidi/logEntryAdded.html", new() { Wait = ReadinessState.Complete });
+  | 
+  |         var info = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));```
+  | It might become as a problem. Did somebody think how to resolve it?
+  | 
+  | My current thoughts: I believe there are 2 types of events: 1. produced by command, 2. produced by external action. If the event is produced by command (like in case above `context.navigate(...)`), then we can block command until event handler completes execution.
+    [2024-09-10 19:13:29] Nikolay Borisenko: @jimevans I recall you introduced in your library kind of `how events are dispatched` . Do you know some insights or can advice here?
+    [2024-09-10 19:38:34] jimevans: @Nikolay Borisenko As you've done here, I introduced a version of the Observer pattern (https://en.wikipedia.org/wiki/Observer_pattern) instead of using .NET events. I see events and commands as being entirely separate, with no bearing on one another. Consider the case where there is a `<meta>` tag which refreshes the page, or a JavaScript function that runs using `setTimeout` that calls `window.location.href=<something>`. Both of those scenarios should fire navigation events _without_ the execution of the explicit `browsingContext.navigate` command.
+      | 
+      | If the user decides to subscribe to an event, and needs to wait until that event has been raised for whatever reason, then they'll need to provide a synchronization mechanism. I _do_ have a facility of my Observer pattern implementation that allows the handler to run asynchronously, to enable the scenario where one needs to send a command from  (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs#L322)_within (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs#L322)_ an event handler (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs#L322), and to enable the "long-running event" scenario (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs#L265). See the sample code linked to for more details. DemoScenarios.cs (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs ) DemoScenarios.cs (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs )
+      + :heavy_plus_sign: Puja Jagani
+    [2024-09-10 19:54:22] Nikolay Borisenko: yeah, thx, kind of block or not. Then the question can be simplified: do we know well-known events that should block? (just to help user to not introduce sync mechanism for events)
+    [2024-09-10 19:56:24] Nikolay Borisenko: (for sure the default blocking mechanism can be changed by user)
+    [2024-09-10 19:57:38] Nikolay Borisenko: I see only one case: network interception
+    [2024-09-10 19:59:40] Nikolay Borisenko: in Playwright this case has dedicated method:
+      | ```driver.RouteAsync("**/api/something", async r => await r.ContinueAsync())```
+    [2024-09-11 04:20:26] Puja Jagani: I agree with Jim regarding events and commands as being  separate and not relying on each other. For Network interception the syncing will be done in the high-level APIs methods/event handlers (https://github.com/SeleniumHQ/selenium/issues/13993). Rest is upto the user how they would like to use it. #13993 [:rocket: Feature]: Implement high level BiDi network commands
+    [2024-09-12 19:07:36] Nikolay Borisenko: Playwrith has methods like `RunAndWait(...)` , pretty useful use case.
+    [2024-09-12 19:08:15] Nikolay Borisenko: kinda run navigation and wait specific network request
+    [2024-09-12 19:08:59] Nikolay Borisenko: *Playwright
+    [2024-09-12 20:16:50] Nikolay Borisenko: OK, getting feedback and experience

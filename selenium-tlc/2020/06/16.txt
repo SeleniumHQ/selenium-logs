@@ -1,0 +1,83 @@
+[2020-06-16 07:16:46] rajendra: @diemol this is the first PR that adds some commits from #8403 (cherry-picked)
+  | https://github.com/SeleniumHQ/selenium/pull/8426
+[2020-06-16 07:17:21] rajendra: Do you mind taking a look and merge if all looks good? :bow:
+[2020-06-16 07:24:04] rajendra: I am able to compile, ran tests on Distributor, config, looks fine.
+[2020-06-16 07:26:04] Dharin: Hi, anyone idea about how i can build iedriver
+[2020-06-16 07:31:16] rajendra: Umm, never tried :thinking_face:
+[2020-06-16 07:31:30] rajendra: Where is the repo? Can you share a link?
+[2020-06-16 07:32:17] Dharin: https://github.com/SeleniumHQ/selenium/tree/master/cpp
+[2020-06-16 07:33:11] rajendra: Ow. Should add docs…
+[2020-06-16 08:15:49] Dharin: Hey @rajendra, @AutomatedTester can you please point me to an end to end test from user to driver
+[2020-06-16 08:15:56] Dharin: via selenium
+[2020-06-16 08:23:20] AutomatedTester: @Dharin ` bazel test //py:test-firefox-test/selenium/webdriver/common/executing_async_javascript_tests.py`
+[2020-06-16 08:23:39] AutomatedTester: with geckodriver in your `PATH`
+[2020-06-16 08:23:45] Dharin: Awesome, thank you very much
+[2020-06-16 08:23:59] AutomatedTester: @Dharin or do you need selenium server involved?
+[2020-06-16 08:24:22] Dharin: Yeah need selenium server
+[2020-06-16 08:25:23] AutomatedTester: I haven't done it in a long time but swap firefox for remote in the command above
+[2020-06-16 08:26:21] Dharin: trying
+[2020-06-16 08:26:54] AutomatedTester: it will still try use firefox but via the server
+[2020-06-16 08:29:47] Dharin: also it seems test is missing for `W3CHttpCommandCodec`
+[2020-06-16 08:42:27] AutomatedTester: argh... that face where you go down one rabbit hole and find other issues
+[2020-06-16 09:10:09] Dharin: yeah :stuck_out_tongue:
+[2020-06-16 09:35:14] rajendra: I think I just figured out how the memoizing config class would fit in :tada:  :parrot:
+[2020-06-16 10:34:34] diemol: I'll have a look @rajendra, thank you
+  + :+1: rajendra
+[2020-06-16 12:04:56] rajendra: https://travis-ci.com/github/SeleniumHQ/selenium/jobs/349637742#L564 this failure in my PR #8426 is related to my code, I am checking why its failing and working on a fix
+    [2020-06-16 12:25:13] AutomatedTester: why are they related?
+    [2020-06-16 12:26:11] rajendra: In the stack trace
+      | ```java.lang.IllegalArgumentException: Unable to find class: org.openqa.selenium.grid.distributor.remote.RemoteDistributor
+      | 	at org.openqa.selenium.grid.config.Config.getClass(Config.java:68)
+      | 	at org.openqa.selenium.grid.distributor.config.DistributorOptions.getDistributor(DistributorOptions.java:79)
+      | 	at org.openqa.selenium.grid.distributor.httpd.DistributorServer.execute(DistributorServer.java:92)
+      | 	at org.openqa.selenium.grid.TemplateGridCommand.lambda$configure$2(TemplateGridCommand.java:97)
+      | 	at org.openqa.selenium.grid.router.DistributedCdpTest.ensureBasicFunctionality(DistributedCdpTest.java:92)
+      | 	... 25 trimmed
+      | Caused by: java.lang.ClassNotFoundException: org.openqa.selenium.grid.distributor.remote.RemoteDistributor
+      | 	at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:602)
+      | 	at java.base/jdk.internal.loader.ClassLoaders$AppClassLoader.loadClass(ClassLoaders.java:178)
+      | 	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:522)
+      | 	at java.base/java.lang.Class.forName0(Native Method)
+      | 	at java.base/java.lang.Class.forName(Class.java:340)
+      | 	at org.openqa.selenium.grid.config.Config.getClass(Config.java:50)```
+      | It mentioned some lines that I have touched.
+    [2020-06-16 12:26:39] rajendra: When I tried the same test with master, the test was able to pass through, locally.
+    [2020-06-16 12:27:30] AutomatedTester: oh yea, I see now
+    [2020-06-16 12:28:31] rajendra: This is the test that I am trying
+      | `bazel test java/server/test/org/openqa/selenium/grid/router:DistributedCdpTest-chrome`
+    [2020-06-16 12:34:13] AutomatedTester: does it work locally for you?
+    [2020-06-16 12:34:29] AutomatedTester: There were other failures with CDP in that run so wonder if they are related
+    [2020-06-16 12:35:38] rajendra: In my branch, I am getting the same stack trace
+    [2020-06-16 12:35:55] AutomatedTester: ahh in that case it totally your fault :P
+    [2020-06-16 12:36:04] rajendra: In master, it fails for a different reason, but I am able to execute some tests, chrome pops out, etc.
+    [2020-06-16 12:36:46] rajendra: Yeah, I am tracking back, comparing which Distributor is created in master in the that test.
+    [2020-06-16 13:08:07] rajendra: DistributorServer.java (https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/grid/distributor/httpd/DistributorServer.java) needs `LocalDistributor` and RouterServer.java (https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/grid/router/httpd/RouterServer.java) needs `RemoteDistributor`.
+      | Earlier, the `getDistributor` method returned whatever was needed or else defaulted to `Remote` and I used the same method in both places.
+      | 
+      | I changed this but still I get the same error
+    [2020-06-16 14:46:44] rajendra: @AutomatedTester I fixed it!
+      | So it turns out, the `getClass` method is not able to find the `RemoteDistributor` class :disappointed:
+    [2020-06-16 14:47:04] AutomatedTester: doh
+    [2020-06-16 14:47:16] rajendra: `getClass` works well with other components (think `SessionMap`s)
+      | I would iterate on this with Simon, when he is back
+    [2020-06-16 14:48:27] AutomatedTester: so is it good enough for the code refactor?
+    [2020-06-16 14:50:48] rajendra: Yes, earlier we had no way to pick a specific implementation of a `Distributor`
+      | We defaulted to Remote one every-time.
+      | On the contrary, we had a way to pick `SessionMap` implementation of our choice (redisbacked, jdbcbacked etc)
+      | 
+      | Now, that we are moving towards adding different distributors, this refactor is needed.
+    [2020-06-16 14:51:40] rajendra: This refactor adds the same method used by `SessionMap` to the `Config` so that it can be used wherever needed
+    [2020-06-16 14:52:00] rajendra: It is added in a generic form now.
+    [2020-06-16 14:54:05] AutomatedTester: I will watch Travis and if it's green I will merge
+    [2020-06-16 14:54:15] rajendra: Cool
+    [2020-06-16 14:54:40] rajendra: I am online a bit more today, will keep a watch…
+    [2020-06-16 14:57:05] rajendra: The other failures in the same job are non-grid files, seems unrelated,
+    [2020-06-16 15:46:39] rajendra: @AutomatedTester - Do you think this is related failure? - https://travis-ci.com/github/SeleniumHQ/selenium/jobs/349779359#L397 :thinking_face:
+      | 
+      | This is the line that is causing it
+      | `DevTools devTools = ((HasDevTools) driver).getDevTools()`
+      | 
+      | I see it is failing in other PRs too, for example: 8424 (https://github.com/SeleniumHQ/selenium/pull/8424)
+    [2020-06-16 15:47:18] rajendra: I don’t think this is related, but would request you to take a look too.
+[2020-06-16 15:58:10] -> rajendra replied in thread started 2020-06-15 12:31:42 (see 2020/06/15.txt)
+[2020-06-16 15:59:29] -> rajendra replied in thread started 2020-06-15 09:09:37 (see 2020/06/15.txt)

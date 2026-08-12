@@ -1,0 +1,233 @@
+[2026-03-16 10:43:14] -> diemol replied in thread started 2026-03-15 19:15:16 (see 2026/03/15.txt)
+[2026-03-16 12:40:41] AutomatedTester: How do I recreate this lint failure locally? I ran `./go node:format` but it's not failing for me locally, is there another command?
+[2026-03-16 12:40:46] AutomatedTester: https://github.com/SeleniumHQ/selenium/actions/runs/23141799489/job/67219718731
+[2026-03-16 13:03:32] AutomatedTester: copilot appears to have fixed it
+[2026-03-16 15:33:14] Corey Goldberg: What do folks think of this feature request:
+  | 
+  | https://github.com/SeleniumHQ/selenium/issues/17224
+  | 
+  | There is a PR for Python that implements most of it:
+  | 
+  | https://github.com/SeleniumHQ/selenium/pull/17228
+  | 
+  | It allows you to make HTTP requests with shared auth/cookies to/from your browser. Playwright has this functionality. It doesn't really fit with our goal of only driving browsers, but I think it's really useful and want to add this in the Python bindings. Currently you have to mess with retrieving and setting cookies to do something similar.
+    [2026-03-16 18:37:50] dude-x: Does this use the browser as the request engine?
+    [2026-03-16 18:38:42] dude-x: I think it's a good idea to have this. Especially since the manual way requires a lot of steps.
+    [2026-03-16 18:54:17] Corey Goldberg: It uses `urllib3` for requests, but it takes headers/cookies from the browser and syncs cookies back to the browser.
+      | The implementation is here: https://github.com/SeleniumHQ/selenium/pull/17228/changes
+[2026-03-16 15:33:41] Corey Goldberg: It allows you to do things like login with the browser, then send HTTP requests using your authenticated session/cookies using a driver instance:
+  | 
+  | ```driver.request.get("https://api.example.com/users")```
+  | or login via an API:
+  | 
+  | ```driver.request.post (http://driver.request.post)(
+  |     "https://example.com/api/login",
+  |     data={"username": "testuser", "password": "testpass"},
+  | )```
+  | ... then continue with your authenticated browser
+[2026-03-16 15:42:38] simonstewart: This is the kind of thing the `ClientConfig` in the java tree is there to solve
+[2026-03-16 15:43:11] simonstewart: Unless I'm completely misunderstanding :slightly_smiling_face:
+[2026-03-16 15:59:57] Corey Goldberg: In Python, ClientConfig is mostly used for remote drivers (It's not a constructor argument for local drivers, but you can access it with some awkward code). It allows you to get/set certain headers, but there's nothing built-in for dealing with cookie headers.
+  | 
+  | In Java, would using ClientConfig allow you to set cookie/auth headers in the requests made by a local browser? or retrieve cookie/auth headers so you can use them in your own requests?
+[2026-03-16 16:01:53] simonstewart: Not by the browser itself, but by the connection to the browser
+[2026-03-16 16:06:58] Corey Goldberg: This would do it for the browser itself.. so you can login via an HTTP request, and use the same cookies in your browser session without messing around with HTTP headers and setting cookies. Or easily make HTTP requests using the auth/cookies from your existing browser session
+[2026-03-16 16:27:13] simonstewart: Makes sense. Historical note: the reason it's `driver.get()` is that I originally had code that allowed WebDriver to use the other HTTP verbs. I backed that out, possibly before we Open Sourced it.
+[2026-03-16 17:38:07] Nikolay Borisenko: if browser is an owner of network connection, then the feature proposal makes sense.
+[2026-03-16 18:27:09] simonstewart: If anyone wants to help get https://github.com/SeleniumHQ/selenium/pull/16757 across the line, that'd be helpful. Looks like there are firefox beta tests failing. Just comparing with `trunk`
+[2026-03-16 18:36:19] Nikolay Borisenko: known failing tests..
+[2026-03-16 18:45:22] Corey Goldberg: I think all those Firefox beta tests are also failing in trunk.. but these in your branch might need to be investigated:
+  | ```//java/test/org/openqa/selenium/bidi/emulation:SetScreenSettingsOverrideTest-edge FAILED in 13.3s
+  |   /home/runner/.bazel/execroot/_main/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/bidi/emulation/SetScreenSettingsOverrideTest-edge/test.log
+  | //java/test/org/openqa/selenium/bidi/emulation:SetScreenSettingsOverrideTest-edge-remote FAILED in 25.8s
+  |   /home/runner/.bazel/execroot/_main/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/bidi/emulation/SetScreenSettingsOverrideTest-edge-remote/test.log
+  | //java/test/org/openqa/selenium/grid/node/docker:DockerSessionTest       FAILED in 3.7s
+  |   /home/runner/.bazel/execroot/_main/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/grid/node/docker/DockerSessionTest/test.log
+  | //java/test/org/openqa/selenium/grid/router:DistributedTest              FAILED in 40.9s
+  |   /home/runner/.bazel/execroot/_main/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/grid/router/DistributedTest/test.log```
+[2026-03-16 19:03:47] simonstewart: If they're failing on trunk, should we move them the `.skipped-tests` file?
+[2026-03-16 19:04:43] Corey Goldberg: probably.. I can't remember if that allows you to specify only Firefox beta
+    [2026-03-16 19:06:10] simonstewart: It works on Bazel target, so yes it does
+[2026-03-16 19:05:49] diemol: @Andrei Solntsev how do I use the new `getDownloadedFiles()`?
+    [2026-03-16 19:06:40] diemol: I am getting
+      | 
+      | Cannot invoke “java.util.List.stream()” because “files” is null
+    [2026-03-16 19:06:53] diemol: And with the deprecated method I do get the file names
+    [2026-03-16 19:12:40] diemol: Oh, I see. Both client and server need to be on the same version. Which will break some cloud providers.
+    [2026-03-16 19:39:45] diemol: OK, works with same version on both sides
+    [2026-03-16 19:39:59] diemol: But with 4.41 I get this error:
+      | 
+      | ```((HasDownloads) driver).downloadFile(downloadableFile, targetDirectory);```
+    [2026-03-16 19:40:31] diemol: ```org.openqa.selenium.json.JsonException: Unable to parse: d9c5673a3f4943cea3c86e8df9cb4dbe
+      | 
+      | 	at org.openqa.selenium.json.Json.toType(Json.java:170)
+      | 	at org.openqa.selenium.json.Json.toType(Json.java:153)
+      | 	at org.openqa.selenium.remote.codec.w3c.W3CHttpResponseCodec.decode(W3CHttpResponseCodec.java:159)
+      | 	at org.openqa.selenium.remote.codec.w3c.W3CHttpResponseCodec.decode(W3CHttpResponseCodec.java:49)
+      | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:223)
+      | 	at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:53)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:604)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:686)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.downloadFile(RemoteWebDriver.java:782)
+      | 	at com.saucedemo.selenium.sauce_features.DownloadTest.downloadTest(DownloadTest.java:57)
+      | Caused by: org.openqa.selenium.json.JsonException: Unable to determine type from: d. Last 1 characters read: d, next 31 characters to read: 9c5673a3f4943cea3c86e8df9cb4dbe
+      | Build info: version: '4.41.0', revision: '9fc754f'
+      | System info: os.name: 'Mac OS X', os.arch: 'aarch64', os.version: '26.3.1', java.version: '17.0.11'
+      | Driver info: driver.version: RemoteWebDriver
+      | 	at org.openqa.selenium.json.JsonInput.peek(JsonInput.java:169)
+      | 	at org.openqa.selenium.json.JsonTypeCoercer.coerce(JsonTypeCoercer.java:135)
+      | 	at org.openqa.selenium.json.Json.toType(Json.java:205)
+      | 	at org.openqa.selenium.json.Json.toType(Json.java:168)
+      | 	... 9 more```
+    [2026-03-16 19:40:39] diemol: What has changed there? Do you know?
+    [2026-03-16 19:45:40] diemol: Something around here is not correct https://github.com/SeleniumHQ/selenium/blob/1173aee955c058e4d32b26816c1b936eeeff3e9e/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L[…]04 (https://github.com/SeleniumHQ/selenium/blob/1173aee955c058e4d32b26816c1b936eeeff3e9e/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L786-L804) RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/1173aee955c058e4d32b26816c1b936eeeff3e9e/java/src/org/openqa/selenium/remote/RemoteWebDriver.java)
+      + :eyes: Andrei Solntsev
+    [2026-03-16 19:46:42] diemol: The failure happens here https://github.com/SeleniumHQ/selenium/blob/1173aee955c058e4d32b26816c1b936eeeff3e9e/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L[…]89 (https://github.com/SeleniumHQ/selenium/blob/1173aee955c058e4d32b26816c1b936eeeff3e9e/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L786-L789) RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/1173aee955c058e4d32b26816c1b936eeeff3e9e/java/src/org/openqa/selenium/remote/RemoteWebDriver.java)
+    [2026-03-16 19:46:47] diemol: before the `if`
+    [2026-03-16 19:47:19] diemol: I am going to push the failing test I have so you can have a look and see if I am doing something wrong
+    [2026-03-16 19:49:53] diemol: https://github.com/saucelabs-training/demo-java/blob/main/selenium-junit5-examples[…]st/java/com/saucedemo/selenium/sauce_features/DownloadTest.java (https://github.com/saucelabs-training/demo-java/blob/main/selenium-junit5-examples/src/test/java/com/saucedemo/selenium/sauce_features/DownloadTest.java) DownloadTest.java (https://github.com/saucelabs-training/demo-java/blob/main/selenium-junit5-examples/src/test/java/com/saucedemo/selenium/sauce_features/DownloadTest.java)
+    [2026-03-16 19:53:52] Andrei Solntsev: I will check right now.
+    [2026-03-16 19:54:13] Andrei Solntsev: But Selenium project has tests for this functionality, and they work well:
+      | 
+      | org.openqa.selenium.grid.router.RemoteWebDriverDownloadTest#canDownloadFiles
+    [2026-03-16 19:59:52] diemol: I see, so I wonder what is different…
+    [2026-03-16 20:14:06] Andrei Solntsev: Can you create some SaucerLabs account for me?
+    [2026-03-16 20:27:32] Andrei Solntsev: I guess SaucerLabs response is different from pure Grid response.  But I cannot see the exact response without running the test… @diemol
+    [2026-03-16 20:42:40] diemol: Sure, one moment
+    [2026-03-16 20:42:47] diemol: Can you give me an email
+    [2026-03-16 20:43:08] Andrei Solntsev: andrei.solntsev@gmail.com
+    [2026-03-16 20:46:30] diemol: Sent you an invite to my personal account
+      + :+1: Andrei Solntsev
+    [2026-03-16 20:50:37] Andrei Solntsev: Juhuu, I could reproduce the issue !
+    [2026-03-16 20:55:46] diemol: Nice!
+    [2026-03-16 20:56:36] diemol: and thank you
+    [2026-03-16 21:07:59] Andrei Solntsev: >  POST /session/c1e9268cc36f489487d816e625d8a280/se/files
+      | Saucelabs response is:
+      | Content-Type:
+      | > application/json; charset=utf-8
+      | Content:
+      | > c1e9268cc36f489487d816e625d8a280
+      | Expected content:
+      | > File content as “application/octet-stream”
+      | or for older Grid versions:
+      | > {
+      | >   “value” : {
+      | >     “contents” : “UEsDBBQACAgIAKKocFwAAAAAAAAAAAAAAAAKAAAAZmlsZV8xLnR4dPNIzcnJ11EIzy/KSVHkAgBQSwcIhJ7otBAAAAAOAAAAUEsBAhQAFAAICAgAoqhwXISe6LQQAAAADgAAAAoAAAAAAAAAAAAAAAAAAAAAAGZpbGVfMS50eHRQSwUGAAAAAAEAAQA4AAAASAAAAAAA”,
+      | >     “filename” : “file_1.txt”
+      | >   }
+      | > }
+    [2026-03-16 21:09:34] diemol: I think everything that comes back from cloud provides is sent back as utf8
+    [2026-03-17 03:18:43] Andrei Solntsev: It seems that Saucelabs response is incorrect. Both content and “content-type” header.
+      | 
+      | But it works when you downgrade Selenium version in TestBase.java:
+      | 
+      | ```options.put("seleniumVersion", "4.39.0");```
+    [2026-03-17 08:07:19] diemol: The problem is that WebDriver says that all content-type is “`application/json; charset=utf-8`”
+      | 
+      | https://w3c.github.io/webdriver/#processing-model WebDriver
+    [2026-03-17 08:14:46] Andrei Solntsev: Json+zip was very inefficient for downloading big files. That's why we did optimize the endpoint for downloading a single file: now it prints out the raw file content (and response content type is "application/octet-stream").
+      | 
+      | I am not sure what to do with webdriver standard here...
+    [2026-03-17 08:24:32] diemol: I understand the reasoning, but this is breaking compatibility
+    [2026-03-17 08:24:58] diemol: or at least both methods need to be there
+    [2026-03-17 08:25:17] diemol: we should not remove the one that returns the file in the format the standard says
+    [2026-03-17 08:25:36] diemol: or send a PR to webdriver to include the format
+    [2026-03-17 08:32:30] Andrei Solntsev: Yes, webdriver still supports both formats.
+    [2026-03-17 08:33:49] diemol: what do you mean? I only see utf8 in the spec
+    [2026-03-17 08:35:10] Andrei Solntsev: RemoteWebDriver sends parameter “format”: “application/octet-stream” with the request.
+      | 1. Newer grid (4.40+ I guess) understands this format and responds with a raw file content.
+      | 2. Older grid (4.39-) ignores this format parameter and returns in the “old” format (json+zip).
+      | RemoteWebDriver checks which response format came, and can parse both of them.
+    [2026-03-17 08:36:20] Andrei Solntsev: Is Saucelabs running the usual Selenium Grid under the hood?
+      | 
+      | Then ideally Saucelabs could just proxy all requests between Client and Grid. Then everything would work…
+    [2026-03-17 08:38:54] Andrei Solntsev: Currently, the problem is that Saucelabs send response with “Content-Type: application/json; charset=utf-8”, but the content is not json.
+    [2026-03-17 08:40:01] diemol: In some cases the Grid is used under the hood to reuse funcionality
+    [2026-03-17 08:40:41] diemol: > Then ideally Saucelabs could just proxy all requests between Client and Grid.
+      | There are many layers for that proxying to happen. And that is where the utf-8 is placed because it is what the spec says.
+    [2026-03-17 08:44:13] Andrei Solntsev: yes, but then why the content is not json? :slightly_smiling_face:
+    [2026-03-17 08:55:56] diemol: because the Grid used was 4.41
+    [2026-03-17 08:56:32] diemol: so the components do not validate that things coming out of the Grid are json because it assumes it complies with the spec
+    [2026-03-17 09:29:24] Andrei Solntsev: Ok, I understand. 
+      | But how can we fix it?
+    [2026-03-17 09:30:43] diemol: I think the easiest is to leave both methods available. One documented as more performant and the other one as for smaller files.
+    [2026-03-17 09:54:45] Andrei Solntsev: The easiest for whom? :slightly_smiling_face:
+      | 
+      | This is probably the easiest for Saucelabs developers, but not for users.
+      | 
+      | For users, ideally there should be a single method which always works. Under the hood, this method could detect which format to use.
+    [2026-03-17 09:58:33] diemol: the easiest for everyone because we in Selenium did a change that is not compliant with the spec
+    [2026-03-17 09:59:19] diemol: the correct flow was to update the spec, let the cloud providers know, then make the change, maintain both methods for a few versions, and then switch
+    [2026-03-17 09:59:37] diemol: that flow would take months, that is why I suggested the above
+    [2026-03-17 10:11:52] Andrei Solntsev: Ironically, in the very beginning, I create a new endpoint for the downloading mechanism.
+      | 
+      | But @titusfortner suggested that we should keep using a single endpoint with different “format” parameter. :slightly_smiling_face:
+    [2026-03-17 10:12:39] Andrei Solntsev: So yes, I can prepare a PR with a different endpoint in Selenium. Not a problem. But then you will need to wait for the next release.
+    [2026-03-17 10:26:20] diemol: why don’t we leave both methods instead? the deprecated and the new one
+    [2026-03-17 10:26:38] diemol: Are both of them using the new format?
+    [2026-03-17 11:11:59] Andrei Solntsev: Yes, now I see that the right solution is to
+      | 1. Have two endpoints in Grid (new and old)
+      | 2. Have two methods in RemoteWebDriver (new and deprecated)
+      | 3. Remove the old method/endpoint after many releases.
+    [2026-03-17 11:13:51] Andrei Solntsev: Just wanted to express my discontentment that this was plan my plan from the very beginning. :slightly_smiling_face:
+    [2026-03-17 11:15:22] diemol: but we cannot remove the “old” method if the spec is not changed
+    [2026-03-17 11:15:37] diemol: and the “old” endpoint
+    [2026-03-17 11:20:08] Andrei Solntsev: We didn’t really remove anything.
+      | 
+      | We still have *one method* in `RemoteWebDriver` and *one endpoint* in Grid.
+      | Just this endpoint can respond in two different formats.
+      | 1. If requester sends “format=application/octet-stream” parameter, then endpoint responds in “new” format,
+      | 2. if requester doesn’t send “format” parameter, then endpoint responds in “old” format.
+      | This seems totally valid logic.
+      | 
+      | Yes, #1 is not according to webdriver spec, but so what? “Format” parameter is also not documented in webdriver spec.
+      | 
+      | Let’s say that “format=application/octet-stream” is an undocumented feature that is not yet described in  WebDriver spec.
+    [2026-03-17 11:20:56] diemol: yes, the format is documented in the spec as what should be used in the responses
+    [2026-03-17 11:21:30] diemol: we did not remove anything, but we deprecated a method for downloads
+    [2026-03-17 11:24:33] Andrei Solntsev: Sorry, I didn’t understand this last sentense,
+      | but anyway,
+      | does the plan https://seleniumhq.slack.com/archives/CBH302726/p1773745919376369?thread_ts=1773687949.097459&cid=CBH302726 sound reasonable? Then we can easily do it. Yes, now I see that the right solution is to
+      | 1. Have two endpoints in Grid (new and old)
+      | 2. Have two methods in RemoteWebDriver (new and deprecated)
+      | 3. Remove the old method/endpoint after many releases.
+    [2026-03-17 11:25:45] diemol: we cannot remove any old endpoints
+    [2026-03-17 11:25:49] diemol: we need to have both
+    [2026-03-17 11:26:06] diemol: because one is spec compliant and this is what cloud providers will use
+    [2026-03-17 11:27:48] Andrei Solntsev: Yes. I wanted to say "don't remove it in observable future".
+    [2026-03-17 11:28:02] diemol: ok, sounds good
+      + :+1: Andrei Solntsev
+[2026-03-16 19:06:09] Corey Goldberg: @diemol do you know the contributor from the PR I mentioned above? He doesn't have many public contributions, but his handle is @mayank-at-sauce and he has some recent activity in the saucelabs public repos
+    [2026-03-16 19:07:01] diemol: Yes
+    [2026-03-16 19:07:15] diemol: He is one of the two folks from Sauce who will start contributing
+    [2026-03-16 19:07:37] Corey Goldberg: nice... his code looks good
+    [2026-03-16 19:07:47] diemol: I still have to onboard them and orient them but it seems he gave a try on the weekend to contribute something
+    [2026-03-16 19:08:04] diemol: Orient them as in telling them what type of things we should be working on
+    [2026-03-16 19:10:26] Corey Goldberg: His PR is good.. non-trivial feature, and he got almost everything right (including adding tests)
+    [2026-03-16 19:12:15] diemol: Great!
+[2026-03-16 19:16:28] simonstewart: D'oh! https://github.com/SeleniumHQ/selenium/pull/16757/changes/00ef120a825bddd7276e2deffd8cb4609ff0ec08
+    [2026-03-16 19:16:42] simonstewart: How did that land?
+    [2026-03-16 19:42:54] diemol: I saw some building errors in RBE, perhaps related to this
+    [2026-03-16 19:43:04] diemol: @VietND96 do you know?
+    [2026-03-16 20:22:24] simonstewart: Are we landing things in `trunk` even if the build is broken?
+    [2026-03-16 20:42:28] diemol: I hope not
+    [2026-03-17 01:03:24] VietND96: Let me check, looks like the change come from https://github.com/SeleniumHQ/selenium/issues/17209#issuecomment-4060500334
+      | but via Nightly build, user confirm it works
+    [2026-03-17 08:28:23] diemol: https://github.com/SeleniumHQ/selenium/actions/runs/23046879903/job/66938117624#step:21:704
+    [2026-03-17 08:28:33] diemol: https://github.com/SeleniumHQ/selenium/actions/runs/23046879903/job/66938117624#step:21:829
+    [2026-03-17 08:28:46] diemol: https://github.com/SeleniumHQ/selenium/actions/runs/23046879903/job/66938117624#step:21:851
+    [2026-03-17 08:29:02] diemol: The build for that PR was failing to build
+    [2026-03-17 08:32:48] VietND96: not sure if he fix in another PR or not, let me check state of trunk for now
+    [2026-03-17 09:05:08] diemol: I saw the same build errors in the browsers update PR, so I think it is still there
+    [2026-03-17 09:22:53] VietND96: grid/distributor/BUILD.bazel:44:16: Compiling Java headers -> Fixed
+      | //java/src/org/openqa/selenium:core-lib-spotbugs -> Fixed
+    [2026-03-17 09:23:06] diemol: :tada:
+    [2026-03-17 11:30:27] VietND96: Run Simon's PR once again, if RBE is ok with Firefox beta only, then will merge it
+    [2026-03-17 11:36:21] simonstewart: I'll rebase and give it a go
+    [2026-03-17 11:38:59] simonstewart: Force pushed
+    [2026-03-18 12:00:26] VietND96: Merged your PR
+    [2026-03-18 16:34:28] simonstewart: Holy smokes! We did it! Thank you!
+    [2026-03-18 16:34:53] simonstewart: @Nikolay Borisenko, I know you were waiting for the update to land so you could take advantage of some new features in the .Net rules....
+      + :raised_hands: Nikolay Borisenko
+    [2026-03-18 16:53:37] Nikolay Borisenko: nicely dome Team!! time to recall what I wanted to do :smile:
+      + :laughing: simonstewart

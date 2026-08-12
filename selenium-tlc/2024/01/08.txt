@@ -1,0 +1,223 @@
+[2024-01-08 00:55:25] -> p0deje replied in thread started 2024-01-07 22:47:31 (see 2024/01/07.txt)
+[2024-01-08 04:47:29] -> Puja Jagani replied in thread started 2024-01-03 16:00:03 (see 2024/01/03.txt)
+[2024-01-08 08:55:13] -> diemol replied in thread started 2024-01-03 16:00:03 (see 2024/01/03.txt)
+[2024-01-08 10:02:33] whimboo: @diemol: i can see that a lot of js tests for virtualauthenticator (https://github.com/SeleniumHQ/selenium/actions/runs/7383981447/job/20202707665?pr=13218#step:15:579) are curently skipped for Firefox. With geckodriver 0.34.0 we have now support for these APIs Fix "Get Text" to retrieve the correct value for ShadowRoot using slot. · SeleniumHQ/selenium@caaa83f
+[2024-01-08 10:53:33] Puja Jagani: @titusfortner There was a failing test due to changes made in https://github.com/SeleniumHQ/selenium/commit/f75ea689dd1cb503af5df761fabf67f78b05c126, to fix that I have added the check back to `DriverServiceSessionFactory` .
+    [2024-01-08 10:55:07] Puja Jagani: Because without the check it goes on to fetch "`System.getProperty(service.getDriverProperty())`" which is `null` for `DriverServiceSessionFactory` . So adding the check back for that made sense to me. However, I can be wrong here since I dont know much context about rest of the code in this area.
+    [2024-01-08 12:47:55] titusfortner: I have the fix
+    [2024-01-08 12:48:01] titusfortner: Couldn't finish it in time
+    [2024-01-08 12:49:24] titusfortner: I used to be able to write more code at night and now it's like if I don't get it done before dinner, it has to wait until morning
+    [2024-01-08 13:30:18] titusfortner: Ok, so that fix is easy, it's missing an "else"
+    [2024-01-08 13:30:27] titusfortner: the hard part is figuring out how to mock the tests now
+    [2024-01-08 13:38:35] Puja Jagani: I can help with the tests
+    [2024-01-08 13:38:42] Puja Jagani: Nice! Thank you!
+    [2024-01-08 13:41:37] titusfortner: So, I'm working with:
+      | ```    if (result.getDriverPath() == null) {
+      |       message = String.format("Unable to locate or obtain %s", service.getDriverName());
+      |     } else if (!Files.exists(Path.of(result.getDriverPath()))) {
+      |       message =
+      |           String.format(
+      |               "%s at location %s, does not exist", service.getDriverName(), result.getDriverPath());
+      |     } else if (!Files.isExecutable(Path.of(result.getDriverPath()))) {
+      |       message =
+      |           String.format(
+      |               "%s located at %s, cannot be executed",
+      |               service.getDriverName(), result.getDriverPath());
+      |     } else {
+      |       return result;
+      |     }```
+    [2024-01-08 13:42:07] titusfortner: So the random path that we've picked in our test needs to pass both `Files.exists()` and `Files.isExecutable()`
+    [2024-01-08 13:42:41] titusfortner: I'm looking at powermockito examples but we aren't using that anywhere else
+    [2024-01-08 13:43:12] titusfortner: I mean, probably the real Java way of doing it is to create an interface for file checking and use DI? :joy:
+      + :zany_face: Puja Jagani
+    [2024-01-08 13:45:53] Puja Jagani: If you land the fix, I can give it a shot to mock things tomorrow. Been a while since I used mocking in tests.
+    [2024-01-08 13:47:31] titusfortner: thanks. I'll see if I can get it sorted today.
+    [2024-01-08 13:47:39] titusfortner: Maybe @diemol has an idea as well
+    [2024-01-08 13:48:44] titusfortner: it is kind of interesting, I would have expected us to be doing more file checking of things in Java
+    [2024-01-08 13:48:47] titusfortner: Ruby does it a lot
+    [2024-01-08 13:51:44] Puja Jagani: This seems like a static call "Files.isExecutable(Path.of(result.getDriverPath())" . Mocking static calls is tricky in general.
+    [2024-01-08 13:53:40] Puja Jagani: I looked into DriverFinder and it is using java.io (http://java.io) files so maybe this will help unless you already tries it
+    [2024-01-08 13:53:49] Puja Jagani: ```file = mock(File.class);
+      | when(file.exists()).thenReturn(true);
+      | when(file.canExecute()).thenReturn(true);```
+    [2024-01-08 13:53:55] Puja Jagani: Ignore if you tried it and didnt work
+    [2024-01-08 13:54:56] titusfortner: hmm, we have an internal filechecker class in Require
+      + :+1: Puja Jagani
+    [2024-01-08 13:55:36] titusfortner: I'll take a look. I was going to switch to the nio method because it was static
+    [2024-01-08 13:55:43] diemol: I left comments in that PR, I wonder why we need to check for files in the binding
+    [2024-01-08 13:56:15] titusfortner: I mean, it gives us more info if there's a problem
+    [2024-01-08 13:57:07] titusfortner: If the driver path isn't good I want to give user the best info about why it isn't good and the link to how to fix
+    [2024-01-08 13:57:42] diemol: why is SM not doing that check? so it works for all bindings
+    [2024-01-08 13:58:04] titusfortner: I want the checks for what is in System Properties or passed into the service class as well
+    [2024-01-08 13:58:11] diemol: ah in case SM is avoided
+    [2024-01-08 13:58:12] diemol: ok
+    [2024-01-08 13:58:17] titusfortner: yeah
+    [2024-01-08 13:58:55] titusfortner: but SM could also break and return a dynamic link or something that ends up not being executable
+    [2024-01-08 13:59:10] titusfortner: (I'm making up a scenario)
+    [2024-01-08 14:00:01] titusfortner: anyway I pushed to trunk a small change that would have the driver path get checked for being good, and it broke 2 tests that don't mock it out.
+    [2024-01-08 14:01:17] diemol: you usually mock those things by writing something in the middle, you could use the `Require` class
+    [2024-01-08 14:01:29] diemol: and add there the executable funcionality
+    [2024-01-08 14:01:54] titusfortner: Yeah, that's what I'm looking at right now
+    [2024-01-08 14:02:21] diemol: isFile is already there
+    [2024-01-08 14:02:28] titusfortner: ```Require.argument("Driver Path", driverPath).isExecutable())```
+    [2024-01-08 14:03:04] titusfortner: It's closer to what Ruby does
+    [2024-01-08 14:03:40] titusfortner: let me go that route
+    [2024-01-08 14:15:41] titusfortner: Yeah, Require class removes duplication here
+    [2024-01-08 14:22:21] titusfortner: Oh, I thought I was going crazy. Joerg changed the exception this method was throwing
+    [2024-01-08 15:28:01] titusfortner: and... everything in `Require` class is static, which isn't actually helping the mocking, either :lolsob:
+    [2024-01-08 15:35:47] titusfortner: @diemol should I add powermockito as a test dependency here?
+    [2024-01-08 15:45:33] titusfortner: maybe I should wrap the checks in another method call that I can mock...
+    [2024-01-08 15:56:01] simonstewart: @titusfortner why not just create an executable file in the test?
+    [2024-01-08 15:56:40] titusfortner: ...
+    [2024-01-08 15:57:02] titusfortner: that's probably smarter and easier
+[2024-01-08 14:27:41] -> p0deje replied in thread started 2024-01-07 22:47:31 (see 2024/01/07.txt)
+[2024-01-08 14:54:14] p0deje: I’ve started creating a VS Code workspace configuration for Selenium that would allow to develop all bindings with run/test/debug and Bazel. Once it’s done, we can commit it to the repo to flatten the learning curve. Wish we luck!
+  + :pray: Nikolay Borisenko, Luis Correia
+  + :+1: titusfortner
+    [2024-01-08 15:03:41] diemol: Have you checked the one I did for GitPod?
+    [2024-01-08 15:04:10] diemol: https://github.com/SeleniumHQ/selenium/blob/trunk/.gitpod.yml .gitpod.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.gitpod.yml )
+    [2024-01-08 15:04:28] diemol: https://github.com/SeleniumHQ/selenium/tree/trunk/scripts/gitpod
+    [2024-01-08 15:07:59] p0deje: I have not, but I think it’s a bit different. My goal is to have a nice experience for new contributors so the could clone repo, run `code selenium.code-workspace` and it will make building/debugging simple for each bindings.
+    [2024-01-08 15:08:38] diemol: The idea is the same, so they open the GitPod link and have an environment ready to code
+    [2024-01-08 15:09:05] diemol: it was useful during the conference workshop, “fix a bug…”
+[2024-01-08 15:03:55] -> titusfortner replied in thread started 2024-01-07 22:47:31 (see 2024/01/07.txt)
+[2024-01-08 15:03:58] -> titusfortner replied in thread started 2024-01-07 22:47:31 (see 2024/01/07.txt)
+[2024-01-08 15:04:21] -> titusfortner replied in thread started 2024-01-07 22:47:31 (see 2024/01/07.txt)
+[2024-01-08 15:42:39] -> simonstewart replied in thread started 2023-12-18 15:52:58 (see 2023/12/18.txt)
+[2024-01-08 15:44:31] -> simonstewart replied in thread started 2023-12-18 18:39:50 (see 2023/12/18.txt)
+[2024-01-08 15:45:19] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 15:46:44] -> simonstewart replied in thread started 2023-12-19 22:56:53 (see 2023/12/19.txt)
+[2024-01-08 15:46:59] -> simonstewart replied in thread started 2023-12-19 22:56:53 (see 2023/12/19.txt)
+[2024-01-08 15:51:09] -> titusfortner replied in thread started 2023-12-18 18:39:50 (see 2023/12/18.txt)
+[2024-01-08 16:58:24] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 16:59:25] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 17:01:31] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 17:23:39] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 17:24:01] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 17:24:13] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 17:49:49] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:06:07] titusfortner: I hate writing unit tests in Java :slightly_smiling_face:
+    [2024-01-09 03:34:10] dude-x: The original idea of a unit test resembled more of a functional test; you test a single aspect of some part of the software that is a cohesive unit. It’s not intended to be testing every single function which will lead to brittle tests because of rewrites/ refactors. It’s a test that should always pass regardless of implementation.
+    [2024-01-09 13:00:49] titusfortner: Yeah I wrote an article recently: https://thenewstack.io/unit-tests-are-overrated-rethinking-testing-strategies/ Unit Tests Are Overrated: Rethinking Testing Strategies
+    [2024-01-09 13:01:29] titusfortner: I'm just used to being able to mock statics
+    [2024-01-09 13:22:25] dude-x: Yeah unit testing is easier in Python/Ruby.
+      | That being said Java can bust restrictions through reflection but that’s probably an anti pattern.
+    [2024-01-09 13:24:03] titusfortner: I'm still mulling over Simon's point about how needing to mock statics is a sign of an anti-pattern.
+      | Java is big on factory pattern, but I guess it makes sense if you can test it based on a package private constructor
+[2024-01-08 22:07:05] Nikolay Borisenko: I like it if there is no static context
+[2024-01-08 22:07:58] Nikolay Borisenko: https://www.youtube.com/watch?v=zgCFKBwJNe0 Writing Unit Tests with IntelliTest
+[2024-01-08 22:08:23] titusfortner: yeah, it's the private methods and the static methods that are kicking my butt
+[2024-01-08 22:09:11] titusfortner: DriverFinder and SeleniumManager are pretty much all static methods, so I'm not sure how I'm supposed to evaluate that methods are properly called...
+[2024-01-08 22:09:17] titusfortner: maybe I don't need to...
+[2024-01-08 22:09:40] titusfortner: hmm, maybe I can force an error and test that I'm getting the one I want :joy:
+[2024-01-08 22:12:57] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:14:17] simonstewart: Or you could just make those classes “not static”
+  + :+1: Nikolay Borisenko
+[2024-01-08 22:14:17] Nikolay Borisenko: in .net there are even technics which replace the implementation of static method in memory for a given scope
+[2024-01-08 22:14:33] simonstewart: Both of them are essentially implementation details for us, so I think it’s fine to change them
+[2024-01-08 22:14:54] titusfortner: We have a SeleniumManager.getInstance()
+[2024-01-08 22:15:08] titusfortner: which I think is the Java Singleton?
+[2024-01-08 22:16:09] titusfortner: My unit test is theoretically checking that Selenium Manager's getResult() is getting called with specific arguments.
+[2024-01-08 22:16:31] titusfortner: the arguments are generated by a private method, so I can't even test those directly, either
+[2024-01-08 22:16:40] Nikolay Borisenko: let's rework it (while it is in beta). Everybody hates static.
+[2024-01-08 22:16:59] titusfortner: I'm saying I think static here is actually the point
+[2024-01-08 22:17:06] titusfortner: to make sure that only one instance is ever used
+[2024-01-08 22:19:35] Nikolay Borisenko: who knows... may be in future we will need to support several SM versions in the same process
+[2024-01-08 22:20:11] Nikolay Borisenko: I would like to call it as "cached" rather than "singleton"
+[2024-01-08 22:20:23] simonstewart: So, in the public API for the class, `getInstance` is fine, but you can have a package-protected constructor we can call from our own tests because they’ll be in the same package
+[2024-01-08 22:21:26] titusfortner: ahhh
+[2024-01-08 22:21:35] simonstewart: @Nikolay Borisenko, the java world has plenty of cases where we use singletons. In the project, we tend to avoid them, but it’s not a wild pattern that no-one uses any more.
+[2024-01-08 22:22:11] simonstewart: It’s easy enough to widen the visibility of a constructor if we end up in a world where we find the decision is wrong
+[2024-01-08 22:23:24] titusfortner: oh, there's a private constructor
+[2024-01-08 22:23:30] titusfortner: I can change that to package private
+[2024-01-08 22:24:08] Nikolay Borisenko: .net world is the same, I just symphonized that static stateful stuff is hard for unit testing
+[2024-01-08 22:24:25] titusfortner: which doesn't help
+[2024-01-08 22:24:25] simonstewart: Yeah. I agree
+[2024-01-08 22:24:41] titusfortner: because DriverFinder is not in the same package as SeleniumManager
+[2024-01-08 22:25:29] titusfortner: lol, I'm not sure why we don't have tests for this already
+[2024-01-08 22:25:37] titusfortner: who even wrote this code /hides
+[2024-01-08 22:25:47] simonstewart: For SeleniumManager? It has its own tests, doesn’t it?
+[2024-01-08 22:26:13] titusfortner: ....
+[2024-01-08 22:26:16] titusfortner: ....
+[2024-01-08 22:26:21] titusfortner: not in Java
+[2024-01-08 22:26:31] simonstewart: For the rust code
+[2024-01-08 22:26:43] titusfortner: yes, those it does
+[2024-01-08 22:26:57] titusfortner: but not how the Java is using it, and it's doing a lot of stuff
+[2024-01-08 22:27:52] simonstewart: I’ll go have a peek
+[2024-01-08 22:28:23] titusfortner: I can just do this....
+  | ```  SeleniumManager getSeleniumManager() {
+  |     return SeleniumManager.getInstance();
+  |   }```
+[2024-01-08 22:28:30] titusfortner: in `DriverFinder`
+[2024-01-08 22:28:44] titusfortner: and then mock out the instance method I'm calling
+[2024-01-08 22:29:06] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:29:22] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:29:25] titusfortner: Oh, no I can't, because the DriverFinder method calling it is static
+[2024-01-08 22:30:30] simonstewart: Slight tangent, but `TemporaryFileSystem` and its test show a nice example of working with singletons in java.
+  + :+1: titusfortner
+[2024-01-08 22:30:37] titusfortner: So, add a constructor to DriverFinder with Service & Options and call geResult(0 on that
+[2024-01-08 22:30:38] simonstewart: s/working with/testing/
+[2024-01-08 22:32:16] titusfortner: Like, we are only using DriverFinder once (in the Driver constructor), so it doesn't really need to be instantiated...
+[2024-01-08 22:32:19] simonstewart: Hang on. How are these things related?
+[2024-01-08 22:32:28] simonstewart: `SeleniumManager` doesn’t use `DriverFinder`
+[2024-01-08 22:32:40] simonstewart: Ah! It’s the other way round
+[2024-01-08 22:32:55] titusfortner: Right, because I also want to use Selenium Manager to get the grid
+[2024-01-08 22:33:00] titusfortner: which it can do
+[2024-01-08 22:33:07] titusfortner: we just need to wire it up to the bindings
+[2024-01-08 22:33:12] simonstewart: So, this is easy enough to fix
+[2024-01-08 22:33:23] titusfortner: DriverFinder returns the driver path and the browser path
+[2024-01-08 22:33:41] titusfortner: and we update the service class with the driver path and the options class with the browser path (when applicable)
+[2024-01-08 22:33:42] simonstewart: So, make `DriverManager` a proper singleton with a package-private constructor that takes a `SeleniumManager`
+[2024-01-08 22:34:06] titusfortner: :thinking_face:
+[2024-01-08 22:34:16] titusfortner: this is so opposite of how my brain thinks
+[2024-01-08 22:34:36] simonstewart: It’s getting late here. I can have a hack tomorrow, if you’re not in a rush
+[2024-01-08 22:34:57] titusfortner: No, I'm just trying to better separate concerns between these 2 classes in all the bindings
+[2024-01-08 22:35:04] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:35:11] titusfortner: and I mostly have them all working the "same" way
+[2024-01-08 22:35:19] titusfortner: but I can't test Java the way I test Ruby & Python :joy:
+[2024-01-08 22:36:18] simonstewart: Where are the tests you’d like to emulate?
+[2024-01-08 22:36:40] titusfortner: It's just I can mock static classes
+[2024-01-08 22:36:55] simonstewart: Needing to mock static classes is normally a sign that things have gone wrong :slightly_smiling_face:
+[2024-01-08 22:36:55] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:37:09] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:37:21] titusfortner: :slightly_smiling_face:
+[2024-01-08 22:37:23] titusfortner: https://github.com/SeleniumHQ/selenium/pull/13386/files#diff-c211aacfa1b00eb2f6102d089464ea7b58888739f5062aae0d30c8e7e1f8e5b3
+[2024-01-08 22:37:23] simonstewart: So, let’s strip this all the way back to “what tests would we like to write”, and then we can build up from there
+[2024-01-08 22:37:49] titusfortner: Ok, I'll list the tests
+[2024-01-08 22:38:03] simonstewart: Excellent. That’s always the best place to start
+[2024-01-08 22:39:30] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:40:14] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:40:28] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:41:45] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:42:25] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:43:10] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:43:15] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:43:25] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:43:54] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:44:00] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:44:18] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:45:08] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:45:12] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:45:48] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:46:05] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:46:56] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:51:59] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 22:59:31] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:03:56] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:05:10] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:05:59] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:06:48] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:10:16] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:12:44] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:16:56] titusfortner: I'm an idiot, driver finder absolutely should not be static, and that makes some other things easier as well
+[2024-01-08 23:17:01] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:23:55] Nikolay Borisenko: minus one static class? (in .net too)
+[2024-01-08 23:25:00] Nikolay Borisenko: (in my opinion we should design dependency graph of classes)
+  + :+1: Andrei Solntsev
+[2024-01-08 23:26:19] Nikolay Borisenko: (or remove static :slightly_smiling_face: )
+[2024-01-08 23:28:16] Nikolay Borisenko: (DI in action)
+[2024-01-08 23:28:24] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:32:38] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:33:29] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:34:31] -> simonstewart replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)
+[2024-01-08 23:34:55] -> Nikolay Borisenko replied in thread started 2023-12-18 19:54:59 (see 2023/12/18.txt)

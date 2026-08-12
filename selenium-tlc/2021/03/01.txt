@@ -1,0 +1,401 @@
+[2021-03-01 10:37:44] diemol: @Puja Jagani regarding this issue https://github.com/SeleniumHQ/selenium/issues/9203
+  | Did you try to create a maven project from scratch and import `ChromeDriver` ? #9203 chrome package missing from 4.0.0-beta-1 java binding
+    [2021-03-01 10:40:04] Puja Jagani: I didn’t try doing from scratch. I tried it with the existing maven project I use for testing and rebuild it.
+    [2021-03-01 10:40:38] diemol: Hm, strange. I created a new project and I could not import it.
+    [2021-03-01 11:02:14] simonstewart: Is this a problem?
+    [2021-03-01 11:02:27] simonstewart: That is, are people actually unable to depend on chromedriver?
+    [2021-03-01 11:03:17] diemol: it is the only report we have gotten, which could mean that it is an isolated case or people are not using beta 1
+    [2021-03-01 11:04:14] diemol: but I was able to reproduce it with a clean maven project, and this was the same thing I saw when trying to import `selenium-grid`
+      | not sure if you remember me asking if we had changed something to the maven packaging a few days ago
+    [2021-03-01 11:04:55] diemol: @barancev said it is not an issue in gradle, seems to be a maven only thing
+    [2021-03-01 11:18:41] simonstewart: Do we need to change our version string in some way?
+    [2021-03-01 11:18:51] simonstewart: Is maven correctly handling our use of `beta`?
+    [2021-03-01 11:19:24] diemol: the dependency is resolved successfully
+    [2021-03-01 11:19:35] diemol: but you cannot do the imports
+    [2021-03-01 11:19:43] diemol: not sure if your question is related to that
+    [2021-03-01 11:21:16] simonstewart: How odd
+    [2021-03-01 11:34:35] AutomatedTester: *wonders if we should drop support for niche browsers like Chrome* :thinking_face:
+    [2021-03-01 11:50:16] barancev: I can't confirm the issue. a screencast: https://www.screencast.com/t/AJSScWWK Untitled Project
+    [2021-03-01 12:03:02] diemol: @barancev that is not the dependency being reported, it is `selenium-chrome-driver`
+    [2021-03-01 12:07:05] barancev: the same. works for me.
+    [2021-03-01 12:24:04] barancev: can it be related to the tooling? a development environment issue?
+    [2021-03-01 12:24:41] barancev: do you have a project where the issue can be reproduced from the console?
+    [2021-03-01 12:30:56] diemol: I was able to reproduce it but I never pushed anything or recorded something, I can do that
+    [2021-03-08 08:16:47] Puja Jagani: I am unable to reproduce it even after creating a new maven project. Any suggested way to reproduce it?
+    [2021-03-10 19:59:04] diemol: At some point I was able to reproduce it, now I cannot do it anymore.
+      + :+1: Puja Jagani
+[2021-03-01 11:46:07] simonstewart: I'm slowly working on compiling grid-ui using `ts_library` rather than `react-scripts` as I hope this will make compilation faster and less painful (particularly when we only edit one thing)
+[2021-03-01 11:46:32] simonstewart: Can someone who knows TypeScript give me a hand fixing: `javascript/grid-ui/src/components/NavBar/NavBar.tsx:106:7 - error TS2339: Property 'location' does not exist on type 'Readonly<NavBarProps> & Readonly<{ children?: ReactNode; }>'.`?
+[2021-03-01 11:46:38] simonstewart: @diemol, @anonymous_hans
+[2021-03-01 11:46:41] simonstewart: perhaps?
+[2021-03-01 11:47:28] AutomatedTester: why are we changing it away from react-scripts?
+[2021-03-01 11:48:28] AutomatedTester: doesn't it do the same thing but sort some defaults?
+[2021-03-01 11:51:04] barancev: @simonstewart `location` should be inserted by `withRouter`
+[2021-03-01 11:51:18] barancev: it's react hook
+[2021-03-01 11:51:19] simonstewart: Imagine I know nothing about TS
+[2021-03-01 11:51:52] simonstewart: @AutomatedTester, react-scripts depends on everything in the grid-ui, which means we overbuild when we make small changes
+[2021-03-01 11:52:16] barancev: in short, you can define a type partially and a hook enriches it
+[2021-03-01 11:52:26] simonstewart: It's the same reason we have a bazel target per java package in the java tree: it just makes incremental builds more efficient
+[2021-03-01 11:52:51] AutomatedTester: ahh... so react-scripts act like JavaScript in general then :troll:
+[2021-03-01 11:53:04] simonstewart: I have a dep on `"@npm//react-router-dom",` Wouldn't that provide it?
+[2021-03-01 11:53:43] barancev: it provides this hook
+[2021-03-01 11:54:23] barancev: we use it here: https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/grid-ui/src/components/NavBar/NavBar.tsx#L160 javascript/grid-ui/src/components/NavBar/NavBar.tsx:160
+[2021-03-01 11:55:35] barancev: but... I see that
+  | `interface NavBarProps extends RouteComponentProps`
+[2021-03-01 11:56:01] simonstewart: My Googling suggests that a problem
+[2021-03-01 11:56:03] barancev: and `location` is defined in `RouteComponentProps`
+[2021-03-01 11:56:24] barancev: so everything should be ok
+[2021-03-01 11:57:01] simonstewart: This SO post looks relevant: https://stackoverflow.com/questions/58508073/property-location-does-not-exist-on-type-readonly-react-router-and-type Property 'location' does not exist on type 'Readonly - React Router and Typescript
+[2021-03-01 11:57:04] barancev: `NavBarProps` declares this property, `withRouter` assigns a value to it
+[2021-03-01 11:59:36] barancev: we follow the recommendation from this SO thread:
+  | ```class NavBar extends React.Component<NavBarProps, {}> {```
+  | and
+  | ```interface NavBarProps extends RouteComponentProps {```
+  | so everything looks correct
+[2021-03-01 12:03:22] barancev: @simonstewart btw, what's the problem with `react-scripts`?
+[2021-03-01 12:03:42] barancev: ah, you want to use bazel instead of it
+[2021-03-01 12:04:05] simonstewart: Yeah
+[2021-03-01 12:05:06] simonstewart: It's proving instructive
+[2021-03-01 12:05:36] simonstewart: The TS compiler used in `ts_library` is stricter than the regular one, so I'm finding a couple of places to clean up
+[2021-03-01 12:11:28] simonstewart: For example: in RunningSessions (https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/grid-ui/src/components/RunningSessions/RunningSessions.tsx#L76) we parse a blob of data without a type, and then start looking at random properties. javascript/grid-ui/src/components/RunningSessions/RunningSessions.tsx:76
+[2021-03-01 12:12:33] barancev: yes, it should be typed. a bug.
+[2021-03-01 12:13:18] simonstewart: Which the compiler just caught
+[2021-03-01 12:13:33] simonstewart: I'm switching it to
+[2021-03-01 12:13:36] simonstewart: ```  const parsedCapabilities = JSON.parse(capabilities) as object
+  |   const browserName = parsedCapabilities["browserName"]
+  |   const browserVersion = parsedCapabilities["browserVersion"] ?? parsedCapabilities["version"]
+  |   const platformName = parsedCapabilities["platformName"] ?? parsedCapabilities["platform"]```
+[2021-03-01 12:13:45] simonstewart: Dunno if that's the right thing to do, but we can compile again
+[2021-03-01 12:14:32] barancev: this is not much better :)
+[2021-03-01 12:14:44] barancev: we should define a proper type for it
+[2021-03-01 12:15:07] * simonstewart looks meaningfully at other people
+  + :smile: anonymous_hans
+[2021-03-01 12:16:12] barancev: `JSON.parse` returns a value of type `any` and this makes TS behave like JS
+[2021-03-01 12:16:55] barancev: and `object` is just slightly better than `any`
+[2021-03-01 12:28:37] anonymous_hans: I suggest to have a `Capabilities` interface and parse it as follows:
+  | 
+  | ```const parsedCapabilities = JSON.parse(capabilities) as Capabilities```
+  | This however can’t guarantee you that whatever our parse is from type `Capabilities`  but it at least gives you type safety with the follow up code
+[2021-03-01 14:23:24] simonstewart: Turns out that adding that wasn't so bad
+[2021-03-01 14:54:26] simonstewart: Slowly getting there.
+[2021-03-01 14:54:44] simonstewart: Current issue is that `HelpProps` do not have a `location` property: `javascript/grid-ui/src/screens/Help/Help.tsx:53:22 - error TS2339: Property 'location' does not exist on type 'Readonly<HelpProps> & Readonly<{ children?: ReactNode; }>'.`
+[2021-03-01 14:55:47] simonstewart: Ah ha! It's a `deps` issue.
+[2021-03-01 14:55:51] simonstewart: Got that working now :slightly_smiling_face:
+[2021-03-01 15:27:53] diemol: :thread: about `AsyncHttpClient` and the memory issues we have been having
+    [2021-03-01 15:28:54] diemol: A few topics to cover:
+      | • Single client instance vs. several clients
+      | • Thread pool size
+      | • Memory usage
+    [2021-03-01 15:30:55] diemol: > Single client instance vs. several clients
+      | As they recommend, single client instance should be the way to go. I had a look into this, and it is possible to have a single client instance, and still use the `config` to have different `urls` without the need to patch requests. The question was around `timeouts`, but this question is solved by the fact that you can set timeouts through the `RequestBuilder` provided by `AsyncHttpClient`
+      + :heavy_plus_sign: Puja Jagani
+    [2021-03-01 15:31:40] simonstewart: Oh! Nice :slightly_smiling_face:
+    [2021-03-01 15:31:44] diemol: I have a local change that uses a single client instance, created similarly to what we do in `EventBusOptions`. This improves things as there is a unique thread pool.
+    [2021-03-01 15:32:19] diemol: But it does not “fix” the issue, since the pool can grow up to # processors * 2.
+    [2021-03-01 15:34:03] diemol: Which brings me to the next thing
+      | > Thread pool size
+      | Netty defaults the pool size to be # of processors * 2, in my case is 24. So even if the # of threads in the pool is low at the beginning, it eventually keeps growing, as I suspect the concept is to have a warm pool to improve performance.
+    [2021-03-01 15:35:05] diemol: Sadly, this is what causes us our issue, memory is not getting released. And it is not clear why, I am not an expert on the `async` http clients topic, but having quick look to other clients, it seems that it is the behaviour.
+    [2021-03-01 15:35:33] diemol: On this, I asked the maintainers through a DM in Twitter and I also posted a question to their Google group.
+    [2021-03-01 15:37:50] diemol: > Memory usage
+      | Is directly connected to the thread pool size. I did not find an alternative to tweak this behaviour. It seems you could provide your own Netty `EventLoopGroup` and potentially implement a thread pool with a dynamic size. But I believe that implementing that type of complexity will bite us in the future.
+    [2021-03-01 15:39:47] diemol: This leaves several open questions… should we find a good pool size? and let the user overwrite it?
+      | Requests are queued when all threads are used, so what happens when a user is abusing an implicit timeout that blocks many requests?
+    [2021-03-01 15:43:54] diemol: One last thing is that, even if the `AsyncHttpClient` project looks good, maintainers stepped down and there is a new one, but the project lacks documentation and activity is low.
+      | Which means… should we look for another client in the near future? Or should we look for a client that is blocking by nature?
+    [2021-03-01 15:44:08] diemol: let me know your thoughts @barancev @simonstewart
+    [2021-03-01 15:47:33] diemol: and @Puja Jagani
+    [2021-03-01 15:50:56] diemol: one additional reason to use a single client instance `https://github.com/SeleniumHQ/selenium/issues/9224`
+      + :heavy_check_mark: Puja Jagani
+    [2021-03-01 15:53:57] barancev: I think I'll try to resurrect the reactor-based client to see if it has similar memory issues
+    [2021-03-01 15:54:27] diemol: was that our own client?
+    [2021-03-01 15:55:09] diemol: (for now, I am preparing a PR with a single client instance, so you can all review)
+    [2021-03-01 15:55:13] barancev: yes
+    [2021-03-01 15:56:55] barancev: removed by this commit: https://github.com/SeleniumHQ/selenium/commit/23f21c9ee9b975b717eb30f114ff2b9376329de9
+    [2021-03-01 15:57:46] barancev: not "own client", it's a wrapper around reactor-netty
+    [2021-03-01 15:58:06] diemol: ah, yes, I was checking that project earlier today.
+      | at least, they have much better docs
+    [2021-03-01 15:59:40] barancev: we decided to delete it because reactive code looks strange, you have to accustom to this style
+    [2021-03-01 16:00:37] barancev: supporting traditional imperative-style code seems to be easier
+    [2021-03-01 16:09:19] diemol: are we talking about this one?
+      | https://projectreactor.io/docs/netty/release/reference/index.html#http-client
+    [2021-03-01 16:10:05] simonstewart: @diemol if we can get to a single client and use asynchttpclient the way it wants to be used, let's do it
+    [2021-03-01 16:12:13] diemol: I am working on a PR to do that
+    [2021-03-01 16:13:32] diemol: however, we need to think about the pool thread size
+    [2021-03-01 16:13:51] diemol: I am inclined to define a default value and let the user overwrite it
+    [2021-03-01 16:14:05] barancev: @diemol yes, this one
+    [2021-03-01 16:14:46] simonstewart: Why not used a cached thread pool?
+    [2021-03-01 16:15:05] simonstewart: In normal usage it won't get too large for users.
+    [2021-03-01 16:15:33] simonstewart: For the server, it might get large....
+    [2021-03-01 16:30:39] diemol: I had a quick check on that yesterday, and it did not seem like a simple change
+      | I can look again
+    [2021-03-01 16:31:25] simonstewart: I believe you if you say it's hard
+    [2021-03-01 19:05:06] diemol: Now I remember what I did on Friday with the `newCachedThreadPool`
+      | I created a `NioEventLoopGroup` to pass it as the `EventLoopGroup` for the single http client instance
+    [2021-03-01 19:06:15] diemol: and the cached thread pool can be configured there, a `newCachedThreadPool` are removed when they become idle, but the problem is that Netty keeps them running
+    [2021-03-01 19:06:28] diemol: so they are never removed
+    [2021-03-01 20:21:33] diemol: @simonstewart @barancev seems we do not have a timeout for the whole request, did we consider to add this before?
+    [2021-03-01 20:24:38] diemol: right now, we have `readTimeout` and `connectionTimeout`
+      | something like `requestTimeout` would be useful for Grid, so we can `timeout long requests, like a browser that takes too long to start
+    [2021-03-01 20:24:59] diemol: hm, maybe for this purpose `readTimeout` is enough
+    [2021-03-01 20:46:09] diemol: @barancev @simonstewart please have a look
+      | https://github.com/SeleniumHQ/selenium/pull/9227
+      | I’d like to merge soon so we can iterate on the pool size #9227 [grid] Using a single Netty client instance
+    [2021-03-02 15:22:55] diemol: After running 100 times 20 tests, 10 concurrently, using this branch, I clearly see we hit a point where no more memory is used
+    [2021-03-02 15:22:57] diemol: [file: file]
+      + :raised_hands: Puja Jagani
+    [2021-03-02 15:23:25] diemol: memory cannot be claimed by the GC, but it is reused/managed by Netty and the thread pool
+    [2021-03-02 15:23:34] diemol: I will merge this PR and iterate from there
+    [2021-03-02 15:25:53] simonstewart: Sounds good
+[2021-03-01 15:32:21] simonstewart: Almost there with getting the grid-ui to compile with `ts_library`. I may need to convert `serviceWorker.js` to TypeScript
+[2021-03-01 15:47:47] AutomatedTester: :troll: Let's rewrite the Grid in Rust :troll:
+[2021-03-01 15:48:14] AutomatedTester: my thread reply to @diemol’s thread :stuck_out_tongue:
+[2021-03-01 15:48:37] simonstewart: Not helpful, but we should do it anyway
+[2021-03-01 15:48:41] simonstewart: Can we ship 4.0 first?
+[2021-03-01 15:49:36] AutomatedTester: argh fine...
+[2021-03-01 15:49:57] AutomatedTester: y'all are boring (I am joking)
+[2021-03-01 16:01:26] AutomatedTester: @diemol not sure if this is related to your :thread: https://github.com/SeleniumHQ/selenium/issues/9224 #9224 ChromeDriver does not close AsyncHttpClient threads
+[2021-03-01 16:01:51] diemol: Yes, I believe so
+[2021-03-01 16:02:46] diemol: We were using a single client instance before, and in `beta-1` we switched to multiple instances to allow different http client configurations
+[2021-03-01 16:03:29] diemol: but the funny thing is that in one of the alphas we switched to a single client instance because someone reported a bug very similar to that link :smile:
+  + :laughing: Puja Jagani
+[2021-03-01 16:04:10] AutomatedTester: The moral of the story... Threads are evil
+[2021-03-01 16:15:05] barancev: software is evil
+[2021-03-01 16:16:28] simonstewart: `java.lang.Object` is the root of all evil
+[2021-03-01 16:19:21] AutomatedTester: Did anyone run `generate_api_docs` in the beta?
+    [2021-03-01 16:20:47] simonstewart: I didn't
+    [2021-03-01 16:20:51] simonstewart: Run it
+[2021-03-01 16:19:40] AutomatedTester: I know I forgot and am assuming others did too (happy to fix it now)
+[2021-03-01 16:20:29] AutomatedTester: asking because of https://github.com/SeleniumHQ/selenium/issues/9217 #9217 Selenium 4 - addArguments method is not available when using edge.Options
+[2021-03-01 16:20:49] diemol: I believe no one did
+[2021-03-01 16:21:01] AutomatedTester: I'll do it then
+[2021-03-01 16:21:05] simonstewart: Thanks
+[2021-03-01 16:21:06] diemol: thank you
+[2021-03-01 16:21:33] AutomatedTester: also this issue is odd... I can't see any obvious reason why that code wont work
+[2021-03-01 16:28:33] * jimevans checks the backlog…
+[2021-03-01 16:29:02] jimevans: so rewrite the grid in rust? didn’t someone already do it in go? :troll:
+[2021-03-01 16:29:50] jimevans: (obligatory disclaimer: yes, i’m well aware of the go implementation. to me it’s another instance of unwillingness to collaborate with an existing community, but whatever.)
+  + :100: diemol
+[2021-03-01 16:30:48] AutomatedTester: @jimevans see, I am different... I suggested it here
+[2021-03-01 16:31:05] jimevans: you’re my hero, @AutomatedTester. have been for years. :slightly_smiling_face:
+[2021-03-01 16:32:01] AutomatedTester: @titusfortner is it ok for me to run `bundle update rubocop` and just update the things in `third_party/rb/`?
+[2021-03-01 16:32:26] AutomatedTester: I kinda need to do the docs
+[2021-03-01 16:32:52] titusfortner: well, rubocop is the linter
+[2021-03-01 16:33:15] titusfortner: and I've been on top of making sure that one passes
+[2021-03-01 16:33:22] titusfortner: ohh
+[2021-03-01 16:33:26] titusfortner: I see what you're asking
+[2021-03-01 16:33:33] titusfortner: sorry, just had my first sip of coffee
+[2021-03-01 16:33:40] AutomatedTester: it's updated `rake` and `rack` and about 10 other deps
+[2021-03-01 16:33:53] simonstewart: :eyes:
+[2021-03-01 16:33:55] titusfortner: bundle update puts things in vendor chache
+[2021-03-01 16:34:01] AutomatedTester: ```davidburns in ~/development/selenium on trunk ● ● λ git st
+  | On branch trunk
+  | Your branch is up to date with 'origin/trunk'.
+  | 
+  | Changes not staged for commit:
+  |   (use "git add/rm <file>..." to update what will be committed)
+  |   (use "git restore <file>..." to discard changes in working directory)
+  |         deleted:    third_party/rb/vendor/cache/crack-0.4.5.gem
+  |         deleted:    third_party/rb/vendor/cache/diff-lcs-1.4.4.gem
+  |         deleted:    third_party/rb/vendor/cache/ffi-1.14.2.gem
+  |         deleted:    third_party/rb/vendor/cache/public_suffix-4.0.6.gem
+  |         deleted:    third_party/rb/vendor/cache/rack-2.2.3.gem
+  |         deleted:    third_party/rb/vendor/cache/rake-13.0.3.gem
+  |         deleted:    third_party/rb/vendor/cache/regexp_parser-2.0.3.gem
+  |         deleted:    third_party/rb/vendor/cache/rspec-3.10.0.gem
+  |         deleted:    third_party/rb/vendor/cache/rspec-core-3.10.1.gem
+  |         deleted:    third_party/rb/vendor/cache/rspec-expectations-3.10.1.gem
+  |         deleted:    third_party/rb/vendor/cache/rspec-mocks-3.10.2.gem
+  |         deleted:    third_party/rb/vendor/cache/rspec-support-3.10.2.gem
+  |         deleted:    third_party/rb/vendor/cache/rubocop-performance-1.9.2.gem
+  |         deleted:    third_party/rb/vendor/cache/rubocop-rspec-2.2.0.gem
+  |         deleted:    third_party/rb/vendor/cache/webmock-3.11.2.gem
+  |         deleted:    third_party/rb/vendor/cache/yard-0.9.26.gem
+  | 
+  | Untracked files:
+  |   (use "git add <file>..." to include in what will be committed)
+  |         third_party/rb/vendor/cache/crack-0.4.3.gem
+  |         third_party/rb/vendor/cache/diff-lcs-1.3.gem
+  |         third_party/rb/vendor/cache/ffi-1.12.2.gem
+  |         third_party/rb/vendor/cache/public_suffix-4.0.5.gem
+  |         third_party/rb/vendor/cache/rack-2.2.2.gem
+  |         third_party/rb/vendor/cache/rake-13.0.1.gem
+  |         third_party/rb/vendor/cache/regexp_parser-2.1.1.gem
+  |         third_party/rb/vendor/cache/rspec-3.9.0.gem
+  |         third_party/rb/vendor/cache/rspec-core-3.9.2.gem
+  |         third_party/rb/vendor/cache/rspec-expectations-3.9.2.gem
+  |         third_party/rb/vendor/cache/rspec-mocks-3.9.1.gem
+  |         third_party/rb/vendor/cache/rspec-support-3.9.3.gem
+  |         third_party/rb/vendor/cache/rubocop-performance-1.6.0.gem
+  |         third_party/rb/vendor/cache/rubocop-rspec-1.39.0.gem
+  |         third_party/rb/vendor/cache/safe_yaml-1.0.5.gem
+  |         third_party/rb/vendor/cache/webmock-3.8.3.gem
+  |         third_party/rb/vendor/cache/yard-0.9.25.gem
+  | 
+  | no changes added to commit (use "git add" and/or "git commit -a")```
+[2021-03-01 16:34:12] AutomatedTester: I just did `rubocop`
+[2021-03-01 16:34:18] AutomatedTester: and that's what changed
+[2021-03-01 16:34:55] titusfortner: there shouldn't be than many changes
+[2021-03-01 16:34:59] titusfortner: I just updated them
+[2021-03-01 16:35:02] titusfortner: let me look
+[2021-03-01 16:36:06] AutomatedTester: I ran `bundle update rubocop` and that's what it did
+[2021-03-01 16:36:13] AutomatedTester: and my tree is up to date
+[2021-03-01 16:37:02] titusfortner: oh you took versions backward
+[2021-03-01 16:37:23] AutomatedTester: I did what was suggested because it errored
+[2021-03-01 16:39:26] titusfortner: right, I don't know why a bundle update of anything would downgrade gem versions, but I don't spend a lot of time dealing with bundle
+[2021-03-01 16:40:10] titusfortner: I'd reset the tracked gems and do a `bundle install`
+[2021-03-01 16:44:32] AutomatedTester: ooh... thats doing something
+[2021-03-01 16:45:51] AutomatedTester: `bundle install` has left my local repo with the follow
+  | 
+  | ```davidburns in ~/development/selenium on trunk ● ● λ git st
+  | On branch trunk
+  | Your branch is up to date with 'origin/trunk'.
+  | 
+  | Untracked files:
+  |   (use "git add <file>..." to include in what will be committed)
+  |         third_party/rb/vendor/cache/crack-0.4.3.gem
+  |         third_party/rb/vendor/cache/diff-lcs-1.3.gem
+  |         third_party/rb/vendor/cache/ffi-1.12.2.gem
+  |         third_party/rb/vendor/cache/public_suffix-4.0.5.gem
+  |         third_party/rb/vendor/cache/rack-2.2.2.gem
+  |         third_party/rb/vendor/cache/rake-13.0.1.gem
+  |         third_party/rb/vendor/cache/regexp_parser-2.1.1.gem
+  |         third_party/rb/vendor/cache/rspec-3.9.0.gem
+  |         third_party/rb/vendor/cache/rspec-core-3.9.2.gem
+  |         third_party/rb/vendor/cache/rspec-expectations-3.9.2.gem
+  |         third_party/rb/vendor/cache/rspec-mocks-3.9.1.gem
+  |         third_party/rb/vendor/cache/rspec-support-3.9.3.gem
+  |         third_party/rb/vendor/cache/rubocop-performance-1.6.0.gem
+  |         third_party/rb/vendor/cache/rubocop-rspec-1.39.0.gem
+  |         third_party/rb/vendor/cache/safe_yaml-1.0.5.gem
+  |         third_party/rb/vendor/cache/webmock-3.8.3.gem
+  |         third_party/rb/vendor/cache/yard-0.9.25.gem
+  | 
+  | nothing added to commit but untracked files present (use "git add" to track)```
+[2021-03-01 16:46:07] AutomatedTester: do we want to keep those files in the tree?
+[2021-03-01 16:46:21] titusfortner: no, those our outdated versions and can be deleted
+[2021-03-01 16:46:43] AutomatedTester: ```davidburns in ~/development/selenium on trunk ● λ git clean -f
+  | Removing third_party/rb/vendor/cache/crack-0.4.3.gem
+  | Removing third_party/rb/vendor/cache/diff-lcs-1.3.gem
+  | Removing third_party/rb/vendor/cache/ffi-1.12.2.gem
+  | Removing third_party/rb/vendor/cache/public_suffix-4.0.5.gem
+  | Removing third_party/rb/vendor/cache/rack-2.2.2.gem
+  | Removing third_party/rb/vendor/cache/rake-13.0.1.gem
+  | Removing third_party/rb/vendor/cache/regexp_parser-2.1.1.gem
+  | Removing third_party/rb/vendor/cache/rspec-3.9.0.gem
+  | Removing third_party/rb/vendor/cache/rspec-core-3.9.2.gem
+  | Removing third_party/rb/vendor/cache/rspec-expectations-3.9.2.gem
+  | Removing third_party/rb/vendor/cache/rspec-mocks-3.9.1.gem
+  | Removing third_party/rb/vendor/cache/rspec-support-3.9.3.gem
+  | Removing third_party/rb/vendor/cache/rubocop-performance-1.6.0.gem
+  | Removing third_party/rb/vendor/cache/rubocop-rspec-1.39.0.gem
+  | Removing third_party/rb/vendor/cache/safe_yaml-1.0.5.gem
+  | Removing third_party/rb/vendor/cache/webmock-3.8.3.gem
+  | Removing third_party/rb/vendor/cache/yard-0.9.25.gem
+  | davidburns in ~/development/selenium on trunk λ ```
+[2021-03-01 16:46:48] AutomatedTester: done
+[2021-03-01 16:46:56] AutomatedTester: Docs are up to date
+[2021-03-01 16:47:22] titusfortner: thanks
+[2021-03-01 16:47:36] simonstewart: Anyone know what these errors mean? :thread:
+    [2021-03-01 16:47:41] simonstewart: ```javascript/grid-ui/src/App.tsx:38:14 - error TS2742: The inferred type of 'client' cannot be named without a reference to '../../../external/npm/node_modules/@apollo/client'. This is likely not portable. A type annotation is necessary.
+      | 
+      | 38 export const client = new ApolloClient(
+      |                 ~~~~~~
+      | javascript/grid-ui/src/theme/theme.tsx:23:7 - error TS2742: The inferred type of 'theme' cannot be named without a reference to '../../../../external/npm/node_modules/@material-ui/core/styles'. This is likely not portable. A type annotation is necessary.
+      | 
+      | 23 const theme = createMuiTheme({
+      |          ~~~~~```
+    [2021-03-01 16:48:02] simonstewart: How, in the name of Bob, does this stuff work?
+    [2021-03-01 16:48:18] AutomatedTester: so `theme` needs a type of sorts
+    [2021-03-01 16:48:33] simonstewart: How is this compiling with `react-scripts`?
+    [2021-03-01 16:49:03] AutomatedTester: because it's probably got a bunch of deps associated with that target
+    [2021-03-01 16:52:09] AutomatedTester: @simonstewart try `const theme: Theme`
+    [2021-03-01 16:52:58] AutomatedTester: guessing based off https://material-ui.com/guides/typescript/#augmenting-your-props-using-withstyles TypeScript - Material-UI
+    [2021-03-01 16:53:28] simonstewart: That appeared to work.
+    [2021-03-01 16:53:37] simonstewart: I'll try something similar with the client too
+    [2021-03-01 16:54:05] AutomatedTester: https://material-ui.com/guides/typescript/#customization-of-theme TypeScript - Material-UI
+    [2021-03-01 16:54:39] AutomatedTester: I wonder if annotating with `Any` would also move things along as a stop gap
+    [2021-03-01 16:57:42] simonstewart: Got it working
+    [2021-03-01 16:58:50] simonstewart: Now to find out if the TS changes I've made actually work with `react-scripts`
+    [2021-03-01 16:59:17] simonstewart: If they do, then they're going in
+    [2021-03-01 17:30:29] simonstewart: Clean ups are going in
+[2021-03-01 17:34:51] simonstewart: Joy!
+[2021-03-01 17:35:40] simonstewart: When compiling the grid-ui, npm uses `//javascript/grid-ui:package.json` but bazel uses `//:package.json`
+[2021-03-01 17:37:48] AutomatedTester: that's a "fun" quirk of bazel
+[2021-03-01 17:49:19] simonstewart: It's a fun quirk of having multiple build systems, for sure
+[2021-03-01 17:49:43] simonstewart: Next thing: `react-scripts` must ultimately use `webpack` to (uh) pack things
+[2021-03-01 17:50:21] simonstewart: Now to figure out how to make that work manually
+[2021-03-01 17:51:10] simonstewart: :scream: https://github.com/facebook/create-react-app/blob/master/packages/react-scripts/config/webpack.config.js
+[2021-03-01 18:02:49] diemol: ah, so it is a small copy & paste, nice
+[2021-03-01 18:07:51] simonstewart: I can grab it with this: `@npm//:node_modules/react-scripts/config/webpack.config.js`
+[2021-03-01 18:07:56] simonstewart: No need to cut or paste :slightly_smiling_face:
+[2021-03-01 18:09:27] diemol: I forgot to add a :troll: to my sentence
+[2021-03-01 18:25:49] simonstewart: And yet, somehow, I saw it anyway :slightly_smiling_face:
+[2021-03-01 18:59:16] titusfortner: @simonstewart are we planning to remove directories here in the future, or just add more as they become available? https://github.com/SeleniumHQ/selenium/tree/trunk/common/devtools/chromium
+[2021-03-01 18:59:52] titusfortner: (I'm hoping it's the latter based on how I think we want to release the selenium-devtools gem)
+[2021-03-01 19:16:45] AutomatedTester: We don’t want to release a selenium-devtools gem
+[2021-03-01 19:16:55] AutomatedTester: Or at least we want to rename it
+[2021-03-01 19:17:19] titusfortner: that's how the Jars are named?
+[2021-03-01 19:17:58] titusfortner: https://mvnrepository.com/artifact/org.seleniumhq.selenium?sort=newest
+[2021-03-01 19:18:04] AutomatedTester: Anything called devtools is going to make people think they can do anything devtools related
+[2021-03-01 19:18:36] titusfortner: well, everything devtools related is there?
+[2021-03-01 19:19:00] titusfortner: and we do give them access to everything?
+[2021-03-01 19:20:52] simonstewart: @titusfortner We delete directories
+[2021-03-01 19:21:10] titusfortner: :-/ ok
+[2021-03-01 19:21:31] simonstewart: With glee.
+[2021-03-01 19:21:45] titusfortner: I'd like for a user with an older version of Chrome on their CI tool to be able to use the same code on a current version of Chrome on their local machine...
+[2021-03-01 19:22:00] titusfortner: so trying to figure out what that looks like
+[2021-03-01 19:22:04] simonstewart: That's why we have the idealised domains
+[2021-03-01 19:22:15] * jimevans mutters something something want webdriver bidi spec
+[2021-03-01 19:22:24] simonstewart: Those are relatively stable, since they provide for just the use cases we want to support
+[2021-03-01 19:22:47] simonstewart: So we have remote -> idealised cdp -> specific version
+[2021-03-01 19:22:52] titusfortner: I'm not sure how much the implementation of the methods will change between browser versions?
+[2021-03-01 19:23:19] simonstewart: So far, there's been a breakage with almost each version of the CDP we've supported, even with our limited usage
+[2021-03-01 19:23:23] titusfortner: right but I *think matching specific version to browser is more important than matching idealized cdp code in selenium to specific cdp version?
+[2021-03-01 19:23:41] titusfortner: or is that a faulty assumption?
+[2021-03-01 19:23:42] simonstewart: And there's logic in the java tree for doing that matching.
+[2021-03-01 19:23:54] simonstewart: So all selenium code is written against the idealised cdp
+[2021-03-01 19:24:10] * simonstewart joins @jimevans muttering about webdriver bidi
+[2021-03-01 19:24:25] titusfortner: So you have idealized code, but the implementation of that idealized API changes in Selenium code?
+[2021-03-01 19:24:33] titusfortner: or works differently in different CDP libraries?
+[2021-03-01 19:24:43] simonstewart: Lemme try this again :slightly_smiling_face:
+[2021-03-01 19:25:01] simonstewart: We have a set of use cases that we want to support.
+[2021-03-01 19:25:05] jimevans: @titusfortner imagine all of the “scenarios enabled by using CDP” no longer have CDP available. the “idealized domains” basically form a level of abstraction around CDP that we can switch out the implementation to eventually use webdriver bidi.
+  + :this: simonstewart
+[2021-03-01 19:25:44] simonstewart: And at the same time, we're insulated from changes in CDP itself
+[2021-03-01 19:26:14] simonstewart: That's why none of our APIs expose the cdp connection or similar they're using
+[2021-03-01 19:26:26] simonstewart: And why we never reveal the implementation to users
+[2021-03-01 19:26:38] jimevans: now, we _do_ provide a mechanism to drop down to the raw CDP, if people want to use it, but with the caveat that “if you do this, you’re tying yourself to one. specific. version. of the browser”
+  + :+1: titusfortner
+[2021-03-01 19:26:42] titusfortner: doesn't the custom cdp google endponit allow that?
+[2021-03-01 19:27:11] jimevans: because the custom googledriver cdp end point doesn’t allow responding to events.
+[2021-03-01 19:27:21] titusfortner: :thumbsup:
+[2021-03-01 19:27:25] jimevans: (only executing commands)
+[2021-03-01 19:27:49] titusfortner: Is the end state not to have selenium devtools packages? Or for those packages to be usable by all browsers?
+[2021-03-01 19:29:39] simonstewart: The end state is to use webdriver bidi for everything
+  + :+1: titusfortner
+[2021-03-01 19:29:48] titusfortner: which will be in the Selenium code, entirely
+[2021-03-01 19:29:59] jimevans: i (and browser vendors, for that matter) would like for automation tools to not have a dependency on a devtools protocol.
+[2021-03-01 19:30:39] titusfortner: yes, absolutely, I'm super excited about this direction; I'm just trying to figure out how best to support what we need to do between now and then
+[2021-03-01 19:31:33] simonstewart: 1. Don't tie your code directly to the CDP
+  | 2. If you do, make the area where you're tied as small as possib;e
+[2021-03-01 19:32:05] simonstewart: 3. Imagine switching CDP for an entirely different event driven protocol
+[2021-03-01 19:32:15] simonstewart: If you can make "3" work cleanly, you're in a good place
+[2021-03-01 19:33:20] titusfortner: Yeah, the Ruby code is following what you're doing mostly. But I want to be able to release new CDP versions independently of Selenium, and I don't think separate gems for each CDP version makes the most sense for us, so trying to figure out if we should support all or only a few CDP versions with future releases
+[2021-03-01 19:34:01] AutomatedTester: I think you’re prematurely optimising here
+[2021-03-01 19:35:15] AutomatedTester: We should support a handful of cdp and leave it ther(except version 85 so we can have Firefox support)
+[2021-03-01 19:42:56] simonstewart: @titusfortner that's why the java tree does a jar per CDP version. We've decoupled selenium releases from browser releases
+[2021-03-01 19:44:37] titusfortner: right, yes, I'm trying to figure out the best way to do that for Ruby for the same reason
+  | as for prematurely optimizing... what is the timeframe on bidi support?
+[2021-03-01 19:46:03] jimevans: .NET doesn’t do separate assemblies, unfortunately, because reasons. it does have a “sliding window” of CDP versions available…
+[2021-03-01 19:47:42] titusfortner: if it's truly only going to be a few releases that need this, it seems like whether we have a sliding window doesn't matter as much?
+[2021-03-01 19:50:45] titusfortner: @AutomatedTester is Firefox going to be set on 85 indefinitely, or is it incrementally updated as well?
+[2021-03-01 19:52:20] AutomatedTester: Indefinite
+[2021-03-01 19:52:52] AutomatedTester: Because chrome changed an API without updating version numbers
+[2021-03-01 20:03:39] titusfortner: of course they did :)
+[2021-03-01 22:25:35] diemol: This is also something really weird, why is the Router or the Hub using memory when the Grid is idle?
+  | https://github.com/SeleniumHQ/docker-selenium/issues/1220
+  | Is the process to ping the nodes that heavy? #1220 Router/Hub continously eating up memory even in standby
+[2021-03-01 22:26:00] diemol: I can also see that when using `HEAD`
+[2021-03-01 23:09:00] simonstewart: It’s never idle. The hub will be updating its model regularly
+[2021-03-01 23:09:43] simonstewart: Tomorrow, I’m battling webpack. This’ll be fine.

@@ -1,0 +1,80 @@
+[2021-11-09 09:54:38] AutomatedTester: https://github.com/SeleniumHQ/selenium/issues/9978 #9978 [:bug: Bug]: FIND_ELEMENT command return a dict object value  (https://github.com/SeleniumHQ/selenium/issues/9978)
+[2021-11-09 09:54:54] AutomatedTester: Is chrome not doing W3C by default?
+[2021-11-09 10:04:05] diemol: I believe it is
+[2021-11-09 12:20:58] diemol: @AutomatedTester Some FirefoxDriver tests are failing and the error message says `Only supported in content context`
+  | Does this ring a bell?
+[2021-11-09 12:21:43] AutomatedTester: They are likely trying to do things against the browser chrome instead of web content
+[2021-11-09 12:22:15] diemol: One of the failing ones looks like this:
+  | ```  /**
+  |    * Tests that we do not pollute the global namespace with Sizzle in Firefox 3.
+  |    */
+  |   @Test
+  |   public void searchingByCssDoesNotOverwriteExistingSizzleDefinition() {
+  |     driver.get(pages.xhtmlTestPage);
+  |     ((JavascriptExecutor) driver).executeScript("window.Sizzle = 'original sizzle value';");
+  |     driver.findElement(By.cssSelector("div.content"));
+  |     assertThat(((JavascriptExecutor) driver).executeScript("return window.Sizzle + '';"))
+  |         .isEqualTo("original sizzle value");
+  |   }```
+[2021-11-09 12:23:09] diemol: Quite old  test, and I do not know if this is still relevant
+[2021-11-09 12:24:54] diemol: the test fails at the `driver.get`
+[2021-11-09 12:24:55] AutomatedTester: that's weird...
+[2021-11-09 12:25:05] diemol: tries to load `xhtmlTest.html`
+[2021-11-09 12:25:06] AutomatedTester: what's the previous test?
+[2021-11-09 12:25:18] AutomatedTester: the previous test is leaving bad state
+[2021-11-09 12:25:45] diemol: ah, good point, I will check more
+  | this is the class that takes the longest in CI to execute
+[2021-11-09 12:27:02] diemol: seems this is the previous one
+  | ```
+  |   @Test
+  |   public void canSetPreferencesAndProfileInFirefoxOptions() {
+  |     FirefoxProfile profile = new FirefoxProfile();
+  |     profile.setPreference("browser.startup.page", 1);
+  |     profile.setPreference("browser.startup.homepage", pages.xhtmlTestPage);
+  | 
+  |     FirefoxOptions options = new FirefoxOptions()
+  |         .setProfile(profile)
+  |         .addPreference("browser.startup.homepage", pages.javascriptPage);
+  | 
+  |     localDriver = new WebDriverBuilder().get(options);
+  |     wait.until($ -> "Testing Javascript".equals(localDriver.getTitle()));
+  |   }```
+[2021-11-09 12:27:55] diemol: but there is also a test changing context, to test that it can change context
+[2021-11-09 12:30:52] diemol: that was it, thank you @AutomatedTester
+[2021-11-09 12:31:32] @automatedtester:matrix.org: Woop
+[2021-11-09 12:59:35] diemol: Seems that watching console events in Firefox works now
+[2021-11-09 16:46:38] jimevans: I’ve just added IE driver assets to the 4.0.0 release on github.
+  + :+1: titusfortner, Adi Gal, diemol
+[2021-11-09 16:59:26] jimevans: it should now work at least a little with Edge in IE mode, and should now be able to find elements in IE proper.
+[2021-11-09 17:30:05] AutomatedTester: very cool
+[2021-11-09 18:51:11] titusfortner: @diemol do you have bandwidth to review 822 - 825?
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/pulls
+[2021-11-09 19:19:48] diemol: I will have a look tomorrow, I spent my whole day dealing with the Java build
+  | which still fails in GH actions :confused:
+  + :cry: titusfortner, MichaelMintz, Puja Jagani
+[2021-11-09 19:20:50] titusfortner: :whobrokeit
+[2021-11-09 20:26:43] diemol: @Puja Jagani @AutomatedTester @p0deje @jimevans @titusfortner @barancev
+  | are we set for tomorrow’s TLC meeting?
+  | 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India?
+  + :+1: AutomatedTester, Puja Jagani
+[2021-11-09 20:27:18] diemol: I need to set a proper reminder and a calendar invite, but haven’t had time for that
+[2021-11-09 20:27:39] diemol: Here are the minutes from last time https://github.com/SeleniumHQ/selenium/wiki/TLC-2021.10.27
+[2021-11-09 20:48:19] jimevans: i have a `${paidJob}` conflict. i thought we did TLC on thursday.
+[2021-11-09 20:50:15] diemol: we were but I think there was a chat about having it on Wednesdays?
+[2021-11-09 20:51:08] diemol: Would Thursday same time work for you, @jimevans?
+[2021-11-09 20:51:18] jimevans: much better, yes.
+[2021-11-09 20:51:45] diemol: ok, so we can probably move it, what do the others think?
+  | @Puja Jagani @AutomatedTester @p0deje @titusfortner @barancev
+  + :+1: Puja Jagani
+[2021-11-09 20:51:56] jimevans: oh, hng on
+[2021-11-09 20:52:15] jimevans: sorry, i read the time wrong. tomorrow will be fine.
+[2021-11-09 20:52:24] jimevans: stoopid time zones.
+[2021-11-09 20:52:37] diemol: I know :slightly_smiling_face:
+[2021-11-09 20:53:00] diemol: then tomorrow it is
+  | I wil set a proper reminder and a calendar appointment
+  + :+1: p0deje, Puja Jagani
+[2021-11-09 20:53:22] titusfortner: I have a virtual Dr appointment halfway through, but it should be super quick
+  | Also, at the whim of a tiny human and his mother
+[2021-11-09 20:55:08] titusfortner: More interestingly, this is a mock-up of how I want to reorg the docs: https://deploy-preview-843--jovial-austin-42fe02.netlify.app/documentation/
+  | It's just English translation and doesn't update the aliases. It's mostly just rearranging existing info.
+  | Actual PRs will update this in chunks the right way, but if anyone has any feedback on organization or content at this point let me know The Selenium Browser Automation Project

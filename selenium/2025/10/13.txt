@@ -1,0 +1,230 @@
+[2025-10-13 04:12:38] Karanjeet Ahluwalia: Is anyone using selenium-wire for capturing network logs in python? https://github.com/wkeeling/selenium-wire
+  | It says `Selenium Wire is no longer being maintained. Thank you for your support and all your contributions.`
+  | 
+  | and do we have any examples of fetching network logs using bidi in selenium python binding?
+[2025-10-13 05:01:06] -> VietND96 replied in thread started 2025-10-12 17:06:52 (see 2025/10/12.txt)
+[2025-10-13 09:24:03] -> titusfortner replied in thread started 2025-10-12 17:06:52 (see 2025/10/12.txt)
+[2025-10-13 10:21:51] titusfortner: Not yet, looks like someone created the method, but it's not actually executing
+[2025-10-13 14:27:32] Corey Goldberg: network logging works in Python
+[2025-10-13 14:28:45] Corey Goldberg: @Karanjeet Ahluwalia here is an example of logging network requests using BiDi in Python: https://gist.github.com/cgoldberg/cc9997778db4ff004d2058adb1a9d9f8
+[2025-10-13 14:29:41] Corey Goldberg: Make sure you have the latest version of Selenium and Chrome 140+ ... it's pretty new functionality
+[2025-10-13 14:33:49] titusfortner: Have you used that on a website that makes multiple calls? I couldn't get it to work
+[2025-10-13 14:34:07] titusfortner: I'll be at my hotel again soon and can try again
+[2025-10-13 14:34:44] titusfortner: Oh, does it only work with bidi navigation?
+[2025-10-13 14:34:49] titusfortner: That's not good either
+[2025-10-13 14:38:46] diemol: But if it is a BiDi feature, why is it not good?
+[2025-10-13 14:39:45] titusfortner: It should work whenever the browser navigates, regardless of mechanism?
+[2025-10-13 14:40:58] titusfortner: We don't want people to learn a new way to navigate
+[2025-10-13 14:41:11] titusfortner: we want to rewire our current navigation to use bidi and toggle it /somehow/
+[2025-10-13 14:44:24] titusfortner: and my recommendation is something like this:
+  | ```subscription = driver.network.add_request_handler(url_patterns=[], intercept=False, handler=lambda requests.append(request.url))```
+  | instead of:
+  | ```def log_requests(request):
+  |     requests.append(request.url
+  |     request.continue_request()
+  | 
+  | callback_id = driver.network.add_request_handler("before_request", log_requests)```
+  | Note that if we are just subscribing to before_request we shouldn't need to turn on interception or continue the request, so some cool things to optimize as well
+[2025-10-13 14:44:39] titusfortner: oops
+[2025-10-13 14:45:00] titusfortner: had the wrong method signature, fixed it
+[2025-10-13 14:58:58] Nikolay Borisenko: what I see as soon as we enable bidi network interception, classic navigation/clicks stops to work
+[2025-10-13 14:59:53] titusfortner: Ok, it works with classic navigation, which makes sense. I just wasn't calling continue_request() in the function
+  | I wasn't calling continue_request
+[2025-10-13 14:59:59] titusfortner: Ok, it works with classic navigation, which makes sense. I just wasn't calling continue_request() in the function
+    [2025-10-13 15:34:56] Corey Goldberg: request handlers only works with classic navigation in Firefox. Chrome requires BiDi navigation for it to work. We need to get Chrome to fix that
+    [2025-10-13 15:35:32] titusfortner: ah :disappointed:
+[2025-10-13 15:02:21] titusfortner: @Corey Goldberg do you have more examples?
+[2025-10-13 15:03:36] Nikolay Borisenko: oh, Chrome only issue, Firefox works good
+[2025-10-13 15:04:01] titusfortner: I'm literally only testing things on Firefox, too little works on chrome right now
+[2025-10-13 15:05:59] titusfortner: So Firefox works for what is in bidi spec and what is in urlPatterns spec?
+[2025-10-13 15:10:01] Nikolay Borisenko: I am about:
+  | > what I see as soon as we enable bidi network interception, classic navigation/clicks stops to work
+[2025-10-13 15:34:18] titusfortner: I'm not sure if we are ready to deal with all of that? :slightly_smiling_face:
+[2025-10-13 15:35:12] titusfortner: I need everyone on the same page for requests, responses, auth, scripts before we start talking about re-implementing all the classic commands :smile:
+[2025-10-13 15:35:49] titusfortner: Ok, I am now following the conversation
+[2025-10-13 15:35:56] titusfortner: Thanks for the clarification Corey
+[2025-10-13 15:36:05] titusfortner: Too many things going on, too little sleep on the plane :joy:
+[2025-10-13 15:45:04] Corey Goldberg: I'll add a test in Python that uses classic navigation and BiDi request handlers, so we can test both navigation types work with it.   I'll mark it as `xfail` for Chrome until they fix it
+  + :+1: Navin Chandra, titusfortner
+[2025-10-13 15:59:30] titusfortner: Oh cool, figured out how to modify requests, took a minute
+  | (well, technically method isn't getting passed along here so that needs to be added, but otherwise this works)
+  | ```    def add_header(request):
+  |         headers = request.headers
+  |         headers.append({'name': 'X-Test', 'value': {'type': 'string', 'value': 'true'}})
+  |         request.continue_request(method=request.method, headers=headers)
+  | 
+  |     driver.network.add_request_handler("before_request", callback=add_header)```
+[2025-10-13 16:02:01] titusfortner: would prefer that to be able to be done with something like this
+  | ```driver.network.add_request_handler(handler=lambda route.request.add_header("X-Test", True))```
+  | We also need to ensure we figure out immutable intercepted request vs mutated request; ideally we can dup and modify
+[2025-10-13 16:24:51] Corey Goldberg: https://github.com/SeleniumHQ/selenium/pull/16421
+    [2025-10-13 16:46:52] Navin Chandra: Looks good to me
+    [2025-10-13 16:50:23] Corey Goldberg: Click "approve" ... it's now required before merging :)
+      + :+1: Navin Chandra
+    [2025-10-13 16:55:41] Navin Chandra: Tests are failing in CI RBE, please fix them, I will approve the PR so you are not blocked
+    [2025-10-13 16:56:26] Corey Goldberg: Ok .ill take a look
+      + :+1: Navin Chandra
+[2025-10-13 16:25:01] Corey Goldberg: @Navin Chandra ^^
+[2025-10-13 16:47:39] Nikolay Borisenko: I would expect (C#):
+  | ```await driver.Network.AddRequestHandlerAsync("**/*.png", req => req.Headers.Add("a", "b"));```
+  + :fire: titusfortner
+[2025-10-13 16:49:48] Nikolay Borisenko: also we should differentiate interception and event listeners, separate methods I think of.
+  + :100: titusfortner
+[2025-10-13 16:50:25] titusfortner: I scoped how to do it in Java
+[2025-10-13 16:52:29] Navin Chandra: Why do we require `continue_request()` to be called in order for request handlers to work, without it the browser hangs, someone might just want to monitor the requests instead of intercepting and modifying it, in that case `continue_request()` needs to be used, is that because of an API design decision?
+    [2025-10-13 16:56:35] titusfortner: you just subscribe without intercepting to observe. I do think we should be explicit about the final option, but continue prevents multiple handlers
+    [2025-10-13 16:57:27] titusfortner: And the before request event should be the only option that makes sense for a request handler?
+    [2025-10-13 16:59:22] Navin Chandra: Yes, we can intercept only before_request, similarly only `responseStarted` can be intercepted and not `responseCompleted`event
+    [2025-10-13 17:00:45] titusfortner: So no need to pass out into the method. I think we want to create a new route object that is composed with request to manage the return behavior
+      + :+1: Navin Chandra
+    [2025-10-13 17:01:05] titusfortner: Respond/next/fail/complete
+    [2025-10-13 17:01:53] titusfortner: Also need to get this urlPatterns sorted
+    [2025-10-13 17:07:23] Nikolay Borisenko: we should not enable interception in case if user wants just to listen, it is expensive
+    [2025-10-13 17:08:33] Nikolay Borisenko: and follower: "we should not enable data collector on remote end if user is not interesting in request body"
+    [2025-10-13 17:09:52] titusfortner: I haven't gotten that far. What is data collector collecting? Is this response info or just request?
+    [2025-10-13 17:10:44] Nikolay Borisenko: both, it is instruction for browser to save request/response body in some storage to be fetched by client later
+    [2025-10-13 17:11:17] titusfortner: So it's only needed if you want to do something with the response and look at the request
+    [2025-10-13 17:12:02] jimevans: @titusfortner no, "data collection" is used if you want to look at a request or response body.
+      + :thinking_face: titusfortner
+    [2025-10-13 17:12:28] jimevans: The body specifically
+    [2025-10-13 17:13:06] titusfortner: So you can mock the request body without turning it on, but if you want to interrogate it, you must enable it?
+    [2025-10-13 17:13:20] jimevans: yes, that's a true statement.
+      + :+1: titusfortner
+    [2025-10-13 17:14:14] titusfortner: But there's not an obvious way for us to know to turn that on ahead of time
+      + :white_check_mark: Nikolay Borisenko
+    [2025-10-13 17:15:05] titusfortner: We're going to have to implement an options class, aren't we?
+      + :raised_hands: Nikolay Borisenko
+    [2025-10-13 17:15:22] titusfortner: I really didn't want an options class
+    [2025-10-13 17:16:01] Navin Chandra: I haven't seen of other bindings but currently in python we are intercepting all requests (https://github.com/SeleniumHQ/selenium/blob/7959e0563ae35198c79c846188d811ac597e5916/py/selenium/webdriver/common/bidi/network.py#L178) when we add a request handler and there's no option to 'just monitor' them.
+      | I think we should give this control to user, wdyt @Corey Goldberg
+    [2025-10-13 17:16:31] Nikolay Borisenko: then we will implicitly enable all power on remote end, should we? This is tricky question to decide.
+    [2025-10-13 17:16:54] titusfortner: I proposed an optional argument in python to turn it on instead of just subscribing
+    [2025-10-13 17:17:23] titusfortner: I mean, if that's a big performance hit, then we'll have to do it
+    [2025-10-13 17:17:51] titusfortner: It's either that or a bunch more constructors
+    [2025-10-13 17:18:28] titusfortner: That probably makes more sense in ruby/python
+    [2025-10-13 17:18:37] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/15985
+      | > ```await using var subscription = await driver.Network.OnRequestAsync(..., new RequestOptions { WithBody = true });```
+      | >
+    [2025-10-13 17:18:39] titusfortner: But Java/dotnet...
+    [2025-10-13 17:19:08] titusfortner: Yeah, and maybe ObserveOnly?
+    [2025-10-13 17:20:50] titusfortner: Dotnet constructors are prettier than Java
+    [2025-10-13 17:21:09] Nikolay Borisenko: In my opinion in any case user should enable everything he wants *explicitly*, otherwise Selenium will be bad library.
+    [2025-10-13 17:21:52] Nikolay Borisenko: Like now just to listen network (via cdp), it takes 100MB memory, it is bad.
+    [2025-10-13 17:22:22] titusfortner: I'm a fan of reasonable defaults
+    [2025-10-13 17:24:23] Navin Chandra: an optional param for python sounds good, for naming I think `intercept` is good, default to false, we can decide if we want intercept or ObserveOnly
+    [2025-10-13 17:24:27] Nikolay Borisenko: *reasonable* - we should understand what it is.
+    [2025-10-13 17:26:18] titusfortner: Agreed
+    [2025-10-13 17:26:24] Nikolay Borisenko: in Playwright interception is `page.RouteAsync("**/*.png", async req => req.ContinueAsync())`
+    [2025-10-13 17:26:42] Nikolay Borisenko: and another method just to listen
+    [2025-10-13 17:28:13] Nikolay Borisenko: and I don't say that we should follow Playwrught approach, I can provide a case when PW is shit
+    [2025-10-13 17:28:36] Nikolay Borisenko: but API they provide, looks simple and powerful
+    [2025-10-13 17:31:19] titusfortner: Playwright uses routes, though:
+      | https://github.com/titusfortner/bidi_examples/blob/main/dotnet/Playwright/Request/ModifyHeaderTest.cs#L16 ModifyHeaderTest.cs (https://github.com/titusfortner/bidi_examples/blob/main/dotnet/Playwright/Request/ModifyHeaderTest.cs)
+    [2025-10-13 17:31:39] titusfortner: you're not acting directly on the request, but the route
+    [2025-10-13 17:32:38] Nikolay Borisenko: doesn't matter, it is implementation details
+      + :+1: titusfortner
+    [2025-10-13 17:33:25] Nikolay Borisenko: "how to modify the request" - not interesting conceptually
+[2025-10-13 16:55:04] titusfortner: The only way I could get it to make sense for Java, though was to require intercept to always use urlpattern
+[2025-10-13 16:55:25] titusfortner: Because unary and consumer can't be distinguished at compile time
+[2025-10-13 16:55:44] Nikolay Borisenko: Time to consolidate the proposal and start discussing it. Alex prepared a doc. Everybody played around bidi, so we have some knowledge.
+[2025-10-13 16:59:21] titusfortner: I've gone back and forth between LIFO and RAE, I think I prefer LIFO, so I'm writing out what I think it looks like in each language
+[2025-10-13 16:59:36] titusfortner: This is the full comparison for Java https://gist.github.com/titusfortner/ca01d5d242acea27baf9093e2152f372 (https://gist.github.com/titusfortner/ca01d5d242acea27baf9093e2152f372)
+[2025-10-13 17:15:24] p0deje: I haven’t followed everything here, but I’m confused why we say LIFO vs RAE. They are both LIFO in a sense that handlers are resolved in the deterministic order.
+[2025-10-13 17:18:56] p0deje: I’d say the main difference is whether `continue` is explicit or not
+[2025-10-13 17:19:18] p0deje: I have to read the proposal, but correct me if I’m wrong
+[2025-10-13 17:23:45] Nikolay Borisenko: both are correct (LIFO in terms of ordering). The key points:
+  | • cumulative interception?
+  | • if yes, how to resolve conflicts
+[2025-10-13 17:28:16] titusfortner: My understanding of your proposal is that you execute everything and deterministically determine what action to take at the end
+[2025-10-13 17:28:31] titusfortner: instead of letting the last handler decide whether or not another handler has a say
+[2025-10-13 17:28:33] p0deje: I’d say that the most powerful is a proper middleware, where each handler *must* call the next one.
+  | But from the end user perspective, it is easier to simply default to call the next one and resolve in the end.
+[2025-10-13 17:28:55] p0deje: Judging by number of questions “why my browser freezes?” :slightly_smiling_face:
+[2025-10-13 17:29:36] titusfortner: I guess the question is what happens when 2 different handlers mutate the same request differently
+[2025-10-13 17:30:05] titusfortner: LIFO - the first handler would take the mutated request from the second handler
+[2025-10-13 17:30:26] titusfortner: RAE - they both operate on the original request and the 2nd one wins?
+[2025-10-13 17:30:58] p0deje: In both approaches, each next handler receives a mutated request
+[2025-10-13 17:32:16] titusfortner: ok, that's not how I understood your proposal
+[2025-10-13 17:33:27] p0deje: @titusfortner rack middleware is a good example of this pattern
+[2025-10-13 17:33:48] titusfortner: So we have an object that stores the action taken on the object after each handler, and rather than the user returning something in each lambda, the object that stores it can see if it was terminated or passed on
+[2025-10-13 17:34:04] p0deje: correct
+[2025-10-13 17:34:32] titusfortner: well, I never understood rack, so there's that :joy:
+[2025-10-13 17:36:27] p0deje: in rack you have `env` object that mutates over the course of middleware calls
+  | you can continue the execution by calling `@app.call(env)` or stop the execution by *not* calling it
+[2025-10-13 17:36:55] p0deje: you can also obtain the return value of `@app.call` and do something *after* other middlewares are done
+[2025-10-13 17:37:08] titusfortner: does this match what you're thinking for it, though?
+  | https://gist.github.com/titusfortner/ca01d5d242acea27baf9093e2152f372#file-bidi_rae-java
+[2025-10-13 17:38:17] titusfortner: with the route object being what stores the state so it doesn't require the user to explicitly return things?
+[2025-10-13 17:39:42] titusfortner: But if they're still processed in order....
+  | What if the "last" handler fails the request. Does the "first" handler operate on it still?
+[2025-10-13 17:42:49] p0deje: not sure about `route` object, why not just `request`?
+[2025-10-13 17:43:41] p0deje: if any handler `fails` request, we can skip the rest of handlers and fast-forward
+[2025-10-13 17:44:07] p0deje: > When the request is processed, the handler might fail it, provide a stubbed response, modify it by adding headers/cookies/etc or proceed with no modifications. This is done by following this logic after processing all handlers:
+  | > 1. If the request failed in one of the handlers, fail (https://w3c.github.io/webdriver-bidi/#command-network-failRequest) the request (i.e., ignore all other handlers).
+  | > 2. If the request was provided with a stubbed response, provide response (https://w3c.github.io/webdriver-bidi/#command-network-provideResponse) and ignore all other handlers.
+  | > 3. If the request was mutated in one of the handlers and continued in others, continue request (https://w3c.github.io/webdriver-bidi/#command-network-continueRequest) with mutations.
+  | > 4. Otherwise, continue (https://w3c.github.io/webdriver-bidi/#command-network-continueRequest) the request without modifications.
+[2025-10-13 17:48:35] titusfortner: If it isn't a route object, the orchestration has to be done by another class. network? the bidi implementation?
+[2025-10-13 17:49:00] titusfortner: we were talking about getting a specific request object back from the lambda
+[2025-10-13 17:49:10] Nikolay Borisenko: let's focus on end API, how it might look. And discuss how  we can implement it then.
+[2025-10-13 17:50:11] titusfortner: well, I disagree that route vs request is "implementation detail" from the standpoint of it being what the user interacts with. It would be part of the user-facing API
+[2025-10-13 17:50:43] titusfortner: figuring out how we want to orchestrate the handlers and the requests across the handlers is important to the API
+[2025-10-13 17:51:00] p0deje: `route.fail()` for me is the same as `request.fail()`
+  + :white_check_mark: Nikolay Borisenko
+[2025-10-13 17:51:37] p0deje: ```Registration registration = nw.addRequestHandler(filter, route -> {```
+  | I see you ended up return object too, what happened to the idea of return just an ID?
+[2025-10-13 17:52:00] titusfortner: because it can store information about whether the handler is active and if there is a result
+[2025-10-13 17:52:20] titusfortner: A lot of this is a result of our conversation about how do we wait for something and get a return value
+[2025-10-13 17:52:27] titusfortner: the request can't do that by itself
+[2025-10-13 17:56:25] Nikolay Borisenko: I propose here to ask people how they deal with network, don't discuss implementation. It would be great input.
+[2025-10-13 17:59:49] titusfortner: interesting Puppeteer mutated the request, but playwright moved to the route concept
+[2025-10-13 18:01:02] Nikolay Borisenko: doesn't matter, implementation details
+[2025-10-13 18:01:07] titusfortner: A request is a chunk of information sent over the wire.
+  | The fact that it shouldn't get sent isn't really part of what a Request is
+[2025-10-13 18:02:13] titusfortner: I guess I'm thinking of it more as a pure data object, in which case we need a controller object to manage what to do with that object. (send it now, keep processing, or dispose). If we aren't implementing send now, though, it is less an issue
+[2025-10-13 18:02:57] Nikolay Borisenko: > chunk of information
+  | we should decide whether we want "cumulative interception"
+[2025-10-13 18:04:21] titusfortner: I don't know what information you want
+[2025-10-13 18:04:38] titusfortner: We can move the conversation to #selenium-tlc if that's what you mean
+[2025-10-13 18:06:07] Nikolay Borisenko: just highlighting bad design: `req => req.fail()` and another `req => req.fail()` - conflict.
+[2025-10-13 18:06:54] Nikolay Borisenko: I call it as "cumulative interception"
+[2025-10-13 18:07:42] titusfortner: The idea is the modified request would have the failed state and something would tell the handler not to execute on it
+[2025-10-13 18:07:44] Nikolay Borisenko: "cumulative interception with conflicts"
+[2025-10-13 18:08:15] titusfortner: I'm still thinking through the differences with the new info
+[2025-10-13 18:10:15] Nikolay Borisenko: new info means we override it silently. Bad.
+[2025-10-13 18:11:48] titusfortner: I'm trying to think if there's a meaningful difference between what Alex is proposing and what I'm currently thinking beyond whether you have to have return values at each stage.
+  | 
+  | Like, I can see fail() as equivalent to mutating the request to a null state.
+[2025-10-13 18:12:07] titusfortner: But respond() where we mock something, that's not part of what a "request" is
+[2025-10-13 18:12:33] titusfortner: a request object doesn't store its response
+[2025-10-13 18:14:15] titusfortner: So I see the need to have something outside the request object to manage that change.
+  | Like, otherwise, would it be the low-level BiDi code that is looping through the requests list be what manages it?
+[2025-10-13 18:14:25] titusfortner: (I've only really looked deeply at the Java implementation)
+[2025-10-13 18:14:26] Nikolay Borisenko: > both are correct (LIFO in terms of ordering). The key points:
+  | > • cumulative interception?
+  | > • if yes, how to resolve conflicts
+  | >
+[2025-10-13 18:14:40] titusfortner: It sounds like what Alex is saying is the same thing as what I'm saying
+[2025-10-13 18:14:45] titusfortner: so I'm trying to think what's different
+[2025-10-13 18:15:29] titusfortner: He's saying his suggestion just has some kind of coordination piece that means you can mutate what you want, fail what you want, and the right thing will happen at the end
+[2025-10-13 18:16:35] titusfortner: Like, this is the behavior for both
+  | Register 1
+  | Register 2
+  | Register 3
+  | Request A intercepted
+  | 3 mutates A to B
+  | 2 mutates B to C
+  | 1 mutates C to D
+[2025-10-13 18:16:47] titusfortner: and if 2 fails, then 1 doesn't run in either approach
+[2025-10-13 18:34:25] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 18:39:36] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 18:45:31] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 18:49:06] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 18:56:51] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 18:59:26] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 19:02:06] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 19:03:30] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 19:08:36] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 19:11:41] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 19:43:46] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)
+[2025-10-13 19:44:54] -> Scott Babcock replied in thread started 2025-10-09 18:02:03 (see 2025/10/09.txt)

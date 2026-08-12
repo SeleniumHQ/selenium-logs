@@ -1,0 +1,323 @@
+[2021-10-26 08:26:52] Gowdham: Hi Guys
+[2021-10-26 08:28:25] Gowdham: I'm running the selenium using python. It is working good. If I tried to run the same on server, It show chrome driver not in path.
+    [2021-10-26 09:10:52] Honza: When starting node, set in command line property `-Dwebdriver.chrome.driver=path_to_chromedriver` or add path to driver into system PATH
+    [2021-10-26 09:12:03] Honza: `webdriver.chrome.driver` variable is for Java, don't know if python has the same
+[2021-10-26 09:53:48] Luis Correia: I've notice that with 4.0.0 our RemoteWebDriver handling has somehow changed...
+  | 
+  | should we now use RemoteWebDriver.builder() to create noew instances, even if we decide to handle browser separately?
+  | 
+  | (in our code, we specify a remotewebdriver but it complains not finding executable, so it isn't running remotely)
+[2021-10-26 09:55:11] simonstewart: You should be able to use `new RemoteWebDriver` just fine, and it should Just Work
+[2021-10-26 09:55:16] simonstewart: If it doesn’t, that’s a bug
+[2021-10-26 09:56:53] Luis Correia: let me pastebin it
+[2021-10-26 09:59:04] Luis Correia: pastebin.com/shu6juE6 (http://pastebin.com/shu6juE6)
+[2021-10-26 09:59:47] Luis Correia: it worked previously when we were extending EventFiringWebDriver
+[2021-10-26 10:00:55] Luis Correia: and the calling method invokes
+  | > return SharedRemoteChromeDriver.INSTANCE;
+[2021-10-26 10:21:59] simonstewart: That should work.
+[2021-10-26 10:22:15] simonstewart: What’s the error?
+[2021-10-26 10:23:38] Luis Correia: I get no error but when I run a test using this driver, it behaves as being local, asks for "where's te binary"
+[2021-10-26 10:23:46] Luis Correia: let me grab the message
+[2021-10-26 10:26:56] Luis Correia: I'll provide an example for Edge, and am now redacting stuff
+[2021-10-26 10:28:02] Luis Correia: this should be enough
+  | > java.lang.ExceptionInInitializerError
+  | > Caused by: java.lang.IllegalStateException: The path to the driver executable The path to the driver executable must be set by the webdriver.edge.driver system property; ...
+[2021-10-26 10:38:05] simonstewart: Is the edge driver binary on the path? Or does the server have the system property set?
+[2021-10-26 10:38:29] simonstewart: And are you on windows or something else?
+[2021-10-26 10:40:43] Luis Correia: I'm trying to make it work on the grid
+[2021-10-26 10:41:06] Luis Correia: and it seems to me it isn't running remotely
+[2021-10-26 10:42:01] Luis Correia: that's what I thought this would do:
+  | `REAL_DRIVER = new RemoteWebDriver(new URL(HUB), options);`
+[2021-10-26 10:48:01] simonstewart: That should work
+[2021-10-26 10:48:05] simonstewart: The problem is on the Node
+[2021-10-26 10:49:24] Luis Correia: can we disagree for a bit?
+[2021-10-26 10:49:46] Luis Correia: on my code
+  | `public final class SharedRemoteChromeDriver extends EventFiringWebDriver {`
+[2021-10-26 10:50:07] simonstewart: We can always disagree for a bit :slightly_smiling_face:
+[2021-10-26 10:50:34] Luis Correia: this works,
+  | 
+  | `public final class SharedRemoteChromeDriver extends ChromeDriver {`
+  | this doesn't
+[2021-10-26 10:50:57] Luis Correia: I did no changes to the node itself
+[2021-10-26 10:51:22] Luis Correia: it's just what I'm using to invoke a remote webdriver that changed
+[2021-10-26 10:52:17] Luis Correia: although when we invoke using EventFiringWebDriver, we also need to do a `super(REAL_DRIVER)` in the class constructor
+[2021-10-26 10:53:14] simonstewart: The `ChromeDriver` isn’t `final`. You should be able to extend it.
+[2021-10-26 10:53:46] simonstewart: Though I’d recommend not using the default parent constructor
+[2021-10-26 10:55:02] simonstewart: (It’d be fine, but you’d not be able to set your own capabilities, which would be a drag)
+[2021-10-26 10:55:08] Luis Correia: so in short, we previously extended EventFiringWebDriver and are now trying to extend each browser
+  | 
+  | maybe we need to change this whole setup, thou it involves a tru Java dev
+[2021-10-26 10:55:41] Luis Correia: this has some more magic before we reach each "driver class"
+[2021-10-26 10:56:04] simonstewart: The `EventFiringWebDriver` isn’t gone yet
+[2021-10-26 10:56:14] simonstewart: What magic are you trying to do?
+[2021-10-26 10:56:18] Luis Correia: although having a remoteDriverBuild for "whatever, just give me a browser" is a very nice trick we will for sure implemente soon
+[2021-10-26 10:57:42] Luis Correia: I was trying to get rid of `EventFiringWebDriver` now.
+  | since it worked fine for local executions(where we supply the correct webdriver in a known location
+[2021-10-26 10:58:00] simonstewart: OK.
+[2021-10-26 10:58:13] Luis Correia: I'll revert back to EventFiringWebDriver for remote webdirvers until I get help
+[2021-10-26 10:58:17] simonstewart: What problem was the `EventFiringWebDriver` being used to solve?
+[2021-10-26 10:58:45] Luis Correia: it was how we spawned browsers
+[2021-10-26 10:58:57] Omer Biran: Hi, does anyone know why when I’m trying to access driver log path with a read only access I get access denied error when driver is running? (Windows only)
+[2021-10-26 10:59:21] simonstewart: With the event firing webdriver? That was only ever a decorator around an existing driver
+[2021-10-26 11:00:38] simonstewart: Is the problem “we want a generic way to create a webdriver”?
+[2021-10-26 11:01:38] Luis Correia: no problem, I just wanted to get my framework not depending on deprecated methods and, by doing so, fully 4.0.0 compatible
+[2021-10-26 11:02:07] simonstewart: That makes sense :slightly_smiling_face:
+[2021-10-26 11:02:11] Luis Correia: lunch break, will return in a bit :)
+[2021-10-26 11:02:12] simonstewart: And I’m trying to help :slightly_smiling_face:
+[2021-10-26 11:02:17] simonstewart: Have a lovely lunch!
+[2021-10-26 11:02:23] Luis Correia: I know you are :slightly_smiling_face:
+[2021-10-26 11:04:29] amilus: Hi Everyone,
+[2021-10-26 11:04:38] amilus: Appium With Selenium 4
+[2021-10-26 11:04:54] amilus: it gives error like that : java.lang.NoClassDefFoundError: org/openqa/selenium/remote/internal/JsonToWebElementConverter
+[2021-10-26 11:05:20] simonstewart: That’s because that class is now in `org.openqa.selenium.remote`
+[2021-10-26 11:06:24] amilus: So, Appium side has to change it
+[2021-10-26 11:06:39] * simonstewart nods
+[2021-10-26 11:06:52] simonstewart: It was in an `internal` package, but it really formed part of the public API
+[2021-10-26 11:07:31] diemol: they merged this recently https://github.com/appium/java-client/pull/1531 #1531 refactor!: Migrate to Selenium 4 (https://github.com/appium/java-client/pull/1531)
+[2021-10-26 11:07:45] diemol: maybe it is just a matter of waiting a bit for them to release
+    [2021-10-26 11:25:40] amilus: Yeap, I think a little bit waiting  mode on :)
+[2021-10-26 12:23:24] Luis Correia: back from lunch, delving in other issues
+[2021-10-26 13:02:04] simonstewart: OK
+[2021-10-26 13:30:45] Luis Correia: In GRID, is there a VNC read only access?
+[2021-10-26 13:31:49] haider: Hi
+[2021-10-26 13:31:50] diemol: I think there is an env var for that
+[2021-10-26 13:32:30] haider: does anyone know where I can find information about selenium integration to a testing tool called validator?
+[2021-10-26 13:32:41] Luis Correia: no password in VNC + read only access (view only)
+  | that would be really great
+[2021-10-26 13:41:31] diemol: it is documented in the readme https://github.com/seleniumhq/docker-selenium/#using-a-vnc-client
+[2021-10-26 13:55:13] haider: anyone?
+[2021-10-26 13:55:45] diemol: haider, I am not aware of a tool called validator
+  | could you give us more context?
+[2021-10-26 13:58:11] haider: it is a tool for test automation developed by microfocus/netiq. I want to use the tools that validator has but i would also like to use selenium and its browser features. So i wonder how i can connect them together and use them them both
+[2021-10-26 13:59:15] plt: Hi, I have Selenium packed behind a reverse proxy and a password packed in front of it with .htaccess. But now the Selenium Dashboard doesn't load and I get a message that I should enable JavaScript, even though it is enabled in my browser. However, when I run a test to the dashboard, everything works without problems. Anyone have an idea?
+[2021-10-26 13:59:39] haider: validator has a javascript libary. Maybe i can run a javascript to integrate to selenium?
+[2021-10-26 14:06:44] diemol: haider, not sure, I would ask them (Microfocus/netiq) directly
+[2021-10-26 14:07:29] diemol: @plt why do you need a reverse proxy?
+[2021-10-26 14:08:11] diemol: to protect the Grid?
+[2021-10-26 14:08:43] plt: Yeah thats right
+[2021-10-26 14:09:09] diemol: in Grid 4 you can do that out of the box
+  | https://www.selenium.dev/documentation/grid/configuring_components/cli_options/#router CLI Options
+    [2021-10-28 07:58:18] plt: @diemol So i've added
+      | ```[router]
+      | username = "admin"
+      | password = "myStrongPassword"```
+      | to my /opt/bin/config.toml but there still isnt a password query.
+      | ```   - name: Create selenium hub
+      |      become: yes
+      |      docker_container:
+      |        name: "selenium-hub"
+      |        image: "selenium/hub:{{ seleniumversion }}"
+      |        state: started
+      |        networks:
+      |          - name: "grid"
+      |        published_ports:
+      |          - '4444:4444'
+      |        volumes:
+      |          - "{{ dockersocket }}:/var/run/docker.sock"
+      |          
+      |    - name: Create docker on demand
+      |      become: yes
+      |      docker_container:
+      |        name: "selenium-docker-on-demand"
+      |        image: "selenium/node-docker:{{ seleniumversion }}"
+      |        state: started
+      |        networks:
+      |          - name: "grid"
+      |        env:
+      |          SE_EVENT_BUS_HOST: "selenium-hub"
+      |          SE_EVENT_BUS_PUBLISH_PORT: "4442"
+      |          SE_EVENT_BUS_SUBSCRIBE_PORT: "4443"
+      |        volumes:
+      |          - "{{ dockersocket }}:/var/run/docker.sock"
+      |          - "/ansible-selenium4/roles/selenium4/config.toml:/opt/bin/config.toml"
+      |          - "/ansible-selenium4/data/downloads/transition:/opt/selenium/assets"```
+      | And this is my config.toml:
+      | ```[docker]
+      | # Configs have a mapping between the Docker image to use and the capabilities that need to be matched to
+      | # start a container with the given image.
+      | configs = [
+      |     "selenium/standalone-firefox:4.0.0-rc-2-prerelease-20210923", "{\"browserName\": \"firefox\"}",
+      |     "selenium/standalone-chrome:4.0.0-rc-2-prerelease-20210923", "{\"browserName\": \"chrome\"}",
+      |     "selenium/standalone-edge:4.0.0-rc-2-prerelease-20210923", "{\"browserName\": \"MicrosoftEdge\"}"
+      |     ]
+      | 
+      | # URL for connecting to the docker daemon
+      | # host.docker.internal works for macOS and Windows.
+      | # Linux could use --net=host in the `docker run` instruction or 172.17.0.1 in the URI below.
+      | # To have Docker listening through tcp on macOS, install socat and run the following command
+      | # socat -4 TCP-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock
+      | url = "http://myhost:2375"
+      | 
+      | # Docker imagee used for video recording
+      | video-image = "selenium/video:ffmpeg-4.3.1-20210923"
+      | 
+      | # Uncomment the following section if you are running the node on a separate VM
+      | # Fill out the placeholders with appropriate values
+      | #[server]
+      | #host = <ip-from-node-machine>
+      | #port = <port-from-node-machine>
+      | 
+      | [router]
+      | username = "admin"
+      | password = "myStrongPassword"```
+    [2021-10-28 07:59:08] plt: Do you have any idea why the password query isn't working? Tests are working, but there isn't as i said, no password query.
+[2021-10-26 14:10:20] plt: Oh thanks, i'll have a look at it :slightly_smiling_face:
+[2021-10-26 15:39:40] Luis Correia: caugh this in a test source code., from what I can see, this is Chrome only, right?
+  | > webDriver.executeScript("return document.querySelector('downloads-manager').shadowRoot.querySelector('#downloadsList downloads-item').shadowRoot.querySelector('div#content  #file-link').text");
+[2021-10-26 15:41:01] jimevans: @Luis Correia why would that be chrome-only?
+[2021-10-26 15:41:43] Luis Correia: because I forgot to attach the previous two lines, I'm an idiot
+[2021-10-26 15:41:48] Luis Correia: > webDriver.get("<chrome://downloads/>");
+  | > Thread.sleep(5000);
+[2021-10-26 15:42:26] Luis Correia: Firefox does not support that URL
+[2021-10-26 15:42:34] jimevans: then, yes, that would be chrome-only. or perhaps chromium-based only.
+[2021-10-26 15:43:22] Luis Correia: I already had the baseball club ready because of that thread.sleep, now i'll add rusty nails for the rest
+[2021-10-26 15:43:37] Luis Correia: _I jest_
+[2021-10-26 17:53:46] DkPhila: Hello! I wrote C# selenium code here (using Selenium 3): https://github.com/DktPhl2019/SeleniumCSharp/blob/master/SeleniumCSharpEasyDemo.txt - Could you please review the code and provide any suggestions how to improve it. Thank You SeleniumCSharpEasyDemo.txt (https://github.com/DktPhl2019/SeleniumCSharp/blob/master/SeleniumCSharpEasyDemo.txt )
+    [2021-10-26 18:26:39] Honza: Use PageObject pattern and some test runner framework like NUnit. This code is horrible
+    [2021-10-26 19:46:20] Josh Denault: Aside from Page Object and Test Framework and general all around coding practices....read up on web driver waits, you are using sleep everywhere and setting it to 2.5 secs each time.  That is very inefficient and flaky
+    [2021-10-26 19:55:44] DkPhila: Hello Honza and Josh! Thank You Very Much! I will try to re-write the code based on your suggestions. Many Thanks!
+    [2021-10-26 20:10:10] DkPhila: Hello! I am a bit confused about page object model. I am not sure how I should re-write the code according to page object model. Currently, each method corresponds to a page with locators and actions on a page elements. Page object model means to split locators from actions on page elements. Could you please advise how I should organize the code to follow a page object model?  Should I put locators from all screens into one class separate from the core class or create a class with all locators per screen? Once I address page object model, then I will move to fix the rest of the code. Thank You
+    [2021-10-26 20:22:43] Josh Denault: Very high level.... Page Object model means 1 Class per page of your application.  So you'll have a LogInPage Class, HomePage class, OrderPage class (I am just making up names).  Within each class you have the locators specific to that page, and the actions (methods) that pertain to that page using those locators.  So, in your case instead of a method corresponding to a page, you would create a new class instead.  The key here is code re-usability. Also, tests would be separated from the page methods by using a proper framework (Nunit or MSTest for C#) . That way you don't have 2000 lines of code that encompasses everything in one unreadable document.
+    [2021-10-26 20:23:26] Josh Denault: Once you get the hang of that you can start looking at adding things like BasePage for common methods or actions
+    [2021-10-26 20:27:26] DkPhila: Josh! Thank You Very Much!!!
+    [2021-10-26 20:32:06] DkPhila: This is very helpful!!!This is the advise I was looking for. Thank You
+[2021-10-26 17:55:12] titusfortner: fwiw, I would recommend using a test runner for parallelization rather than trying to do it yourself, but it really depends on your use case
+[2021-10-26 17:56:08] vv: hi everyone
+[2021-10-26 19:30:07] Josh Denault: Hi...question....I have a test case where I need to go down a grid and check certain row checkboxes based on criteria.   In the HTML I see all 100 rows listed, and their corresponding values.  In the UI however I only see around 20, and then  I need to scroll to see more.  Any tips how to handle this?  Let's say I need to click on 7 rows (that could be located anywhere in the grid) based on a specific field having a value that starts with "ABC".  What would be the best way to approach this?  I am using C# if that matters.  Thanks
+    [2021-10-26 21:10:46] DkPhila: JavascriptExecutor js = (JavascriptExecutor) driver;
+      | 
+      | //specify the number of pixels the page has to be scrolled
+      |        js.executeScript("window.scrollBy(0,3000)");
+    [2021-10-26 21:11:21] DkPhila: You need to use JavaScript like above
+    [2021-10-26 21:12:17] DkPhila: This is for Java, but you're probably using C#
+    [2021-10-26 21:18:36] DkPhila: You need to use JavaScript in your C# code. That's the idea.
+[2021-10-26 19:37:11] simonstewart: Just use `FindElements` to get all the checkboxes, and call `Click` on the ones that you want to select.
+    [2021-10-26 19:39:09] Josh Denault: I am just assuming that won't work because the elements arent actually all in view, and I would need to do some scrolling as I go down the grid, but maybe not?  Again the elements all show in the HTML, even though only 20 of them show up in the UI at a time, so maybe I am good to go?
+[2021-10-26 19:42:09] simonstewart: Selenium will scroll the elements into view if needed (provided they’re regular checkboxes)
+  + :+1: Josh Denault
+    [2021-10-26 19:44:16] Josh Denault: Perfect, thanks Simon
+[2021-10-26 20:49:20] Tim Mitchell: Hi,
+  | 
+  | I'm new to the channel. We've been using Zalenium for the last few years and I'm wondering if there is any sort of a migration guide to move to Grid 4? I know Diego and Leo have moved over to the new project and I'd like to migrate now that there's an official release.
+[2021-10-26 20:51:01] diemol: Hi @Tim Mitchell 
+  | The docker selenium project has almost all the features Zalenium had, except the dashboard and Kubernetes
+    [2021-10-26 21:08:54] Tim Mitchell: We use the dashboard and we run Zalenium in a Kubernetes cluster. Are there any alternatives that you're aware of?
+    [2021-10-27 17:14:15] Tim Mitchell: Looks like everything I need is in fact supported Dynamic Grid. Thank you!
+    [2021-10-27 17:15:03] Tim Mitchell: https://github.com/kubernetes/examples/tree/master/staging/selenium
+    [2021-11-11 12:37:55] Arpit Shahi: Hi @diemol is there any possibility for the dashboard in grid 4 in the upcoming future?
+    [2021-11-11 12:56:29] diemol: I am not sure, I do not think so. This should be a separate project because:
+      | • Where is the test information going to be stored
+      | • Where are the videos going to be stored
+      | • Retention policies
+      | • UI/UX decisions
+      | and we are a small team
+      | so, it’d be cool if the community comes with an idea and we can work together
+      + :ok: Arpit Shahi, Tim Mitchell
+    [2021-11-11 17:29:49] Tim Mitchell: We actually have been trying to figure out in our current Zalenium world how to move the videos off of the EC2 instances and onto S3. We are looking at using CloudFront as our web interface to serve up the videos to folks after we persist them to deep storage. There was a project that Diego pointed me to https://github.com/adrichem/artifact-store that we have been looking at. We run Zalenium in a Kubernetes cluster so we kind of push the envelope a bit in terms of how we run. I will share with the community once we figure this out. adrichem/artifact-store
+      + :+1: diemol
+[2021-10-26 20:51:30] diemol: Perhaps you can check the Dynamic Grid in the docker selenium readme?
+    [2021-10-26 21:07:47] Tim Mitchell: perfect...thanks!
+[2021-10-26 21:46:44] Stench: is there documentation about how to change from using Desired Capabilities to using Service objects? I get "desired_capabilities has been deprecated, please pass in a Service object" but i don't see any obvious documentation when searching that message.
+[2021-10-26 21:47:06] Stench: (i'm using Chromedriver in Python, if that matters)
+[2021-10-26 21:49:10] alok: hi
+[2021-10-26 21:49:39] alok: i am facing issues in setting up selenium dynamic grid on multiple nodes
+[2021-10-26 21:49:49] alok: can someone help please
+[2021-10-26 21:51:27] alok: hi kamlesh
+[2021-10-26 21:51:33] Kamlesh: hi Alok
+[2021-10-26 21:51:40] Kamlesh: how are you
+[2021-10-26 21:51:43] Kamlesh: i need some hel
+[2021-10-26 21:51:46] Kamlesh: help*
+[2021-10-26 21:51:49] alok: i am good, thank you
+[2021-10-26 21:51:53] alok: how are you?
+[2021-10-26 21:52:15] alok: i need some help in setting dynamic grid on nodes
+[2021-10-26 21:52:22] alok: but i am unable to do
+[2021-10-26 21:52:32] alok: tried since last 5 days but no luck
+[2021-10-26 21:52:44] alok: i am using redhat linux servers
+[2021-10-26 21:52:52] Kamlesh: oops. I am not the right person :)
+[2021-10-26 21:53:10] Kamlesh: i am also here for some help
+[2021-10-26 21:53:17] alok: ohh ok
+[2021-10-26 21:54:12] Kamlesh: Hi Guys. I am writing some selenium test cases. my client portal is okta enabled and when ever we login with new device(such as browser or new device). If i launch chrome manually and do login, Okta gives options to remember and not challange for next 30 days. How-ever if i launch the chrome using selenium even if i say remember and not challange
+[2021-10-26 21:54:13] Kamlesh: me , it keep asking me to verify by OKTA
+[2021-10-26 21:54:27] Kamlesh: I am looking some help to resolve this issue
+[2021-10-26 21:56:59] titusfortner: Selenium is designed so that each session is brand new, so it doesn't surprise me that okta will keep challenging you. Ideally you would have a way on the staging/testing servers to skip some of the extra checks that would be present in production
+[2021-10-26 21:57:25] DkPhila: Hello! I am using Selenium C#. I split my code into class per screen where I previously used one class with 26 methods. Now, each class has one method which contains automation code for the single screen. Each class inherits from Tests class which contains WebDriver object. Now, I want to combine code to run from all screens in one class.  I created new class AllTests where I defined an object from each class, but I can't use the method() from the class. Could you please help. Thank You
+  | 
+  | namespace SeleniumSharp
+  | {
+  |     public class Test1:Tests
+  |     {
+  |         public static void method()
+  |     {
+  |        //automation code
+  |     }
+  |     }
+  |      public class Test2:Tests
+  |     {
+  |         public static void method()
+  |     {
+  |        //automation code
+  |     }
+  |     }
+  |     ................................................
+  |     public class Test26:Tests
+  |     {
+  |         public static void method()
+  |     {
+  |        //automation code
+  |     }
+  |     }
+  | 
+  | public class AllTests
+  |     {
+  |         public void myMethod()
+  |         {
+  |             Test1 x1 = new Test1();
+  |             Test2 x2 = new Test2();
+  |             ...................................;
+  |             Test26 x26 = new Test26();
+  |         }
+  |     }
+  | 
+  | public class Tests
+  | 
+  |     {
+  |         public static IWebDriver driver = new ChromeDriver();
+  |         public static int mysecs = 2500;
+  | 
+  |         [SetUp]
+  |         public void Setup()
+  |         {
+  |             driver.Navigate().GoToUrl("https://www.seleniumeasy.com/test/");
+  |             driver.Manage().Window.Maximize();
+  | 
+  |             System.Threading.Thread.Sleep(mysecs);
+  |         }
+  | 
+  |         [Test]
+  |         public void myTest1()
+  |         {
+  |             Assert.Pass();
+  |         }
+  |     }
+  | }
+[2021-10-26 21:57:49] titusfortner: worth asking the developers if there are options to make testing easier
+[2021-10-26 22:03:31] alok: anyone having any clear documents with real time example for setting dhynamic grid with the help of multiple nodes
+[2021-10-26 22:03:33] alok: please help
+[2021-10-26 22:06:55] titusfortner: @DkPhila you want to have a test runner executing your tests. This example shows running against Sauce Labs, but it shows how a basic project can be set up with .NET core - https://github.com/nadvolod/starter-sauce-repo
+  | Note the `[TestClass]` and `[TestMethod]` identifiers.
+  | Then you would build up a project around it like this: https://github.com/saucelabs-training/demo-csharp/tree/main/DotnetCore/Sauce.Demo/Core.BestPractices.Web nadvolod/starter-sauce-repo
+    [2021-10-26 22:09:02] DkPhila: Thank You!
+    [2021-10-26 22:14:37] DkPhila: Yes, this makes sense in terms of NUNIT, but I can't use method() from a child class in the parent class. For C#  inheritance, I can use parent method in the child class, but here I want to do the opposite - use child class method in the parent class.  I don't understand how to do it. Thank You
+    [2021-10-26 22:15:30] DkPhila: I am open to all possible suggestions! Thank You
+    [2021-10-26 22:17:20] titusfortner: You want an instance of a superclass to access the method of a subclass?
+    [2021-10-26 22:18:29] DkPhila: Yes, correct!
+    [2021-10-26 22:18:32] titusfortner: I don't know C# very well, but you should be able to define a method in superclass and override it in the subclass, so any instance of the subclass will use the subclass method instead of the superclass method
+    [2021-10-26 22:19:01] titusfortner: if it is actually an instance of the superclass it has no business knowing about the methods of a subclass :slightly_smiling_face:
+    [2021-10-26 22:23:03] DkPhila: All I want to do is to use combine automation script from different classes where each class has one method. Before, I used to have one class with 26 methods(each method tested one screen). Now, I was told to follow a page object model where one class has all tests per single screen. So, I split the entire script into 26 classes with one method. Now, I want to create a class where I can run the code  for the entire 26 classes.
+    [2021-10-26 22:24:30] titusfortner: that's not really what is meant by Page Object Model. Take a look at the 2nd link I posted above for what page objects look like and how to refer to them in your tests.
+    [2021-10-26 22:24:52] DkPhila: OK! Thank You
+    [2021-10-26 22:36:57] DkPhila: The link has only code for one screen without any explanation. This is the answer I got from Josh in this group: "Very high level.... Page Object model means 1 Class per page of your application.  So you'll have a LogInPage Class, HomePage class, OrderPage class (I am just making up names).  Within each class you have the locators specific to that page, and the actions (methods) that pertain to that page using those locators.  So, in your case instead of a method corresponding to a page, you would create a new class instead.  The key here is code re-usability. Also, tests would be separated from the page methods by using a proper framework (Nunit or MSTest for C#)." The answer contradicts with itself. I don't quite understand what should be included in each class based on page object model. Could you please explain in your own words if possible. Thank You
+    [2021-10-26 22:38:47] DkPhila: I need to understand code structure for page object model.
+    [2021-10-27 19:53:26] DkPhila: This issue is now resolved. Thank You
+[2021-10-26 22:07:34] titusfortner: @alok most of the dynamic grid gurus are in Europe, they'll be back on when they wake up
+[2021-10-26 22:08:36] alok: thank you

@@ -1,0 +1,93 @@
+[2021-05-18 05:09:01] -> Puja Jagani replied in thread started 2021-05-17 13:02:19 (see 2021/05/17.txt)
+[2021-05-18 09:46:53] -> simonstewart replied in thread started 2021-05-17 13:02:19 (see 2021/05/17.txt)
+[2021-05-18 11:30:34] simonstewart: @Puja Jagani I'm about to start looking at the Grid pausing on session creation again
+[2021-05-18 11:31:08] Puja Jagani: I just starting looking into as well
+[2021-05-18 11:32:03] simonstewart: I'll shout if I find anything interesting
+[2021-05-18 11:33:44] Puja Jagani: I will do the same :slightly_smiling_face:
+[2021-05-18 11:38:05] simonstewart: Lemme push this branch where you can see it
+[2021-05-18 11:38:40] simonstewart: https://github.com/shs96c/selenium/tree/stalled-queue
+[2021-05-18 11:38:44] Puja Jagani: Thank you!
+[2021-05-18 11:39:05] simonstewart: The `QueuingSessionsTest` in that does an end-to-end test using a standalone deployment, and we don't see the same issue there
+[2021-05-18 11:39:13] simonstewart: It's most perplexing
+[2021-05-18 11:39:44] simonstewart: But on my local machine, I'm consistently getting 20-30 second pauses between the logs saying the session is created, and the response being sent
+    [2021-05-18 11:40:10] simonstewart: ```12:30:06.451 INFO [LocalDistributor$NewSessionRunnable.handleNewSessionRequest] - ff3c954a-bb77-4499-b2f5-185523d9fd6aCalling complete
+      | 12:30:06.451 INFO [LocalNewSessionQueue.complete] - ff3c954a-bb77-4499-b2f5-185523d9fd6a Asked to complete.
+      | 12:30:06.451 INFO [LocalNewSessionQueue.complete] - ff3c954a-bb77-4499-b2f5-185523d9fd6a Removing from queue
+      | 12:30:06.451 INFO [LocalNewSessionQueue.complete] - ff3c954a-bb77-4499-b2f5-185523d9fd6a Setting result: org.openqa.selenium.internal.Either@3b56722a
+      | 12:30:06.451 INFO [LocalNewSessionQueue$Data.setResult] - Setting the session result: org.openqa.selenium.internal.Either@3b56722a
+      | 12:30:30.476 INFO [LocalNewSessionQueue.addToQueue] - ff3c954a-bb77-4499-b2f5-185523d9fd6a Have result
+      | 12:30:30.476 INFO [LocalNewSessionQueue.addToQueue] - ff3c954a-bb77-4499-b2f5-185523d9fd6a Removing request
+      | 12:30:30.476 INFO [LocalNewSessionQueue.addToQueue] - ff3c954a-bb77-4499-b2f5-185523d9fd6a Returning result```
+    [2021-05-18 11:40:52] simonstewart: You can see the timestamps between "Setting the session result" and "Have result"
+      + :heavy_plus_sign: Puja Jagani
+    [2021-05-18 13:41:33] Puja Jagani: However, I am not able to recreate the issue on my local machine :confused:
+    [2021-05-18 13:42:11] Puja Jagani: ```19:08:05.028 INFO [LocalDistributor$NewSessionRunnable.handleNewSessionRequest] - f7e75109-8211-4565-982c-7c0171bf6138Calling complete
+      | 19:08:05.028 INFO [LocalNewSessionQueue.complete] - f7e75109-8211-4565-982c-7c0171bf6138 Asked to complete.
+      | 19:08:05.028 INFO [LocalNewSessionQueue.complete] - f7e75109-8211-4565-982c-7c0171bf6138 Removing from queue
+      | 19:08:05.029 INFO [LocalNewSessionQueue.complete] - f7e75109-8211-4565-982c-7c0171bf6138 Setting result: org.openqa.selenium.internal.Either@559a962d
+      | 19:08:05.029 INFO [LocalNewSessionQueue$Data.setResult] - Setting the session result: org.openqa.selenium.internal.Either@559a962d
+      | 19:08:05.030 INFO [LocalNewSessionQueue.addToQueue] - f7e75109-8211-4565-982c-7c0171bf6138 Have result
+      | 19:08:05.030 INFO [LocalNewSessionQueue.addToQueue] - f7e75109-8211-4565-982c-7c0171bf6138 Removing request
+      | 19:08:05.030 INFO [LocalNewSessionQueue.addToQueue] - f7e75109-8211-4565-982c-7c0171bf6138 Returning result```
+    [2021-05-18 13:57:12] simonstewart: Is that before or after you've filled all the available slots?
+    [2021-05-18 13:57:26] simonstewart: Because until the slots are filled, the responses are fast
+    [2021-05-18 14:18:34] Puja Jagani: This is after all the slots have filled up
+    [2021-05-18 14:24:06] simonstewart: How weird
+    [2021-05-18 14:24:58] Puja Jagani: Exactly! Do you suspect any area of the code where I can poke around?
+    [2021-05-18 14:33:33] simonstewart: The timeout of 30 seconds is super weird.
+    [2021-05-18 14:34:22] simonstewart: It has to be somewhere in the queue
+[2021-05-18 11:40:07] Puja Jagani: That is strange :see_no_evil:
+  + :this: simonstewart
+[2021-05-18 12:00:11] simonstewart: I should probably rethink this as a standard producer/consumer model
+[2021-05-18 12:02:26] simonstewart: Or maybe I'm overthinking things? :slightly_smiling_face:
+[2021-05-18 12:10:23] simonstewart: I would be going faster if I wasn't causing IJ to crash repeatedly
+    [2021-05-18 12:11:27] simonstewart: I now have three versions of the same IJ running, somehow. This isn't meant to be possible
+[2021-05-18 12:10:29] * simonstewart is a bug magnet sometimes
+[2021-05-18 12:13:01] Luis Correia: you're not alone, I've crashed Netbeans while running the debugger this whole morning
+[2021-05-18 13:58:55] simonstewart: Ooof.
+[2021-05-18 13:59:07] simonstewart: `java -jar selenium.jar distributor` with no flags is a wonder
+[2021-05-18 13:59:13] simonstewart: We should fix that
+[2021-05-18 14:07:49] simonstewart: @Puja Jagani I just did a test with a fully distributed Grid and filling up the session queue. That doesn't show any problems
+  + :woman-shrugging: Puja Jagani
+    [2021-05-18 14:20:20] Puja Jagani: But the issue persists with Standalone?
+[2021-05-18 14:07:57] simonstewart: Now to try with Hub/Node
+    [2021-05-18 14:16:54] simonstewart: That's also instant
+      + :sweat_smile: Puja Jagani
+[2021-05-18 14:21:58] AutomatedTester: @Puja Jagani is there anything left to do to https://github.com/SeleniumHQ/selenium/pull/8403, if so could you add it to your queue please? #8403 WIP: Support RedisBacked Distributor (https://github.com/SeleniumHQ/selenium/pull/8403)
+    [2021-05-18 14:22:55] Puja Jagani: Sure. Added it to my to-do. Thank you!
+    [2021-05-18 14:23:51] AutomatedTester: no, thank you :smile:
+[2021-05-18 14:31:20] simonstewart: Given that I've fixed the problem with `*Options` not mapping cleanly to `Capabilities`, and the problem with the new session queue appears to be hard to replicate off my machine, I'm going to say that the Java bindings are ready
+[2021-05-18 14:31:29] simonstewart: Oh!
+[2021-05-18 14:31:52] simonstewart: I should check that we still have decent tracing from the new session queue.
+[2021-05-18 15:28:53] simonstewart: I'm rapidly running out of time, but we really do need to check that we're tracing things properly when running in fully-distributed mode
+    [2021-05-18 16:17:50] simonstewart: Yup. We lost the traces
+    [2021-05-19 07:27:38] Puja Jagani: I am looking into it :slightly_smiling_face:
+    [2021-05-19 09:43:03] simonstewart: Thank you
+    [2021-05-19 10:49:07] Puja Jagani: We had one missing trace. Else everything looks alright even for retry scenario. Which traces were missing when you were having a look? I might have missed something.
+    [2021-05-19 10:49:28] simonstewart: With a fully distributed grid?
+    [2021-05-19 10:49:46] simonstewart: I get the session entering the queue, but it never appears to leave
+    [2021-05-19 10:50:22] simonstewart: (I've yet to test the case where all slots are full, and the session has to be retried)
+    [2021-05-19 10:51:16] Puja Jagani: The retry one with slots full in fully distributed grid, I tried and it looks good. The remove bit is what I am looking into as well.
+    [2021-05-19 10:51:46] simonstewart: Ace
+    [2021-05-19 10:53:04] simonstewart: BTW, I just pushed `//scripts/grid/start-traced-grid.sh` which is what I've been using for my testing.
+      + :+1: Puja Jagani
+    [2021-05-19 10:53:26] simonstewart: (I also sometimes use `//deploys/k8s:grid.apply` but that doesn't have tracing enabled.
+      + :+1: Puja Jagani
+    [2021-05-19 10:53:29] simonstewart: )
+    [2021-05-19 10:54:27] Puja Jagani: Thank you!
+    [2021-05-19 10:55:09] simonstewart: Feel free to edit, amend, delete, and change. It's there to make our lives easier. If it needs changing to do that, it's all good :slightly_smiling_face:
+      + :slightly_smiling_face: Puja Jagani
+    [2021-05-19 12:49:23] Puja Jagani: I think tracing is in place now as expected in fully distributed mode :slightly_smiling_face:
+    [2021-05-19 12:53:53] simonstewart: Amazing!
+    [2021-05-19 12:54:05] simonstewart: Will pull and try it out
+      + :+1: Puja Jagani
+    [2021-05-19 13:03:24] simonstewart: Using `scripts/grid/start-traced-grid.sh` and then curl to create a session (`curl -H 'Content-Type: application/json; charset=utf-8' -d '{"capabilities": {"alwaysMatch": {"browserName": "firefox"}}}' http://localhost:4444/session`) the trace of the `selenium-router:session_queue` still stops at the session queue
+    [2021-05-19 13:04:01] simonstewart: I'm at `aecc5bd8cb6224072f06f6b8559713e079f99cdc`
+    [2021-05-19 13:09:10] Puja Jagani: Isn't that expected? The request is added as part of one request. Then distributor removes it as part of poll queue.
+    [2021-05-19 13:09:13] Puja Jagani: Ahhh no
+    [2021-05-19 13:09:17] Puja Jagani: I get your point
+    [2021-05-19 13:09:50] Puja Jagani: Hence, the need to add headers specially "traceparent" one to SessionRequest
+    [2021-05-19 13:14:37] Puja Jagani: Onto it
+    [2021-05-19 13:22:43] simonstewart: Yeah. It's going to make our traces interesting :slightly_smiling_face:
+      + :slightly_smiling_face: Puja Jagani
+    [2021-05-19 13:22:45] simonstewart: Thank you!

@@ -1,0 +1,62 @@
+[2024-03-17 07:01:42] robin: Peter - I am confident that firefox is supported. You can try the workaround here : https://github.com/NixOS/nixpkgs/pull/210453#issuecomment-1410035331 Comment on #210453 firefox: option to enable speech synthesis
+    [2024-03-18 08:41:37] Peter Pajkos: But this is NixOS configuration. I am using docker with docker compose file. I tried to specify this "MOZ_DBUS_REMOTE=true" in my docker file but doesn't help.
+[2024-03-17 17:16:32] Shachar Kochavi: Hey Everyone :slightly_smiling_face:
+  | We just start using Dynamic Grid with the following configurations:
+  | *docker compose file:*
+  | ```version: "3"
+  | services:
+  |   selenium-docker:
+  |     image: selenium/standalone-docker:4.9.0-20230421
+  |     shm_size: "8gb"
+  |     ports:
+  |       - "4444:4444"
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |       - ${PWD}/config.toml:/opt/bin/config.toml
+  |       - ${PWD}/assets:/opt/selenium/assets
+  |       - /var/run/docker.sock:/var/run/docker.sock
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=selenium-hub
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |       - SE_VNC_NO_PASSWORD=1
+  |       - SE_JAVA_OPTS=-Xmx512m```
+  | *config.toml file:*
+  | ```[node]
+  | detect-drivers = false
+  | max-sessions = 100
+  | 
+  | [docker]
+  | # Configs have a mapping between the Docker image to use and the capabilities that need to be matched to
+  | # start a container with the given image.
+  | 
+  | configs = [
+  |     "selenium/standalone-chrome:112.0-chromedriver-112.0-grid-4.9.0-20230421", '{"browserName": "chrome"}'
+  | ]
+  | 
+  | # URL for connecting to the docker daemon
+  | # Most simple approach, leave it as http://127.0.0.1:2375, and mount /var/run/docker.sock.
+  | # 127.0.0.1 is used because internally the container uses socat when /var/run/docker.sock is mounted
+  | # If var/run/docker.sock is not mounted:
+  | # Windows: make sure Docker Desktop exposes the daemon via tcp, and use http://host.docker.internal:2375.
+  | # macOS: install socat and run the following command, socat -4 TCP-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock,
+  | # then use http://host.docker.internal:2375.
+  | # Linux: varies from machine to machine, please mount /var/run/docker.sock. If this does not work, please create an issue.
+  | url = "http://127.0.0.1:2375"
+  | # Docker image used for video recording
+  | video-image = "selenium/video:ffmpeg-6.1-20240224"
+  | 
+  | # Uncomment the following section if you are running the node on a separate VM
+  | # Fill out the placeholders with appropriate values
+  | #[server]
+  | #host = <ip-from-node-machine>
+  | #port = <port-from-node-machine>```
+  | *Driver chrome capabilities:*
+  | ```chromeOptions.setCapability("se:recordVideo", true);
+  | chromeOptions.setCapability("se:timeZone", "US/Pacific");
+  | chromeOptions.setCapability("se:screenResolution", "1920x1200");```
+  | While running with these configuration especially the screen resolution - chrome driver crashing
+  | 
+  | And while removing the screen resolution we are able to run without any issues ...
+  | I assuming this related to the "shm_size" - but since we are using standalone-docker this not affect on the standalone-chrome.
+  | Is someone can help by telling me how can I configure it?

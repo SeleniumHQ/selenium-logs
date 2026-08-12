@@ -1,0 +1,63 @@
+[2021-01-20 01:12:16] Intruder777: Is there a way to change pageLoadStrategy for existing driver instance on the fly?
+[2021-01-20 11:18:23] elgatov: hi everyone, quick question, is there a clear way to know which tab was the last to open? i've encountered a behaviour in which the last tab in the WindowHandles could close any of the two tabs opened
+[2021-01-20 12:44:16] luke: Which browser are you driving?
+[2021-01-20 12:44:45] luke: And do you want the quick way, or the more robust way?
+[2021-01-20 13:02:14] elgatov: @luke, chrome, and wouldn't mind knowing both of the ways
+[2021-01-20 13:02:21] elgatov: but i suppose i would like the robust one
+[2021-01-20 13:04:07] luke: oki, so the quick way, is when you get window handles, the last one in the array is the latest. *However, this is not guaranteed to work.*
+[2021-01-20 13:04:39] luke: A better way, is get the window handles BEFORE your operation. Store in a var, remember the ID.
+  | Do your operation.
+  | get the window handles again.
+  | Do an array subtraction. The handle remaining must be the new one.
+[2021-01-20 13:05:55] luke: now in some frameworks and languages, they do provide this functionality off the bat. So each handle will have like an additional parameter of things like
+  | 
+  | `latest: true` or `active: false` things like that. But these aren't selenium defaults, and the way they work under the hood is basically similar to what I described.
+[2021-01-20 14:43:18] jimevans: @luke is exactly right, @elgatov. get the handles before you do the action, do the action, get the handles after the action (optionally wait for the number of handles to change), the subtract the lists. sample code in C# can be found here: https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/support/UI/PopupWindowFinder.cs dotnet/src/support/UI/PopupWindowFinder.cs
+[2021-01-20 14:45:49] elgatov: @luke @jimevans thank you both
+[2021-01-20 14:46:29] elgatov: sounds reasonable, however, shouldn't the new tab be appended to the WindowHandles list? i feel like there is a really good explanation for this to not be possible, but still
+[2021-01-20 14:47:09] jimevans: the W3C spec explicitly states that the list of handles returned by the “get window handles” command are returned in no guaranteed order.
+[2021-01-20 14:49:35] elgatov: _The order in which the window handles are returned is arbitrary._
+[2021-01-20 14:50:33] elgatov: may i ask if there is any reason why it would be arbitrary?
+[2021-01-20 14:52:08] Intruder777: How do I troubleshoot situation when selenium driver hangs on creation? It happens before I even navigate to any page
+[2021-01-20 14:53:33] luke: Intruder777 - best bet I'd start with is your capability/option/switches payloads.
+[2021-01-20 14:53:57] luke: Then if you're happy with those, see if you can load the `about:blank` or equivalent pages.
+[2021-01-20 14:55:08] Intruder777: I do `driver = webdriver.Chrome(...)` in python and it hangs forever. Before I even try to .get() any page. And some times it works and passes that line (with no changes in code).
+[2021-01-20 14:55:34] jimevans: @elgatov internals of the driver. consider the case where you store references to all of the top-level browser contexts (tabs/windows), each with a unique ID (window handle), and you need to be able to access specific ones by that unique ID as quickly as possible. i’d argue most developers would say that a map/dictionary (hashmap) would be the right data structure. however, maps are inherently unsorted.
+[2021-01-20 14:56:56] Intruder777: @luke: the problem is it hangs before I try to get any page. And it happens intermittent.
+[2021-01-20 14:57:16] luke: that's fine. So then step2 isn't possible. So try step1.
+[2021-01-20 14:57:38] luke: it also means it's likely step1 is your issue. Although I can't guarantee that.
+[2021-01-20 14:57:57] Intruder777: @luke: so what do I do with caps/opts/switches?
+[2021-01-20 14:58:19] luke: check them. Validate you've got their structure correct, also check you're not trying to create something that doesn't exist. Like a Chrome version 90
+[2021-01-20 14:58:37] jimevans: @elgatov also, given that JS code using `setTimeout` can open windows arbitrarily, it’s actually hard to generate a stable order.
+[2021-01-20 14:59:02] luke: Also certain "hard" cut-offs exist, these relate to browser/selenium inter-compatibility versions. The last major one I remember was selenium 3.5 and selenium 3.8 - So that is unlikely but worth checking.
+[2021-01-20 14:59:56] elgatov: in my mind i thought when the driver ran GetWindowHandles it would create a list, but maybe the list is created before
+[2021-01-20 15:00:17] Intruder777: @luke: then why it works some times? doesn't that mean those structures are ok?
+[2021-01-20 15:00:49] Intruder777: @luke: is there a way to see some selenium verbose logs?
+[2021-01-20 15:04:48] jimevans: @elgatov i’ve had the pleasure of writing both (in spec parlance) a “local end” and a “remote end that is an end node”, and i can speak to at least one back-end implementation. the returned list of handles gets created on-demand, but the driver doesn’t have any way to keep track of the windows in any order, and keeps them in a map where the key of the map is the handle.
+[2021-01-20 15:06:14] luke: yep. Dependent on your language there should be some verbose logs being able to be output.
+[2021-01-20 16:17:39] Anton2k: Hello, I'm looking for a bit of advice with regards to running selenium test in parallel, I've used the grid before but only have 3 machines, 1 hub and 3 nodes. I have around 300 tests that I need to run, is there a way I can run more than 5 tests day on my node machines using something like docker?
+    [2021-01-20 16:56:27] Automate_Tests: yes, it’s pretty easy to do locally. but if you want to really scale up, you’ll want to launch lots of nodes in the cloud, instead of locally
+      | https://github.com/SeleniumHQ/docker-selenium SeleniumHQ/docker-selenium
+[2021-01-20 16:18:04] Anton2k: 2 nodes*
+[2021-01-20 16:58:06] diemol: :mirrored
+[2021-01-20 16:58:07] selbot2: Gentle reminder to our Slack-only participants: this channel is mirrored to IRC, so Slack-only features like threads will not work properly for our IRC users. Let’s try to keep this community welcoming to all who find it by not using Slack-only features.
+[2021-01-20 17:47:09] Intruder777: Can anyone advise troubleshooting selenium driver hangs on creation? Here are my server_args, options and capabilities: https://bpa.st/GOLPA
+[2021-01-20 18:02:55] Intruder777: I finally was able to get an exception: selenium.common.exceptions.SessionNotCreatedException: Message: session not created | from timeout: Timed out receiving message from renderer: 600.000 | (Session info: headless chrome=87.0.4280.88)
+[2021-01-20 18:03:26] Intruder777: Why sometimes it works and sometimes I get this exception? (with same config)
+[2021-01-20 18:10:45] Intruder777: When adding arguments to options - does it matter whether argument name starts with -- ?
+[2021-01-20 21:48:15] trisha: Any body worked on webdriver.io (http://webdriver.io). ? I need an help
+[2021-01-20 23:08:25] jimevans: @trisha webdriver.io (http://webdriver.io) is not produced by the selenium project (it’s an independent javascript implementation for the webdriver protocol). i believe there’s a community over on gitter for it.
+[2021-01-20 23:10:07] trisha: Thank you, In their webpage they mentioned this slack channel for the user support
+[2021-01-20 23:10:47] trisha: [file: file]
+[2021-01-20 23:12:42] jimevans: i know some folks who’ve worked extensively with webdriver.io (http://webdriver.io) are in the channel here at times. @anonymous_hans is sometimes here (but he’s in europe, i think, and if so, it’s the middle of the night for him).
+[2021-01-20 23:13:08] trisha: Okay, Thank you
+[2021-01-20 23:13:16] diemol: Right, https://gitter.im/webdriverio/webdriverio should be a better place webdriverio/webdriverio
+[2021-01-20 23:13:19] trisha: Appreciate your help
+[2021-01-20 23:13:39] diemol: I will mention the link to Christian, since it might be misleading to users
+  + :100: trisha
+[2021-01-20 23:13:40] trisha: Thank you @diemol I posted my question there too
+[2021-01-20 23:17:47] anonymous_hans: Hey Trisha, if you prefer Slack, feel free to join #webdriverio but most people indeed hang out on Gitter
+[2021-01-20 23:18:37] trisha: Thank you for pointing me direction @anonymous_hans, Appreciate your help
+[2021-01-20 23:18:45] jimevans: oh, hi, @anonymous_hans!
+[2021-01-20 23:21:08] anonymous_hans: Hi @jimevans :wave:
+[2021-01-20 23:38:34] Rick Hedin: Hey, folks.   If I already have a WebElement, and I want to call the find_element method on that element, and find a child element using xpath, how do I start out my xpath to only search the subtree under that element?  This works:   `aTableRow.find_element('xpath', '//button[contains(text(),"myButtonLabel")]')`   but it works by searching the whole tree.

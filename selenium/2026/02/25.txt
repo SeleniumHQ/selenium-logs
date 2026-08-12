@@ -1,0 +1,78 @@
+[2026-02-25 09:39:51] Ed Sherwin Nonog: Hi All. Is anyone tried to install/add chrome extension to the selenium chrome node?
+    [2026-02-25 10:01:04] Pär Holmdahl: Yeah, we did this for some time, but it was long ago.. We did it when we set up the driver, and did it with:
+      | 
+      | _options.add_extension("/usr/local/auth-extension.crx")_
+      | 
+      | So, as i remember it, you point to a crx file that is included when you set up the driver.
+    [2026-02-25 10:01:48] Pär Holmdahl: Maybe this can help:
+      | 
+      | https://stackoverflow.com/questions/34222412/load-chrome-extension-using-selenium Load chrome extension using selenium
+    [2026-02-25 12:48:08] Ed Sherwin Nonog: Thank you. I will check on this if I can add this through kubernetes.
+    [2026-02-25 13:31:38] Pär Holmdahl: You dont add it to the nodes (in kubernetes). You add them in runtime from the testsuites..
+[2026-02-25 20:55:01] teilo: I seem to be going mad but `Actions.scrollToElement()` is throwing a `MoveTargetOutOfBoundsException` when the element is outside the current viewport rather than scrolling it into view.
+  | `org.openqa.selenium.interactions.MoveTargetOutOfBoundsException: Move target (927, 1012) is out of bounds of viewport dimensions (1678, 978)`
+  | 
+  | If pause before the attempted scroll and in the javascript console of firefox grab the same elements and do `element.scrollIntoView()` then the action does not fail.  Almost as if the scroll is trying to do a move to rather than a scroll to?
+  | 
+  | Marionette is getting an action type wheel - but I am somewhat at a loss as to the root cause?
+    [2026-02-25 20:55:35] teilo: ```Scrolling...
+      | 1772052770315   webdriver::server       DEBUG   -> POST /session/c4f517d3-876f-45e9-8d7b-d618ea1742f9/actions {
+      |   "actions": [
+      |     {
+      |       "type": "wheel",
+      |       "actions":  ...  },
+      |           "x": 0,
+      |           "y": 0,
+      |           "type": "scroll"
+      |         }
+      |       ],
+      |       "id": "default wheel"
+      |     }
+      |   ]
+      | }
+      | 1772052770317   Marionette      DEBUG   0 -> [0,667,"WebDriver:PerformActions",{"actions":[{"actions":[{"deltaX":0,"deltaY":0,"duration":250,"origin":{"element-6066-11e4-a52e-4f735466cecf":"6c95de65-b06e-4c89-a343-0b44ea45d33e"},"type":"scroll","x":0,"y":0}],"id":"default wheel","type":"wheel"}]}]
+      | 1772052770324   RemoteAgent     TRACE   Dispatching tick 1/1
+      | 1772052770330   Marionette      DEBUG   0 <- [1,667,{"error":"move target out of bounds","message":"Move target (923, 1016) is out of bounds of viewport dimensions (1665, 998)","stacktrace":"RemoteError@chrome://remote/content/shared/RemoteError.sys.mjs:8:8\nWebDriverError@chrome://remote/content/shared/webdriver/Er ... eCommandsChild.sys.mjs:67:17\nreceiveMessage@chrome://remote/content/marionette/actors/MarionetteCommandsChild.sys.mjs:187:42\n"},null]
+      | 1772052770330   webdriver::server       DEBUG   <- 500 Internal Server Error {"value":{"error":"move target out of bounds","message":"Move target (923, 1016) is out of bound ... andsChild.sys.mjs:67:17\nreceiveMessage@chrome://remote/content/marionette/actors/MarionetteCommandsChild.sys.mjs:187:42\n"}}```
+    [2026-02-25 20:59:31] teilo: The fun part is if instead of
+      | 
+      | `new Actions(driver).scrollToElement(placeholder).perform();`
+      | I do `placeholder.click();` then the element is infact scrolled into view per the webdriver click spec..  So I do have the right element and it can be scrolled (similar to using native js).
+      | 
+      | the element is in this case a div with various other children so clicking on it depending on the location can have consequences so is not something I would like to do.
+    [2026-02-25 21:01:00] teilo: using `selenium/standalone-firefox:4.41.0` and selenium java bindings 4.41.0
+    [2026-02-26 10:27:23] teilo: as far as I can understand from the webdriver spec (https://w3c.github.io/webdriver/#wheel-actions) the error is correct - which means the javadoc for https://www.selenium.dev/selenium/docs/api/java/org/openqa/selenium/interactions/Actions.html#scrollToElement(org.openqa.selenium.WebElement) is wrong or the code is broken
+      | 
+      | > If the element is outside the viewport, scrolls the bottom of the element to the bottom of the viewport.
+      | Yet the spec says
+      | 
+      | (part 4 onwards)
+      | 
+      | > 4. Let (x, y) be the result of trying to get coordinates relative to an origin with source, x offset, y offset, origin, browsing context, and actions options.
+      | > 
+      | > 5. If x is less than 0 or greater than the width of the viewport in CSS pixels, then return error with error code move target out of bounds.
+      | > 
+      | > 6. If y is less than 0 or greater than the height of the viewport in CSS pixels, then return error with error code move target out of bounds.
+      | So in 4 the element is offscreen so the resulting X.Y is outside the current viewport.
+      | 
+      | Then the check in 5/6 will say this is outside the current viewport and an error will be returned. WebDriver Actions
+    [2026-02-26 11:17:00] teilo: can;t see this is an issue with my code so -> https://github.com/SeleniumHQ/selenium/issues/17141
+    [2026-02-26 21:48:34] Corey Goldberg: @teilo I tried to be helpful by updating the javadoc.. but now I don't know what to do with that issue. It sounds like the method does what Chrome does.. which is different than what Firefox does and also conflicts with the spec.
+    [2026-02-26 21:58:38] teilo: yeah this is a fun one :slightly_smiling_face:
+      | 
+      | To me browsers/drivers should implement the spec and then selenium (API / docs) should follow the spec (after all that is the whole point of a spec) where things are closely tied to the spec (like `Actions.xxx (http://Actions.xxx)`. which I believe is just wrappers around  calling the matched webdrive spec)
+      | 
+      | But then there is the whole I can not see any API that lets me "make an element that is not in the viewport be moved (scrolled whatever) into the viewport" in the spec which means the spec is as helpful as a chocolate fireguard for various real world things :face_palm:
+      | 
+      | I don't know how much interaction you / other selenium maintainers have with the webdriver spec maintainers - but perhaps the lack of movement on this needs to be brought up in the Browser Testing and Tools Working Group again, but my last interaction with them when they accidentally regressed the spec (did not realise, said there was no difference and then later doubled down on the fact it intended and was correct when it was obviously not) was less than stellar.
+    [2026-02-26 21:59:33] Corey Goldberg: FWIW, what Chrome does seems much more useful :man-shrugging:
+    [2026-02-26 22:05:46] teilo: I am guessing that this needs to be implemented in an `Action` at the webdriver layer for chaining?
+      | So maybe the cause of action would be to `@Deprecate` this (until such time the spec comes up with a valid action to scroll something into view) where it can be implemented using the new api?  At least then if chrome fixes their implementation or the next person using firefox will at least not be surpised)
+      | 
+      | In the interim I now have a non Action solution ->
+      | ```            if (webElement instanceof Locatable l) {
+      |                 // force a scroll into view
+      |                 l.getCoordinates().inViewPort();
+      |             }```
+    [2026-02-26 22:12:02] teilo: (it's a bit late for me and my last message above is not fully making sense for which I apologise)
+    [2026-02-26 22:14:36] teilo: Anyway - thanks for you help, its much appreciated.

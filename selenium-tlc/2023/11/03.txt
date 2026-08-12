@@ -1,0 +1,198 @@
+[2023-11-03 00:39:48] titusfortner: I'm not the one implementing it, so I bow to the decision of whoever does, so long as I generally get the ability to do the things here (https://www.selenium.dev/documentation/webdriver/troubleshooting/logging/)
+  | 
+  | If we need to custom make something, would it make sense to use the extensions logging abstraction?
+  | >  `Microsoft.Extensions.Logging` is an abstraction over logging, which means you can plug in different logging providers Logging Selenium commands
+[2023-11-03 00:41:01] titusfortner: I'm increasingly worried about our ability to maintain things long-term, which means in part that minimizing custom solutions is not the worst idea
+[2023-11-03 02:50:45] -> titusfortner replied in thread started 2023-11-02 15:42:58 (see 2023/11/02.txt)
+[2023-11-03 10:52:41] Nikolay Borisenko: We should not use any dependencies, we are on the way to get rid off all dependencies as much as possible. Due to logging stuff is not something available in .net out of the box, and given that implementing logging is not "tricky" work, I think we are capable to implement our own for our own purposes.
+[2023-11-03 10:57:43] simonstewart: It’s been a long time since I hacked on .Net, but I’d imagine that you’d be using events for logging in C#. Would that make sense? If so, people can just subscribe to whatever our logging event would be so that they could handle it however they wanted
+[2023-11-03 10:58:00] simonstewart: Of course, my understanding of C# might well be entirely wrong on this point
+[2023-11-03 11:02:29] Nikolay Borisenko: yes, kind of events. Must have thing here is single entry point, which user can use to "subscribe on events"
+[2023-11-03 13:52:47] jimevans: The only place that prevents us from having a "single entry point" right now for emitting logging events is the service classes. They get instantiated by the driver constructor _or_ can be instantiated outside the context of a driver at all. Additionally, since the constructor of the driver launches the browser session itself, there's no way to hook up the event listener _before_ browser instantiation on the driver. If we didn't implement RAII, it would give us everything we need for the "single point of entry" @Nikolay Borisenko desires.
+[2023-11-03 13:57:45] jimevans: One could conceivably hook into `StartSession`, but that's still to late, because the service has been started by that point.
+[2023-11-03 13:58:33] jimevans: I'm coming around to the utility of Jason Leyba's suggestion to decouple starting a session from instantiation of the driver object.
+[2023-11-03 13:59:20] titusfortner: Is the consideration having the logging solution work for the driver output? That piece shouldn't be needed.
+[2023-11-03 13:59:31] jimevans: But if I were coding it, @simonstewart, yes, events are _exactly_ the approach to use.
+[2023-11-03 14:00:02] titusfortner: The more coding I do, the more I distrust things that happen in constructors. :joy:
+[2023-11-03 14:02:45] titusfortner: Separately, I'm updating https://github.com/orgs/SeleniumHQ/projects/2/views/1
+  | We're running Python tests in RBE now, but also in CI job still. Is this complete duplication?
+    [2023-11-03 14:38:02] titusfortner: @simonstewart do you know if we kept the Python in CI for a reason? It seems like there was a conversation but I'm completely forgetting it.
+    [2023-11-03 14:38:58] simonstewart: We run the “auto” test suites that are declared by the python build file, but I’ve not had a chance to get the browser-specific tests ported over to the RBE yet
+      + :+1: titusfortner
+    [2023-11-03 14:39:27] simonstewart: So although the common tests are all running in the RBE, those other tests will need to continue to be run with the regular runner.
+    [2023-11-03 14:39:34] simonstewart: For now…. :slightly_smiling_face:
+[2023-11-03 14:03:14] jimevans: @titusfortner The consideration is that we have a single point for all "logging entries" (whatever that means, and from whatever source), that we emit an event every time such an entry is produced. Selenium's .NET bindings are (or should be) entirely agnostic to what gets done with those entries. Write to a file? Write to the console? Write to a database? Don't care. That's up to you. You grab your own logging library and use it in the events we emit to do with them whatever you want.
+  + :+1: titusfortner, Nikolay Borisenko
+[2023-11-03 14:28:36] Nikolay Borisenko: Help me to decide the following. Let's say I configured logging to a file globally. Now I want to "reconfigure" logging for some execution scope, particular Test in my case. I want to write logs to Console. And the question is "should it also write to file which is configured globally?".
+    [2023-11-03 14:36:10] simonstewart: I’d imagine you’d register an additional listener for the particular scope. If you do that, logging in both places makes sense.
+    [2023-11-03 14:36:27] simonstewart: If, instead, you replace the global listener, then I’d expect the logging to only happen in one place
+[2023-11-03 14:35:53] jimevans: With the "events" approach, that would be entirely up to you. You'd add a delegate to the event to write to the console for the duration of your test. You could temporarily disable the delegate for writing to the file for the duration of the test, or not. Entirely up to the user. Multicast delegates for the win.
+  + :this: simonstewart, Velo
+[2023-11-03 18:55:52] MichaelMintz: Anyone else having GitHub issues? https://github.com/SeleniumHQ/selenium/ SeleniumHQ/selenium
+[2023-11-03 18:57:11] Velo: https://www.githubstatus.com/ GitHub Status
+[2023-11-03 18:58:24] MichaelMintz: That's a relief. Looked like someone deleted selenium for a moment. [file: file]
+  + :rolling_on_the_floor_laughing: titusfortner
+[2023-11-03 18:59:10] Nikolay Borisenko: no code - no issues
+  + :100: titusfortner
+  + :see_no_evil: Scott Babcock
+[2023-11-03 19:06:13] MichaelMintz: November 3, 2023 - The day developers thought their repos were deleted.
+[2023-11-03 19:24:30] MichaelMintz: All systems stable. We're back up.
+[2023-11-03 19:52:51] Nikolay Borisenko: it's not a secret that selenium is popular for automated testing. Playwright has amazing tracing what was happened in browser.
+  | 
+  | https://playwright.dev/docs/trace-viewer
+  | 
+  | do you think selenium can do similar thing?
+    [2023-11-03 21:01:52] AutomatedTester: Nightwatch has one too https://nightwatchjs.org/guide/reporters/dom-history.html#enable-dom-history (https://nightwatchjs.org/guide/reporters/dom-history.html#enable-dom-history) Nightwatch DOM History | Developer Guide | Nightwatch.js
+[2023-11-03 20:03:59] Nikolay Borisenko: one more interesting stuff: we have embedded Selenium Manager in bindings... what if we embed Selenium Grid?..
+[2023-11-03 20:06:02] titusfortner: Selenium manager can download the grid
+[2023-11-03 20:06:56] titusfortner: Java can use the grid jar to start a grid programmatically
+  | Ruby has a server class to do it, that I'm going to revamp to use Selenium Manager at some point
+  | Would like to have that option in Python, .NET & JS
+[2023-11-03 20:08:42] Nikolay Borisenko: I am trying to point everybody to a direction that everything can be centralized
+[2023-11-03 20:24:47] titusfortner: Yes, but like, most of this file: https://github.com/SeleniumHQ/selenium/blob/trunk/rb/lib/selenium/server.rb
+  | can be replaced with:
+  | ```        WebDriver::SeleniumManager.grid_path(required_version)``` server.rb (https://github.com/SeleniumHQ/selenium/blob/trunk/rb/lib/selenium/server.rb )
+[2023-11-03 20:24:58] titusfortner: easy to do in the other languages
+[2023-11-03 21:04:24] AutomatedTester: Feature wise the only thing we don’t have compared to playwright is the shadow piercing locators which we could add but goes against what we’re after
+[2023-11-03 21:05:18] AutomatedTester: And we’re 10% slower but that’s down to selenium and how it works vs how playwright executes tests
+[2023-11-03 21:06:31] AutomatedTester: We’ve scaled back engineering on Nightwatch for a bit while we try improve our GTM strategy
+[2023-11-03 21:13:42] MichaelMintz: SeleniumBase has those shadow-piercing selectors - https://github.com/seleniumbase/SeleniumBase/blob/master/help_docs/shadow_dom.md
+    [2023-11-03 21:26:23] Nikolay Borisenko: I also trying to make something for .net https://yapoml.dev/
+    [2023-11-03 21:31:56] MichaelMintz: Nothing shadow in there [file: file]
+    [2023-11-03 21:33:15] Nikolay Borisenko: I meant trying to build something layer up over selenium, like SeleniumBase
+    [2023-11-03 21:33:40] Nikolay Borisenko: SeleniumBase is for Python, but something new for .net
+      + :+1: MichaelMintz
+    [2023-11-04 20:49:19] Scott Babcock: Seems like a gimmick. Where are these "magic" selectors interpreted? In my Java Selenium framework, I've defined a ShadowRoot page component that enables me to interact with shadow DOM elements just like I would in conventional components.
+[2023-11-03 21:18:44] Nikolay Borisenko: am I in a channel about selenium?
+[2023-11-03 21:18:48] Nikolay Borisenko: :slightly_smiling_face:
+[2023-11-03 21:23:19] Nikolay Borisenko: I mean nightwatch.js is only JS, SeleniumBase is python. Everybody loves selenium because it is multilanguage. What if it can do stuff "out of box"?..
+[2023-11-03 21:35:11] AutomatedTester: The problem is building a testing framework and all those features is non-trivial. It took me in Nightwatch, 6 engineers and a year to catch up to playwright
+  + :100: titusfortner
+[2023-11-03 21:36:23] AutomatedTester: Playwright has, last time I checked, 12 engineers so we need to think a way to catch up
+[2023-11-03 21:37:12] MichaelMintz: "Mythical Man Month" here (a book). More developers doesn't mean faster work.
+  + :white_check_mark: Nikolay Borisenko, Luis Correia
+[2023-11-03 21:39:06] Nikolay Borisenko: In my opinion playwright will be leading. Because all magic happens on "server side". Let's say I want to wait until web element presents on the page... every binding has own implementation of this simple task.
+[2023-11-03 21:39:46] Nikolay Borisenko: implicit wait? no, it is not ideal
+[2023-11-03 21:40:19] Nikolay Borisenko: only one solution left: try try and try until it is displayed (send send and senf http requests)
+[2023-11-03 21:45:14] titusfortner: Mythical man month is addressing a particular context, and this isn't about speed of development. "If you want to go fast go alone, if you want to go far, go together"
+[2023-11-03 21:46:15] titusfortner: The way I've been describing it, is that Selenium is un-opinionated. Any choice we made for how to do synchronization might not work for someone who needs to do it a different way
+[2023-11-03 21:46:32] titusfortner: is it better overall to pick a way and just make everyone do it?
+  | Maybe.
+  | But it isn't what we want to be as a project.
+[2023-11-03 21:47:36] titusfortner: I'm trying to push us in the opposite direction at this point. Get rid of opinionated things, scale down what we're maintaining
+[2023-11-03 21:48:02] titusfortner: this project is currently a lot to maintain
+    [2023-11-04 04:32:29] Krishnan: @titusfortner do you think that a considerable amount of time of the core dev gets taken out with triaging issues that get logged? Issues would need to be triaged and cant be ignored. But at the same time I think that too much of time spent on that means too little time for other things that need attention. 
+      | 
+      | Maybe when you folks meet you could brainstorm around this as well to find out how to rope in the community more in terms of bug triaging. If there is something for the community i believe people will still come. 
+      | 
+      | For eg., I have been part of the selenium users google group for a decade now. Thats where i started and i did spend quite a lot of time answering people and helping others. 
+      | 
+      | What if we could incentivise this in someway? Maybe selenium could issue badges that people can showcase on LinkedIn? Or maybe they can be recognised in the SeConf that happens. 
+      | 
+      | I sincerely believe that if the core folks could do something around bug triaging then it would go a long way on 
+      | 
+      | 1. Getting more time to build stuff into selenium. 
+      | 2. Also bring in prospective new committers ( i made my way slowly only via this path ) and thats how I still am in the core group that commits to TestNG. 
+      | 
+      | Just thought i would share my thoughts. Hope that helps.
+    [2023-11-04 18:03:50] titusfortner: I think we get an average of 5-10 issues/PRs a day, and some of them require some back and forths. Would be nice to have a system where more people can do initial triage / tagging and close out the obvious "questions" or "template" / "insufficient reproducible info"
+    [2023-11-04 18:04:36] titusfortner: I've pretty much read every issue for almost 2 years now
+    [2023-11-04 18:04:43] titusfortner: it is a lot
+    [2023-11-04 18:05:15] titusfortner: There is a "Selenium Super Stars" program in the works
+    [2023-11-04 18:05:20] titusfortner: I do not know any of the details for it
+    [2023-11-04 18:05:43] titusfortner: but it would be nice to find a way to incentivize the various things that users can do to help out. :slightly_smiling_face:
+    [2023-11-04 18:05:59] titusfortner: Ideally I would do more mentoring than coding
+    [2023-11-04 18:06:07] titusfortner: then again, I really like the coding
+    [2023-11-04 18:31:06] titusfortner: We probably could use a more formalized triage process. Like for most things, @diemol probably has a much more consistent approach than I do. Something like, always tag with applicable language, then if it can't be immediately addressed change triage to either question, awaiting answer, template or needs reproduction. Is this close to what you do? I can be more consistent if I'm following a process.
+    [2023-11-05 03:00:47] Krishnan: @titusfortner - Even though a formalised process is going to reduce the churn from the dev perspective, I am not sure as to how would the experience be from a user's side (They may not even know as to what all should be shared for a bug or they wilfully do it because they don't know how to do it).  So shooting down issues with those templates may work majority of the time, but not in all the cases (Atleast that's my experience in TestNG). I would usually resort to trying to triage the issue on my end in TestNG for every issue we get, by creating a sample and then trying to reproduce the issue. That is the initial triage I was talking about, wherein we for sure will need the community's help.
+    [2023-11-05 09:41:33] diemol: There is a label system already in place, which is explained in every issue that gets created. The idea is to triage in detail something when it can be reproduced, when not simply apply the template label which asks for more details and wait. There are other labels for ChromeDriver issues and similar.
+      | The idea behind tagging with an applicable language is to let folks who work with those languages that their help is needed.
+      | In general, we should not need to read every single issue. If I see someone already triaged, or an issue got closed, I trust them and focus on the ones I can triage and have not gotten any answer. If something was wrongly closed, it will eventually bubble up again.
+      | There is also a group of triagers, part of the project, and mentioned in the governance. Everyone who is part of this group is already part of the GitHub org, which means they can show the Selenium badge in their GitHub profile.
+      | That is the current approach, and there is obviously room for improvement.
+    [2023-11-05 16:38:25] titusfortner: Hah, like with many things I read the triage instructions once then completely forgot they were there. :confused:
+      | I'm inconsistent with the tags, especially with `help-wanted`
+      | I think the biggest piece I'm missing is if there is sufficient code to reproduce but I don't have time to reproduce. Should we just leave the `needs-triaging`?
+    [2023-11-06 01:05:55] diemol: When there is no way to reproduce the issue I apply the `I-issue-template` label and I leave it there.
+[2023-11-03 21:48:32] titusfortner: I think we're way behind on a number of things we need to be working on, and the pace we're on isn't even really sustainable
+[2023-11-03 21:48:51] titusfortner: Which is why we're meeting next week so we can try to sort out priorities and focus
+  + :white_check_mark: MichaelMintz
+[2023-11-03 21:49:30] titusfortner: Scaling down only works if we can improve the overall ecosystem, though
+[2023-11-03 21:49:36] titusfortner: and that's probably harder than writing the code, tbh
+[2023-11-03 21:49:43] titusfortner: it's where we need help from PLC & SFC
+[2023-11-03 21:49:58] titusfortner: and tbh, haven't been getting it for the past several years
+[2023-11-03 21:50:11] titusfortner: (I think we're actually in a decent place on that front right now, but we'll see)
+[2023-11-03 21:53:16] MichaelMintz: In a way, it's like the original American colonies during the war of 1812 when the British Army sacked the White House. The British expected a swift surrender. But the remaining colonies just scoffed at it and kept on fighting. We've got several frameworks now, which is like those colonies. Eg. NightWatch, SeleniumBase, WebDriverIO, Watir, etc.
+[2023-11-03 21:55:04] titusfortner: prepping Python 4.15.2
+    [2023-11-03 21:55:23] dude-x: What’s fixed ?
+    [2023-11-03 21:56:12] titusfortner: I implemented downloading files, but didn't actually unzip them
+    [2023-11-03 21:56:31] titusfortner: I can't figure out how to test remote and Python in our repo
+    [2023-11-03 21:56:42] titusfortner: so I was working with a standalone grid
+    [2023-11-03 21:56:56] titusfortner: I would have *sworn I had it working, so I must have deleted something somewhere
+    [2023-11-03 21:57:01] titusfortner: ¯\_(ツ)_/¯
+    [2023-11-03 21:58:29] dude-x: The build is a complex beast
+    [2023-11-03 22:00:03] titusfortner: yup
+    [2023-11-03 22:00:21] titusfortner: It's getting better in a lot of ways
+    [2023-11-03 22:00:35] dude-x: I see the work.
+    [2023-11-03 22:00:38] titusfortner: I'm pretty much completely happy with Ruby & Java right now.
+    [2023-11-03 22:01:21] titusfortner: Python needs a way to pull artifacts from bazel-bin directory for use in PyCharm, and maybe just documentation on the browser generation magic
+    [2023-11-03 22:02:04] titusfortner: .NET is in an unusable state right now, but Daniel & Simon are going to fix that next week :smile:
+[2023-11-03 22:02:14] titusfortner: If any Python people want to review https://github.com/SeleniumHQ/selenium/pull/12605 #12605 [py] Add python nightly #12207
+[2023-11-03 22:12:31] AutomatedTester: Playwright will be an opinionated WebDriver within the next 2 years
+  + :crossed_fingers: titusfortner
+[2023-11-03 22:15:07] titusfortner: I would love to see that, not sure about that timeframe
+[2023-11-03 22:15:19] titusfortner: and also, Pavel seems really stubborn :joy:
+[2023-11-03 22:15:27] titusfortner: though I really hope I can meet him at some point
+[2023-11-03 22:20:33] AutomatedTester: I think he will be forced. I can’t see how he will be allowed to maintain infra for building browsers when he can use WebDriver bidi
+[2023-11-03 22:20:58] AutomatedTester: I can’t see the economic case for maintaining what they have
+[2023-11-03 22:21:13] titusfortner: must be nice to have Microsoft Money :slightly_smiling_face:
+[2023-11-03 22:21:33] AutomatedTester: Until MS decide it’s not making money
+[2023-11-03 22:22:25] AutomatedTester: They’ve been told to make money which is why we have playwright cloud
+[2023-11-03 22:23:35] titusfortner: really curious to see how that does
+[2023-11-03 22:23:42] MichaelMintz: Plenty of automation engineers are making money via frameworks. Ourselves included.
+[2023-11-03 22:27:25] AutomatedTester: They don’t need to make a profit… MS wants to own the whole dev space
+  + :white_check_mark: Nikolay Borisenko
+[2023-11-03 22:27:46] AutomatedTester: But they need to make money
+[2023-11-03 22:28:02] MichaelMintz: They already own the whole dev space. They own GitHub.
+[2023-11-03 22:28:29] Nikolay Borisenko: MS wants everybody use their products.. then they will decide what to do with it.
+[2023-11-03 22:29:11] MichaelMintz: Technically, since we make selenium, and selenium lives on GitHub, they have selenium already.
+[2023-11-03 22:29:12] AutomatedTester: But they don’t @MichaelMintz … AWS owns more of the deployment
+[2023-11-03 22:29:50] AutomatedTester: And they haven’t had a “testing” solution they owned
+[2023-11-03 22:30:06] Nikolay Borisenko: obvious case: do you think VS Code is good enough for .net developers? NO! They developed a plugin for VS Code, which allow you use it for free for open source projects, but not for commercial.
+[2023-11-03 22:30:16] AutomatedTester: They don’t even own nunit
+[2023-11-03 22:30:25] AutomatedTester: There is loads of gaps still
+[2023-11-03 22:32:26] MichaelMintz: I welcome the friendly competition. https://github.com/microsoft/playwright-pytest competes directly with https://github.com/seleniumbase/SeleniumBase microsoft/playwright-pytest seleniumbase/SeleniumBase
+[2023-11-03 22:32:49] Nikolay Borisenko: obvious for me. get people involved. then propose paid features (like grid).
+[2023-11-03 22:32:59] AutomatedTester: MS wants to create inertia in the dev space so if they own everything they simplify billing and create inertia
+[2023-11-03 22:34:19] MichaelMintz: At the moment, SeleniumBase has 10x the GitHub Stars of the Playwright counterpart.
+  + :disappointed: Nikolay Borisenko
+    [2023-11-03 22:35:59] Nikolay Borisenko: everybody saw SeleniumBase :slightly_smiling_face:
+    [2023-11-03 22:36:22] Nikolay Borisenko: starts on GitHub is not a metric
+    [2023-11-03 22:36:43] MichaelMintz: It's a metric
+    [2023-11-03 22:39:02] dude-x: There are many projects I like on github but only a few that I star.
+    [2023-11-03 22:41:34] Nikolay Borisenko: playwright is yang
+    [2023-11-03 22:41:57] dude-x: Young?
+    [2023-11-03 22:42:21] dude-x: Or Yang to selenium base
+    [2023-11-03 22:42:41] Nikolay Borisenko: young :slightly_smiling_face:
+    [2023-11-03 22:42:55] Nikolay Borisenko: (sorry guys)
+    [2023-11-03 22:43:01] MichaelMintz: :yin_yang: :laughing:
+      + :slightly_smiling_face: Nikolay Borisenko
+    [2023-11-04 12:16:17] Ed Manlove: TBH there are other factors as well that people look at when considering using an open source project. Much more that the amount of stars is what is their "activity" like. Are they responsive to issues? Are they actively developing it? How many contributors do the have and are they sticking around? What is the community like around the project?
+      | 
+      | Honestly stars for me, and I have heard plenty of other say this, that stars is much more of a(n imperfect) bookmarking technique within the GitHub UI than an indication of "support" or "likes". [imperfect being my own description]
+[2023-11-03 22:35:04] Nikolay Borisenko: look! they developed own test runner. Why not to execute each test in parallel in Azure Cloud?
+[2023-11-03 22:36:39] AutomatedTester: That’s playwright cloud
+[2023-11-03 22:37:10] Nikolay Borisenko: paid cloud
+[2023-11-03 22:37:23] MichaelMintz: How is that different from running tests in GitHub Actions?
+    [2023-11-03 23:00:14] Nikolay Borisenko: it is available for public repositories
+    [2023-11-03 23:01:19] Nikolay Borisenko: with limitations?
+    [2023-11-03 23:12:11] MichaelMintz: Yes, and no limitations using GitHub Actions
+    [2023-11-03 23:12:19] MichaelMintz: I have all my SeleniumBase tests using it
+    [2023-11-03 23:12:30] MichaelMintz: For free. No limit.
+    [2023-11-03 23:13:18] Nikolay Borisenko: for private repos it is unavailable
+    [2023-11-03 23:13:50] Nikolay Borisenko: and good to see that 2 core cpu is enough for you
+[2023-11-03 22:37:35] titusfortner: ok, Python 4.15.2 is out
+  + :raised_hands: Nikolay Borisenko, MichaelMintz
+  + :+1: Luis Correia
+[2023-11-03 22:38:12] titusfortner: it's literally taking me all week to make sure 4.15 is happy
+[2023-11-03 22:38:29] titusfortner: (it didn't help that I had to rewrite a bunch of our docs :confused: )

@@ -1,0 +1,292 @@
+[2026-06-03 00:50:33] GitHub Workflows: Notification from action run `1435`, which ran against commit `702c97b349aec20783f304bdfbd40c72ef4fa5c2` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2026-06-03 02:02:25] Pallavi: looking at the code for docs sample, is it okay if i remove the base test reference from java code files? i think code example samples could be independent of any layering so that those could be run as it is as people copy and try? or those are fine as it is? please let me know.
+[2026-06-03 06:08:54] diemol: I think Titus mentioned something like that a while ago
+[2026-06-03 08:37:46] AutomatedTester: I've updated https://github.com/SeleniumHQ/selenium/pull/17608/changes#diff-c0becbe31819facfc094fa1cd2cb7ebf52b40280a81f487cc396b99c6bc16a7d. I think the python async code should start with bidi support and if we have gaps create mechanisms for making the other side work
+[2026-06-03 09:07:55] Pallavi: ok, i will try for the code file im working on now and will remove base test. i have generally made independent code files for prs on example codes i have done. i think it would help end user.
+[2026-06-03 09:23:52] Pallavi: @titusfortner Titus, is it ok let me know, for this code sample in bidi - browsing context, i remove layers[java sample] it will cause line change for enitre doc, i will complete that, let me know if alright i will proceed this way - https://www.selenium.dev/documentation/webdriver/bidi/w3c/browsing_context/ Browsing Context
+[2026-06-03 12:11:10] AutomatedTester: @bonigarcia can you re-review https://github.com/SeleniumHQ/selenium/pull/17585? thanks :smile:
+    [2026-06-03 12:30:35] bonigarcia: I saw the new PR the other day, but I'm not sure if this implementation works as expected. Have you tested it manually?
+    [2026-06-03 12:31:16] AutomatedTester: I made the changes you asked for and it feels like it is working
+    [2026-06-03 12:42:09] bonigarcia: I am asking since the existing logic regarding metadata clears the stale metadata by browser/driver TTL on reading, but that part is not touched in the PR:
+      | 
+      | ```pub fn get_metadata(log: &Logger, cache_path: &Option<PathBuf>) -> Metadata {
+      |     if let Some(cache) = cache_path {
+      |         let metadata_path = get_metadata_path(cache.clone());
+      |         log.trace(format!("Reading metadata from {}", metadata_path.display()));
+      | 
+      |         if metadata_path.exists() {
+      |             let metadata_file = File::open(&metadata_path).unwrap();
+      |             let metadata: Metadata = match serde_json::from_reader(&metadata_file) {
+      |                 Ok::<Metadata, serde_json::Error>(mut meta) => {
+      |                     let now = now_unix_timestamp();
+      |                     meta.browsers.retain(|b| b.browser_ttl > now);
+      |                     meta.drivers.retain(|d| d.driver_ttl > now);
+      |                     meta.stats.retain(|s| s.stats_ttl > now);
+      |                     meta
+      |                 }
+      |                 Err(_e) => new_metadata(log), // Empty metadata
+      |             };
+      |             return metadata;
+      |         }
+      |     }
+      |     new_metadata(log) // Empty metadata
+      | }```
+      | Now, I believe we don't want to do that filtering. Since even stale metadata should still be present to be checked later for the new field (l`ast_used`).
+      | 
+      | I'll manually ensure things work as expected, i.e., that SM prunes the old artifacts. Perhaps forcing the new TTL manually. If you have already done it, great.
+    [2026-06-03 12:46:49] AutomatedTester: ok, lemme go check and get back to you
+      + :+1: bonigarcia
+    [2026-06-03 13:05:18] bonigarcia: exactly:
+      | 
+      | ```The previous approach stored last_used on the Driver/Browser structs,
+      | which are subject to TTL filtering in get_metadata(). After 1 hour the
+      | TTL entry expires; the next write_metadata call (triggered by any
+      | driver/browser lookup) purges it from the file, discarding last_used
+      | with it. As a result prune_old_cache_entries could never find old
+      | entries to remove.```
+    [2026-06-03 13:07:55] bonigarcia: I need to leave the laptop now. I will check this in the evening. It would be nice to ensure manually that it works, but the code seems correct now.
+    [2026-06-03 14:00:07] AutomatedTester: There were bugs... I have fixed those
+    [2026-06-04 18:55:30] AutomatedTester: gentle nudge
+[2026-06-03 12:24:13] titusfortner: Regarding docs:
+  | What does the user need vs what do we need to make sure that the example is correct? All tests have 3 pieces Arrange, Act, Assert.
+  | 
+  | Presumably people who want to see advanced examples like BiDi already understand how to start a driver and just want to see how to do whatever advanced thing we're showing and copy that into their existing frameworks. Unless there is  a specific configuration to set (opt-in to websocketUrl is a good example). All they need to see is the "Act." This is what you would expect to see in the markdown if we hard coded everything.
+  | 
+  | But for us to verify that the example code is correct, the examples repo needs to include the Arrange pieces (start the driver, navigate to a page); and the Assert piece (verify the code is correct).
+  | 
+  | The question is maintenance. Is it harder to maintain and update the boilerplate driver construction and usage in every file or in one file? I think the latter.
+  | 
+  | The bigger issue is to split out all our examples into one per file so we can keep the line references in sync better. Too much in our documentation has line references out of sync making the whole point of them useless. Every time someone adds an annotation to a method without updating the markdown, everything in the markdown breaks.
+    [2026-06-04 04:15:22] Pallavi: that is correct, many example code which earlier were being displayed correctly are not displayed properly now, and i have no idea what caused it.
+    [2026-06-04 04:21:23] Pallavi: i think our examples should be standalone. we might also have to think about the next set of test automation users [human or bots] who lets say after 5 years don't bother about history... so how do they start the driver, do they set bidi flag etc... maybe that information would become obsolete .. as things develop more... we no longer bother about rc for example...
+    [2026-06-04 13:45:39] titusfortner: How to start the driver is all over the place, though. The question is someone trying to create a script that does just that one thing where copy/paste makes sense, or are they incorporating a new feature in a new workflow.
+      | The agent doesn't need to read about how to start a driver to show how to implement a specific kind of network interception, etc.
+    [2026-06-05 09:21:35] Pallavi: the way our current documentation is @titusfortner we are explaining methods associated with a particular feature, like see webdriver -> interactions -> get current url - now if someone wants to just run the code provided here, i think it could be made standalone, instead of them to understand what is base test, where to find it, or strip away the layering code from that example, this was my thought... and how is all example codes disappearing from doc... what changed... this page also has code not visible... until someone clicks view complete code.
+[2026-06-03 12:26:43] titusfortner: If we want to replace base test class as part of splitting things out because we think that's easier to maintain, I'm fine with it, but the value of copy this entire file and run it yourself seems low for who I see being the primary consumers of the site. Not sure how AI as the primary consumer of docs changes things here, either
+    [2026-06-03 12:57:04] Ed Manlove: Titus, do you have an example of example code with a line reference? Could line references be autogenerated from the code?
+    [2026-06-03 14:04:55] titusfortner: We have a gh-codeblock shortcode that will take something like this and display the line numbers.
+      | https://www.selenium.dev/documentation/about/style/#using-markdown-in-a-tab
+      | 
+      | If I were redoing it we would have:
+      | • 1 test per file
+      | • Some kind of comment in the file for which part to reference
+      | • No translations
+      | So the example code would have something like
+      | ```// --> DISPLAY START
+      | <code>
+      | // --> DISPLAY END```
+      | And then just point to that file in markdown and let the short code parse what is between the start/end. Style guide for Selenium documentation
+    [2026-06-04 04:17:03] Pallavi: i don't know how this is done, but i can try, so you mean @titusfortner that lets pick browsing context example, there are multiple methods which we are explaining in that page, so instead of one file we make multiple test files?
+      | and put some markdown annotation for parser to understand the display?
+    [2026-06-04 04:17:13] Pallavi: is this what you are saying? i am trying to understand.
+    [2026-06-04 13:44:14] titusfortner: Yeah instead of having all examples from a page in the same test file, each test file only has one reference to keep in sync in the markdown
+    [2026-06-05 09:17:26] Pallavi: ok, i will try to make a pr for this for you to review then- @titusfortner
+[2026-06-03 12:38:32] hasan almadhoun: Hello I am trying to install selenium ide but i got this error [file: image.png]
+[2026-06-03 12:38:44] hasan almadhoun: can any one help me pleae
+[2026-06-03 12:47:25] AutomatedTester: @Todd Tarsi ^
+    [2026-06-03 16:57:37] diemol: Todd has not been around for a while and I thing he does not have the time. I would not bug him.
+[2026-06-03 13:25:57] Corey Goldberg: @AutomatedTester I reviewed the async design doc, and it sounds pretty good. I'll comment on the PR once I think about it some more.  Any chance you could be convinced to use `selenium.webdriver.aio` or `selenium.webdriver.asyncio` instead of `selenium.webdriver.async_` for the package namespace? I know the underscore is a Python convention, but it kind of makes me want to jump off a bridge
+[2026-06-03 13:28:59] AutomatedTester: @Corey Goldberg I honestly don't mind the namespace as long as it is obvious what it is
+[2026-06-03 13:29:24] AutomatedTester: if `aio` or `asyncio` are a convention then awesome
+[2026-06-03 13:29:45] AutomatedTester: both feel like other libraries which is why I didn't go down that road
+[2026-06-03 13:30:32] AutomatedTester: it's not a hill I am willing to die on so happy with any consensus
+[2026-06-03 13:32:39] Corey Goldberg: `asyncio`might make it sound like it uses standard library `asyncio`module.  `aio` is pretty generic and a lot of 3rd party async packages use that (aiohttp, aiosqlite, etc).. so `selenium.webdriver.aio` would be my preference
+[2026-06-03 13:33:05] AutomatedTester: make it so
+[2026-06-03 13:46:18] Todd Tarsi: @hasan almadhoun - Is this a local install you’re struggling with? Generally, if you’re building it, the install command should really be linking the local packages. I see that it says the lockfile is invalid with your current environment, that seems a little suspect
+  + :white_check_mark: hasan almadhoun
+    [2026-06-03 16:58:30] Todd Tarsi: @AutomatedTester @diemol - I responded here, but I wasn’t sure if this was Slack or rss, so I responded here in the channel itself
+      + :+1: diemol
+[2026-06-03 14:05:38] titusfortner: Which async design doc?
+  | Last time we agreed we weren't going to use the async/await pattern with Python so we don't have to double the API surface
+[2026-06-03 14:45:37] AutomatedTester: well... in the age of AI, it's less of a concern as we can maintain both https://github.com/SeleniumHQ/selenium/pull/17608 and even less of a concern now that we have the bidi code generated
+[2026-06-03 14:56:04] titusfortner: AI is going to make a bigger maintenance problem, not less if we aren't careful
+  | Especially when we don't really need the complication of it. I think we're better off following the same pattern as Ruby & Java.
+  | There is more flexibility if we go that way. Async gives some weird complications when it comes to orchestration
+  | Are Python devs expecting/demanding async?
+[2026-06-03 14:56:11] titusfortner: Looks like playwright supports both
+[2026-06-03 14:56:38] AutomatedTester: python devs are moving towards using async code.
+[2026-06-03 14:56:46] AutomatedTester: we have a "hack"
+[2026-06-03 14:56:57] titusfortner: That's not true for testing
+[2026-06-03 14:57:10] titusfortner: but maybe for scraping
+[2026-06-03 14:57:24] titusfortner: @MichaelMintz have your users been demanding more async?
+[2026-06-03 14:57:43] titusfortner: AI says:
+  | > The short answer is *no, not in general.* While `async/await` has completely dominated ecosystems like JavaScript/Node.js, Python developers are treating it much more selectively. Instead of a sweeping, community-wide migration, Python has settled into a pragmatic split: `async/await` is highly popular in *specific domains (like web APIs and microservices)*, while standard synchronous code remains the default for almost everything else.
+[2026-06-03 14:57:57] titusfortner: what do you think is a hack?
+[2026-06-03 14:57:57] AutomatedTester: Java and .NET use futures, does Ruby do that too now?
+[2026-06-03 14:58:06] titusfortner: No
+[2026-06-03 14:58:12] titusfortner: .NET uses async/await
+[2026-06-03 14:58:20] titusfortner: java and ruby use lambdas executed in threads
+[2026-06-03 14:58:44] titusfortner: I'd much much rather implement one thing right now and add async if we need to later
+[2026-06-03 14:58:51] MichaelMintz: Standard sync it good enough for most people it seems, but I also added an async version of seleniumbase, which some people are using.
+[2026-06-03 14:59:01] titusfortner: keeping python/ruby/java in sync would be really nice to consolidate things
+[2026-06-03 14:59:26] AutomatedTester: async/await is a form of futures. I thought I saw mention of futures in the Java code
+[2026-06-03 14:59:44] titusfortner: We know we need to have a backwards compatible implementation of python, which means sync
+[2026-06-03 14:59:47] titusfortner: let's get that sorted first
+[2026-06-03 15:00:01] AutomatedTester: I am not getting rid of the sync code
+[2026-06-03 15:01:27] titusfortner: we have to implement bidi in sync
+[2026-06-03 15:01:30] titusfortner: is what I'm saying
+[2026-06-03 15:01:33] titusfortner: we can't avoid that
+[2026-06-03 15:01:45] AutomatedTester: what is python missing in sync?
+[2026-06-03 15:01:48] titusfortner: bidi
+[2026-06-03 15:01:55] AutomatedTester: it's there?
+[2026-06-03 15:02:04] titusfortner: not the high level api we agreed on
+[2026-06-03 15:02:09] titusfortner: not the orchestration pieces
+[2026-06-03 15:02:19] titusfortner: this is my fault for not having a better planning doc for what I did last year
+[2026-06-03 15:02:25] titusfortner: before I got distracted trying to clean up build/tests
+[2026-06-03 15:02:32] AutomatedTester: where is the agreed high level api doc?
+[2026-06-03 15:02:42] titusfortner: we don't have a complete implementation of webdriver classic commands in bidi
+[2026-06-03 15:02:45] MichaelMintz: Bidi is there, eg: `chrome_options.enable_bidi = True`
+[2026-06-03 15:03:04] jimevans: In .NET `async`/`await` is syntactic sugar to hide the complexity of the Task Parallel Library, which has been baked into the full .NET core framework for awhile now. But it is a fundamental difference in APIs, because methods marked `async` must return a TPL `Task` object, meaning that they don't return raw, unwrapped types. For .NET, asynchronous methods schedule their execution on a pool of threads, transparently to the user. In .NET is it _*strongly*_ discouraged to mix synchronous and asynchronous API.
+[2026-06-03 15:03:46] titusfortner: Yeah, you can't mix in Python, either, but .NET actually really is all-in on async/await pattern
+[2026-06-03 15:03:51] jimevans: Unfortunately, in .NET `async` is "viral." It's usually an all-or-nothing thing.
+[2026-06-03 15:04:49] jimevans: And it's complicated by the fact that many (most?) of the infrastructure (HTTP client, WebSocket client, etc.) you need to run a WebDriver BiDI (or even WebDriver Classic) session are async.
+[2026-06-03 15:05:14] jimevans: Or, are "preferred async."
+[2026-06-03 15:07:25] titusfortner: Yeah, .NET absolutely needs an async implementation, Python doesn't, it absolutely needs a complete sync implementation
+[2026-06-03 15:08:31] titusfortner: @AutomatedTester you can see the example code I started writing here: https://github.com/titusfortner/bidi_examples includes playwright for comparison by feature; it shows what we have now vs what I think we want in the comments titusfortner/bidi_examples
+[2026-06-03 15:09:40] titusfortner: There are a lot of weird gotchas that @p0deje surfaced last year with orchestrating multiple handlers. playwright does LIFO. and we aren't properly differentiating observers vs interceptors, and we aren't properly doing the filtering in all the bindings
+[2026-06-03 15:09:52] titusfortner: I don't remember exactly where python was with this the last time I dug into it.
+[2026-06-03 15:10:02] titusfortner: but it's definitely not all there
+[2026-06-03 15:10:30] titusfortner: and you're right it isn't well documented what is needed (not my strong suit unfortunately; need to get an AI to help)
+[2026-06-03 15:11:09] titusfortner: @AutomatedTester here's the doc we discussed last year: https://docs.google.com/document/d/1icS4UmN6-x6LMENux7d9MDVpD30OQ9ZcjNIYLL94vFo/edit?tab=t.0#heading=h.tna3c851mycb
+[2026-06-03 15:12:49] AutomatedTester: @titusfortner script and network are done in python by the looks. Should I take your examples repo and ask it to review what is missing?
+[2026-06-03 15:13:39] AutomatedTester: Python more bidi code at the moment compared to other languages thanks to the CDDL gen
+[2026-06-03 15:14:36] titusfortner: The plan we've been discussing the past ~2~ 3 years is that the low level implementations are not what we advertise to users as the primary surface.
+  | We want to create a high level API that we use in our documentation that wraps the things we expect users to need.
+  + :heart: simonstewart, Puja Jagani
+[2026-06-03 15:15:36] titusfortner: and that requires an orchestration layer and making sure socket reading is pushed to a centralized place that can be processed
+[2026-06-03 15:16:11] dude-x: My feeling when looking at popular Python packages in use is that async is used mostly for web servers like FastAPI. All other libraries and apps use regular sync because builtin asyncio has lots of little gotchas.
+[2026-06-03 15:16:29] titusfortner: The gotchas are what I'm concerned about
+[2026-06-03 15:17:16] titusfortner: Once high level API is good we need to be redoing the existing Selenium API with BiDi implementation including the fallbacks if a browser hasn't implemented a specific command in BiDi (similar but harder to what we did with W3C conversion)
+[2026-06-03 15:17:23] dude-x: The biggest things promoted by Python core devs is free threading. Asyncio does get better with each version. But I'd bet most orgs are conservative and prefer to use apps that handle that complexity.
+[2026-06-03 15:17:39] titusfortner: this is part of why I find all this daunting, it's hard for me to keep my head wrapped around everything long enough to make progress
+[2026-06-03 15:18:39] AutomatedTester: ok... in the mean time, you can still review my design as well. I am getting it to review the google doc against reality and I will fix what I can see
+[2026-06-03 15:18:43] titusfortner: and honestly the past few times we've tried to meet to work on these things we didn't make much progress
+[2026-06-03 15:20:11] titusfortner: I'm not sure how to say it better - I don't think we should have an async implementation in Python at all any time soon
+[2026-06-03 15:21:07] titusfortner: We need to have another TLC meeting to discuss this
+[2026-06-03 15:22:22] AutomatedTester: we need to have a way to do things async if people can't do meetings
+[2026-06-03 15:23:30] titusfortner: I don't think it's reasonable to avoid all meetings, and some kind of cadence to ensure we're all on the same page with things and priorities is important
+[2026-06-03 15:25:33] Corey Goldberg: I like the weekly calls if that works for most people... along with shared docs for out of band commenting and work
+  + :100: titusfortner
+[2026-06-03 15:28:23] Corey Goldberg: As for Python Async API... it might be premature until high level Bidi is further along... and I also think the existing sync API is better suited for the way most people use selenium. But I don't mind maintaining sync and async APIs if we think it will help adoption or solve real problems for users.
+[2026-06-03 15:30:40] AutomatedTester: I think it would help adoption
+[2026-06-03 15:37:24] AutomatedTester: I have a plan for doing network and script modules, it cleans up the "mistakes" i made in the CDDL generation too
+[2026-06-03 15:39:04] AutomatedTester: while we have AI tokens, and we (myself included) review the AI output, I think we should try build our moat out
+[2026-06-03 15:45:48] Corey Goldberg: I'm also a little bit wary of all the new generated code... I think it is going to make bug fixing really tricky because you have to fix the code generator, not the code itself. Like right now if someone submitted a bug against the Python Bidi code, I would have no idea how to fix it :(
+[2026-06-03 15:49:13] AutomatedTester: @Corey Goldberg tag me... that's on me to make it maintainable
+[2026-06-03 15:49:25] AutomatedTester: and I won't shy away from that :smile:
+[2026-06-03 15:50:31] AutomatedTester: all generated code, CDDL or AI, is the responsibility of the person adding it to make it maintainable
+  + :+1::skin-tone-2: Pallavi
+[2026-06-03 15:51:09] AutomatedTester: and we're all passionate about this code as seen by the discussion above, so we need to make sure we maintain that passion
+[2026-06-03 15:57:51] AutomatedTester: @Corey Goldberg would it be useful if I created a doc with the architecture?
+  + :+1::skin-tone-2: Pallavi
+[2026-06-03 15:59:59] Corey Goldberg: yea.. that would be helpful.  Like the mechanics of where the CDDL comes from.. which code of ours is called to generates modules, and maybe how that is invoked as part of the build
+[2026-06-03 16:01:45] AutomatedTester: the generation is done in `//py:create-bidi-srcs` and
+[2026-06-03 16:01:58] AutomatedTester: then that calls methods but I will write it up
+  + :+1: Corey Goldberg
+[2026-06-03 16:59:53] diemol: Wait, why are we now having different design docs?
+[2026-06-03 17:00:29] diemol: We can work async and there has been a Google Doc started by @p0deje a while ago. The agreement was to work on it before jumping anywhere else.
+[2026-06-03 17:01:05] diemol: Even with AI helping do the coding, we should agree on something altogether.
+[2026-06-03 17:25:12] dude-x: I asked Gemini how to provide both sync and async support for Webdriver and the answer seems pretty reasonable. You can use anyio and have Webdriver sync use Webdriver Async.  (Among some minor updates where you separate payloads from the actual request call). And you have to use a thread
+[2026-06-03 17:32:14] p0deje: I had to land support for both sync and sync Playwright in Alumnium’s Python client. I have to say it was really weird and I’m not sure if that’s applicable to our use case, but the core idea was to
+  | 1. have async functions a default implementation
+  | 2. have sync functions wrap async functions via `asyncio` loop passed by user
+[2026-06-03 17:32:54] p0deje: ```def click(self, id: int):
+  |     self._run_async(self._click(id))
+  | 
+  | async def _click(self, id: int):
+  |     ...
+  | 
+  | def _run_async(self, coro):
+  |     future = run_coroutine_threadsafe(coro, self.loop)
+  |     return future.result()```
+[2026-06-03 17:32:55] AutomatedTester: we could do that... part of me wants the async code to be just using bidi
+[2026-06-03 17:33:23] AutomatedTester: and i've got that in the design doc in the PR :smile:
+[2026-06-03 17:33:34] p0deje: I have to say that was one of the worst experiences with Python I ever had
+[2026-06-03 17:34:00] AutomatedTester: yea... I'm only suggesting it because I don't have to hand write this
+[2026-06-03 17:34:52] dude-x: That's the default strategy. It works but it doesn't feel nice or look nice code maintenance wise.
+  + :100: AutomatedTester
+[2026-06-03 17:35:36] AutomatedTester: their code is mostly generated  for python and .NET
+    [2026-06-03 17:36:51] AutomatedTester: I mean it's from XML -> Language
+[2026-06-03 17:35:46] dude-x: The other way is to use mostly sync with a small async wrapper. Where the async aspect is a queue.
+[2026-06-03 17:36:20] titusfortner: remember that @simonstewart post applies to Selenium as well: https://rocketpoweredjetpants.com/2026/04/were-going-to-make-out-like-bandits/
+[2026-06-03 17:36:42] p0deje: that’s mostly what I proposed initially, use threads to run conccurent bidi code, but keep sync signatures
+    [2026-06-03 18:04:51] titusfortner: after you've done the implementation you did, do you support changing the plan from what you wrote earlier, or is that still the easiest path forward right now?
+    [2026-06-03 19:01:12] p0deje: I think threads is still the easiest path to get it in front of users
+    [2026-06-03 19:06:42] titusfortner: Would that make it any easier or harder to then do an async implementation?
+    [2026-06-03 19:07:10] p0deje: No clue to be honest, my Python is pretty basic
+      + :+1: titusfortner
+    [2026-06-03 19:07:40] p0deje: Alumnium is a different story - it had to use existing async library which forced me to deal with it
+      + :cry: titusfortner
+[2026-06-03 17:36:56] dude-x: Anyio (Sans IO) is also another approach too.
+[2026-06-03 17:57:19] diemol: I'd really like a conscious decision on this. I'd love to continue from @p0deje's document.
+[2026-06-03 18:03:42] AutomatedTester: @diemol could you clarify what you mean, there are various discussions here
+[2026-06-03 19:25:58] titusfortner: Does someone else want to try to do the release this week? I forgot the new chrome was yesterday.
+[2026-06-03 19:29:16] AutomatedTester: I can try do it tomorrow, I didn't get that dot release out before  (just remembered I never followed up after hitting issues)
+[2026-06-03 19:42:55] titusfortner: yeah, I fixed that issue at least. The biggest likelihood is that one of the 5 bindings publications fails and we have to manually recover the others. I have a plan to make that easier to recover / more idempotent but stopped working on that to update dependencies when I noticed that wasn't actually happening
+[2026-06-03 19:43:15] titusfortner: This should be up to date: https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium
+[2026-06-03 20:39:38] p0deje: what’s going to happen if 4 parallel processes try to start chrome browser and selenium-manager attempts to download it? will everything fail or selenium-manager handles parallel downloads?
+[2026-06-03 20:39:49] p0deje: I’m sure @bonigarcia knows :smile:
+    [2026-06-04 07:27:08] bonigarcia: SM uses a lock file to prevent concurrent writes to the cache. We had an issue about that in the past but now it is resolved, to my knowledge
+[2026-06-03 20:42:44] AutomatedTester: I expect it does 1 download because the meta data file gets updated but I haven't tested it
+[2026-06-03 20:56:20] -> p0deje replied in thread started 2026-05-28 14:37:24 (see 2026/05/28.txt)
+[2026-06-03 22:23:47] Ed Manlove: I have a question that might help reframe and relook at this question from a different angle. First though I want to recognize the strong requirement for backwards compatibility. Even though Bidi brings a lot to the table, asking everyone to completely switch over code on a major release is a big ask. So the generosity of keeping backwards compatibility is welcomed. My question is what does Bidi bring to the table? _*From a fundamental and high level view what is the purpose and advantages of Bidi?*_ I see two main ones (and if there are others or more important please share). First it brings more intermediate information. So instead of the single command call response I can listen to multiple responses. The other is I might want to take some action possibly even based upon this intermediate information. Or I will want to start some operations and maybe do multiple things at once.
+  | 
+  | As soon as one defines doing multiple things at once as a major benefit of going Bidi then concurrency seems like a requirement. For python using async, I believe, to be the better path than threads. And selecting anyio currently would be better because of the problems it solves with Python asyncio (https://anyio.readthedocs.io/en/stable/why.html). Yes it brings in the complication of synchronous or sequential programming for backwards compatibility. Looking at this from that high level I think helps and also sets up your design for doing async.
+    [2026-06-03 23:30:18] titusfortner: WebDriver Classic is designed to automate a browser through roughly the same surface area as a real user: navigation, windows, elements, alerts, screenshots. JavaScript being the primary escape hatch.
+      | 
+      | WebDriver BiDi adds the ability to report lower level information about the browser and the application during test execution.
+      | 
+      | BiDi is not primarily valuable because it lets test authors run multiple Selenium commands concurrently. Its main value is that the browser can push information to the client, and the client can subscribe, observe, log, assert, or intervene.
+      | 
+      | Concurrency does need to be managed, but the question is whether the boundary belongs inside Selenium or in the user's code. A background socket reader thread and a thread orchestrating event handlers and subscriptions can provide all the features we've discussed supporting, so a client-facing async API is not going to provide an obviously better experience.
+      | Essentially, I strongly believe that existing Python users need to be be able to add new features to their current code without rewriting their test framework around async. Backwards compatibility is a much bigger feature to our users than concurrent selenium commands.
+      + :thinking_face: Ed Manlove
+    [2026-06-04 01:25:04] Ed Manlove: So I think one can "add new features to their current code without rewriting their test framework around async". But as soon as talks about allowing "the browser can push information to the client, and the client can subscribe, observe, log, assert, or intervene" which by the nature of adding subscribe one starts to enter the realm of adding async in. That is I am expecting the browser may push asynchronously. Or one may want to prioritize and react asynchronously.
+    [2026-06-04 01:55:55] titusfortner: The async is managed by Selenium.
+      | You don't need an async library to execute a handler when an event occurs, you create an object to reference the behavior and you access it in your code as you want. you can see how playwright does it and how I'm suggesting Selenium do the handlers here: https://github.com/titusfortner/bidi_examples/tree/main/python
+[2026-06-03 23:30:31] Ed Manlove: I’m sorry, I have a brain/thinking issue that sometimes I need to say something, put it out there and then understand what I was trying to say ..
+  | 
+  | If you are trying to have (essentially) the same api and just run bidi behind it sequentially, then starting with a sync function wrap the most basic async to return the same command/response get you mostly there. Now this is not a complete picture because you will likely want a session and for this session, wanting sync and legacy support, each “command” or wrapped async will run sequentially.
+  | 
+  | From there though being that we might want to take advantage of Bidi concepts we will want to run a session where one can run things in parallel. That is where, at lease for me, seeing all that you can or want to do sets up that larger design - which may be what @p0deje outlined.
+    [2026-06-03 23:34:15] titusfortner: in addition to the event-based functionality, we also want to reimplement existing Selenium API with BiDi to have a single implementation that interfaces with what the browser vendors are actively working on right now.
+      | 
+      | But wrapping a single async call in a sync wrapper is very different from wrapping a long-lived BiDi session somehow
+    [2026-06-04 01:14:31] Ed Manlove: True. So to keep the existing api and since there is not any concept of a session in selenium ver 4, any driver call would now behind the scenes create a special session - a sequential command session. This session has a mechanism to wrap any call of that driver to the corresponding async functions. Note each one of these, I think, can be "complete" so that it can look like a ver 4 method call without the async. So essentially one is getting a one for mapping but this does not take advantage of any of the new functionality nor async. For that one needs an async session which has its own drivers, all sync, that start off in ver5 as a mirror of the existing api plus new functionality. So you have a small dummy set of drivers that mask behind the scenes to the old and then a new set whose parent is a session.
+    [2026-06-04 01:53:53] titusfortner: webdriver-BiDi spec extends the session concept from webdriver-classic, there's no need to create something for that. You don't need to wrap anything or map anything, you just only support sending one command at a time and waiting for the response to show up in the socket listener.
+      | 
+      | By not needing a driver, I meant that the driver right now starts the browser, opens a socket address and communicates that back to the code, and if everything is done BiDi, no other commands ever get sent to the driver, everything is communicated via the socket. There is no dummy driver, just a different address commands are sent to.
+      | 
+      | But to be clear, what new functionality are you envisioning that you need client side async library to achieve?
+    [2026-06-04 02:45:11] Ed Manlove: Sorry, I am not using all the correct terms there. By commands I am meaning anything one sends over the socket.  So yes there are sessions but my understanding for webdriver-classic they are tied directly to the browser instance. As in
+      | 
+      | ```from selenium import webdriver
+      | driver = webdriver.Chrome(options=options)```
+      | My attempt to read the webdriver spec seemed to indicate that there was now some separation between sessions and browsers. So one could open up a session and the open and close browsers under a single session. Where as before it was one to one.
+      | 
+      | Looks like I am mistaken with that(?). What I was trying to describe was trying to keep existing code working an end users could have
+      | ```from selenium import webdriver
+      | driver = webdriver.Chrome(options=options)```
+      | but now webdriver.Chrome is my dummy driver. That is an fairly empty shell that has the mechanism for wrapping socket commands, run sequentially, communicating over the socket. Any means of inspection would make it look like the existing api but it is minimum code that points to implementation of the equivalent bidi. And then make an concurrency running equivalent under something like `from selenium import bidi` . So instead of putting the concurrency into selenium.webdriver (within python structure) put it into seleniom.bidi and make selenium.webdriver a shell.
+    [2026-06-04 02:53:39] Ed Manlove: Titus, I have probably diverged from where you were asking and trying to clarify around Python. Is there a spot that I can look at those planning docs to understand where things are at and have been planned for?
+    [2026-06-04 02:53:58] Ed Manlove: Also no rush on that. Just trying, hopefully to be helpful
+    [2026-06-04 13:48:56] titusfortner: Not sure where you are seeing separation between session and browsers. Code connects to the browser at a specific socket address and creates a session that communicates via that socket address.
+      | 
+      | I think "dummy driver" isn't the right way to think about it. Instead of sending commands to the browser via a driver, you are sending it directly to the browser via a different protocol. Instead of relying on the driver to block until things have completed and returned values to the selenium code, the code itself will need to manage that wait. You shouldn't need to import bidi or know the word "bidi" to use Selenium the way you always have.
+[2026-06-03 23:36:16] titusfortner: To be clear, I'm not saying we shouldn't ever have an async implementation, I'm just saying let's actually get the features we've said we want to support implemented in a backwards compatible way first. And we've discussed the features and the issues in various planning documents and meetings, not published as GitHub issues.
+  + :+1: Ed Manlove
+    [2026-06-04 05:08:21] diemol: @AutomatedTester this is what I mean. Continue the conversation we already started a while ago, which Titus leads, instead of bifurcating the topic.
+    [2026-06-04 08:47:49] AutomatedTester: ok, we need to have this written down with links rather than peoples heads or their own github accounts that only they know about. This is not shade on a particular person. I think we need to have pinned chats in slack that we can point to or people can look at.
+    [2026-06-04 08:48:56] diemol: This was discussed publicly, and the document link was shared several times at the time it was being discussed.
+    [2026-06-04 08:49:17] diemol: The comment feels like it is actually shading on someone.
+    [2026-06-04 08:50:42] AutomatedTester: ok, I wasn't around for those conversation and now I am being told that I am going against the group because I wasn't there and there aren't obvious pinned discussions, items in github.
+    [2026-06-04 08:51:08] diemol: You’re not running against a group, but you’re not acknowledging that something was being done before
+    [2026-06-04 08:51:32] AutomatedTester: I didn't say that it wasn't discussed, I said I can't see the doc
+    [2026-06-04 08:51:50] AutomatedTester: we don't have history on slack so can't search but it's my fault I wasn't there
+    [2026-06-04 08:53:09] diemol: Correct, but this is also about the tone. One way is to say we were hiding things or putting them in links that nobody knew about. The other perspective is, “I wasn’t aware of that. I wasn’t present, but thank you for sharing that with me. Let’s see what we can come together as a group.”
+    [2026-06-04 08:55:45] AutomatedTester: Literally what I said https://seleniumhq.slack.com/archives/CBH302726/p1780499919608479 ok... in the mean time, you can still review my design as well. I am getting it to review the google doc against reality and I will fix what I can see
+    [2026-06-04 08:56:25] AutomatedTester: But thanks for Tone Policing me
+    [2026-06-04 08:56:29] diemol: Great, we are on the same page then
+    [2026-06-04 08:57:24] diemol: This is really complicated for me because I am not a native speaker. This feels like irony when I’m trying to be open, honest, and direct without going in circles. Based on your last reply.
+    [2026-06-04 08:59:35] AutomatedTester: It was irony. I had done the thing you claimed I didn't and then told me that my tone was wrong. I said 'we" and I meant 'we" need to get better at sharing the docs as we can't all be around 24/7.  Titus admitted it to.
+    [2026-06-04 09:00:45] diemol: I was replying to what you were asking in a previous message when you tagged me, but you were asking what I meant. What Titus wrote is what I meant, and I probably missed what you were typing before. But I was just trying to explain what I meant when you asked me that.

@@ -1,0 +1,118 @@
+[2022-11-08 03:27:10] sapo: hello, i have a question, so, i have a variable with elements of a class, but i want to access the number of elements of the class, how can i do it?
+[2022-11-08 03:35:57] sapo: nvm, i think i got it
+[2022-11-08 06:12:38] Todd Tarsi: This feels weird to post here, but I’m having a strange experience with selenium-webdriver. I have two repos in different folders, next to each other on my machine.  Both are using selenium-webdriver 4.6.0. When I instantiate a driver from one repo/folder, everything works fine. When I instantiate a driver from the other repo/folder, I get `WebDriverError: unknown error: cannot find Chrome binary`.
+  | 
+  | I’m not manually declaring any binaries or anything like that. I’m using default locations and making sure my chromedriver is on $PATH. Both instantiations are occurring via the same bin file as well. I’m very stumped by this, as the general advice online tends towards ‘ensure chrome is in default location and chromedriver is on $PATH’
+    [2022-11-08 06:40:49] Todd Tarsi: Interestingly, the only difference I see between the systems comes down to package dependency patterns. In one, I’m using npm style monorepos and the selenium-webdriver binary is excluded from hoisting and located in its original position. In the second, I’m using pnpm style monorepos and the selenium-webdriver binary is deduplicated and symlinked (or something like that), because its a child of multiple packages there. I’ll try and log more information as I get around to it.
+    [2022-11-08 06:41:17] Todd Tarsi: s/binary/bin file/
+    [2022-11-08 08:53:00] Zakaria Shahed: User WebdriverManger
+      | https://github.com/bonigarcia/webdrivermanager bonigarcia/webdrivermanager
+    [2022-11-08 13:40:10] Hemanth Raja: and @Todd Tarsi if you use latest version 4.6.0, selenium manager serves your purpose
+      + :open_mouth: Todd Tarsi
+    [2022-11-08 22:29:23] Todd Tarsi: Very cool, thanks for the recommendation guys!
+    [2022-11-10 19:47:25] Todd Tarsi: Just noting here, after careful investigation, the issue came down to how pnpm hoists dependencies in monorepos. All bin modules in child packages got hoisted to the same top level .pnpm directory, and selenium-webdriver looks for a chromedriver resolution by ascending node modules before giving up and looking at the recommended system locations (seems backwards but oh well). And since this also contains the IDE, that chromedriver version was for electron-chromedriver, so it led to an invalid system configuration. Fix was to add an exception to the hoisting of pnpm modules, specifically for electron-chromedriver so it didn’t occupy the same path tree that selenium-webdriver ascends when looking for a browser by name.
+[2022-11-08 10:31:11] Peadge: THis might be a simple one and yet I can't figure it out.
+  | 
+  | I have an element. I need to assert a value attribute from it.
+  | I wait for the element to be visible as always before interacting with it, but a fair amount of the elements in this system will exist first and then scripts will apply their attributes etc. afterwards, so often I am given an empty value.
+  | The dodgy workaround: wait for the element to be visible by css selector which includes the attribute value I want, then perform the assertion afterwards.
+  | 
+  | It simply does not sit right with me..... waiting for an element to have a value before asserting the value... you know what I mean...
+  | 
+  | What is the correct way to handle this..? Should I instead implement a wait for condition to be true, and have it return true and assert on that wait directly..?
+[2022-11-08 11:04:10] luke: This is something that I used to refer to as the "fergie time" paradox.
+[2022-11-08 11:04:18] Corina Pip: why do you need an additional assertion for a condition for which you are waiting to be true? once the wait executes successfully that also satisfies your assertion
+[2022-11-08 11:04:20] luke: I discussed this with a previous Automation Lead when I was a mid-level.
+[2022-11-08 11:04:37] luke: you are correct, you should never write a test that cannot return false (Your test returns true or crashes).
+[2022-11-08 11:05:01] luke: You should always wait for A and then assert on B
+[2022-11-08 11:07:17] Peadge: @Corina Pip that is my question really, is that the correct way to do it? After writing my post I wrote the wait method that returns true if the element is found and false otherwise, but as standard the wait methods throw an error if the element is not found, unless I am calling one that specifically checks for an element's invisibility or non-existance, in which case it just waits for that condition and nothing more.
+[2022-11-08 11:08:19] Peadge: @luke what is your take on using a wait method that also returns either true or false?
+[2022-11-08 11:09:19] Corina Pip: keep it simple. if the purpose is to make sure that element is there, just create the wait method that waits for it to be there. the wait method will throw an exception when the timeout elapses = the element was not there = assertFalse(element is present)
+[2022-11-08 11:09:50] Peadge: OK, great. It is done, just wasn't sure if it was truly the best way
+[2022-11-08 11:10:54] Corina Pip: it is. using waits can eliminate the need for assertions. you wait for the condition rather than asserting on it
+[2022-11-08 11:11:17] Corina Pip: it's the same same thing, just that the wait implies additional time, whereas asserts are instantaneous
+[2022-11-08 11:13:00] Peadge: OK, so normally when I assert on an element I will find it first and the waits are built into that find, so it is never normally a problem to perform an instantaneous assertion after I have the element I want.
+  | However, in this case when new attributes are applied to the element after it has loaded, it can be a problem.
+[2022-11-08 11:13:05] luke: wait.until returns the yield - or it should do. so that already gives you your truthy/falsey value (But obviously the falsey value then bubbles up as an error).
+  | 
+  | I would do something like this (Pseudo code)
+  | 
+  | ```# load page```
+[2022-11-08 11:13:20] luke: ```# wait for element
+  | # assert element has some text```
+[2022-11-08 11:13:59] Peadge: I already do that :slightly_smiling_face: it works great, as I said above, my waits are built into my FindElements
+[2022-11-08 11:14:13] Corina Pip: you can actually combine the last 2 lines: wait until the element has the desired text
+[2022-11-08 11:14:18] Peadge: But sometimes the text/attribute/whatever can change afterwards.
+[2022-11-08 11:15:16] luke: Yes but corinna that's not the assertion. And you shouldn't do both. (i.e. have them be identical).
+  | 
+  | So essentially you need to wait for the stability of the thing that is unstable. Then assert on something that the user would want.
+[2022-11-08 11:15:28] Corina Pip: if the element changes later you can ammend your wait: once the condition evaluates to true, add an extra hardocded let's say 5 seconds, to make sure nothing changes in the meantime (inside the wait method) and only make it return true once you revaluate the condition inside the wait
+[2022-11-08 11:15:59] luke: don't hard-code it. Your wait method should use standard propositional logic. Remember lazy evaluation.
+  | 
+  | a && b, will not evaluate b until a has passed
+[2022-11-08 11:16:14] Corina Pip: nobody say you MUST use assertions. my example is perfectly valid. you are in a way asserting that the element's text is the expected one by WAITING for the element's text to be expected one
+[2022-11-08 11:16:49] luke: ```wait.until { element['class'] == 'abc def' && element['href'].end_with?('users/3') }
+  | expect(element.text).to eq('hi jeff - user 3')```
+[2022-11-08 11:17:17] Peadge: I understand that. However it's not necessary if you know the text is static, there's nothing wrong with just waiting for the element and then getting its text after it appears too :slightly_smiling_face:
+[2022-11-08 11:17:34] Corina Pip: no but you are adding code that might not be needed
+[2022-11-08 11:17:36] luke: I think I've given you enough to go off, it sounds like something I'd need to see in person.
+[2022-11-08 11:17:52] Corina Pip: one of the sins of testing is adding a ton of assertions
+[2022-11-08 11:18:07] Corina Pip: just because we think if we don't have an assertion per se means we are not testing
+[2022-11-08 11:18:21] Peadge: If you are getting a collection of elements you may not want to wait for text to be present in all of them at all, so the best thing to do is get all the elements and then find the text you're looking for within them
+[2022-11-08 11:18:34] Peadge: It depends on the situation
+[2022-11-08 11:18:35] Corina Pip: that's a different use case
+[2022-11-08 11:18:43] Corina Pip: we were discussing one element
+[2022-11-08 11:19:05] Corina Pip: and as per the last example above, you CAN ammend that one ALSO to include the text conditon inside the wait
+[2022-11-08 11:19:09] luke: ```wait.until { elements.any? { |element| element.text == 'abc' } }```
+[2022-11-08 11:19:18] Peadge: It does depend how you navigate your elements though. Eg. I may want to just get every button and look for the one I want based on its text, then click it
+[2022-11-08 11:19:43] luke: ```elements.detect { |element| element.text == 'abc' }.click```
+[2022-11-08 11:19:45] Peadge: Yep as I said I understand that one
+[2022-11-08 11:21:27] Peadge: Psuedo code for you:
+  | 
+  | Driver.FindElement(element).Text.Should().Be("This Text");
+  | 
+  | vs "Driver.WaitForTextInElement(element, "This Text").Should().Be(True)
+[2022-11-08 11:21:52] Peadge: *shrug* depends how you have your waits setup as to which calls more lines of code.
+[2022-11-08 11:22:05] luke: so the bottom one I would reject at CR
+[2022-11-08 11:22:13] luke: as it breaks the "fergie-time" paradox.
+[2022-11-08 11:22:30] Peadge: Yeh, I get that kind of feeling as well, I don't like it.
+[2022-11-08 11:24:34] Peadge: It's a good discussion, thanks, I like hearing about what the different approaches are.
+[2022-11-08 11:36:10] sorin sugar: Hi, we have this error on the new 4.6 version (standalone chrome container): `07:36:48.296 WARN [SeleniumSpanExporter$1.lambda$export$1] - java.lang.IllegalArgumentException: non-positive contentLength: 0`
+  | The error starts when a click is triggered. Do you guys have an idea?
+[2022-11-08 11:41:36] diemol: seems to be a warning
+[2022-11-08 11:41:47] diemol: but if you wish, please create an issue with a way to reproduce it
+[2022-11-08 14:35:10] -> Garion Swann replied in thread started 2022-11-01 11:33:33 (see 2022/11/01.txt)
+[2022-11-08 14:35:32] Nabil BALLOUMI: hello, Question: So
+[2022-11-08 14:35:51] Nabil BALLOUMI: I using webdriver-manager 3.8.4 Compatible with Selenium 4.5
+  | the goal is :
+  | 1.set the directory where we want to download and save the webdriver
+  | 2.Specify the version of webdriver
+[2022-11-08 14:36:11] Nabil BALLOUMI: ```chrome = webdriver.Chrome(service=Service(ChromeDriverManager(version="94.0.4606.113", path ="C:\\webDriverDesktop" ,cache_valid_range=1,download_manager=download_manager).install()),options=opt) ```
+[2022-11-08 14:36:23] Nabil BALLOUMI: result:
+[2022-11-08 14:36:42] Nabil BALLOUMI: ```Traceback (most recent call last):
+  |   File "C:\Users\balloumn\NotSync\Myscript\CS\WEB_D\V1.py", line 44, in <module>
+  |     chrome = webdriver.Chrome(service=Service(ChromeDriverManager(version="94.0.4606.113", path ="C:\\webDriverDesktop" ,cache_valid_range=1,download_manager=download_manager).install()),options=opt) # ok
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\site-packages\webdriver_manager\chrome.py", line 39, in install
+  |     driver_path = self._get_driver_path(self.driver)
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\site-packages\webdriver_manager\core\manager.py", line 31, in _get_driver_path
+  |     binary_path = self.driver_cache.save_file_to_cache(driver, file)
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\site-packages\webdriver_manager\core\driver_cache.py", line 46, in save_file_to_cache
+  |     files = archive.unpack(path)
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\site-packages\webdriver_manager\core\archive.py", line 30, in unpack
+  |     return self.__extract_zip(directory)
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\site-packages\webdriver_manager\core\archive.py", line 37, in __extract_zip
+  |     archive = zip_class(self.file_path)
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\zipfile.py", line 1267, in __init__
+  |     self._RealGetContents()
+  |   File "C:\Users\balloumn\AppData\Local\Programs\Python\Python310\lib\zipfile.py", line 1334, in _RealGetContents
+  |     raise BadZipFile("File is not a zip file")
+  | zipfile.BadZipFile: File is not a zip file```
+[2022-11-08 14:37:44] Luis Correia: @Nabil BALLOUMI with 4.6 there's Selenium Manager to manage drivers :slightly_smiling_face:
+[2022-11-08 14:40:26] Nabil BALLOUMI: the same code work with other version of chrome driver, but some version gives this error, can you  help me to solve the problem please
+[2022-11-08 14:42:25] Nabil BALLOUMI: @Luis Correia can you please give me another solution and thanks :slightly_smiling_face:
+[2022-11-08 14:44:29] Luis Correia: I don't know anything about webdriver-manager, sorry
+  | (also, Chrome 94 is pretty old by now)
+[2022-11-08 15:01:21] Nabil BALLOUMI: I try to test  an Electron application (web version + desktop version) with selenium
+  | For the desktop version I am using the web driver compatible with the Electron version that Used to build my app,  so we have to use an older version
+  | So how to manage web drivers using Selenium 4.6?
+[2022-11-08 21:24:10] Ryansd: does anyone have experience using webdriver.Remote with selenium-wire? I am running into some issues setting up the proxy.

@@ -1,0 +1,90 @@
+[2024-02-13 16:16:32] Nikolay Borisenko: [file: file]
+[2024-02-13 17:33:26] titusfortner: Yeah, that's what we've been discussing above. apparently RBE is generating too much cache
+[2024-02-13 17:34:26] titusfortner: @p0deje are we storing the compiled Ruby in each of the caches?
+[2024-02-13 17:36:46] titusfortner: Should we add a toggle to caching step and disable for RBE?
+[2024-02-13 17:43:35] p0deje: @titusfortner no, it’s shared across the workflows
+[2024-02-13 17:44:43] p0deje: FWIW I don’t think disabling cache would help, it might fail in a different place though
+[2024-02-13 17:45:14] p0deje: The problem is how much we download for RBE (which is a lot considering we build java/dotnet/python/ruby in a single run)
+    [2024-02-14 10:37:35] simonstewart: We should be using Build without the Bytes, so we should only need whatever the repo rules need to be downloaded.
+    [2024-02-14 14:27:54] p0deje: Which is quite a lot already, at least toolchains and browsers
+[2024-02-13 17:46:01] p0deje: It could be that we simply need more space on the runner
+[2024-02-13 17:47:46] titusfortner: @p0deje it's failing in the after step, after the tests have passed, so looks like we download everything we need, but then can't save everything
+[2024-02-13 17:48:06] titusfortner: Is this where offloading to Google Storage would help?
+[2024-02-13 17:48:19] p0deje: it tries to compress things and runs out of space
+[2024-02-13 17:48:45] p0deje: my point is that even if we don’t do that, it might buy us some time but eventually fail in some other place
+[2024-02-13 17:49:00] p0deje: no - Google Storage won’t help with this
+[2024-02-13 17:51:24] titusfortner: So do we need to get an enterprise account and start paying github?
+[2024-02-13 17:51:58] titusfortner: hmm, is there a credit card on our account?
+[2024-02-13 17:53:28] titusfortner: maybe we can do `ubuntu-20.04-4core` for $0.016/ minute without getting an enterprise account?
+[2024-02-13 17:55:52] p0deje: let’s see how https://github.com/SeleniumHQ/selenium/pull/13577 goes #13577 [rbe] Disable GHA caches
+  + :+1: titusfortner
+[2024-02-13 18:01:56] titusfortner: @p0deje
+  | > The workflow is not valid. In .github/workflows/ci-rbe.yml (Line: 14, Col: 11): Error from called workflow SeleniumHQ/selenium/.github/workflows/bazel.yml@8af82e80a7a7fd17f326ad61e850cb286c04b873: Unexpected tag '!inputs.caching'
+[2024-02-13 18:02:37] * p0deje on it
+[2024-02-13 18:23:21] p0deje: Looks sane, I’ll merge it
+[2024-02-13 20:21:10] Nikolay Borisenko: it helped my pr to be success, thx
+[2024-02-13 20:23:09] Nikolay Borisenko: are we still considering keeping build dependencies as pre-built artifacts?.. :slightly_smiling_face:
+[2024-02-13 22:37:59] titusfortner: we've discussed storing the cache remotely so it can be downloaded instead of built if nothing has changed.
+[2024-02-13 22:42:03] titusfortner: So... what would we think about subclassing our chromium options classes to have an Electron class. It would require the location of the app be specified, and we could have selenium manager get the "official" drivers from https://github.com/electron/electron/releases/tag/v28.1.0
+  | Regular chrome/chromium users could also specify "electron" and just pass the location of a chrome browser to get the electron distribution of the chromedriver since it comes in more flavors.
+  + :heart: Philip Becker
+    [2024-02-13 22:57:23] diemol: Nice! Sounds like a good idea.
+      + :heavy_plus_sign: Puja Jagani
+    [2024-02-13 22:59:58] titusfortner: bindings would need to parse by architecture, not just operating system...
+      | I'm guessing it wouldn't be that hard to implement in Selenium Manager since it is github releases just like geckodriver...
+    [2024-02-13 23:03:00] titusfortner: Does electron give a chrome version?
+    [2024-02-13 23:06:32] titusfortner: Or do we just ignore it and require a user to pass us a version number or always give the latest?
+    [2024-02-13 23:06:42] titusfortner: I'm not very familiar with electron
+    [2024-02-13 23:06:58] titusfortner: @bonigarcia how hard would the rust code be for this?
+    [2024-02-14 08:50:16] bonigarcia: It's doable, but it requires some work.
+      | 
+      | First, the workflow to mirror the GH releases should be extended to consider electron-chromedriver.
+      | 
+      | Then, we need to include a new module in SM. I believe the bindings will call SM as follows:
+      | 
+      | ```./selenium-manager --browser electron```
+      | Then, there are different issues to consider. First, how SM will discover electron. I believe it is installed through NPM, so if it is globally installed, it might be easily found. But it needs to be tested in Windows-macOS-Linux.
+      | 
+      | Then, we need to map the electron version to its corresponding electron-chromedriver release. I believe there is a relation 1-1 between them (at least it seems they are released together).
+    [2024-02-14 08:52:41] bonigarcia: Also, the commands to discover the electron version should be tested in the different operating systems (Windows, Linux, macOS). For example, the WMIC command that SM uses in Windows seems to work for electron as well:
+      | 
+      | ```C:\Users\boni>wmic datafile where name='C:\\Users\\boni\\Downloads\\electron-v28.1.0-win32-x64\\electron.exe' get Version /value
+      | 
+      | 
+      | Version=28.1.0.0```
+    [2024-02-14 09:01:31] bonigarcia: Versioning should also require some work. I mean, I suppose we would need to support something like this:
+      | 
+      | ```./selenium-manager --browser electron --browser-version 27```
+      | In that case, SM should be able to distinguish the versions in the NPM installation and discover the correct one.
+    [2024-02-14 09:02:43] bonigarcia: Finally, if electron is not installed, I guess we want SM will manage it as well, right? Like we do with CfT, Firefox, or Edge. If so, that is also possible, but it needs to be implemented. SM can download the electron releases from GH and store them in the cache, as we already do with CfT, etc.
+    [2024-02-15 17:08:23] christian-bromann: Some notes on how WebdriverIO implements this in its wdio-electron-service (https://github.com/webdriverio-community/wdio-electron-service):
+      | • we use electron-to-chromium (https://www.npmjs.com/package/electron-to-chromium) to match a given Electron version to the right chromedriver version
+      | • we allow to have the electron version be defined by the user but fall back to the version defined in the `package.json` of the project
+      | • we analyse the Electron Forge or Electron Builder configurations to automatically determine the path to the compiled Electron app - we are working (https://github.com/webdriverio-community/wdio-electron-service/pull/345) on allowing to start the electron app by providing the app entry point
+      | Someone who used to use Spectron contributed almost everything of that so I only reviewed things but happy to answer questions if there are any. webdriverio-community/wdio-electron-service #345 (feat): add appEntryPoint for executing electron directly with a main script electron-to-chromium
+    [2024-02-15 17:26:35] titusfortner: But electron doesn't need to be installed to use an electron app, right?
+    [2024-02-15 17:27:04] titusfortner: User should be able to drive an electron app without having a dev environment and npm at all?
+    [2024-02-15 18:50:47] christian-bromann: yeah .. the electron binary is pretty much just a Chrome wrapper.
+    [2024-02-15 18:51:41] christian-bromann: But mostly folks like to test Electron in their Electron projects so we implement some of these features to make the process of running tests of local Electron apps easier
+    [2024-02-15 18:51:49] christian-bromann: depends to who you want to cater to
+    [2024-02-15 19:57:16] titusfortner: Yeah, I think we want to treat it black box like a browser. So they pass in the location of the app, we determine its version, we find the applicable driver and download it
+    [2024-02-15 20:02:34] christian-bromann: That will make it a bit difficult since you don't know which Electron version was used to compile the application with.
+    [2024-02-15 20:03:19] titusfortner: Apparently this works for windows:
+      | https://seleniumhq.slack.com/archives/CBH302726/p1707900761334509?thread_ts=1707864123.714379&cid=CBH302726 Also, the commands to discover the electron version should be tested in the different operating systems (Windows, Linux, macOS). For example, the WMIC command that SM uses in Windows seems to work for electron as well:
+      | 
+      | ```C:\Users\boni>wmic datafile where name='C:\\Users\\boni\\Downloads\\electron-v28.1.0-win32-x64\\electron.exe' get Version /value
+      | 
+      | 
+      | Version=28.1.0.0```
+    [2024-02-15 20:03:44] titusfortner: I'm not sure how to download an electron app on this laptop because Sauce Labs doesn't allow unsigned apps
+    [2024-02-15 20:04:06] titusfortner: but hopefully `--version` works
+    [2024-02-15 20:05:35] titusfortner: but maybe users will also need to specify the version
+    [2024-02-15 20:06:16] titusfortner: Oh, I just realized that's getting the file of the electron executable, which isn't what would be used for a specific app :confused:
+    [2024-02-15 21:01:38] titusfortner: Does it error if the driver is > 1 version different like with Chrome itself? I'm guessing no, so either specify version or get the latest...
+    [2024-02-15 21:38:52] christian-bromann: not sure anymore :laughing:
+      + :+1: titusfortner
+[2024-02-13 22:57:48] diemol: Chrome 122 comes out tomorrow, right?
+    [2024-02-13 23:02:01] titusfortner: the early stable release,. They will post it as the latest beta release on their blog - https://chromereleases.googleblog.com/ Chrome Releases
+    [2024-02-13 23:02:43] titusfortner: but the build number has so far always matched the build number of the actual release the following week
+[2024-02-13 23:00:22] MichaelMintz: @diemol According to the timeline.
+[2024-02-13 23:14:58] MichaelMintz: Roadmap: https://chromestatus.com/roadmap

@@ -1,0 +1,214 @@
+[2023-02-22 00:00:42] p0deje: I am not sure how to reduce the size and what exactly does it download, where do you see it downloading browsers?
+[2023-02-22 00:02:06] titusfortner: when I run the command locally it shows in the console some large downloads; I'm guessing somehow related to pinned browsers?
+[2023-02-22 00:02:17] titusfortner: not sure why that happens when I'm running the linter tests
+[2023-02-22 00:12:27] p0deje: I don’t think pinned browser would be downloaded by linter, but I would need to check
+[2023-02-22 00:12:53] titusfortner: something was downloading large dmgs :smile:
+[2023-02-22 00:13:05] titusfortner: ¯\_(ツ)_/¯
+[2023-02-22 09:16:41] Puja Jagani: Java firefox tests seems to failing because "devtools.send(enableRuntime());" command times out. Rest all CDP command sent before that to create the CDP connection work as expected. Not sure what could be causing that, it does not seem like a code change from our end.
+[2023-02-22 09:39:22] diemol: It is is reproducible, maybe we can create an issue in the Gecko repository?
+    [2023-02-22 09:51:40] Puja Jagani: Yes, it was able to reproduce it using Firefox browser version 109.0.1. I will create an issue in the Gecko repository.
+    [2023-02-22 10:16:34] whimboo: @Puja Jagani: is that a regression based on a newer Firefox or geckodriver?
+    [2023-02-22 10:22:15] Puja Jagani: I think so. I dont know which version onwards did it start happening :sweat_smile:  Since our CI failures dont log the version of the browser or the driver.
+    [2023-02-23 06:25:53] whimboo: @Puja Jagani: when exactly did it start? we havne't released new versions of both at the same day so this will help
+    [2023-02-23 06:27:17] Puja Jagani: I will need to isolate and figure that out. Once that is done, I will let you know. Appreciate your help.
+    [2023-02-24 12:47:08] Puja Jagani: I was able to isolate the issue to Geckodriver version 0.32.1 (https://github.com/mozilla/geckodriver/releases/tag/v0.32.1). The tests passed for last few browser versions using Geckodriver version 0.32.0. But they started failing with Geckodriver 0.32.1 at the step when `Runtime.enable()`  of CDP is called.
+    [2023-02-24 12:47:18] Puja Jagani: Hope this helps
+    [2023-02-24 12:47:28] Puja Jagani: Let me know if you need more details from my end
+    [2023-02-24 12:49:48] whimboo: @Puja Jagani: what exactly is Selenium using from the Runtime module?
+    [2023-02-24 12:52:36] Puja Jagani: It is enabling the Runtime module via `Runtime.enable()` then adding listener for event
+      | `Runtime.consoleAPICalled()`
+      | to listen to console logs. That is the test that is timing out at the point when `Runtime.enable()` is called.
+    [2023-02-24 12:55:15] whimboo: @Puja Jagani: this is for which binding? I thought that all bindings except Python use Bidi already?
+    [2023-02-24 12:56:20] Puja Jagani: This is for Java. Nope, we need to figure out how to transition to BiDi and remove CDP support or integrate it.
+    [2023-02-24 12:59:58] whimboo: @Puja Jagani: does setting `fission.autostart=false` as preference for Firefox solve it?
+    [2023-02-27 05:35:16] Puja Jagani: I will try that out
+    [2023-02-27 05:35:23] Puja Jagani: and let you know if that helps
+    [2023-02-27 05:35:26] Puja Jagani: Thank you!
+    [2023-02-27 06:01:38] Puja Jagani: `fission.autostart=false`  as preference solved the problem. But this is only an requirement 0.32.1 onwards right. Is it a regression or users are expected to set this as preference? This might be a breaking change for the users. So trying to understand how to proceed.
+    [2023-02-27 08:21:07] whimboo: @Puja Jagani: please tag me in the response so that I'll get a highlight. otherwise I might miss it. 
+      | Ok, so please try out a combination of the following preferences as well? `fission.bfcacheInParent set to `false`, and/or `fission.webContentIsolationStrategy` set to `0`. Does one or the other help or are both necessary
+    [2023-02-27 08:22:00] whimboo: note that no-one told us yet that some Selenium code is also using navigation events. we were only aware of logging - and I've asked a couple of times :/
+    [2023-02-27 08:23:30] whimboo: why does ruby need those events? cc @titusfortner
+    [2023-02-27 09:27:47] Puja Jagani: The code for Chrome and Firefox is the same and it enables the Runtime domain. Which navigation events are you referring to?
+    [2023-02-27 09:28:13] Puja Jagani: Sure, I will try out both the preferences and let you know how to goes
+    [2023-02-27 09:30:04] Puja Jagani: it*
+    [2023-02-27 09:30:23] Puja Jagani (@pujagani:matrix.org): whimboo
+    [2023-02-27 09:39:07] Puja Jagani: `fission.bfcacheInParent` and `fission.webContentIsolationStrategy` both need to be set for the tests to pass
+    [2023-02-27 09:39:28] Puja Jagani (@pujagani:matrix.org): whimboo: Does that help? Anything else I can try to narrow things down?
+    [2023-02-27 09:51:49] whimboo: Puja Jagani: is it needed for `Runtime.exceptionThrown` or what is used from the Runtime domain?
+    [2023-02-27 11:49:57] Puja Jagani: `Runtime.enable()` and `Runtime.exceptionThrown i`s used from Runtime domain
+    [2023-02-27 11:50:07] Puja Jagani (@pujagani:matrix.org): whimboo:
+    [2023-02-27 12:22:46] whimboo: Puja Jagani: so it's only Ruby that is affected by that failure?
+    [2023-02-27 12:34:11] Puja Jagani: I was looking into Java failure actually.
+    [2023-02-27 12:36:01] Puja Jagani: but I see failures in others bindings like python and ruby too
+    [2023-02-27 12:59:45] whimboo: I thougth that Ruby fully uses BiDi logging in the meantime? Or am I wrong here? It would be good to have some kind of matrix that shows what's still used from CDP in certain bindings :/
+    [2023-02-27 13:01:08] whimboo: Puja Jagani: ^
+    [2023-02-27 13:03:12] Puja Jagani: For all bindings we still have the CDP support. We are yet to figure out how to integrate it with Selenium BiDi or move away from CDP (I think this will only happen once BiDi is fully supported since we have fair amount of users using CDP ).  All bindings have the roughly same usage of CDP.
+    [2023-02-27 13:14:21] Puja Jagani: You mean documentation of the CDP APIs used in the behind these front facing user APIs? https://www.selenium.dev/documentation/webdriver/bidirectional/bidi_api/ BiDirectional API (CDP implementation)
+    [2023-02-27 13:15:54] Puja Jagani (@pujagani:matrix.org): whimboo:
+    [2023-02-27 13:16:45] whimboo: Puja Jagani: Is there a similar page for BiDi?
+    [2023-02-27 13:17:04] whimboo: we will discuss in our triage today
+    [2023-02-27 13:19:02] Puja Jagani: The documentation above also does not mention the CDP APIs used. It is more of example usage. For BiDi, it is work is progress, https://www.selenium.dev/documentation/webdriver/bidirectional/bidirectional_w3c/.
+    [2023-02-27 13:47:10] titusfortner: I'm not sure why ruby uses which bidi methods and I don't have bandwidth to work on bidi at all right now. @p0deje and @Tamsil Amani have been implementing it.
+    [2023-02-27 16:15:18] whimboo: Puja Jagani: do you have a link to a test that fails based on that? As best one that I can easily run locally and doesn't need a lot of setup steps / extra tools via bazel.
+    [2023-02-28 05:15:49] Puja Jagani: We do have failing test in java, python and ruby. Which is your preferred language? or do you have selenium bindings set up locally? If so, which language bindings?
+    [2023-02-28 05:16:25] Puja Jagani (@pujagani:matrix.org): whimboo:
+    [2023-02-28 06:52:39] whimboo: Puja Jagani: i would prefer Python. Yes, I have a clone of the repo and already run the Python tests a while ago. All were successful with that change so I would be interested what's failing now
+    [2023-02-28 09:14:38] Puja Jagani: Alright. Based on our CI, the test failure occurs here "`//py:test-firefox-test/selenium/webdriver/common/bidi_tests.py          TIMEOUT`"  https://github.com/SeleniumHQ/selenium/actions/runs/4282068902/jobs/7456686350
+    [2023-02-28 09:15:10] Puja Jagani: Exact test would be https://github.com/SeleniumHQ/selenium/actions/runs/4282068902/jobs/7456686350#step:12:459
+    [2023-02-28 09:16:18] Puja Jagani (@pujagani:matrix.org): whimboo:
+    [2023-02-28 10:26:54] whimboo: Puja Jagani: thanks. what's the exact command that I should run to only execute this test with trace logging enabled?
+    [2023-02-28 12:44:59] whimboo: help would appreciated here. Not sure how to set a custom Firefox binary for the tests and where to enable tracing
+    [2023-02-28 13:03:26] Puja Jagani: I am not aware about the bazel commands in python to do that. Tamsil was able to help me out with a command to run the test file  `bazel test //py:test-firefox-test/selenium/webdriver/common/bidi_tests.py` . I am trying to figure how to run a particular test within that. CC: @AutomatedTester, @Tamsil Amani, @symonk I appreciate your help in figuring out the bazel command to run a particular python test within the test file and the help that Hendrick asked for above ^
+    [2023-02-28 13:41:50] whimboo: well I could comment out everything else to only run this test, more imporant for me is to set the capabilities
+      + :+1: Puja Jagani
+    [2023-02-28 13:53:05] Puja Jagani: My knowledge about python bindings is limited. @Tamsil Amani can probably help out
+    [2023-02-28 13:55:22] Puja Jagani: I can also take a look into the python bindings once I am back from my leave tomorrow.
+    [2023-02-28 14:51:32] whimboo: sounds good. is there a way to restrict new geckodriver releases as 0.32.0 for users of those bindings?
+    [2023-02-28 15:00:39] AutomatedTester: You can use `--test_arg="--browser-binary=`  and so on so that it goes down to the pytest `conftest.py` see https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py#L54-L56 conftest.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py )
+    [2023-02-28 16:19:01] whimboo: Puja Jagani: I cannot get the unit test to run, but when I use the example from https://www.selenium.dev/documentation/webdriver/bidirectional/bidi_api/#listen-to-consolelog-events with Python I do not see a hang and it works correctly BiDirectional API (CDP implementation)
+    [2023-02-28 16:19:44] whimboo: that is with the latest release
+    [2023-02-28 16:20:10] whimboo: which is 4.8.2
+    [2023-02-28 16:23:01] Tamsil Amani: @whimboo, I think we need to add filters for running a particular test in a file. I haven’t done this. What I suggest and probably you already have done is commenting out the other tests. Did that help?
+    [2023-02-28 16:28:53] whimboo: @Tamsil Amani: how can I make trace logs from firefox/geckodriver to appear on stdout or geckodriver.log.
+    [2023-02-28 16:29:16] whimboo: I'm missing that and without these details it doesn't help me to investigate
+    [2023-02-28 16:30:33] whimboo: also setting the `remote.log.level` pref. where can this be done?
+    [2023-02-28 16:32:28] Tamsil Amani: Try this code for logging:
+      | ```selenium_logger = logging.getLogger("selenium")
+      | selenium_logger.setLevel(logging.DEBUG)
+      | handler = logging.StreamHandler(sys.stdout)
+      | handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s Selenium %(message)s", "%Y-%m-%d %H:%M:%S"))
+      | selenium_logger.addHandler(handler)```
+      | Taken from this thread (https://github.com/SeleniumHQ/selenium/issues/10944#issuecomment-1232352451)
+    [2023-02-28 16:52:36] whimboo: @Tamsil Amani: when I run with bazel it doesn't help
+    [2023-02-28 17:01:04] Tamsil Amani: Is your test passing?
+      | There’s a hacky way. `assert False`  at the end of your test. Then it will print the logs.
+      | It doesn’t show std.output if the test passes. Check that once and let me know.
+    [2023-02-28 17:03:32] whimboo: the test hangs
+    [2023-02-28 17:04:15] whimboo: @Tamsil Amani: but only when I run it as unit test via bazel, when I run it via pytest it works
+    [2023-02-28 17:04:40] diemol: I’ve seen the python jobs hanging until GitHub Actions stops them. Probably it is the same.
+    [2023-02-28 17:05:22] whimboo: yes, i tried to investigate https://github.com/SeleniumHQ/selenium/actions/runs/4282068902/jobs/7456686350#step:12:459 [java] [bidi] Add script module commands and types · SeleniumHQ/selenium@3f8ae0f
+    [2023-02-28 17:05:53] whimboo: but without any firefox log output there is not much that I can do
+    [2023-02-28 17:09:51] whimboo: when I check out the https://github.com/SeleniumHQ/selenium/commit/267030adeabce01e662cc69342b76f1811c35ee7 commit whicih is the 4.8.2 release for python I can see the hang as well Bumping version to 4.8.0 · SeleniumHQ/selenium@267030a
+    [2023-02-28 17:10:07] whimboo: so might this be related to how tests are run in ci?
+    [2023-03-01 15:27:44] whimboo: @Puja Jagani: ^ in case you are around tomorrow
+    [2023-03-02 05:52:17] Puja Jagani: I don't think there is a way to restrict new geckodriver releases as 0.32.0 for users.
+    [2023-03-02 05:53:01] Puja Jagani: When you say the test hangs? Means times out?
+    [2023-03-02 06:45:25] whimboo: @Puja Jagani: yes, but only when i run the unit test via bazel. Having the same test outside of the repo and using the Python bindings works
+    [2023-03-02 09:06:52] Puja Jagani: That is so strange. Appreciate you running the tests on your end. I am going to look into it.
+    [2023-03-02 12:27:25] whimboo: @Puja Jagani: once you know how to get proper geckodriver trace logs ?I would appreciate a hint
+    [2023-03-02 12:41:00] Puja Jagani: So the behaviour is very strange. If I run python test via bazel, it times out. If I run the same example in python like a client would use in a python project, it passes for all geckodriver versions. However, in Java, running test via bazel or running a code example both time out at `Runtime.enable()` for geckodriver version 0.32.1. Now I am trying  the JS binding and facing a different unrelated error. Once I figure out a common behaviour in different languages, I will let you know. Then figure out trace logs.
+    [2023-03-02 12:53:58] whimboo: @Puja Jagani: when you run with Java outside of bazel could you please create a trace log?
+    [2023-03-02 12:54:17] whimboo: if that's easy to reproduce then lets have a focus there first
+    [2023-03-02 13:03:28] Puja Jagani: Sure, I can do that.
+    [2023-03-02 13:04:03] Puja Jagani: Even JS bindings seems fine inside the tests and when run as a code example. So now I will go back to Java and get trace logs.
+    [2023-03-02 13:05:16] whimboo: @Puja Jagani: did you take the test from the examples?
+    [2023-03-02 13:13:47] Puja Jagani: This it the Java test and I used the same one in other languages too
+    [2023-03-02 13:13:52] Puja Jagani: ```import org.openqa.selenium.By (http://org.openqa.selenium.By);
+      | import org.openqa.selenium.devtools.DevTools;
+      | import org.openqa.selenium.devtools.HasDevTools;
+      | import org.openqa.selenium.devtools.events.ConsoleEvent;
+      | import org.openqa.selenium.firefox.FirefoxDriver;
+      | import org.openqa.selenium.firefox.FirefoxDriverLogLevel;
+      | import org.openqa.selenium.firefox.FirefoxOptions;
+      | import org.openqa.selenium.remote.RemoteWebDriver;
+      | 
+      | import java.net.MalformedURLException;
+      | import java.util.concurrent.CompletableFuture;
+      | import java.util.concurrent.ExecutionException;
+      | import java.util.concurrent.TimeUnit;
+      | import java.util.concurrent.TimeoutException;
+      | 
+      | public class ChromeDevToolsConsoleLogsFirefox {
+      | 
+      |   public static void main(String[] args)
+      |     throws MalformedURLException, InterruptedException, TimeoutException, ExecutionException {
+      | 
+      |     FirefoxOptions options = new FirefoxOptions();
+      |     options.setLogLevel(FirefoxDriverLogLevel.TRACE);
+      |     RemoteWebDriver driver = new FirefoxDriver(options);
+      | 
+      |     DevTools devTools = ((HasDevTools) driver).getDevTools();
+      |     devTools.createSession();
+      | 
+      |     driver.get("https://www.selenium.dev/selenium/web/bidi/logEntryAdded.html");
+      | 
+      |     CompletableFuture<ConsoleEvent> future = new CompletableFuture<>();
+      |     devTools.getDomains().events().addConsoleListener(future::complete);
+      | 
+      |     driver.findElement(By.id("consoleLog")).click();
+      | 
+      |     ConsoleEvent event = future.get(5, TimeUnit.SECONDS);
+      |   }
+      | }```
+    [2023-03-02 13:15:05] Puja Jagani: The strange part it is, I dont see the error in python or js examples. But only in Java for a particular geckodriver version, so now I am wondering if we made some Java specific change that might have caused this. But even python bazel times out so it is confusing.
+    [2023-03-02 13:16:51] whimboo: @Puja Jagani: well, why `getDomains`? That's not supported in Firefox
+    [2023-03-02 13:20:13] Puja Jagani: That is how Java implemented things internally.
+    [2023-03-02 13:30:39] whimboo: so no recent change?
+    [2023-03-02 13:35:03] whimboo: @Puja Jagani: for trace logs https://firefox-source-docs.mozilla.org/testing/geckodriver/TraceLogs.html#java
+    [2023-03-02 13:47:01] Puja Jagani: Thank you! The above code snippet has the same code to enable trace logs
+    [2023-03-02 13:47:19] Puja Jagani: no recent code changes in adding a listener for console logging
+    [2023-03-02 13:49:21] Puja Jagani: [file: file]
+    [2023-03-02 13:51:03] whimboo: thanks for the log. So it's indeed hanging in Runtime.enable
+    [2023-03-02 13:59:09] whimboo: and i can actually reproduce myself now. Let me further investigate on our side
+    [2023-03-02 14:24:44] whimboo: @Puja Jagani: is there a way to explictely enable the Runtime domain earilier? It's happening because also in this test a navigation is done before enabling it
+    [2023-03-02 15:00:17] Puja Jagani: We can try to enable the Runtime earlier in Java code. Good observation about the navigation bit. But even in other bindings the navigation is done at the same point and Runtime.enable() is called inside the console listener. More so, it works in 0.32.0. Any idea what could have changed? I will need to revisit the Java code tomorrow and double check if we made any changes that can cause this.
+    [2023-03-02 15:53:58] whimboo: @Puja Jagani: best is to really get rid of all the CDP usage for Firefox and use BiDi
+    [2023-03-02 15:54:50] whimboo: i'm trying to have a fix for firefox but probably you want to set the fission.autostart pref to false by default for now in the default profile selenium creates
+    [2023-03-03 05:06:27] Puja Jagani: Thank you! I can add that bit for Java since it seems like it is only failing there for some weird reason. We will probably need to deprecate the usage of CDP in Firefox first. @diemol Do we have any concerns in deprecating CDP usage for Firefox? Since in Java, JS, and Ruby we have BiDi support.
+    [2023-03-03 08:50:13] whimboo: We would really appreciate that move to BiDi. The CDP implementation has a lot of flaws that we are aware of but are not going to fix. BiDi should work for all your scenarios already
+    [2023-03-03 08:55:42] Puja Jagani: I understand and agree. For Firefox, it makes sense to move to BiDi and deprecate CDP usage.
+    [2023-03-03 10:17:09] diemol: That makes sense, let’s move to BiDi for Firefox :tada:
+    [2023-03-03 10:17:28] diemol: I guess we need an issue(s) to track that, and a blog post
+    [2023-03-03 10:17:56] Puja Jagani: Great! Thank you! I agree. I will start on that Monday onwards.
+    [2023-03-03 10:18:41] AutomatedTester: Can we make sure we have a decent runway for the deprecation for downstream projects? E.g. NightwatchJS
+    [2023-03-03 10:18:55] diemol: I think is only for Java?
+    [2023-03-03 10:19:07] diemol: Or did I misunderstand?
+    [2023-03-03 10:19:20] AutomatedTester: I am making sure that Firefox doesn't just remove it
+    [2023-03-03 10:19:39] AutomatedTester: which means all bindings need updating
+    [2023-03-03 10:19:54] AutomatedTester: and then a timeframe for deprecation so users can update...
+    [2023-03-03 10:20:56] Puja Jagani: We have BiDi support in  Java, JS, and Ruby. I was thinking of doing the deprecation in Java for now.
+    [2023-03-03 10:21:20] AutomatedTester: ok
+    [2023-03-03 10:21:33] AutomatedTester: sounds good then
+    [2023-03-03 12:20:57] whimboo: @Puja Jagani: thanks a lot! Please let me know about the github issue/pr once created
+    [2023-03-06 06:52:31] Puja Jagani: Thank you! Sure, I will keep this thread updated.
+    [2023-03-06 07:17:56] whimboo: @Puja Jagani: or feel free to create a new thread. The Web version of Element has quite some problems with displaying very long threads.
+      + :+1: Puja Jagani
+[2023-02-22 09:40:24] diemol: Also, I will be spending time with the CI today. It is true that Java is logging a bit too much but also (as I’ve seen in issues from other projects) something changed in the runners. More people are having the no space left issue.
+  + :+1: Puja Jagani
+[2023-02-22 15:28:47] p0deje: @titusfortner @diemol The external repositories don’t look so big when I run lint tests on the fresh machine
+[2023-02-22 15:28:52] p0deje: ```du -sh external/
+  | 4.2G	external/```
+[2023-02-22 15:29:25] titusfortner: lint tests killed my machine yesterday, lol
+[2023-02-22 15:30:34] p0deje: yeah, I think the problem is with the Java targets particularly
+[2023-02-22 15:30:55] p0deje: repository cache is not so big too
+  | ```du -sh cache/repos/
+  | 1.1G	cache/repos/```
+[2023-02-22 15:31:30] diemol: I just pushed a script that frees around 20GB more
+  + :pray: p0deje, Krishnan, Puja Jagani
+[2023-02-22 15:32:42] diemol: Let’s run Java now and see how it goes
+[2023-02-22 15:32:52] diemol: https://github.com/SeleniumHQ/selenium/actions/runs/4244307003
+[2023-02-22 16:57:05] p0deje: I’ve fixed cargo lockifle and re-run https://github.com/SeleniumHQ/selenium/actions/runs/4245056124
+[2023-02-22 16:57:30] p0deje: All Bazel files on computer take less than 8GB after running lint tests
+[2023-02-22 16:58:27] p0deje: Maybe something is different on Linux, but we should be within 14GB of free space https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners#supported-runners-and-hardware-resources
+[2023-02-22 17:15:47] diemol: Oh wow, thanks
+  | Everything failed :smile: Now let’s wait for the next one. At least the linter finished.
+[2023-02-22 17:24:44] diemol: Don’t understand why it takes so long
+[2023-02-22 17:31:25] diemol: I see it the lint and small tests jobs took a long time building again, as if they do not use the cache from the build job
+[2023-02-22 17:32:09] diemol: Well, doesn’t matter for now if they actually end successfully
+[2023-02-22 17:43:05] p0deje: Looks like action cache was empty [file: file]
+[2023-02-22 17:48:45] diemol: Yeah, all jobs are starting with an empty cache
+[2023-02-22 18:12:09] p0deje: Looks like it helped, no more out of space failures
+  + :tada: titusfortner, diemol, Puja Jagani
+[2023-02-22 18:12:26] p0deje: I’ve also cleaned up empty caches, not sure how we ended up having them
+[2023-02-22 23:03:04] diemol: https://twitter.com/mathias/status/1628476883233828872?s=61&t=3yI1hpCCOHA3Ytah76kAOw Did you know that “old” Chrome Headless (2017–2023) was a separate, alternate browser implementation that just happened to be shipped as part of the same Chrome binary? :exploding_head: It doesn’t share any of the Chrome browser code in //chrome!
+  | 
+  | Say hello to --headless=new in Chrome 112! https://twitter.com/ChromiumDev/status/1628439484043001856 Chrome’s Headless mode just got a whole lot better! We made Headless more useful for developers by bringing it closer to Chrome’s regular “headful” mode.
+  | 
+  | :point_right::skin-tone-3: https://developer.chrome.com/articles/new-headless/
+    [2023-02-23 11:59:01] AutomatedTester: I've been saying this for years and people were like "We DoNt CaRe" and it's the basis for my SeleniumConf talk
+      + :open_mouth: Todd Tarsi
+[2023-02-22 23:04:10] MichaelMintz: @diemol `--headless=new` is Chrome 109+ (not 112+)
+[2023-02-22 23:04:35] MichaelMintz: https://stackoverflow.com/a/73840130/7058266
+[2023-02-22 23:05:59] diemol: Don’t tell me, tell Mathias :slightly_smiling_face:
+[2023-02-22 23:07:18] MichaelMintz: @mathias ^^^

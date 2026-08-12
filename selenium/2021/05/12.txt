@@ -1,0 +1,170 @@
+[2021-05-12 08:51:27] Guest27989: Hello guys i'm ussing chrome with selenium  and i can't enable both headless mode with profile options
+[2021-05-12 08:52:24] Guest27989: I meant whenever i input headless mode and check a site then it seems like all cookie and password i save in this profile is not loaded
+[2021-05-12 08:52:53] Guest27989: Is there any solution for my issue. Thanks you guys so much
+[2021-05-12 09:22:22] simonstewart: @Guest27989 each time you start a new WebDriver instance, you get a clean profile --- this really helps keep your tests isolated and repeatable. If you want to use cookies, then you'll need to set them using the driver, and not rely on the ones in your own profile.
+[2021-05-12 13:19:32] Greg: hi everyone.  From the last SauceCon, it was suggested we can go ahead and switch to the latest beta selenium and everything should be easy and backwards compatible.  I'm not finding that to be the case at all.  Am I doing something wrong?  I updated my maven to version 4.0.0-beta-3.  The following failures:
+  | 
+  | package org.openqa.selenium.support does not exist, import org.openqa.selenium.JavascriptExecutor: Cannot resolve symbol 'JavascriptExecutor', import org.openqa.selenium.By (http://org.openqa.selenium.By): Cannot resolve symbol By, import org.openqa.selenium.Capabilities: Cannot find symbol Capabilities, package org.openqa.selenium.remote does not exist, import org.openqa.selenium.Cookie: Cannot find symbol Cookie.
+  | 
+  | I can't seem to find a page that helps with:  If you used to use this, use that, etc.  Can anyone help?
+[2021-05-12 13:21:48] Luis Correia: @Greg it is related to guava 23+
+  | I've got the same exact issue
+  | apparently (I don't yet know how to fix it) guava is overriding core JDK/JRE functions
+[2021-05-12 13:22:06] AutomatedTester: @Greg Thanks for letting us know
+[2021-05-12 13:23:25] AutomatedTester: @Greg @Luis Correia are you explicitly using Guava or is it a transient dep?
+[2021-05-12 13:23:32] Luis Correia: transient dep
+[2021-05-12 13:23:38] AutomatedTester: argh
+[2021-05-12 13:23:48] Luis Correia: I figuresd that out last friday
+[2021-05-12 13:23:59] Luis Correia: just scroll back :slightly_smiling_face:
+[2021-05-12 13:24:35] Greg: I'm also not using guava anywhere else.
+[2021-05-12 13:24:37] Luis Correia: I've meanwhile fixed the lambda-esque way of doing things in all of my Wait classes
+[2021-05-12 13:25:01] Luis Correia: yes @Greg it's something that comes up the trowl
+[2021-05-12 13:27:52] simonstewart: I thought we'd quashed that guava issue a long time ago
+[2021-05-12 13:28:10] Greg: With capabilities being deprecated, how does one get the BrowserName and Browser version from a WebDriver?
+[2021-05-12 13:28:33] AutomatedTester: @Greg capabilities aren't deprecated per se
+[2021-05-12 13:28:44] Greg: This is what I am using now:
+[2021-05-12 13:28:45] Greg: caps = ((RemoteWebDriver) wDriver).getCapabilities();
+  |         sBrowserName = caps.getBrowserName();
+  |         sBrowserVersion = caps.getVersion();
+[2021-05-12 13:28:53] simonstewart: Those will still work
+[2021-05-12 13:29:09] Greg: probably the guava thing then.
+[2021-05-12 13:29:13] simonstewart: We're deprecating constructors for drivers that take `Capabilities` in place of the `*Options` classes
+[2021-05-12 13:29:32] Greg: ahhh!  makes sense, I already upgraded all of those.
+[2021-05-12 13:29:45] simonstewart: So instead of `new RemoteWebDriver(url, DesiredCapabilities.firefox())` you now do `new RemoteWebDriver(url, new FirefoxOptions())`
+[2021-05-12 13:29:55] simonstewart: Great! You're all set, then :slightly_smiling_face:
+[2021-05-12 13:30:03] simonstewart: (He says, optimisitically)
+  + :slightly_smiling_face: Luis Correia
+[2021-05-12 13:30:08] Luis Correia: guava breaks other parts of my framework
+  | mainly related to interfaces and implementations
+[2021-05-12 13:30:55] simonstewart: Guava 23 was released in 2018, right?
+[2021-05-12 13:30:58] Luis Correia: and yes, I've also converted all my webdriver to use Options instead of capabilities
+[2021-05-12 13:31:20] Luis Correia: 23 works, 23.0-jre doesn't
+[2021-05-12 13:31:25] AutomatedTester: our tree shows a dep on guava 30...
+[2021-05-12 13:31:38] AutomatedTester: looking at `maven_deps.bzl`
+[2021-05-12 13:32:00] AutomatedTester: `"com.google.guava:guava:30.1-jre"`
+[2021-05-12 13:32:27] simonstewart: Ah! That's not how dependencies work in maven
+[2021-05-12 13:32:46] simonstewart: They don't solve the dependencies the way you'd think they do
+[2021-05-12 13:33:02] Luis Correia: getting the message through, even with selenium 3.pi, if I upgrade to guava over version 23, my build breaks
+[2021-05-12 13:33:11] Luis Correia: yes, maven is a different beast
+[2021-05-12 13:33:24] Luis Correia: you bneed to run
+  | mvn dependency:tree
+[2021-05-12 13:33:40] AutomatedTester: looks at Java in disgust...
+[2021-05-12 13:33:42] AutomatedTester: :stuck_out_tongue:
+[2021-05-12 13:34:27] Luis Correia: maven java deps are ok
+[2021-05-12 13:34:39] Luis Correia: people not knowing how they work is anso fine
+[2021-05-12 13:35:06] Greg: lo
+[2021-05-12 13:35:07] Greg: lol
+[2021-05-12 13:35:16] Greg: The following in my framework can no longer be found...
+[2021-05-12 13:35:18] Greg: import org.openqa.selenium.Alert;
+  | import org.openqa.selenium.By (http://org.openqa.selenium.By);
+  | import org.openqa.selenium.JavascriptExecutor;
+  | import org.openqa.selenium.Keys;
+  | import org.openqa.selenium.OutputType;
+  | import org.openqa.selenium.TakesScreenshot;
+  | import org.openqa.selenium.TimeoutException;
+  | import org.openqa.selenium.interactions;
+  | import org.openqa.selenium.logging;
+  | import org.openqa.selenium.support;
+  | import org.openqa.selenium.MutableCapabilities;
+  | import org.openqa.selenium.chrome
+  | import org.openqa.selenium.edge
+  | import org.openqa.selenium.firefox
+  | import org.openqa.selenium.ie (http://org.openqa.selenium.ie)
+  | import org.openqa.selenium.remote
+  | import org.openqa.selenium.safari
+[2021-05-12 13:35:43] simonstewart: @Luis Correia "I upgrade to guava over version 23, my build breaks" _Over version 23_?
+[2021-05-12 13:36:03] simonstewart: @Greg those are definitely still there
+[2021-05-12 13:36:04] Luis Correia: 23 works
+  | 23.0-jre doesn't
+  | yes Google is THAT stupid
+[2021-05-12 13:36:16] simonstewart: Does the latest release work too?
+[2021-05-12 13:36:38] Luis Correia: latest release of what project?
+[2021-05-12 13:36:45] AutomatedTester: selenium
+[2021-05-12 13:37:04] simonstewart: @Luis Correia com.google.guava:guava:30.1.1-jre
+[2021-05-12 13:37:06] Greg: I have:  		<guava.version>30.1.1-jre</guava.version>
+[2021-05-12 13:37:09] Greg: that doesn't
+[2021-05-12 13:37:30] Luis Correia: give me a sec, I don't think it works
+[2021-05-12 13:37:34] Greg: I have that in my framework for something else that had a dependency on it.
+[2021-05-12 13:37:48] Luis Correia: because selenium 4 requires another guava version, pelase hold!
+[2021-05-12 13:39:10] Greg: Was just answering Simon's question :slightly_smiling_face:
+[2021-05-12 13:42:31] Luis Correia: yes, guava 30.something makes my framework not build anymore (although it builds all selenium dependant modules ok)
+  | 
+  | so, for me, and please forgive me for saying it, guava simply fracks up Java SDK, replacing things left and right, making it almost impossible to work with
+[2021-05-12 13:43:11] Luis Correia: so, it's not a Selenium problem per-se, it's just an FUBAR related item from Guaga way of doing things
+[2021-05-12 13:43:46] Luis Correia: Guava is most likely a same bad idea as the Microsoft JVM was, all those years ago :slightly_smiling_face:
+[2021-05-12 13:43:50] Luis Correia: idles, meetings
+[2021-05-12 13:44:09] Greg: I know I've struggled with Guava dependencies for years
+[2021-05-12 13:46:03] simonstewart: Guava is normally fine, but it has a hard Java 8 requirement
+[2021-05-12 13:46:44] simonstewart: The jump from the versions that supported java 7 to java 8 was painful for guava users, but once you're past that, it's been okay
+[2021-05-12 13:49:30] Luis Correia: we are using Java 8 for most of our framework
+[2021-05-12 13:50:02] simonstewart: Then I'm mildly surprised you're running into the problems you are, but I have absolutely no doubt that you're running into them
+[2021-05-12 13:54:55] Luis Correia: let me say we do "wierd sh*t" in some other areas, specifically where we extend Cucumber with our own plugins
+  | (injecting and modifying stuff into classpath)
+[2021-05-12 13:55:57] simonstewart: Just don't look at how we make the new `--ext` flag in selenium work :slightly_smiling_face:
+[2021-05-12 13:56:15] Luis Correia: :slightly_smiling_face: I won't
+[2021-05-12 13:56:54] simonstewart: Thank you :slightly_smiling_face:
+[2021-05-12 14:03:12] Greg: I am using java 15.0.2
+[2021-05-12 14:05:00] Greg: I should say jdk 15.0.2
+[2021-05-12 15:25:53] Peak: In selenium 3, to add more chrome instance by running command `--scale chrome=3` this is not working with selenium 4 using `docker-compose-v3.yml`, so I tried `docker-compose-v3-dynamic-grid.yml` but because I'm on window it didn't work.  Please advice [file: ERROR]
+[2021-05-12 15:57:25] Luis Correia: @simonstewart @AutomatedTester
+  | I think I've narrowed down the offending guava version
+  | 
+  | 23.4-jre does NOT break anything
+  | 23.5-jre DOES start to break things up
+  | 
+  | (determined by forcing the whole project to depend on it, maven style)
+[2021-05-12 15:59:13] Luis Correia: first error is:
+  | `[ERROR] Failed to execute goal org.apache.maven.plugins:maven-plugin-plugin:3.4:helpmojo (help-goal) on project asciidoc-downloader-maven-plugin: Execution help-goal of goal org.apache.maven.plugins:maven-plugin-plugin:3.4:helpmojo failed.: RuntimeException -> [Help 1]`
+  | "asciidoc-downloader-maven-plugin" is one of our Maven Plugins
+[2021-05-12 18:13:52] spelunkydunx: hi. I'm trying to get Selenium Grid 4 set up in a secure environment. currently running as docker containers, the only exposed, listening port is 4444 on the hub. I have enabled the new node registration and HTTPS support, but have gotten flagged for lack of secure headers
+[2021-05-12 18:14:46] spelunkydunx: I was able to solve the problem of TLS 1.0 being flagged by setting the jre security properties to filter out TLS 1.0, but I can't find a method of getting netty to inject secure headers in its responses
+[2021-05-12 18:14:52] spelunkydunx: any tips would be fantastic
+[2021-05-12 18:14:56] spelunkydunx: thanks!
+[2021-05-12 18:16:01] spelunkydunx: more info on security headers: https://owasp.org/www-project-secure-headers/#div-headers
+[2021-05-12 18:59:50] Greg: @Luis Correia Not sure how you force in maven, but including 23.4-jre in my framwork project does not reduce any errors for me.
+[2021-05-12 19:00:41] Luis Correia: my forcing it is declaring it as a dependency at top level
+[2021-05-12 19:01:27] Luis Correia: @Greg I went up starting at 23.1-jre
+[2021-05-12 19:09:12] Greg: @Luis Correia Please forgive the ignorance...  by "top level" do you mean put it as a dependency in the <dependencies> section?
+[2021-05-12 19:11:07] Luis Correia: yes, exactly that
+[2021-05-12 19:20:05] Greg: just tried 23.1-jre and no difference.  Wondering if I'm hitting a different dependency I don't have covered.
+[2021-05-12 19:21:06] Greg: <guava.version>23.1-jre</guava.version>
+[2021-05-12 19:21:18] Greg: <dependency>
+  | 			<groupId>com.google.guava</groupId>
+  | 			<artifactId>guava</artifactId>
+  | 			<version>${guava.version}</version>
+  | 		</dependency>
+[2021-05-12 19:24:56] Luis Correia: so, to keep it clear, you don't have errors or you STILL have errors
+  | related, which JDK are you running?
+[2021-05-12 19:58:51] Greg: Still.  And jdk 15.0.2
+[2021-05-12 19:59:11] Greg: I still have all the errors where it can't find the packages or symbols I reported at first.
+[2021-05-12 19:59:52] Greg: Here are all the dependencies I have declared...
+[2021-05-12 19:59:53] Greg: <maven-compiler-plugin.version>3.8.0</maven-compiler-plugin.version>
+  | 		<maven-resources-plugin.version>3.0.1</maven-resources-plugin.version>
+  | 		<maven-source-plugin.version>3.0.1</maven-source-plugin.version>
+  | 		<exec-maven-plugin.version>1.6.0</exec-maven-plugin.version>
+  | 		<appium.version>7.5.1</appium.version>
+  | 		<cglib.version>3.2.12</cglib.version>
+  | 		<commons-io.version>2.8.0</commons-io.version>
+  | 		<commons-text.version>1.9</commons-text.version>
+  | 		<db2jcc4.version>4.21.29</db2jcc4.version>
+  | 		<edgegrid.version>4.0.0</edgegrid.version>
+  | 		<guava.version>23.1-jre</guava.version>
+  | 		<httpclient5.version>5.0.3</httpclient5.version>
+  | 		<httpcore.version>5.1</httpcore.version>
+  | 		<ini4j.version>0.5.4</ini4j.version>
+  | 		<jna.version>5.8.0</jna.version>
+  | 		<json-path.version>4.3.3</json-path.version>
+  | 		<jtds.version>1.3.1</jtds.version>
+  | 		<log4j-api.version>2.14.1</log4j-api.version>
+  | 		<log4j-core.version>2.14.1</log4j-core.version>
+  | 		<log4j-slf4j-impl.version>2.14.1</log4j-slf4j-impl.version>
+  | 		<mssql.version>8.4.1</mssql.version>
+  | 		<ojdbc6.version>11.1.0.7.0</ojdbc6.version>
+  | 		<opencsv.version>5.4</opencsv.version>
+  | 		<oshi-core.version>5.7.2</oshi-core.version>
+  | 		<rest-assured.version>4.3.3</rest-assured.version>
+  | 		<selenium-java.version>4.0.0-beta-3</selenium-java.version>
+  | 		<testng.version>7.4.0</testng.version>
+  | 		<vlcj.version>4.7.1</vlcj.version>
+  | 		<webdrivermanager.version>4.4.3</webdrivermanager.version>
+[2021-05-12 20:06:14] Luis Correia: just "for fun" try and depend on 23.1-android and see if it changes something

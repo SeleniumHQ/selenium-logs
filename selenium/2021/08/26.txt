@@ -1,0 +1,103 @@
+[2021-08-26 06:32:24] Qi Yao: Hi is getting `browser` log from IE11 has a known issue?  https://github.com/SeleniumHQ/selenium/wiki/Logging
+  | The log types returned from IE has no `browser` in it in my test.
+[2021-08-26 07:06:09] giga: Hi, is the documentation site broken?
+[2021-08-26 07:07:06] giga: Uploaded file: https://uploads.kiwiirc.com/files/e606ec0548e06dda2e6987794533d2bf/selenium.png 1920x842px image
+[2021-08-26 07:07:39] giga: if I click on any of the languages, my browser tab gets frozen. Checked on chrome,msedge and firefox
+[2021-08-26 07:07:55] giga: seems like it goes into a infinite loop from the handleClick func code
+[2021-08-26 07:46:59] diemol: Yes, I sent a PR to the upstream repo to fix it but it has not been merged
+[2021-08-26 07:47:18] diemol: I will have a look and see how I can revert that change in our site
+[2021-08-26 08:00:41] diemol: Just deployed a fix that reverts the change made upstream
+[2021-08-26 08:32:56] fdarif: Hello !
+  | All Nodes are trying to reach out to hub but for some reason, not able to ...
+  | ```15:08:40.849 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:08:50.852 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:09:00.854 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:09:10.858 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:09:20.859 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:09:30.863 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:09:40.865 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 15:09:50.866 INFO [NodeServer$1.lambda$start$1] - Sending registration event...```
+[2021-08-26 08:33:22] fdarif: But, I am able to clearly see the Pods are able to connect with each other and hence its not a firewall issue/port issue/ network issue
+[2021-08-26 11:16:59] Volkan Unsal: Hi @diemol. I'm facing another issue with the repo (https://github.com/volkanunsal/sel) I posted the other day. The new issue is Selenium container cannot access the server container, even though they are both on the same Docker network. This is the error I am seeing:
+  | > #0 0x55e58010fa63 <unknown>: unknown error: net::ERR_CONNECTION_REFUSED (Selenium::WebDriver::Error::UnknownError)
+  | >   (Session info: headless chrome=92.0.4515.107)
+  | If I understand the Docker bridge networks correctly, two containers on the same user defined bridge network get to have automatic DNS resolution (https://docs.docker.com/network/bridge/#differences-between-user-defined-bridges-and-the-default-bridge) between them. So I'm confused as to why it's not working in this case from the Selenium container. You can see this by running `./run_docker.sh` on that repo... Use bridge networks volkanunsal/sel
+[2021-08-26 11:19:31] diemol: :wave:
+  | what is the “Server container” in this context?
+[2021-08-26 11:23:07] Volkan Unsal: There is another container defined in the same docker compose file named `integration` . That one starts a server, and then starts a session on the `selenium` container. Finally directs Selenium to go to its advertised domain name on the same network, i.e. http://integration.
+[2021-08-26 11:24:53] diemol: Is the server running?
+[2021-08-26 11:25:37] Volkan Unsal: Yup, it is. But when I enter the Selenium container and try to hit the other one via curl, I get this error:
+  | > curl: (6) Could not resolve host: integration
+[2021-08-26 11:25:56] diemol: where is the command that starts the server?
+[2021-08-26 11:27:14] Volkan Unsal: That should be in the Dockerfile.
+[2021-08-26 11:27:36] Volkan Unsal: perform_request.sh
+[2021-08-26 11:27:37] diemol: but I do not see how the entrypoint is starting the server
+[2021-08-26 11:28:02] diemol: ah now I see it
+[2021-08-26 11:28:12] Volkan Unsal: Sorry, it's a little complicated...
+[2021-08-26 11:30:19] Volkan Unsal: But the thing is even if the server were not running, it wouldn't show this error, i.e. could not resolve host
+[2021-08-26 11:31:07] Volkan Unsal: Here is the error I get when I hit `selenium` container from the other one:
+  | > wget: can't connect to remote host (172.19.0.2): Connection refused
+[2021-08-26 11:31:48] Volkan Unsal: So integration knows about selenium, but selenium doesn't know about integration.
+[2021-08-26 11:33:11] Volkan Unsal: You can enter into the integration container with this command:
+  | > docker-compose -f compose.amd64.yml run --entrypoint sh integration
+[2021-08-26 11:38:49] Volkan Unsal: I also checked to see if for some reason `integration` is not on the `test-network` , but it seems to be:
+  | > docker network connect test-network sel_integration_run_6279cdbb5cc1
+  | > Error response from daemon: endpoint with name sel_integration_run_6279cdbb5cc1 already exists in network test-network
+[2021-08-26 12:11:26] diemol: ok, I had a look and I found a few things
+[2021-08-26 12:11:51] diemol: the name of the container is not `integration` when you start docker-compose, it is something like `sel_integration_run_6279cdbb5cc1`
+[2021-08-26 12:12:00] diemol: and that is what needs to be in the url
+[2021-08-26 12:12:24] diemol: more importantly, I was wondering why you use `run` with docker-compose
+[2021-08-26 12:12:38] diemol: and it seems it overrides the configuration you put in docker compose https://docs.docker.com/compose/reference/run/ docker-compose run
+[2021-08-26 12:12:47] diemol: > First, the command passed by `run` overrides the command defined in the service configuration. For example, if the `web` service configuration is started with `bash`, then `docker-compose run web python app.py` overrides it with `python app.py`.
+  | > The second difference is that the `docker-compose run` command does not create any of the ports specified in the service configuration. This prevents port collisions with already-open ports. If you _do want_ the service’s ports to be created and mapped to the host, specify the `--service-ports` flag:
+[2021-08-26 12:13:22] diemol: so you can add `container_name: integration`
+[2021-08-26 12:13:45] diemol: and also, you need to expose the port 50190, which is not being exposed in docker compose
+[2021-08-26 12:14:37] diemol: and better start it with `docker-compose -f compose.amd64.yml up` so the config is respected
+[2021-08-26 12:15:55] diemol: and I think you need to check the command to start the server `rackup -p 50190 -D`, because this is only binding to `localhost`, not to all the network interfaces, which is why even after making the changes, you cannot still load the site
+  + :raised_hands: Volkan Unsal
+[2021-08-26 12:29:59] Volkan Unsal: :raised_hands: Thanks @diemol
+[2021-08-26 13:13:29] Pablo: hi
+[2021-08-26 13:13:39] Pablo: can I place write here a doubt?
+[2021-08-26 13:14:18] diemol: :wave:
+  | :ask
+[2021-08-26 13:14:19] selbot2_: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+  + :+1: Paulo Oliveira
+[2021-08-26 13:14:39] Pablo: xD
+[2021-08-26 13:17:46] Pablo: my question is about using selenium's docker called "video". I don't understand why to use this docker image. I mean, I was using it, but trying to get audio from selenium's docker image I realized that seems to be not possible or very hard. But testing things I realized that I could use selenium's docker image for getting audio and video (and with
+[2021-08-26 13:17:47] Pablo: better video quality). So I don't understand why to use that video docker image
+[2021-08-26 13:20:45] diemol: the video docker image is to record the vnc stream from the browser container
+[2021-08-26 13:21:27] diemol: and currently, audio is not supported in the browser docker containers
+  | I imagine it is possible, but no research has been done in regards to that
+[2021-08-26 13:22:29] diemol: so, in short, if you need to record video, that is why you use the image
+[2021-08-26 13:23:42] Pablo: why my question is: why not using the own selenium's container? It allows better video quality and audio as I tested
+[2021-08-26 13:24:09] Pablo: I was wondering if there's any important point for that
+[2021-08-26 13:24:45] diemol: because installing ffmpeg would make the docker image even heavier and not everyone wants to record video
+[2021-08-26 13:26:14] Pablo: okay, thanks ;)
+[2021-08-26 17:15:44] Anil: Is it possible to automate a web application inside citrix using selenium
+[2021-08-26 17:22:26] Anil: is automation of a web application inside citrix possible using selenium?
+[2021-08-26 17:22:46] Anil: Anyone has tried similar scenario?
+[2021-08-26 17:24:12] MichaelMintz: It should be possible to automate any web application with selenium.
+    [2021-08-26 17:25:39] Anil Kumar: My scenario is I need to login to Citrix and connect to a VDI and open a browser and launch the url and automate the flow
+    [2021-08-26 17:26:31] Anil Kumar: @MichaelMintz
+[2021-08-26 17:25:06] Anil Kumar: My scenario is I need to login to Citrix and connect to a VDI and open a browser and launch the url and automate the flow
+[2021-08-26 17:27:39] Anil: Will this work
+[2021-08-26 17:27:49] Anil: @MichaelMintz
+[2021-08-26 17:28:20] Staunch: how receptive are folks on the Chromedriver team to community bugs? I opened https://bugs.chromium.org/p/chromedriver/issues/detail?id=3881 two weeks ago and haven't heard a peep about it
+[2021-08-26 17:29:43] MichaelMintz: Not sure about the VDI part, but you can launch a browser and even set the proxy settings to connect as needed.
+[2021-08-26 17:33:37] Anil: @MichaelMintz I have my setup in my local. i need to connect to vdi and perform automation inside citrix for an apllication? I hope i am clear with my question
+[2021-08-26 17:35:58] MichaelMintz: I learned a bit more about your issue, and you can find that here: https://www.leapwork.com/blog/citrix-automation-using-selenium-is-it-possible Citrix Automation Using Selenium: Is It Possible?
+[2021-08-26 17:38:18] Anil: @MichaelMintz Thanks man, but I have already seen this. Any other suggestions
+[2021-08-26 17:40:28] MichaelMintz: Looks like someone did it. https://github.com/seleniumhq/selenium-google-code-issue-archive/issues/7052 #7052 Webdriver took about one hour to run a testcase in Citrix XenApp Virtual Desktop where as it took 15 minutes in normal desktop (https://github.com/SeleniumHQ/selenium-google-code-issue-archive/issues/7052)
+[2021-08-26 17:41:31] MichaelMintz: It's an older post, but clearly someone used WebDriver to automate Citrix. I don't know how they did it, but the answers you seek can be found online.
+[2021-08-26 17:48:28] MichaelMintz: You might be able to ask @lukeis directly. He's in this Slack group, and may be able to show you how he did it.
+[2021-08-26 18:10:20] Dhava: do we have any official docker image for edge browser as like chrome and firefox??
+[2021-08-26 18:16:11] Staunch: Dhava: checking the README on https://github.com/SeleniumHQ/docker-selenium suggests there is one
+[2021-08-26 19:17:19] lukeis: @MichaelMintz the issue archive was done by me… i used a github api (and my user :grimacing: ) to copy all the google-code issues…. so it looks like I did a lot… but really it’s the `Reported by` in each of the comments that did the actual thing (some I actually did! but most, not :wink: )
+  | fyi @Anil Kumar
+[2021-08-26 19:17:52] lukeis: a `sssatish4` is the person you’re looking for…
+[2021-08-26 19:18:52] Anil: @ssatish4
+[2021-08-26 19:19:14] Anil: Thanks let me check
+[2021-08-26 19:19:57] lukeis: those were their google-code user names…. likely not to translate to slack or anything else. I would have no idea how to find out who that person is
+[2021-08-26 19:20:27] lukeis: could try to email them adding a `@gmail.com` but… that’s not guaranteed
+[2021-08-26 19:20:37] Anil Kumar: oh is it, anyone else implemented the same
+[2021-08-26 19:20:55] Anil Kumar: @ssatish4@gmail.com

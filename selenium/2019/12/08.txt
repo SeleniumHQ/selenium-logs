@@ -1,0 +1,63 @@
+[2019-12-08 15:26:31] João Vitor: Guys why selenium actions perform differently when executing separate actions instead of one action object?
+[2019-12-08 15:27:51] João Vitor: ```
+  |                     var driver = new ChromeDriver();
+  | 
+  |                     Console.ReadLine();
+  | 
+  |                     Point pos = driver.FindElement(By.XPath("//input[@id='user-message']")).Location;
+  |                     driver.FindElement(By.XPath("//input[@id='user-message']")).SendKeys("dhduUhdsauhduahsduhsaduha");
+  |                     new Actions(driver).MoveByOffset(pos.X + 100, pos.Y + 5).ClickAndHold().MoveByOffset(-50, 0).Perform();
+  |                     Console.ReadLine();
+  |                     driver.Quit();
+  |                     driver = new ChromeDriver();
+  |                     driver.Navigate().GoToUrl("https://www.seleniumeasy.com/test/basic-first-form-demo.html");
+  |                     Console.ReadLine();
+  |                     driver.FindElement(By.XPath("//input[@id='user-message']")).SendKeys("dhduUhdsauhduahsduhsaduha");
+  | 
+  |                     new Actions(driver).MoveByOffset(pos.X + 100, pos.Y + 5).Perform();
+  |                     new Actions(driver).ClickAndHold().Perform();
+  |                     new Actions(driver).MoveByOffset(-50, 0).Perform();```
+[2019-12-08 15:28:35] João Vitor: The first action works as expected (the text gets highlighted), the others dont..
+[2019-12-08 15:58:19] Salmon Mode: @João Vitor because there is no actual mouse, so context is lost. I also wouldn't depend on location to determine where to click and drag, as that can change very easily, especially when going from browser to browser, or even the size of the browser window. I'd probably try to keep it limited to key presses and assume I couldn't predict where I would be initially clicking in the input relative to the characters entered, so I'd have to do something like Ctrl+a then a left arrow to get to the beginning, and then get the current input value shown to figure out how many times I'd need to press the right arrow key to get where I'm trying to start from
+[2019-12-08 16:00:12] Salmon Mode: Woops long message, and it got broken up weird going to IRC. The chopped off bit at the beginning of the 2nd chunk said ", so I'd have to do something like "
+[2019-12-08 17:47:38] João Vitor: How is the context lost? I can move the mouse with independent MoveByOffset's , 10 times MoveByOffset(1,1) is the same as one MoveByOffset(10,10)
+[2019-12-08 17:52:32] João Vitor: About the location thats ok, its just for the code example...
+[2019-12-08 17:56:52] João Vitor: Btw im not trying to figure out how to select text, i just wnat to know how the hell does that work. If i remembner correctly i COULD do it with separate actions in the past.
+[2019-12-08 17:57:02] João Vitor: and it DOES NOT make sense for it to work this way
+[2019-12-08 17:57:26] João Vitor: If you do a ClickAndHold you expect it to stay pressed and not unpress if you move it later on
+[2019-12-08 18:01:40] João Vitor: and by independent movebyoffset's i refer to new Actions(driver).MoveByOffset(1, 1).Perform(); that works the same as ...(10,10)
+[2019-12-08 18:20:34] Salmon Mode: If it's a single action, then I would make it a single action object. I believe how exactly action chains work is up to browser implementation, so a number of things could be lost in terms of context, such as it automatically assuming you don't want to hold down the mouse button after the action is performed
+[2019-12-08 18:21:00] Salmon Mode: Making it a single action object avoids that problem
+[2019-12-08 18:21:47] Salmon Mode: You can also continue chaining things into an action object on other lines without calling perform, so as to "build" the action in multiple phases before actually performing it
+[2019-12-08 18:22:50] Salmon Mode: I believe it's fluent syntax, so each chained method call basically just returns the original action object after embedding the next action step into it
+[2019-12-08 18:36:35] João Vitor: Ok so lets say i want to do a mouse move, a verification on the page and then do some other action
+[2019-12-08 18:36:42] João Vitor: I gotta use separate Action objects for that
+[2019-12-08 18:36:54] João Vitor: And in my case im building an easy to use api for myself
+[2019-12-08 18:37:41] João Vitor: I need to be able to to things separately and independently, the selenium mouse looks like it is independent as i can use multiple MouseMoveByOffset with different Actoions objects and it works the same
+[2019-12-08 18:38:22] Salmon Mode: It always abstract things like that into my page objects
+[2019-12-08 18:38:28] Salmon Mode: I always*
+[2019-12-08 18:40:23] Salmon Mode: I also say to always validate the result, not the process
+[2019-12-08 18:40:51] Salmon Mode: Arrange, act, assert and all that
+[2019-12-08 18:41:34] Salmon Mode: I never do arrange, act, assert, act, assert, act, assert, ...
+[2019-12-08 18:42:50] João Vitor: new Actions(driver).MoveByOffset(1, 1) x10 is the same as new Actions(driver).MoveByOffset(10, 10), selenium also keeps track of the mouse position for the next page as you try to move it again, it moves from the last position...
+[2019-12-08 18:43:00] João Vitor: I just wish clickandhold could work independently also
+[2019-12-08 18:44:00] João Vitor: In my API i have things like Browser.Mouse.MoveByOffset, Click, etc etc
+[2019-12-08 18:44:06] João Vitor: I gotta be able to use them independently
+[2019-12-08 18:44:19] João Vitor: Lets say there is a page that an element only exists after i hover it
+[2019-12-08 18:44:34] João Vitor: I gotta MOveByOffset, verify it exists, then other actions
+[2019-12-08 18:44:48] João Vitor: Can't  be chained because they are only performed on Perform()
+[2019-12-08 18:45:46] Salmon Mode: Like I said, I never do arrange, act, assert, act, assert, act, assert, ...
+[2019-12-08 18:47:27] João Vitor: Yeah but i need to lol
+[2019-12-08 18:47:43] Salmon Mode: It makes testing more complicated and prevents you from testing an individual behavior indepently, and a test should only need a single assert to prove the behavior it was testing worked
+[2019-12-08 18:48:22] Salmon Mode: I would say if you're testing an element appears on hover, then you don't need Selenium as that can be done through frontend unit tests
+[2019-12-08 18:51:08] Salmon Mode: And you don't need to do verify every step. If it doesn't appear on hover, then the next step will likely throw an error telling you so
+[2019-12-08 18:53:33] Salmon Mode: E.g. if it was a button, and you could only click it if it appeared on hover, then it wouldn't let you click it if it didn't appear
+[2019-12-08 18:54:05] Salmon Mode: Verifying that it appears on hover is its own standalone test
+[2019-12-08 18:57:32] Salmon Mode: Every individual behavior (even variants of a single "behaviors") should have their own custom tailored tests, using only what they need to prove that behavior on its own. The goal of this is to eliminate most confounding variables so you get a valid, verifiable, and repeatable test
+[2019-12-08 18:57:51] Salmon Mode: (you can also take shortcuts, to speed things up a _lot_)
+[2019-12-08 18:58:04] Salmon Mode: (in the arrange phase, that is)
+[2019-12-08 18:58:30] João Vitor: Well, i could do this exactly like i wanted in the past, dont remember the bindings version and driver...
+[2019-12-08 19:09:02] Salmon Mode: Just telling you the best practices
+[2019-12-08 20:21:36] João Vitor: Yes thanks, but my aim here is to build  a simpler browser automation library for my own use, and i actually need the features im talking about..
+[2019-12-08 20:21:40] João Vitor: there must be a workaround
+[2019-12-08 20:33:06] Salmon Mode: What series of actions are you trying to do?

@@ -1,0 +1,84 @@
+[2025-06-05 06:02:03] Ashit Samdur: hi I am new here ! please let me know how to explore here
+    [2025-06-05 13:57:18] Josh: Do you have any specific questions? What binding are you using?
+[2025-06-05 06:04:22] Amar Deep Singh: Hi All, Till now I have been running the selenium grid with keda in single kubernetes namespace. Now i am looking for a setup where keda is deployed in it's own namespace called keda and selenium grid in a namespace called selenium-grid. I am using scaling type as Jobs . Since this is a new cluster and has very stringent security policies about cross namespace calls, i need to find out all ports i need to open in security policy between these namespaces. I am looking for help on following questions :
+  | 1. What ports are called from keda to selenium-grid?
+  | 2. What ports are called from selenium-grid to keda?
+  | 3. Do I need to open more ports in case of HPA based autoscaling vs Jobs based autoscaling .
+  | Thanks in advance.
+    [2025-06-07 15:15:04] VietND96: 1. KEDA to Grid: I think just port 4444
+      | 2. Grid to KEDA: Actually Grid does not proactive connect to KEDA
+      | 3. KEDA calculate metric and send to HPA, rest of work K8s HPA will take care (scale deployment or job), so ensure KEDA able to connect to K8s API server
+    [2025-06-08 13:07:04] Amar Deep Singh: Thanks a lot @VietND96 for the direction. I will experiment and then share my observations.
+[2025-06-05 07:46:03] Dominique: Hi all!
+  | We are currently running in a problem with accessability implementations in our UI.
+  | We are checking the text for the <th> element. Recently additional text was added due to accessability regulations.
+  | 
+  | `<th>`
+  |      `<div>Some text</dir>`
+  |      `<div class='sr-only'>Some text only for screen reader</div>`
+  | `</th>`
+  | 
+  | Is it possible to configure selenium to ignore these hidden  (sr-only) texts, when getting IWebElement.text ? (bearbeitet)
+    [2025-06-06 10:56:18] Josh: Make sure your question specifies enough information for others to help you (https://stackoverflow.com/help/minimal-reproducible-example).
+      | 
+      | What type of locator are you using to find the `DIV`? If you're using XPath you could specify `//th//div[not(contains(@class, 'sr-only'))]` . Further reading here (https://stackoverflow.com/a/26641239/22396150). How to create a Minimal, Reproducible Example - Help Center Xpath syntax for "and not contains"
+    [2025-06-08 19:11:33] Scott Babcock: It sounds like you're hoping to get the header text minus the content in these special 'div' elements. The way this is currently presented makes this process more difficult than it needs to be. If you have access to the developers of this application, have them add identifying attributes the the 'div' elements you want to select. This will allow you to specifically select these elements instead of requiring the sort of filtering expression shown in that Stack Overflow post.
+    [2025-06-08 19:19:09] Scott Babcock: Question: Is the text in the "sr-only" divs visible, or is it hidden? If it's hidden, this could be a factor of the strategy being employed to hide it. Selenium attempts to present a view of the page that replicates what a human user would see, which includes suppressing hidden text from the content it returns. If the app is using some "clever" strategy to hide this text, Selenium may be unaware that the text is hidden and should therefore be suppressed. If this is the case, this may be resolved simply by adding the "hidden" attribute to the "sr-only" elements.
+    [2025-06-08 20:02:30] Scott Babcock: If you're forced to use a complex Xpath locator that explicitly excludes elements with the "sr-only" class, it's best to use a formulation that bookends the class with spaces to avoid false matches:
+      | ```.//div[not(contains(concat(' ', normalize-space(@class), ' '), ' sr-only '))]```
+    [2025-06-09 01:13:00] Scott Babcock: Apparently it's also possible to do this in CSS with the "not" pseudo-class:
+      | ```div:not(.sr-only)```
+    [2025-06-09 01:13:26] Scott Babcock: If this works, it's a whole lot more concise.
+      + :heavy_plus_sign: Josh
+    [2025-06-13 12:02:24] Dominique: Sorry, first of all, I misunderstood the origin of the class 'sr-only'. I thought it is a part of the ARIA implementation in HTML. But it's not. It is a part of Bootstrap.
+      | In generell I'm searching for a more generic solution, because due to the new accessibility regulation this "sr-only" texts will be used frequently.
+      | So I'll try to write a custom IWebElement.Text for our needs, which filters already text assigned to this "sr-only" class..
+    [2025-06-13 19:45:57] Josh: A custom method is kinda over-kill, in my opinion. Have you tried the proposed XPath expression and/or CSS Selector that excludes the `sr-only` `DIV`?
+    [2025-06-16 07:41:49] Dominique: We use a page-model approach. Means we have models for components (e.g. material button). The models gets a specific selector for the root HTML tag of the component.
+      | This models have several properties. ONE is the text (e.g. of the button).
+      | Like this we have dozens of models for dozens components.
+      | So to fix a generell issue, which approach is better? Fix every specific selector in the code with thousand test case, each test checking test properties of different components or fix a generell problem at one single point? :wink:
+      | And next week there is a bootstrap update and we have to do the same thing again ...
+    [2025-06-16 11:14:21] Josh: I also use a page object model approach, I create a locator and interact with it via a wrapper method that calls `driver.findElement()` internally. Sounds like we're doing the same thing :+1::skin-tone-2:
+    [2025-06-16 19:01:40] Scott Babcock: You should be declaring each selector as a constant defined in a single location. Proper factoring and encapsulation will typically eliminate the need to apply the same revision in multiple places. For me, I define page components in my model declarations and use these everywhere the corresponding structure appears in the system under test.
+      | It sounds like you're using this approach to some extent, but your comment about "fixing every selector" indicates that you may have more opportunities.
+      | If you're dealing with shifting element attributes, see if you can get your developers to add explicit identifiers to elements you need to manipulate. This is typically done through a defined attribute (e.g. - "data-ui"). This is a testability issue, and failure to add these sorts of reliable identifiers results in wasted effort in your automation development.
+    [2025-06-16 20:00:14] Josh: That is indeed what I do :white_check_mark: I'm not sure where I mentioned fixing multiple selectors :thinking_face:
+      | 
+      | Getting the development team to add explicit identifiers would be _*fantastic*_ but we're focused on getting functionality running first, then I can hand over the list of elements for which we need them.
+    [2025-06-16 20:16:25] Scott Babcock: Do the best you can to encapsulate common features into components. Isolate the details of HOW the component work inside the implementation, only exposing WHAT the component does to client code. The internal details might change, but the interface should remain consistent.
+      + :heavy_plus_sign: Josh
+    [2025-06-16 20:17:05] Scott Babcock: Regarding selector updates, I was referring to a comment @Dominique made.
+      + :+1::skin-tone-2: Josh
+    [2025-06-17 11:39:17] Dominique: ```For me, I define page components in my model declarations and use these everywhere the corresponding structure appears in the system under test.```
+      | Yes, of course. But how does this page component know which structure it is representing on the page? With a specific selector.
+    [2025-06-17 16:10:49] Scott Babcock: The component model is defined relative to a container element. Searches for elements within the component are performed relative to this container element search context.
+    [2025-06-18 10:29:14] Dominique: Well. This is exactly how we do it. :grinning:
+    [2025-06-18 11:00:13] Dominique: @Scott Babcock So there is the specific selector for the container element. Within the model there are relative selectors.
+      | And the model might have several text properties.
+      | E.g an infobox with headline and description.
+      | ```<infoxbox id="info">
+      |  <div class="header">
+      |    Some header text
+      |    <div class="sr-only>>Some text only for screen reader</div>
+      |   </div>
+      |   <div class="description">
+      |     <div class "topics">1st topic</div>
+      |     <div class "topic">2nd topic</div>
+      |     <div class = "sr-only">Again only for screen reader</div>
+      | </infobox>```
+      | There is the selector for the container and two relative selectors for the header and the description
+      | ```WebElement container = driver.FindElement(By.Id("info"));
+      | WebElement header = container.FindElement(By.CssSelector("div.header");
+      | WebElement description = container.FindElement(By.CssSelector("div.description");```
+      | And to get the texts of header and description the model provides properties :
+      | ```string HeaderText => header.Text;
+      | string Description => description.Text;```
+      | So to filter the "sr-only" text, I could either change all the relativ selectors in dozens component models for every text property inside,
+      | or I could just write an override for WebElement.Text that filters it generically.
+      | That's what I meant above.
+    [2025-06-18 18:27:19] Scott Babcock: Ah, that is a challenge. Every solution I can think of is non-trivial, requiring either widespread changes or the installation of a proxy (e.g. - BrowserMob) to inject a "DOMContentLoaded" event listener that adds the "hidden" attribute to "sr-only" elements. If you can limit execution to Chrome browser, you can use a browser extension instead. If you have support from the developers of the application, perhaps they can add the "hidden" attribute for you.
+    [2025-06-19 20:34:27] Scott Babcock: Another possibility is to have the devs add a query parameter or HTTP header to suppress these elements. This is a testability issue, and pushing the fix upstream is the best approach.
+[2025-06-05 11:46:37] -> Giuseppe Donati replied in thread started 2025-06-03 22:38:29 (see 2025/06/03.txt)
+[2025-06-05 13:33:46] -> Mike replied in thread started 2025-06-03 22:38:29 (see 2025/06/03.txt)
+[2025-06-05 13:35:19] -> Mike replied in thread started 2025-06-03 22:38:29 (see 2025/06/03.txt)

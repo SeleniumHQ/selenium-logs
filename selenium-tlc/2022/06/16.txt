@@ -1,0 +1,141 @@
+[2022-06-16 12:36:14] symonk: Anyone know if this actually works: https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/firefox/extension_connection.py#L33 looking at some of the code, i'm not so sure the global state involved would be working as expected extension_connection.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/firefox/extension_connection.py )
+[2022-06-16 12:39:22] symonk: `RemoteConnection` in general has a ton of global/class state which we should probably move away from
+[2022-06-16 13:54:22] elgatov: hi, i created a small commit https://github.com/SeleniumHQ/selenium/pull/10777/commits/ad8f69188babcaca95daaaa71aaca26c719a5193 but i am not sure if i did it correctly
+[2022-06-16 14:24:24] MichaelMintz: Back on the topic of:
+  | ```DeprecationWarning: move_to_element_with_offset() currently tries to use the top left corner of the element as the origin; in Selenium 4.3 it will use the in-view center point of the element as the origin.```
+  | Can we add an argument to that method in `4.3` so that the old behavior is kept for people who need it?
+[2022-06-16 14:25:44] MichaelMintz: Maybe a `center=True` default arg, and if people want the old behavior, they can add `center=False`
+[2022-06-16 14:29:52] titusfortner: the old way doesn't always work
+[2022-06-16 14:29:58] titusfortner: so there are some situations which will be broken
+[2022-06-16 14:30:22] titusfortner: and you can take the code that currently exists for the workaround and wrap it however you want in Selenium Base
+[2022-06-16 14:31:16] MichaelMintz: That's probably what I'll end up doing. I haven't encountered any situations where it's broken.
+[2022-06-16 14:31:34] titusfortner: when the element is not completely in the viewscreen
+[2022-06-16 14:31:53] titusfortner: by default the driver will click the center of the in-view portion of the element
+[2022-06-16 14:32:35] titusfortner: if you try to move to the upper left corner of the element by calculating height & width, it will actually move further up and to the left of the element
+[2022-06-16 14:32:51] MichaelMintz: My current tests work fine in headless mode where there isn't a viewable screen.
+[2022-06-16 14:33:00] titusfortner: there's always a viewscreen
+[2022-06-16 14:33:22] titusfortner: viewport specifically
+[2022-06-16 14:33:36] titusfortner: not sure why I keep saying screen
+[2022-06-16 14:34:23] MichaelMintz: This test is my starting point: https://github.com/seleniumbase/SeleniumBase/blob/master/examples/test_canvas.py test_canvas.py (https://github.com/seleniumbase/SeleniumBase/blob/master/examples/test_canvas.py )
+[2022-06-16 14:34:52] titusfortner: put an element that is half off of the bottom of a page
+[2022-06-16 14:35:19] titusfortner: moving to that element will put the pointer further up than it should be
+[2022-06-16 14:35:47] MichaelMintz: It's never going to be off the page because seleniumbase scrolls to the element first before interacting with it
+[2022-06-16 14:36:05] titusfortner: there you go then
+[2022-06-16 14:36:55] MichaelMintz: When 4.3 comes out, I'll see what changes I need to make so that the existing test works as is without changes
+[2022-06-16 14:37:48] MichaelMintz: *existing test*s*
+[2022-06-16 14:46:45] symonk: worth building from source and doing a test before then? :slightly_smiling_face:
+[2022-06-16 14:47:34] symonk: contributing some similar tests back to the project would be awesome if there are gaps
+[2022-06-16 14:51:40] MichaelMintz: It sounds like either way, I'll need to copy the existing behavior when 4.3 comes out to keep things working.
+[2022-06-16 14:52:31] MichaelMintz: Would be easier if they added `center=True` as a new arg, then you could easily force-override the new behavior by passing `center=False`
+[2022-06-16 14:53:06] titusfortner: would only make sense if Selenium also auto-scrolled, which it doesn't
+[2022-06-16 14:53:13] titusfortner: (and won't)
+[2022-06-16 14:53:51] MichaelMintz: Makes sense when selenium is used by frameworks that do autoscroll.
+[2022-06-16 14:54:07] MichaelMintz: or tests where the image is already at the top in view
+[2022-06-16 14:54:30] titusfortner: frameworks that do autoscroll can figure it out for themselves
+[2022-06-16 14:54:41] jimevans: Perils of having a library that can support multiple use cases, I guess.
+[2022-06-16 14:55:08] jimevans: Making it easier/more convenient for one use case breaks others.
+[2022-06-16 14:55:44] titusfortner: .NET was the only library that had a toggle and supported both
+[2022-06-16 14:56:27] jimevans: And that sucks, because from the view of the maintainers of those whose frameworks it fixes, the answer is always, “It would be easy if you just…” But of course, that view is quite narrow and misses bigger picture architecture issues.
+[2022-06-16 14:56:36] titusfortner: I looked for a way to work around the bug, but multiple driver calls were needed in a place that didn't have access to the driver object
+[2022-06-16 14:58:01] titusfortner: It doesn't make sense to provide the option of "center" or "upper left" when we know "upper left" will not work in specific circumstances we can't control or even identify
+[2022-06-16 14:58:39] MichaelMintz: It's natural for coordinates to start from the upper left.
+[2022-06-16 14:59:12] titusfortner: and it's natural to click the center of the thing you want to click
+[2022-06-16 14:59:34] MichaelMintz: Not for a "canvas" element
+[2022-06-16 14:59:51] diemol: there will be always an exception :slightly_smiling_face:
+[2022-06-16 14:59:53] jimevans: I mean, WebDriver is an open standard, so there’s no _technical_ reason for people to base frameworks on Selenium. They could always do their own WebDriver implementation, which would be opinionated in exactly the way they want it to be. Seems wasteful to me to create one’s own WebDriver implementation rather than just do the minimal work in their own framework to make things behave as they want, but what do I know?
+[2022-06-16 15:00:36] titusfortner: this conversation has taken longer than it would take to copy paste the existing Selenium python code into a wrapper method in Selenium Base
+[2022-06-16 15:02:14] jimevans: Maybe my 40+ years’ experience doing software development, over 30 of it as a profession, is worthless, and I have no idea what I’m talking about.
+[2022-06-16 15:03:01] jimevans: (And if anyone wants the receipts, yes, I’ve been coding since I was a teenager, and I’m in my 50s now)
+[2022-06-16 15:03:17] MichaelMintz: This is the code from selenium 4.2:
+  | ```    def move_to_element_with_offset(self, to_element, xoffset, yoffset):
+  |         """
+  |         Move the mouse by an offset of the specified element.
+  |            Offsets are relative to the top-left corner of the element.
+  |         :Args:
+  |          - to_element: The WebElement to move to.
+  |          - xoffset: X offset to move to.
+  |          - yoffset: Y offset to move to.
+  |         """
+  | 
+  |         self.w3c_actions.pointer_action.move_to(to_element,
+  |                                                 int(xoffset),
+  |                                                 int(yoffset))
+  |         self.w3c_actions.key_action.pause()
+  | 
+  |         return self```
+[2022-06-16 15:03:18] titusfortner: nerd
+[2022-06-16 15:03:34] jimevans: Damned straight! Always have been.
+[2022-06-16 15:03:38] titusfortner: :slightly_smiling_face:
+[2022-06-16 15:04:16] MichaelMintz: :nerd_face:
+[2022-06-16 15:04:20] symonk: can you link me your wrapper to those calls Michael? i'll take a look
+[2022-06-16 15:05:23] MichaelMintz: Don't worry about it @symonk, I'll make the necessary changes in SeleniumBase when Selenium 4.3 comes out.
+[2022-06-16 15:05:51] titusfortner: https://github.com/SeleniumHQ/selenium/blob/31cc432099851bc9aa68c443b448ff97d7ad91ca/py/selenium/webdriver/common/actions/pointer_actions.py#L53 pointer_actions.py (https://github.com/SeleniumHQ/selenium/blob/31cc432099851bc9aa68c443b448ff97d7ad91ca/py/selenium/webdriver/common/actions/pointer_actions.py )
+[2022-06-16 15:08:25] jimevans: The more I’m around, the more it seems to me that people asking “Why didn’t they do <y> instead of <x>?” or “If they only just change <x> to do <y>” are rarely interested in the (usually) legitimate engineering and design reasons why <x> was done in the first place.
+[2022-06-16 15:09:06] jimevans: Or, those reasons are dismissed as illegitimate out of hand without understanding historical context.
+[2022-06-16 15:10:29] jimevans: Guess it’s time for me to consider retiring altogether, because no one gives a damn about historical context.
+[2022-06-16 15:10:40] jimevans: Which is about all I’m good for these days, apparently.
+[2022-06-16 15:10:59] MichaelMintz: It's different than that. It's more like: <Some Test> is  currently working perfectly in <Some Version> of <Some Software>. After <Some Software> gets upgraded to <New Version>, <Some Test> no longer works, requiring extra work.
+[2022-06-16 15:12:04] jimevans: Welcome to component-based development.
+[2022-06-16 15:13:35] jimevans: If someone chooses to attach more permanence to a component’s version-to-version API contract than the component’s authors guarantee, that’s not on the component authors.
+[2022-06-16 15:16:35] MichaelMintz: SeleniumBase has maintained full backwards compatibility since 2015. Any test written then would still run today assuming the website hasn't changed.
+  | https://github.com/seleniumbase/SeleniumBase/blob/11067cf1b101b6e2f7fb497cdba2e5018efab3f9/examples/my_first_test.py my_first_test.py (https://github.com/seleniumbase/SeleniumBase/blob/11067cf1b101b6e2f7fb497cdba2e5018efab3f9/examples/my_first_test.py )
+[2022-06-16 15:16:48] jimevans: Good for you.
+[2022-06-16 15:17:25] jimevans: I’m glad you’ve taken that as a priority.
+[2022-06-16 15:18:40] jimevans: I don’t know what bearing that has on Selenium, but good for yo.
+[2022-06-16 15:19:47] MichaelMintz: That was one of the many goals. Keep things working while still upgrading selenium to newer versions within seleniumbase.
+[2022-06-16 15:20:43] jimevans: I’m frankly tired of hearing how Selenium isn’t good enough from people who are ostensibly “friends” of the project. I get enough of that from competitors who have (in my opinion) inferior, as well as non-standard, approaches to browser automation.
+[2022-06-16 15:20:52] MichaelMintz: As selenium itself changed, I had to change the wrappers within seleniumbase to keep up.
+[2022-06-16 15:22:36] jimevans: And _that_ (changing dependent libraries to keep up with changes in Selenium) is exactly what I would expect. I think we’re pretty transparent about what changes we’re making. If we’re not, we need to get better about that.
+[2022-06-16 15:24:04] jimevans: You want something with a greater focus on making sure _nothing_ changes version-to-version, you can pay me to create it. Right now, I volunteer my time. I’m not going to volunteer to do something I don’t want to do.
+[2022-06-16 15:24:28] MichaelMintz: I never said selenium wasn't good enough. Those using selenium without a framework will require updates to their scripts to keep up with changes. If they are fortunate enough to be using a framework that does the work for them, then their lives get a bit easier.
+[2022-06-16 15:25:43] titusfortner: Java already made the change without any issues raised, this shouldn't affect that many people
+[2022-06-16 15:26:05] titusfortner: It will make the behavior consistent and understandable
+[2022-06-16 15:27:11] jimevans: No, you’ve never said “Selenium isn’t good enough,_” per se_. You’ve consistently and frequently said the equivalent of, “You’ve changed something, and I’ve had to update my library to accommodate it, and that makes more work for me, and that sucks, and can you please not, or at least bend to my will to make my life easier so I don’t have to do it.”
+[2022-06-16 15:28:28] jimevans: Shall I enumerate instances? Let’s start with “Selenium doesn’t truncate the stack trace from chromedriver.”
+[2022-06-16 15:30:31] jimevans: Anyway, I’m done with this conversation. I’ve better things to do than to be told once again how my years of effort are unappreciated.
+[2022-06-16 15:30:40] MichaelMintz: I don't mind making the changes. I've been doing it for years to have scripts maintain backwards compatibility with all newer selenium versions. I say it to try to help the selenium community in general, because there are people who used selenium without a framework, who were frustrated by backwards-incompatible changes (leading to deprecation warnings, etc) and then they left to a completely different automation library for it.
+[2022-06-16 15:31:25] jimevans: I’ve suffered hearing it for months now, and I really should be getting some other work done.
+[2022-06-16 15:35:16] titusfortner: I don't buy that someone needed to change a couple lines of code in Selenium so they rewrote everything instead
+[2022-06-16 15:38:12] MichaelMintz: What are some of the reasons you've heard about why people switched to Puppeteer, Cypress, Playwright, SaaS platform, etc?
+[2022-06-16 15:40:21] jimevans: Legitimate, technically sound reasons? Or reasons people tell themselves to justify their decision?
+[2022-06-16 15:40:42] diemol: but... if you write software that uses dependencies, and over time you upgrade a dependency, maybe you need to do some changes to adjust to the update
+  | or, is this not a common thing?
+  | do people write code only once and never changes?
+    [2022-06-16 15:54:21] MichaelMintz: I've seen code that still works without changes many years later. But often times that requires using a framework that makes the changes for you.
+    [2022-06-16 15:57:13] MichaelMintz: And software around non-internet hardware is pretty much built to last decades. A good reminder of that is an arcade with games from the 80s.
+    [2022-06-16 16:04:05] diemol: of course there is code that still works after many years
+      | but that is not the common thing in modern software development
+[2022-06-16 15:41:43] jimevans: Selenium is over 15 years old. People don’t like “boring” (old) solutions.
+[2022-06-16 15:42:19] symonk: I'd be more concerned if i didn't see occassional deprecation warnings, likely the project is not maintained and I'm in much bigger trouble :smile:
+  + :100: titusfortner
+[2022-06-16 15:43:02] jimevans: I’ll be honest, I don’t fucking care anymore. I’ve reached my breaking point.
+[2022-06-16 15:45:45] jimevans: I’m literally at the point that I’m ready to say, “If you don’t like the way I’ve done it, do it yourself. I’ll tell you why you’re wrong, but feel free to put forth all the effort to push an equivalent solution, using the same standards-based technology, and then get back to me.”
+[2022-06-16 17:45:12] MichaelMintz: I'm surprised no one here is bothered by competitors advertising products that compete with Selenium right in the main channel like that without getting deleted. [file: file]
+[2022-06-16 17:47:21] Luis Correia: I would if I could
+  | but I can't
+[2022-06-16 17:48:17] MichaelMintz: I'll call in the cavalry. @titusfortner @diemol @jimevans
+[2022-06-16 17:50:04] Luis Correia: it's a publicholiday here in Portugal, Corpus Christi
+  | it may also be holiday elsewhere
+[2022-06-16 17:53:09] MichaelMintz: Titus took care of it
+[2022-06-16 17:53:47] diemol: You know, we are not checking all channels 24x7
+  + :eyes: MichaelMintz
+[2022-06-16 17:56:44] MichaelMintz: I'll be the sheriff of these parts when no one is watching. I'll call in the cavalry as needed. :horse: :face_with_cowboy_hat: :cop:
+[2022-06-16 17:57:18] jimevans: Plus, the advertised product in question looks to be a test runner, not necessarily a browser automation engine. But whatev. Advertising is still gauche.
+[2022-06-16 17:57:30] jimevans: (in our forums, anyway)
+[2022-06-16 18:05:57] manoj9788: Okay today is my wedding anniversary and just back home and checking messages. I can see the screenshot added by Michael.
+  | Thanks Titus for handling it, I've sent out a word to the team here, and it shouldn't have happened and it wont happen again!
+  | 
+  | Just to clarify - TAS is a new product that we(LambdaTest has launched) - Its no way a competitor to Selenium - its open-source. Built to help manage flaky tests, smart test selection for any tests that you may have. But I agree the message wasn't conveying that.
+  + :+1: titusfortner
+[2022-06-16 18:13:19] jimevans: Thanks for the clarification, Manoj.
+[2022-06-16 18:13:30] jimevans: I think that settles it, as far as I’m concerned.
+[2022-06-16 18:13:54] manoj9788: Thanks
+[2022-06-16 23:03:41] titusfortner: I'm hanging out with @p0deje and we are looking at the Java implementation from https://github.com/SeleniumHQ/selenium/pull/10696
+  | I know there was a discussion with Simon in Kiev at Selenium Camp about having a more high level interface for BiDi.
+  | So for instance we would currently need to do...
+  | ```devTools = ((HasDevTools) driver).getDevTools();
+  | devTools.createSessionIfThereIsNotOne();
+  | devTools.getDomains().events().addConsoleListener(future::complete)```
+  | I think we want something more like...
+  | ```ConsoleEvent event = new ConsoleEvent(driver, filter);```
+  | ^^ probably a better interface here, but we can discuss again what high level API should look like;

@@ -1,0 +1,37 @@
+[2024-04-20 00:02:33] -> p0deje replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-20 00:21:58] -> simonstewart replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-20 03:35:44] -> p0deje replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-20 22:32:56] Scott Babcock: Who's familiar with the implementation of the *Bootstrap* and *Main* classes used to launch Selenium 4 Grid components? If I add my *HasRoles* implementation to the class path, will my new flags get added to the set that these classes recognize? I'm trying to determine whether these will support launching the *RemoteWebDriver* wrapper I'm creating for *HtmlUnitDriver*, or if I'll need to create a *Main* class specific to this project.
+    [2024-04-21 00:20:33] Scott Babcock: @simonstewart It appears that you and @barancev are the primary authors of these classes, as well as the *CliCommand* interface that defines the options supported by each Grid component.
+    [2024-04-22 10:31:57] simonstewart: That should work. You can use the `--ext` flag before a command name to specify additional jars to add to the classpath
+    [2024-04-22 14:49:15] Scott Babcock: Thanks! I'll give it a try.
+    [2024-04-23 04:03:11] Scott Babcock: That seems like a winner so far... My `driver-binary` command gets found:
+      | ```Selenium Server commands
+      | 
+      | A list of all the commands available. To use one, run `java -jar selenium.jar
+      | commandName`.
+      | 
+      |   completion     Generate shell autocompletions
+      |   distributor    Adds this server as the distributor in a selenium grid.
+      |   driver-binary  Adds this server as a RemoteWebDriver in the Selenium Grid
+      |   hub            A grid hub, composed of sessions, distributor, and router.
+      |   info           Prints information for commands and topics.
+      |   node           Adds this server as a Node in the Selenium Grid.
+      |   router         Creates a router to front the selenium grid.
+      |   sessionqueue   Adds this server as the new session queue in a selenium grid.
+      |   sessions       Adds this server as the session map in a selenium grid.
+      |   standalone     The selenium server, running everything in-process.
+      | 
+      | For each command, run with `--help` for command-specific help```
+    [2024-04-23 05:29:42] simonstewart: Niiiice!
+    [2024-06-22 03:17:16] Scott Babcock: @simonstewart Now it gets to the really messy parts. The default slot matcher doesn't work very well with *HtmlUnitDriver* due to non-standard handling of `browserVersion`. I can create a custom slot matcher that ignores the version to work around this.
+    [2024-06-22 03:26:46] Scott Babcock: The next issue is one that I don't know how to handle. The class path supplied to SeleniumHandler doesn't include the all of extensions that I specified for Standalone Grid, so my attempt to instantiate an *HtmlUnitDriverOptions* object fails with *NoClassDefFoundError*. The class that's missing is defined in HtmlUnit, which is one of the JAR files I specified.
+    [2024-06-22 04:25:53] Scott Babcock: The "interesting" part is that classes from my `htmlunit-remote` JAR are being found, so at least some of what I specified is being propagated.
+    [2024-06-23 03:04:23] Scott Babcock: I guess I need to use the uber-JAR strategy, which is definitely not a favorite. I need to see if I can pare down the amount of stuff that get included in the artifact, because it's huge. I also had to figure out how to combine all of the SPI provider declaration files, which `jar-with-dependencies` doesn't do.
+    [2024-06-23 06:03:27] Scott Babcock: By explicitly including only the HtmlUnitDriver dependencies, I get a much more targeted uber-JAR that comes in at only 9 MB. Adding this as a Grid extended class path artifact, I'm able to acquire remote HtmlUnitDriver sessions from Selenium 4 Grid. The only thing that doesn't work is the `isDisplayed` method, due to a difference of opinion in the Rhino JavaScript engine. I need to open a bug for this, but I'm not sure who gets it.
+    [2024-06-23 19:49:48] Scott Babcock: I did make an interesting discovery, though... Running the Grid from standard Windows Command Prompt is significantly slower than running the exact same Grid from Developer Command Prompt. I suspect this may be due to differences in task management, but that's just a wild-ass guess.
+    [2024-06-24 14:03:35] simonstewart: @Scott Babcock, what’s the “non-standard” handling? If there’s a bug, we can fix that
+    [2024-06-24 14:07:15] simonstewart: The examples for using the `--ext` flag also use coursier (https://get-coursier.io), which expands the given coordinates to the complete classpath. eg. `coursier fetch -p -q 'org.htmlunit:htmlunit:4.2.0'` Coursier · Pure Scala Artifact Fetching
+    [2024-06-24 14:55:17] Scott Babcock: I think this was my fault. I had forgotten how many artifacts were used by HtmlUnit, so a bunch of its dependencies had not been declared. The `grid-extension` uber-JAR captures these.
+    [2024-06-24 15:02:07] Scott Babcock: Regarding the non-standard meaning of `browserVerion`, the real issue is that HtmlUnitDriver has non-static characteristics. If the client asks for "version" Chrome, the driver behaves like Chrome. If the client asks for "version" Firefox, the driver behaves like Firefox.
+    [2024-06-24 16:11:18] Scott Babcock: In order to match as expected, the matcher needs to only look at the `browserName` capability.

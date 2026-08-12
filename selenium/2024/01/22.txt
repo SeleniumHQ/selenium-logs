@@ -1,0 +1,86 @@
+[2024-01-22 07:38:12] Deepak: Hello Friends , We are on chart version 0.26.3  - deployed in AWS EKS with isolateComponents : true.  Our test suite has about 1000 tests and runs in 20 parallel . It take about 20 minutes to complete . We are observing following error:, could you please throw some light on this so that my debugging is made easy. Thank you in advance .
+  | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Unable to parse remote response: <html>
+  | <head><title>504 Gateway Time-out</title></head>
+  | <body>
+  | <center><h1>504 Gateway Time-out</h1></center>
+  | </body>
+  | </html>
+  |  
+  | Host info: host: '33688abda02d', ip: '172.17.0.4'
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:126)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:96)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:68)
+  | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:163)
+  | 	at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:51)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:602)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:236)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:163)
+  | 	at com.gartner.automation.web.driver.AbstractDriver.lambda$getDriver$0(AbstractDriver.java:52)
+  | 	at java.base/java.util.Optional.map(Optional.java:260)
+  | 	at com.gartner.automation.web.driver.AbstractDriver.getDriver(AbstractDriver.java:52)
+  | 	at com.gartner.automation.web.driver.Chrome.getDriver(Chrome.java:29)```
+    [2024-01-22 07:45:53] VietND96: Is ingress configured upfront? if yes, can you check https://github.com/SeleniumHQ/docker-selenium/tree/trunk/charts/selenium-grid#ingress-configuration
+    [2024-01-22 08:01:05] Deepak: Here is the ingress :
+      | `ingress resource to access the Grid installation.`
+      |   ingress:
+      |     enabled: true
+      |     nginx: null
+      |     annotations:
+      |       kubernetes.io/ingress.class (http://kubernetes.io/ingress.class): alb
+      |       alb.ingress.kubernetes.io/tags (http://alb.ingress.kubernetes.io/tags): >-
+      |         application=selenium-grid, app_component=selenium-distributor
+      |         region=us-east-1, network_environment=qa,
+      |         waf_policy=custom
+      |       alb.ingress.kubernetes.io/scheme (http://alb.ingress.kubernetes.io/scheme): internal
+      |       alb.ingress.kubernetes.io/certificate-arn (http://alb.ingress.kubernetes.io/certificate-arn): >-
+      |         arn:aws
+      |       alb.ingress.kubernetes.io/load-balancer-attributes (http://alb.ingress.kubernetes.io/load-balancer-attributes): idle_timeout.timeout_seconds=600
+      |     hostname: selenium.aws.com (http://selenium.aws.com)
+      |     path: /
+      |     nameOverride: internal-selenium-shared-ingress
+    [2024-01-22 08:13:33] Deepak: @VietND96 do you see anything wrong in the above config
+    [2024-01-22 08:16:39] VietND96: it looks fine, since the annotations correct alb syntax
+      | can you check is it reflected in LB config, via UI or CLI check? https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html#connection-idle-timeout
+    [2024-01-22 09:53:40] Deepak: sure , i will investigate . Thank you as always @VietND96
+    [2024-01-22 12:12:58] Deepak: it was 600 seconds before, now i set it to 1200 [file: file]
+    [2024-01-22 12:26:26] Deepak: 1200 looks way to high ; any thoughts on this
+    [2024-01-22 12:32:58] VietND96: yes, but the 504 issue still happening?
+    [2024-01-22 12:34:30] Deepak: need to run our regression
+    [2024-01-22 12:34:46] Deepak: but in the set of large tests , do you think 1200 seconds is ok ?
+    [2024-01-22 12:44:47] VietND96: Do you set the `SE_SESSION_REQUEST_TIMEOUT` ? If yes I guess timeout should be aligned with this
+      | value
+    [2024-01-22 13:26:33] Deepak: @VietND96,  as of now we have narrowed down the issue to unscheduled pods as the worker nodes are not coming up . investigating
+    [2024-01-24 08:51:38] Deepak: @VietND96 to close this : This issue got fixed as we fixed the scaling issue of nodes. It was an issue with CNI
+    [2024-01-24 08:51:52] Deepak: Thank you so much now i have another one :slightly_smiling_face:
+[2024-01-22 12:53:34] Ish: Hi All, I’m trying to scale my selenium grid to run 1k concurrent tests. The setup is that of a hub and node only.. I’ve given the hub 2 CPUs and 8Gb memory for that.. Yet on execution of my tests, I face invalid session id little sporadic manner. Any pointer for debugging this? The same node/hub configuration if unchanged works well till 500 concurrent sessions.
+    [2024-01-23 01:55:05] Ish: @diemol reaching out to you again for help/pointers here
+    [2024-01-23 01:55:54] Ish: The setup of the grid is using the helm charts
+    [2024-01-23 05:05:38] VietND96: you mean Hub with that capability resource could not serve well when over 500 concurrent sessions at the same time?
+    [2024-01-23 05:20:11] Ish: Yes, I’m trying to run 1k concurrent sessions
+    [2024-01-23 05:24:41] VietND96: how about the parallel strategy? 1k concurrent will come to Queue at the same time, base on number of Nodes available, for example 500 sessions are picked up by Nodes, and remaining 500 waiting in Queue until new nodes available, then the failure happened around there?
+      | Or 1k sessions are served immediately and some of those failed with sessionId?
+    [2024-01-23 05:53:04] Ish: 1k sessions against 1k node and 1 hub fail at full capacity
+    [2024-01-23 05:58:08] VietND96: Ah, I see https://www.selenium.dev/documentation/grid/configuration/cli_options/#server
+      | --max-threads (default = processors * 3), via ENV var SE_OPTS, append --max-threads to increase more too see how it is
+      | update for Hub component only
+    [2024-01-23 10:54:40] Ish: oh. This is new.. and looks interesting :simple_smile: .. Thanks a lot @VietND96
+    [2024-01-23 10:54:48] Ish: will tweak these values and check..
+[2024-01-22 13:39:48] -> JISS GEORGE replied in thread started 2024-01-19 07:23:48 (see 2024/01/19.txt)
+[2024-01-22 19:58:12] dborin: Howdy -- This is either something really old or really new, and I lean towards really old.  What is `core.crud.Crud`?  I had someone submit a coding challenge and they wrapped their webdriver driver in it.  So after `pip install selenium` you can
+  | ```from core.crud import Crud
+  | 
+  | Crud(self.driver).home().my_page_object_click_on_something()```
+  | I've never seen this before in 15 years of using Selenium and doing GUI testing
+    [2024-01-23 02:57:36] dude-x: This method of writing code is called “fluent style” or builder pattern where you chain commands to do stuff. The idea is that it should kind of read like prose but there are many downsides
+    [2024-01-23 17:22:07] dborin: @dude-x Has this been there forever?  Or is this recent?
+    [2024-01-23 17:22:21] dborin: ...and why can't I find any documentation on it?
+    [2024-01-23 17:22:48] dude-x: This is not core Selenium
+    [2024-01-23 17:23:02] dude-x: I don’t know what is CRUD
+    [2024-01-23 17:25:46] dborin: In a clean pyenv, I tried `import core.crud` and it threw some error about missing Selenium.  So I `pip install selenium` and then tried the import again and it worked,  So something in the selenium package is installing this `core.crud` module
+    [2024-01-23 17:38:25] AutomatedTester: Crud isn’t selenium. Never heard of it tbh
+    [2024-01-23 17:53:18] dborin: Dang...this has to be some legacy thing that just works but nobody cares about.
+    [2024-01-23 17:53:22] dborin: OK, thanks
+[2024-01-22 22:49:48] dborin: Not much going on for a Monday, it would seem
+[2024-01-22 23:06:38] titusfortner: It's a holiday somewhere
+[2024-01-22 23:06:41] titusfortner: Spain at least
+[2024-01-22 23:06:50] titusfortner: not sure where else

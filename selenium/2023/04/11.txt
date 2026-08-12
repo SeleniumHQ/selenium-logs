@@ -1,0 +1,97 @@
+[2023-04-11 07:29:22] Anish: hello
+[2023-04-11 07:29:33] Anish: Can you help me out to setup selenium in my pC
+[2023-04-11 08:22:46] sudheerl: Hi
+[2023-04-11 08:24:18] sudheerl: Small doubt in selenium
+[2023-04-11 08:25:11] sudheerl: Anyone ready to help
+[2023-04-11 08:25:37] sudheerl: List object has no attribute send_keys
+[2023-04-11 08:25:56] sudheerl: How can I have to rectify in the selenium
+    [2023-04-11 09:21:58] Anupam: You can try this - https://stackoverflow.com/questions/29957373/selenium-python-send-key-error-list-object-has-no-attribute selenium python send_key error: list object has no attribute
+[2023-04-11 08:26:14] sudheerl: It's urgent plz help me out
+[2023-04-11 13:17:02] -> Pratyush deshpande replied in thread started 2023-03-31 08:14:09 (see 2023/03/31.txt)
+[2023-04-11 13:20:18] user123: Hello, I just started a selenium grid docker container, but to view the VNC session it is asking for password. I don't remember setting any password while starting the container. What should I do here?
+[2023-04-11 13:25:27] user123: nvm, got it
+[2023-04-11 14:26:59] titusfortner: @Pratyush deshpande you can use the Augmenter to be able to cast to interfaces with browser specific methods with a RemoteWebDriver instance:
+  | ```    WebDriver driver = new Augmenter().augment(driver);```
+  | It takes a look at the driver's capabilities and it adds everything that applies
+    [2023-04-11 14:43:46] Pratyush deshpande: Thank you for the response @titusfortner, Does this mean that if I pass remoteWebDriver instace to Augmenter, it will emulate as ChromeDriver and then I can run CDP after that ?
+    [2023-04-11 14:49:13] titusfortner: you can cast it to the interface you need
+    [2023-04-11 14:49:17] titusfortner: example - https://docs.saucelabs.com/web-apps/automated-testing/selenium/selenium4/#network-conditions Upgrading to Selenium 4 for Sauce Labs Testing | Sauce Labs Documentation
+    [2023-04-11 14:50:50] Pratyush deshpande: Got it, Thank you for your help, much appreciated :+1::smiley:
+    [2023-04-11 14:52:44] titusfortner: you're welcome
+    [2023-04-11 15:43:51] Pratyush deshpande: I get an error on selenium Grid 4.4.0 :
+      | ```org.openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://someip:4444/session/aaf7d9605ae4883d8512b8f9ac9d63bb/se/cdp
+      | Build info: version: '4.7.2', revision: '4d4020c3b7'
+      | System info: os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '11.0.11'
+      | Driver info: driver.version: unknown```
+    [2023-04-11 15:46:33] Pratyush deshpande: I am doing something like this :
+      | commandName is: "Network.setCookie" and
+      | ```map is : Map<String, Object> cookieMap = new HashMap<>();
+      | cookieMap.put("domain", cookieDomain);
+      | cookieMap.put("name", cookieName);
+      | cookieMap.put("value", cookieValue);
+      | cookieMap.put("path", "/");
+      | 
+      | Augmenter augmenter = new Augmenter();
+      |         WebDriver driver = augmenter.augment(getDriver());
+      |         ((ChromeDriver) driver).executeCdpCommand(commandName, cookieMap);```
+    [2023-04-11 15:52:31] titusfortner: Don't cast to ChromeDriver, cast to the interface you need
+    [2023-04-11 15:52:50] titusfortner: ugh, our documentation isn't as good as it should be here
+    [2023-04-11 15:54:07] titusfortner: So, `HasCdp` should work for your code, e.g. https://github.com/titusfortner/selenium-deep-dive/blob/seconf2023_final/src/test/java/com/titusfortner/deep_dive/devtools/DevToolsTest.java#L44
+      | 
+      | Ideally you can use the DevTools class, though, let me try something DevToolsTest.java (https://github.com/titusfortner/selenium-deep-dive/blob/seconf2023_final/src/test/java/com/titusfortner/deep_dive/devtools/DevToolsTest.java )
+    [2023-04-11 15:58:36] titusfortner: Oh yeah, DevTools class constructor for Cookie is a bit... much
+      | ```    public Cookie(String name, String value, String domain, String path, Number expires, Integer size, Boolean httpOnly, Boolean secure, Boolean session, Optional<CookieSameSite> sameSite, CookiePriority priority, Boolean sameParty, CookieSourceScheme sourceScheme, Integer sourcePort, Optional<String> partitionKey, Optional<Boolean> partitionKeyOpaque) ```
+    [2023-04-11 15:58:49] titusfortner: better off with the Map
+    [2023-04-11 15:58:56] titusfortner: and (HasCdp)
+    [2023-04-11 16:00:53] Pratyush deshpande: Yeah exactly, i was trying with constructor before but it was a headache compared to executeCDP command with a simple map, i will try with casting to interface HasCdp.
+      | 
+      | And, also better would be to update the selenium Docs
+    [2023-04-11 16:02:02] titusfortner: yup, unfortunately it's very complicated
+    [2023-04-11 16:03:42] titusfortner: Oh, you still have to create the session:
+      | ```        devTools = ((HasDevTools) driver).getDevTools();
+      |         devTools.createSession();```
+    [2023-04-11 16:06:01] titusfortner: Like, there are 4 things, and Remote complicates them:
+      | 1. `hasCdp` - very flexible, not static, mostly chrome only
+      | 2. `HasDevTools` - static methods/constructors, less flexible, chrome only
+      | 3. DevTools API - different interfaces for different features, handles devtools sessions for you; currently mostly chrome-only, but theoretically can be used with new webdriver-bidi spec (but maybe not?)
+      | 4. WebDriver-BiDi - the new cross-browser spec compliant implementation
+    [2023-04-12 14:48:56] Pratyush deshpande: @titusfortner I did this today but unfortunately its the same error that Connection Failed. Since I use Selenide maybe @Andrei Solntsev know if this is implemented /works with Selenide or not, because I am using selenide to get the driver and then I saw https://github.com/selenide/selenide/issues/1157 #1157 Integrate Selenide with CDP
+[2023-04-11 14:27:42] titusfortner: One trick for setting cookies on a domain is to use the 404 page. Usually that one is static and doesn't auto-redirect you
+  + :eyes: Pratyush deshpande
+[2023-04-11 14:57:30] mae: question: Is there a little error on the actual selenium documentation 4.8.3?  the examples use 'navigate' e.g. driver.navigate("file:///race_condition.html") => I think we have to use something like 'driver.get(....)
+[2023-04-11 15:06:32] smatSelenium01: Hello anyone know how to connect Selenium C# to SQL server management studio?
+    [2023-04-12 03:57:19] JessicaWik: Refer to Microsoft documentation for .NET and SQL database connections
+[2023-04-11 15:18:53] titusfortner: @mai what is the link to that documentation
+[2023-04-11 15:19:13] titusfortner: `navigate().to()` and `get()` do the same thing
+[2023-04-11 16:20:52] mrdiskodave: Helllo! :) From reading the docs I think we.find_elements(By.CSS_XPATH, "//tr") and we.find_elements(By.CSS_SELECTOR, "tr") should do exactly the same but they do not. How do I get the XPATH effect using CSS_SELECTOR?
+  + :eyes: Nikolay Borisenko
+[2023-04-11 16:21:14] titusfortner: `CSS_XPATH` is not a thing
+[2023-04-11 16:21:22] titusfortner: `XPATH` or `CSS_SELECTOR`
+[2023-04-11 16:21:53] simonstewart: Your XPath searched the entire document (`//` at the beginning says that), whereas the css selector only searched the element and its subtree
+[2023-04-11 16:21:53] mrdiskodave: Sorry, I knew that and typed my question incorrectly *facepalm*. Let me try again ...
+[2023-04-11 16:23:29] Nikolay Borisenko: I also was surprised... when figured this behavior out
+[2023-04-11 16:23:50] mrdiskodave: I think we.find_elements(By.XPATH, "//tr") and we.find_elements(By.CSS_SELECTOR, "tr") should do exactly the same but they do not. How do I get the XPATH effect using CSS_SELECTOR?
+[2023-04-11 16:24:15] Nikolay Borisenko: use `.//tr`
+[2023-04-11 16:24:47] mrdiskodave: I thought the XPATH was anchor at the top of the document by default and you needed a prefix (//?) to make it only search inside the given WebElement.
+[2023-04-11 16:25:47] luke: they both anchor from "wherever you are" dependent on how you search
+[2023-04-11 16:27:23] jimevans: mrdiskodave: Let me ask a clarifying question. You're doing `find_elements` from an element source, right?
+[2023-04-11 16:27:58] mrdiskodave: Yes, from a sub element. And I want to search only inside that sub element.
+[2023-04-11 16:28:34] jimevans: Then `element.find_elements(By.CSS_SELECTOR, "tr")` should do the trick.
+[2023-04-11 16:29:49] jimevans: From the element, `element.find_elements(By.XPATH, "//tr")` will search from the top of the document, whereas `element.find_elements(By.XPATH, ".//tr")` (note the preceding period in the XPath) will search within the context element.
+[2023-04-11 16:30:07] titusfortner: in general prefer CSS, it is easier to get into trouble with XPATH, and CSS does most of the things XPATH does
+[2023-04-11 16:30:08] jimevans: CSS selectors do not require the `.` to scope the search.
+[2023-04-11 16:30:23] mrdiskodave: Ahh - right - thank you!
+[2023-04-11 16:31:04] mrdiskodave: Yes, I'm trying to change this XPATH to a CSS_SELECTOR for that reason!
+[2023-04-11 16:32:01] mrdiskodave: So, right now, I'm depending on the XPATH escaping from the webelement that I think I'm searching inside.
+[2023-04-11 16:32:27] mrdiskodave: because it is  //tr rather than .//tr
+[2023-04-11 16:33:23] mrdiskodave: an XPATH .//tr would be equivalent to a CSS_SELECTOR tr
+[2023-04-11 16:33:33] jimevans: Within an element, yes.
+[2023-04-11 16:34:04] jimevans: Or, more formally, using an element as the node to search within, yes.
+[2023-04-11 16:36:31] mrdiskodave: Okay - so I've got behaviour I was not expecting from this XPATH which is actually the behaviour that I need to fix a bug. Great:)
+[2023-04-11 16:36:32] mrdiskodave: Back to the drawing board.
+[2023-04-11 16:36:33] mrdiskodave: Thank you!
+[2023-04-11 16:37:22] jimevans: No worries. You should be able to just do `driver.find_elements(By.CSS_SELECTOR, "tr")` to do the search from the top-level document.
+[2023-04-11 16:37:50] jimevans: That would be the equivalent, using your driver instance, instead of the element instance from which to call `find_elements`.
+[2023-04-11 16:38:02] kaveh: hi to every one. i have problem and its ERR_HTTP2_PROTOCOL_ERROR when want to get url in selenium. any idea whats happening?
+[2023-04-11 17:20:29] mrdiskodave: Thanks again. See you later *waves*
+[2023-04-11 19:57:41] Nikolay Borisenko: interesting why `http2` , I thought selenium is on `http1`

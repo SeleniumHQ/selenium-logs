@@ -1,0 +1,98 @@
+[2026-04-14 10:17:13] elgatov: new boss wants me to swap selenium for playwright [file: file]
+[2026-04-14 10:32:37] simonstewart: Any particular reason?
+[2026-04-14 12:04:54] elgatov: we were bought out and other groups in the new company migrated from other products to playwright, so basically standardization
+[2026-04-14 12:05:00] elgatov: also IA
+[2026-04-14 12:05:41] elgatov: but if i have to bet i would say that playwright seems like a toy tool compared to selenium made for people that really don't want to understand what they are doing
+[2026-04-14 12:06:24] elgatov: and that seems right up their alley
+[2026-04-14 12:10:05] elgatov: the whole thing sucks, there is no direct path from `SlowLoadableComponent` to a similar class and css locators are not first class for some reason
+[2026-04-14 12:42:46] simonstewart: `SlowLoadableComponent`? But you never need to do manual waiting with playwright :trollface:
+[2026-04-14 12:44:14] simonstewart: To be fair to playwright, it looks like it does support css locators: https://playwright.dev/docs/other-locators#css-locator
+[2026-04-14 13:18:48] elgatov: yes they support them but tell you to use other like datatestid and some other stuff that really it doesn't seem so prevalent out there
+[2026-04-14 13:20:03] elgatov: also yes, the problem is that because they do not support `SlowLoadableComponent`  half my framework will not work
+[2026-04-14 13:28:50] MichaelMintz: @elgatov What if you could migrate to Playwright while keeping all your original Selenium code intact? I created such a solution for people in your case:
+  | 
+  | ```"""Hybrid TestCase Example. Uses Selenium, Playwright, and SeleniumBase."""
+  | from playwright.sync_api import sync_playwright, expect
+  | from selenium.webdriver.common.by (http://selenium.webdriver.common.by) import By
+  | from selenium.webdriver.support import expected_conditions as EC
+  | from selenium.webdriver.support.ui import WebDriverWait
+  | from seleniumbase import BaseCase
+  | BaseCase.main(__name__, __file__, "--uc")
+  | 
+  | 
+  | class HybridTestCase(BaseCase):
+  |     def test_add_item_to_cart(self):
+  |         self.activate_cdp_mode()
+  |         self.reconnect()  # Reconnects WebDriver to use Selenium
+  |         driver = self.driver  # Selenium API
+  |         endpoint_url = self.cdp.get_endpoint_url()
+  |         with sync_playwright() as p:
+  |             browser = p.chromium.connect_over_cdp(endpoint_url)
+  |             page = browser.contexts[0].pages[0]  # Playwright API
+  | 
+  |             # This section uses Selenium
+  |             driver.get("https://www.saucedemo.com")
+  |             by_css = By.CSS_SELECTOR  # "css selector"
+  |             element = driver.find_element(by_css, "#user-name")
+  |             element.send_keys("standard_user")
+  |             element = driver.find_element(by_css, "#password")
+  |             element.send_keys("secret_sauce")
+  |             element.submit()
+  |             driver.find_element(by_css, "div.inventory_list")
+  |             element = driver.find_element(by_css, "span.title")
+  |             self.assertEqual(element.text, "Products")
+  | 
+  |             # This section uses Playwright
+  |             page.click('button[name*="backpack"]')
+  |             page.click("#shopping_cart_container a")
+  |             expect(page.locator("span.title")).to_have_text("Your Cart")
+  |             expect(page.locator("div.cart_item")).to_contain_text("Backpack")
+  | 
+  |             # This section uses SeleniumBase
+  |             self.click("#remove-sauce-labs-backpack")
+  |             self.assert_element_not_visible("div.cart_item")
+  | 
+  |             # This section uses Selenium
+  |             driver.find_element(by_css, "#react-burger-menu-btn").click()
+  |             element = WebDriverWait(driver, 10).until(
+  |                 EC.element_to_be_clickable((by_css, "a#logout_sidebar_link"))
+  |             )
+  |             element.click()
+  |             driver.find_element(by_css, "input#login-button")```
+[2026-04-14 13:31:21] elgatov: that seems interesting
+[2026-04-14 13:33:11] MichaelMintz: In the same test and same browser session, you can use both Selenium and Playwright together. You don't have to change your old Selenium code, and you can still satisfy the requirement of using Playwright.
+    [2026-04-16 16:34:05] Mike V: So if I have a code change I'm modifying two code bases ?
+    [2026-04-16 16:36:14] MichaelMintz: Just the one that was impacted by the code change
+[2026-04-14 13:33:47] simonstewart: An implementation of the WebDriver APIs backed by Playwright? Sounds familiar (https://www.selenium.dev/documentation/legacy/selenium_2/emulation/) :slightly_smiling_face: Backing Selenium with WebDriver
+[2026-04-14 13:36:46] MichaelMintz: @simonstewart Yeah, just like that when Selenium and WebDriver could be used together, now you can use Selenium WebDriver and Playwright together, via `connect_over_cdp()`.
+[2026-04-14 13:37:03] simonstewart: I think webdriver.io (http://webdriver.io) offers something similar too
+[2026-04-14 13:41:05] MichaelMintz: If they do, there's no mention of it anywhere on their site. [file: file]
+[2026-04-14 13:47:00] MichaelMintz: I'm going to create a YouTube video that explains how people can use Selenium WebDriver and Playwright together to basically satisfy the requirement of migrating to Playwright while still being able to keep all your existing Selenium code.
+[2026-04-14 13:53:09] simonstewart: That won't be very helpful for the Open Web as it'll encourage people to move to playwright.
+[2026-04-14 13:53:39] simonstewart: Might be better to encourage people to use the version of playwright based off WebDriver BiDi, and then show how you can use the open protocol with both frameworks
+  + :white_check_mark: MichaelMintz, jimevans, Omar Ortega
+  + :bulb: Pallavi, Omar Ortega, Kostas
+  + :heart: Omar Ortega
+[2026-04-14 13:56:49] p0deje: Anecdotally, I’ve seen company who is already on Playwright and now face the remote execution / scaling topic and are thinking about adding Selenium Grid into the picture
+    [2026-04-14 14:01:22] diemol: I am seeing that too. Most people are dissatisfied with their CI pipelines and need additional infrastructure. Also not having visibility across executions.
+    [2026-04-14 15:02:01] Pallavi: yup.. i believe its used .. there was information on playwright website i read sometime back.. which said that how one can use selenium grid with playwright but thats experimental.. because if selenium removes support.. this might not work.. i guess i read that in there help docs...
+    [2026-04-14 15:03:06] p0deje: “if selenium removes support” is a way of putting it :slightly_smiling_face:
+      + :slightly_smiling_face: Pallavi
+    [2026-04-14 18:06:15] VietND96: Even in Docker Selenium Grid, long time ago, I wrote a regression check for Playwright to connect to Grid, it is still passing, so we still support :joy:
+      | https://github.com/SeleniumHQ/docker-selenium/actions/runs/24327499289/job/71031870599
+      + :slightly_smiling_face: Pallavi
+    [2026-04-15 05:23:03] Ish: I can confirm this trend. Folks within my org are going crazy over playwright and pushing for adoption till they reach the scaling limit. 
+      | 
+      | Then they're left with no choice but to combine it with the Selenium Grid setup that we have.
+      + :+1::skin-tone-2: Pallavi
+    [2026-04-15 06:21:00] Pallavi: i agree "if selenium removes support" ... well.. :slightly_smiling_face:  .. i think community would be helped with better understanding about this.. i once asked simon how was is it even possible... he then helped me understand.. it was a good discussion.. long back...
+    [2026-04-19 06:27:45] Karanjeet Ahluwalia: what exactly is the scaling limit @Ish? because my company is asking me to use playwright as well
+    [2026-04-20 09:26:33] Ish: @Karanjeet Ahluwalia - Given the scale at which we were running the suites. We were getting limited by the resources of the VM assigned to execute the tests. The tests were executing slow. To mitigate this we moved the execution to the Selenium grid.
+    [2026-04-20 09:34:32] diemol: What was the turning point when you realized you needed Selenium Grid? How many tests were you running in CI with Playwright?
+    [2026-04-20 09:51:33] Ish: @diemol we've always been a selenium shop so had a grid setup since day 1 in our automation strategy. Playwright has been the new kid in the block where some people are pushing very hard for adoption. For selenium we're running close to 1.2k tests… For Playwright it's still new so close to 200-300 tests.
+      + :thankyou: diemol, Kostas
+    [2026-04-21 04:11:48] Karanjeet Ahluwalia: Thanks. we also have close 2k tests running on selenium grid. Expectation is to run multiple test files in parallel (like selenium) in playwright as well
+[2026-04-14 15:00:33] Pallavi: a talk was there in 2024 selenium conf.. about combining these tools - https://youtu.be/Mn7pP_jHJEE?si=g4byZXMkg7gdmv6B  .. Playwrightium: Playwright Java with Selenide/Selenium by Serhii Bryt #SeleniumConf 2024
+  + :+1: MichaelMintz, Andrei Solntsev, Oleksiy Kalinichenko
+[2026-04-14 15:17:26] MichaelMintz: Nice! Looks like that's not an original idea then, but I'll try to put a Python spin on that combination.
+  + :bulb: Pallavi, Oleksiy Kalinichenko

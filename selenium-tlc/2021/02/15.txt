@@ -1,0 +1,494 @@
+[2021-02-15 09:16:45] simonstewart: Just leave it out
+[2021-02-15 09:16:54] simonstewart: For Safari, it's unambiguous
+[2021-02-15 09:17:49] simonstewart: Alright then. Last thing on my list is why the EndToEndTest takes a gargantuan length of time to run
+[2021-02-15 09:21:14] AutomatedTester: has the `Options` stuff landed?
+[2021-02-15 09:21:53] simonstewart: At the weekend
+[2021-02-15 09:22:01] AutomatedTester: :heart:
+[2021-02-15 09:22:15] simonstewart: The `EndToEndTest` should be faster than this, looking at the timeouts configured.
+[2021-02-15 09:23:03] simonstewart: https://github.com/SeleniumHQ/selenium/commit/389b2485b281751417ef9b7f34bed61cf2153a5f
+[2021-02-15 09:23:16] simonstewart: If that doesn't cause issues, I don't know what will
+[2021-02-15 09:23:39] simonstewart: Mainly, `FirefoxOptions` never sets `firefox_binary` now. It uses the `moz:firefoxOptions.binary` field instead
+[2021-02-15 09:24:04] AutomatedTester: awesome
+[2021-02-15 09:24:16] AutomatedTester: I can't wait for Se4 stable
+[2021-02-15 09:24:25] AutomatedTester: I am going to delete a metric ton of code
+[2021-02-15 09:24:31] simonstewart: Why not now?
+[2021-02-15 09:24:59] AutomatedTester: because it will break the "it should work as a drop in"
+[2021-02-15 09:25:19] AutomatedTester: I didn't get deprecation warnings in before the last 3.* release
+[2021-02-15 09:25:26] AutomatedTester: because Mozilla
+[2021-02-15 09:26:14] simonstewart: I guess everything you want to delete is marked as deprecated?
+[2021-02-15 09:26:25] AutomatedTester: of course
+[2021-02-15 09:28:15] diemol: I wrote a couple of tests for the UI with `jest` and `testing-library`, and you can do so much without opening a browser
+  | the tooling is quite good
+[2021-02-15 09:29:08] simonstewart: Small tests are the best tests
+[2021-02-15 09:31:49] AutomatedTester: "we've patched selenium and it's not working as intended... please fix our patched version" https://github.com/SeleniumHQ/selenium/issues/9176 #9176 SOCKS5 authentication not working
+[2021-02-15 09:33:40] diemol: I know, I read it and…
+[2021-02-15 09:40:10] simonstewart: Hmmm...
+  | ```// This will not wait indefinitely due to request timeout handled by the LocalDistributor.```
+[2021-02-15 09:41:54] simonstewart: I think I understand the reason why the `EndToEndTest` is taking so long
+[2021-02-15 09:43:04] simonstewart: The test itself spins up a node, starts a new session, and uses all the slots available. It then tries to create a new session and expects that to time out before it closes the session that maxed out the session count.
+[2021-02-15 09:44:01] simonstewart: But the `LocalDistributor` is responsible for timeouts on the queue according to that comment above
+[2021-02-15 09:44:28] simonstewart: Which is fine, but the `LocalDistributor` only polls the queue once there's capacity (https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L154) java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java:154
+[2021-02-15 09:44:56] simonstewart: So the timeout for the new session creation is not the timeout for the queue, but the timeout for the response for a command
+[2021-02-15 09:45:09] simonstewart: Which is considerably longer than the 5s I have for the queue :slightly_smiling_face:
+[2021-02-15 09:45:45] simonstewart: I'm not entirely sure why the queue doesn't maintain the timeout and obey that
+[2021-02-15 09:45:56] simonstewart: @Puja Jagani or @diemol any ideas?
+[2021-02-15 09:46:25] diemol: I think that comment is not valid anymore
+[2021-02-15 09:46:43] simonstewart: Where's the timeout being respected? I can't actually figure that out....
+[2021-02-15 09:47:13] diemol: the queue sends the event through the bus, and then the `LocalDistributor` queries its local queue every second
+[2021-02-15 09:47:19] simonstewart: Right
+[2021-02-15 09:47:30] simonstewart: But the queue is only polled when the distributor has capacity
+[2021-02-15 09:47:41] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L154
+[2021-02-15 09:47:57] simonstewart: So it'll never timeout a session in the queue if the grid is fully loaded
+[2021-02-15 09:47:59] diemol: ah ok, I see what you mean
+[2021-02-15 09:48:29] diemol: that is true
+  | the only point where the timeout is checked is when a sessions request will be retried
+[2021-02-15 09:49:11] simonstewart: Right.
+[2021-02-15 10:12:02] AutomatedTester: I'm the only one from my team today
+[2021-02-15 10:12:36] simonstewart: No problem
+[2021-02-15 10:14:29] AutomatedTester: I wish there were "saved replies" per organisation on Github
+[2021-02-15 10:14:51] simonstewart: "Not my monkey, not my problem" is not a helpful reply
+[2021-02-15 10:15:41] AutomatedTester: I want a default reply between us all for sending people to other groups for bugs
+[2021-02-15 10:16:00] AutomatedTester: e.g. THis is a safari driver issue, please raise it [here]
+[2021-02-15 10:16:00] simonstewart: "Not my monkey, not my problem"?
+[2021-02-15 10:16:14] simonstewart: Some kind of bot for GitHub?
+[2021-02-15 10:16:29] AutomatedTester: no, we have a bot, this is when a human is needed
+[2021-02-15 10:16:34] AutomatedTester: or we could have a bot I guess
+[2021-02-15 10:16:53] simonstewart: Hahaha
+[2021-02-15 10:17:02] simonstewart: It doesn't need to be rude
+[2021-02-15 10:17:42] AutomatedTester: `if (label===redirect-*) { //message with browser vendor version reply and close bug}`
+[2021-02-15 10:17:59] AutomatedTester: I don't want rude, I just want standard
+[2021-02-15 10:18:16] AutomatedTester: [file: file]
+[2021-02-15 10:18:36] simonstewart: Always need a new standard
+[2021-02-15 10:19:55] AutomatedTester: I started writing a Rust Selenium Server on Saturday and then felt like I was trying to boil the ocean while solidifying my Rust knowledge
+[2021-02-15 10:20:07] AutomatedTester: so started on a Selenium binding
+[2021-02-15 10:20:15] AutomatedTester: that I can pull into the server
+[2021-02-15 10:24:19] simonstewart: Doesn't the geckodriver contain a lot of what we need for a rust server?
+[2021-02-15 10:25:57] AutomatedTester: for a standalone...
+[2021-02-15 10:25:57] AutomatedTester: and I could fork it
+[2021-02-15 10:25:59] AutomatedTester: I was doing it more to solidify my Rust knowledge
+[2021-02-15 10:31:42] barancev: I have a dream to implement selenium grid as a composition of existing k8s services, like traefic for router, redis for sessions, consul for distributor, and single-browser nodes that run a driver service as a server
+[2021-02-15 10:33:53] AutomatedTester: I hear monoliths are the future
+[2021-02-15 10:34:02] AutomatedTester: People are so over microservices
+[2021-02-15 10:34:51] AutomatedTester: </sarcasm>
+[2021-02-15 10:34:58] barancev: evolution likes spiral movement
+[2021-02-15 10:35:21] AutomatedTester: and spike proteins...
+  + :smirk: dude-x
+[2021-02-15 10:45:47] simonstewart: That'd be a fun exercise
+[2021-02-15 10:46:09] simonstewart: The nice thing is that with the new design, you could replace components one at a time
+[2021-02-15 10:46:54] diemol: I’d be curious to see who actually uses the Grid fully distributed
+[2021-02-15 10:47:01] simonstewart: So am I
+[2021-02-15 10:47:09] simonstewart: It'll take a while for people to get there
+[2021-02-15 10:47:24] simonstewart: And we really need an auto-scalar somewhere in the mix
+[2021-02-15 10:47:43] diemol: I’d be cool to add some anonymised metrics to it
+[2021-02-15 10:48:16] AutomatedTester: I want metrics
+[2021-02-15 10:48:21] simonstewart: So, I think we need something like `Either<? extends Exception, Session> addLast(NewSessionPayload)` on the queue, right?
+[2021-02-15 10:48:51] simonstewart: How will we do that without impacting privacy, avoiding gathering PII, or causing problems with people's test runs?
+[2021-02-15 10:49:03] AutomatedTester: Yes...
+[2021-02-15 10:49:46] AutomatedTester: I think a counter based telemetry system might solve that problem
+[2021-02-15 10:50:10] AutomatedTester: it might also not be useful...
+[2021-02-15 10:50:32] simonstewart: Indeed.
+[2021-02-15 10:50:35] AutomatedTester: it's something that is constantly in the back of my mind
+[2021-02-15 10:51:15] simonstewart: I suspect that if we provided recipes for AWS, Azure, and GCP folks would use the distributed grid more
+[2021-02-15 10:51:29] simonstewart: I really want to have a node that delegates to Sauce and BS
+[2021-02-15 10:51:40] simonstewart: I wrote one ages ago as demo code and threw it away
+[2021-02-15 10:52:33] AutomatedTester: I have a test that it needs to pass "would google send the metrics?" and that requires making sure it's fully privacy covered
+[2021-02-15 10:52:56] AutomatedTester: and every solution fails in one way or another...
+[2021-02-15 10:55:11] diemol: we could add something ready to use to the GCP marketplace and AWS too
+[2021-02-15 10:55:18] simonstewart: Aye
+[2021-02-15 10:55:47] barancev: @simonstewart btw, what's the preferred order of `Either` parts? I tend to pass `Exception` to the right
+[2021-02-15 10:55:57] diemol: But I do not want to end up giving support to “how do I configure my AWS account”
+[2021-02-15 10:56:08] simonstewart: It's right biased, so put the "good" value on the right
+[2021-02-15 10:56:17] barancev: ok
+[2021-02-15 10:56:25] diemol: Also, I believe we would need to talk to SFC, because we need to have accounts in AWS and GCP to test stuff, right?
+[2021-02-15 10:57:54] diemol: about the queue, Grid 3 had the same issue with the queue timeout
+[2021-02-15 10:58:13] diemol: it was only checked when the request was being retried
+[2021-02-15 10:59:29] diemol: in real life, I am not sure how many people will bump into the issue
+  | I think it is ok like that for beta 1, but we should think how to improve it for the next beta
+[2021-02-15 11:00:09] simonstewart: I think I agree it's probably okay for beta 1
+[2021-02-15 11:00:17] simonstewart: @barancev what do you think?
+[2021-02-15 11:01:40] barancev: +1
+[2021-02-15 11:02:57] simonstewart: @diemol did you have any more changes to land to the UI?
+[2021-02-15 11:03:06] barancev: I want to go to beta asap because I know we have a lot of bugs yet, and when we announce beta people will download and try selenium more actively and report issues
+[2021-02-15 11:03:12] simonstewart: Agreed
+[2021-02-15 11:03:31] simonstewart: I'm still leaning to reworking the session queue
+[2021-02-15 11:03:36] simonstewart: But I guess that can wait
+[2021-02-15 11:03:44] simonstewart: Though, you know, it's not ideal
+[2021-02-15 11:04:03] diemol: no, I just landed a fix that orders the slots in the node always in the same way
+  | apart from that, I am just writing a few more jest tests
+  | so nothing else
+[2021-02-15 11:06:02] simonstewart: Running small and medium tests locally
+[2021-02-15 11:07:17] simonstewart: Then I'll check that the list of targets to publish is correct
+[2021-02-15 11:11:31] diemol: for beta 2 we could add dark mode :slightly_smiling_face:
+[2021-02-15 11:12:27] simonstewart: Especially if it detects the current system setting, that would be lovely
+[2021-02-15 11:14:17] simonstewart: Tagged: https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-beta-1
+[2021-02-15 11:18:50] simonstewart: Starting the release engine
+[2021-02-15 11:21:46] AutomatedTester: I'm going to do it after lunch :slightly_smiling_face:
+[2021-02-15 11:22:00] AutomatedTester: I will do a special twitch session for it
+[2021-02-15 11:27:05] simonstewart: I should really just write a script that bazel can run to do the publishing
+[2021-02-15 11:27:28] AutomatedTester: I need to remember how I did the last one...
+[2021-02-15 11:27:54] AutomatedTester: thanks to `fzf` I found it quickly
+[2021-02-15 11:28:01] AutomatedTester: I love `fzf`
+[2021-02-15 11:28:51] simonstewart: Someone else I know loves it to pieces
+[2021-02-15 11:30:03] AutomatedTester: A Mozilla colleague introduced it to how we do `try` builds
+[2021-02-15 11:30:09] AutomatedTester: it was revolutionary
+[2021-02-15 11:31:52] barancev: btw, we use really old script `publish_release.py` to upload files to google cloud, it needs some modernization
+[2021-02-15 11:32:26] simonstewart: Agreed
+[2021-02-15 11:33:14] simonstewart: Every time I do a release on a new machine there's endless tinkering to make it work
+[2021-02-15 11:33:26] barancev: namely, it sets invalid content type (or, it does not set any and google cloud can't detect and set valid content type)
+[2021-02-15 11:35:51] simonstewart: Maven almost done
+[2021-02-15 11:37:09] simonstewart: Releasing the repo now
+[2021-02-15 11:37:23] simonstewart: Uploading to google storage too
+[2021-02-15 11:38:11] simonstewart: Now to gather the list of people who contributed since alpha 7 and thank them on twitter
+[2021-02-15 11:38:14] simonstewart: Java released
+[2021-02-15 11:40:17] simonstewart: ```git shortlog -sn  selenium-4.0.0-alpha-7...selenium-4.0.0-beta-1 java
+  |    182  Alexei Barantsev
+  |    111  Simon Stewart
+  |     98  Diego Molina
+  |     26  Puja Jagani
+  |      2  Alberto Scotto
+  |      2  Rajendra kadam
+  |      1  Jörg Sautter
+  |      1  Iaroslav Naidon
+  |      1  Chirag Jayswal
+  |      1  Ish Abbi```
+[2021-02-15 11:40:25] simonstewart: This'll be easier than last time :slightly_smiling_face:
+[2021-02-15 11:40:36] simonstewart: @barancev takes the lead in commits :slightly_smiling_face:
+[2021-02-15 11:41:13] simonstewart: @AutomatedTester your tweet doesn't say what time you'll be doing the stream
+[2021-02-15 11:41:20] simonstewart: It'd be nice to have a time and a timezone....
+[2021-02-15 11:41:38] AutomatedTester: purposefully I am afraid
+[2021-02-15 11:41:50] AutomatedTester: I need to try sort things to do that
+[2021-02-15 11:41:56] simonstewart: Can you give us a 30 minute heads-up?
+[2021-02-15 11:41:57] AutomatedTester: which I am currently doing
+[2021-02-15 11:42:00] AutomatedTester: yes!
+[2021-02-15 11:42:04] simonstewart: Thanks :slightly_smiling_face:
+[2021-02-15 11:42:40] AutomatedTester: I am aiming for after 1pm GMT
+[2021-02-15 11:42:45] simonstewart: kk
+[2021-02-15 11:52:02] diemol: we should tweet too
+[2021-02-15 11:52:10] simonstewart: I'm writing a thread now
+[2021-02-15 11:52:21] simonstewart: This is @Puja Jagani, right? https://twitter.com/pujagani Puja Jagani (@pujagani) | Twitter
+[2021-02-15 11:52:43] diemol: I will retweet from the SeleniumHQ account
+[2021-02-15 11:52:47] simonstewart: Thank you
+[2021-02-15 11:52:47] diemol: yes, that is Puja
+[2021-02-15 11:54:11] simonstewart: Just looking up Twitter handles for the remaining five folks on that list of contributors
+[2021-02-15 12:02:08] simonstewart: AGRH!
+[2021-02-15 12:02:13] simonstewart: I hate the twitter UI
+[2021-02-15 12:04:56] simonstewart: Just finished everything, and missed the click target by a couple of pixels. It has just disposed of my tweet thread
+[2021-02-15 12:05:33] diemol: doing things in modals is not the best UI experience
+[2021-02-15 12:06:00] simonstewart: I'm so pissed off
+[2021-02-15 12:06:10] simonstewart: Let's do this in stages
+[2021-02-15 12:09:43] diemol: @AutomatedTester you are not muted
+[2021-02-15 12:10:00] AutomatedTester: what?
+[2021-02-15 12:10:22] diemol: lol, I thought you were live, I am just watching a recording
+[2021-02-15 12:10:25] diemol: :rolling_on_the_floor_laughing:
+[2021-02-15 12:10:57] simonstewart: I'm still adding to it, but here's the start of the (new) thread: https://twitter.com/shs96c/status/1361286692234231811 We missed Chinese New Year by a few days, but I'm happy to announce that we've just shipped #selenium4 beta 1!
+  | 
+  | If you've been waiting for the update from Se3, this should be a drop-in update, so please try the upgrade and let us know of any issues!
+  | 
+  | And once you've done that….
+[2021-02-15 12:10:57] AutomatedTester: @diemol I think that's enough computer for you today
+[2021-02-15 12:11:42] diemol: I feel like one ex-girlfriend, who usually said “oh, they scored another goal really quickly” while watching the replay
+[2021-02-15 12:20:21] anonymous_hans: Congrats folks to the 1st beta release :tada:
+  + :pray: diemol
+  + :tada: Bongosway, dude-x
+[2021-02-15 12:30:34] simonstewart: Thank you @anonymous_hans!
+[2021-02-15 12:36:44] simonstewart: Time for a cup of tea.
+[2021-02-15 12:48:35] barancev: maven central is ready: https://repo1.maven.org/maven2/org/seleniumhq/selenium/selenium-java/4.0.0-beta-1/
+[2021-02-15 12:53:00] simonstewart: Bam!
+[2021-02-15 12:53:35] simonstewart: For the next release, I'm updating our `pom.xml`
+[2021-02-15 12:54:40] barancev: btw, let's talk about POM
+[2021-02-15 12:55:45] barancev: `selenium-java` artifact has empty jar files. we should change the type of this artifact to `pom` and publish pom only
+[2021-02-15 12:56:07] barancev: is this supported by the bazel plugin we use?
+[2021-02-15 12:56:16] simonstewart: Not yet
+[2021-02-15 12:56:48] simonstewart: I'd have to find enough time to hack on that feature in `rules_jvm_external`
+[2021-02-15 12:57:11] barancev: I see how to change the pom template, but don't understand how to avoid jar file generation
+[2021-02-15 12:57:19] simonstewart: But the logic would be something like "if there are no dependencies that aren't themselves publishable, just publish a pom"
+[2021-02-15 12:57:41] simonstewart: You'd need to do the work in `rules_jvm_external`
+[2021-02-15 12:57:53] AutomatedTester: @simonstewart https://twitter.com/automatedtester/status/1361298535858241537?s=21 (https://twitter.com/automatedtester/status/1361298535858241537?s=21) I’m going to be doing this at 1:30pm GMT if you want to join!
+  | 
+  | Come ask questions about the latest release!! #selenium https://twitter.com/automatedtester/status/1361275532327981056 Hey #Selenium folks! We're doing a Beta release today and I am going to do a special Twitch Session! Come join me!
+  | 
+  | https://www.twitch.tv/automatedtester
+  | 
+  | Make sure to follow so you can get notified!
+  + :+1: simonstewart, diemol
+  + :pray: simonstewart
+[2021-02-15 12:58:57] barancev: @simonstewart I'd suggest a more simple logic: if there is `type: pom` option then generate and publish POM only
+[2021-02-15 12:59:32] simonstewart: I think that'd make it easier to screw up exports.
+[2021-02-15 13:00:07] barancev: it would be nice to publish a BOM too
+[2021-02-15 13:00:23] simonstewart: Now, _there's_ a challenge.
+[2021-02-15 13:01:00] simonstewart: If I had the time, there are so many things I'd do in `rules_jvm_external`
+[2021-02-15 13:01:21] simonstewart: One of those is to use gradle's resolver instead of coursier, which would solve a pile of issues that are open
+[2021-02-15 13:01:30] simonstewart: And then tidy up the pushing of artifacts
+[2021-02-15 13:02:02] simonstewart: And then do the final steps of closing and pushing the repo when we publish, so I don't need to touch the Sonatype UI at all when doing a release
+[2021-02-15 13:45:25] simonstewart: Aren’t the python builds stamped?
+[2021-02-15 13:45:34] simonstewart: `—stamp`
+[2021-02-15 13:45:52] simonstewart: Which gets the git hash and stuff into the build.
+[2021-02-15 13:46:28] simonstewart: @AutomatedTester ^^
+[2021-02-15 13:47:09] AutomatedTester: I didn't know I could do that
+[2021-02-15 13:47:14] AutomatedTester: we can add it
+[2021-02-15 13:47:24] simonstewart: Next release!
+[2021-02-15 13:47:34] simonstewart: I can show you the incantations required.
+[2021-02-15 13:53:03] simonstewart: Same for any other language too :slightly_smiling_face:
+[2021-02-15 13:53:09] titusfortner: I always feel good when I get everything working in Firefox and Chrome, but then I spend way more time than I should trying to track down random things in Safari & Edge. Somehow my Selenium code was crashing Edge yesterday such that it could not be started up again manually without restarting the computer...
+[2021-02-15 13:53:26] simonstewart: That's an impressive failure
+[2021-02-15 13:53:28] titusfortner: and Safari is... all kinds of one offs
+[2021-02-15 13:53:44] simonstewart: You know that we know people who could look at bugs, right?
+[2021-02-15 13:53:46] simonstewart: :slightly_smiling_face:
+[2021-02-15 13:55:00] titusfortner: Some of them are bugs and some of them are just... Safari wants to wait a second before I try to restart. Or something in my test setup puts things in a slightly different state for Chrome and Safari that I'm still trying to track down.
+[2021-02-15 13:55:52] titusfortner: things that won't affect users, but my "get everything green for everything" can get old quickly :)
+[2021-02-15 13:55:58] simonstewart: @diemol
+  | ```INFO: From Testing //javascript/grid-ui:test:
+  | ==================== Test output for //javascript/grid-ui:test:
+  | ● Validation Error:
+  | 
+  |   Module ts-jest in the transform option was not found.
+  |          <rootDir> is: /private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/sandbox/darwin-sandbox/1352/execroot/selenium/bazel-out/darwin-fastbuild/bin/javascript/grid-ui/test.sh.runfiles/selenium/javascript/grid-ui
+  | 
+  |   Configuration Documentation:
+  |   https://jestjs.io/docs/configuration.html
+  | 
+  | ================================================================================```
+[2021-02-15 13:56:01] titusfortner: but, yay, all tests green, ruby code released
+  + :tada: diemol, simonstewart
+[2021-02-15 13:57:56] diemol: I will have a look, I have no clue what I did
+[2021-02-15 13:58:19] diemol: what command did you run to get that, @simonstewart?
+[2021-02-15 13:58:46] simonstewart: `bazel test javascript/grid-ui:test`
+[2021-02-15 13:58:53] simonstewart: But I've never done an npm build....
+[2021-02-15 13:59:38] diemol: :man-facepalming: the command was in the log you pasted
+[2021-02-15 14:00:16] diemol: I believe we are not running any unit tests for the UI in GitHub actions, right?
+[2021-02-15 14:02:05] simonstewart: I'd be surprised, but you never know
+[2021-02-15 14:03:25] diemol: I assume we don’t, I broke those tests a couple of weeks ago :slightly_smiling_face:
+[2021-02-15 14:03:50] diemol: ok, got the same failure
+[2021-02-15 14:04:18] simonstewart: The wonder of a hermetic build chain
+[2021-02-15 14:05:50] diemol: I think this has always been broken
+[2021-02-15 14:06:03] simonstewart: That is entirely possible
+[2021-02-15 14:06:08] simonstewart: But I only just ran it now
+[2021-02-15 14:06:33] diemol: well, thanks for getting me there because I wanted to hook them to the CI
+[2021-02-15 14:06:50] simonstewart: Hahaha! It's a pleasure :slightly_smiling_face:
+[2021-02-15 14:21:36] diemol: how can I see the verbose output of tests?
+[2021-02-15 14:22:05] simonstewart: While they're running? `--test_output=streamed`
+[2021-02-15 14:22:14] diemol: yes, thanks
+[2021-02-15 14:23:59] simonstewart: If you want one test at a time, also use `--test_strategy=exclusive`
+[2021-02-15 14:24:07] simonstewart: I see that @AutomatedTester added a config too
+[2021-02-15 14:24:22] simonstewart: So `bazel test --config node_debug //your:test` should work too
+[2021-02-15 14:25:07] AutomatedTester: yea that loads the node inspector
+[2021-02-15 14:27:10] AutomatedTester: @simonstewart do you know if bazel automagically can release to npm
+[2021-02-15 14:27:19] simonstewart: I dunno.
+[2021-02-15 14:27:24] simonstewart: Will google that
+[2021-02-15 14:28:37] simonstewart: @AutomatedTester
+[2021-02-15 14:28:38] simonstewart: ```Actually publish the package with npm publish (also builds first):
+  | 
+  | # Check login credentials
+  | $ bazel run @nodejs//:npm_node_repositories who
+  | # Publishes the package
+  | $ bazel run :my_package.publish```
+[2021-02-15 14:28:57] simonstewart: Try to `bazel run` the target name with `.publish` appended
+[2021-02-15 14:29:26] simonstewart: From https://bazelbuild.github.io/rules_nodejs/Built-ins.html#pkg_npm rules_nodejs
+[2021-02-15 14:29:37] AutomatedTester: ta
+[2021-02-15 14:31:29] simonstewart: Are you authenticated? `
+  | ```bazel run @nodejs//:npm_node_repositories who```
+[2021-02-15 14:34:17] harsha509: May be npm should be enabled with 2fa for releases
+[2021-02-15 14:37:17] simonstewart: I'd suggest it _should_ be configured for that
+[2021-02-15 14:37:22] simonstewart: But presumably @AutomatedTester
+[2021-02-15 14:37:34] simonstewart: has allowed for the token to be available somewhere
+[2021-02-15 14:38:36] AutomatedTester: I am following the npm instructions
+[2021-02-15 14:38:42] titusfortner: I'm thinking for the Ruby code it might be useful to package the generated CDP files and publish in a separate gem. Is there a project-related reason I might want to avoid this? (e.g. do we want to force a small window of valid browser versions on people to ensure things are working as intended?)
+[2021-02-15 14:39:18] simonstewart: The java rules publish a maven artifact per version of the cdp
+[2021-02-15 14:39:33] titusfortner: oh ok
+[2021-02-15 14:39:49] titusfortner: didn't actually look at what went up on Maven
+[2021-02-15 14:40:37] titusfortner: interesting, so people can use latest version of Selenium with an old browser/CDP version if they want
+[2021-02-15 14:41:16] simonstewart: Yeah
+[2021-02-15 14:41:18] titusfortner: all right, I'll trudge down this path
+[2021-02-15 14:41:22] simonstewart: Bon chance.
+[2021-02-15 14:41:42] simonstewart: I delete old versions of the CDP from the tree occasionally to make life easier :slightly_smiling_face:
+[2021-02-15 14:42:09] simonstewart: Trying to follow the "N and N-1" rule, but with "and also what Firefox needs"
+[2021-02-15 14:42:27] titusfortner: right now we aren't checking in anything CDP, just using what gets generated in the build
+[2021-02-15 14:42:42] titusfortner: not "anything" "anything" but all the version specific details
+[2021-02-15 14:48:36] jimevans: So ummm I wake up and see a beta release? I guess I know what I’m doing today...
+    [2021-02-15 15:12:14] simonstewart: It happened
+[2021-02-15 14:51:08] AutomatedTester: @diemol can you check I have npm publish access?
+[2021-02-15 14:51:19] diemol: I am checking that
+[2021-02-15 14:53:24] diemol: do you have 2FA enabled on NPM, @AutomatedTester?
+[2021-02-15 14:53:40] AutomatedTester: yes
+[2021-02-15 14:54:18] diemol: not sure if that is an issue, if you need to set a token first to authenticate
+[2021-02-15 14:54:37] diemol: because you are an owner of the org
+[2021-02-15 14:55:14] diemol: ah! you are not a member of the webdriver team
+[2021-02-15 14:55:27] diemol: please try again, @AutomatedTester
+[2021-02-15 14:55:37] barancev: @simonstewart Firefox needs v85, butin Java binding I set it to v86 for now
+[2021-02-15 14:56:17] diemol: you were no on this list [file: file]
+[2021-02-15 14:57:27] AutomatedTester: thank you!
+[2021-02-15 14:57:27] AutomatedTester: it's down
+[2021-02-15 14:57:40] AutomatedTester: done
+[2021-02-15 15:11:52] simonstewart: @barancev we can build that for beta 2
+[2021-02-15 15:12:11] AutomatedTester: @barancev do you know Potapov Dmitriy's twitter account?
+[2021-02-15 15:33:48] jimevans: should i try to shoehorn CDP support for firefox into b1 for .NET, or just let it go until b2?
+[2021-02-15 15:33:57] simonstewart: Let it go for b2
+[2021-02-15 15:34:11] simonstewart: We need to add back v85 for java, and that's happening next release
+[2021-02-15 15:34:18] barancev: @AutomatedTester I know his GH: https://github.com/potapovDim Potapov Dmitriy
+[2021-02-15 15:35:40] jimevans: we use bazel 4.0?
+[2021-02-15 15:36:01] * jimevans is too lazy to look at the .bazelversion file, i guess
+[2021-02-15 15:36:01] simonstewart: Yes
+[2021-02-15 15:36:14] simonstewart: I dunno if you're too lazy, but, yes, we do use bazel 4
+[2021-02-15 15:36:48] jimevans: and last question, we shipped java b1 with support for which versions of cdp?
+[2021-02-15 15:37:34] simonstewart: v86 - v89
+[2021-02-15 15:37:39] jimevans: i’ve had a coffee now and i’m ready to get .NET pushed.
+[2021-02-15 15:37:43] simonstewart: We should have also included v85
+[2021-02-15 15:38:52] jimevans: i suppose i’ll follow suit with that and include 85 in b2
+[2021-02-15 15:40:55] simonstewart: Keep it easy for today
+[2021-02-15 15:42:15] AutomatedTester: truthfully, a bug raised in that area is a minor thing
+[2021-02-15 15:42:30] jimevans: let’s see if this works the first time. have done a `bazel clean --expunge` and am going to attempt the .NET build, soup-to-nuts from here.
+[2021-02-15 15:42:54] simonstewart: `--expunge` is serious business
+[2021-02-15 15:43:19] jimevans: i’m aware. i wanted a really, truly, for real, for real clean environment.
+[2021-02-15 15:43:46] simonstewart: Bazel is broken is you need to do that
+[2021-02-15 15:44:03] simonstewart: But maybe there's some Windows weirdness I'm not familiar with
+[2021-02-15 15:44:38] jimevans: well, i didn’t _need_ to, but again, i really wanted to test starting from scratch.
+[2021-02-15 15:49:52] * jimevans just started a .NET build
+[2021-02-15 15:50:07] jimevans: :crossed_fingers:
+[2021-02-15 15:55:12] barancev: switching to the chat and reading -- "i’m ready to get .NET punished" -- WAT?!?!? ah, "pushed", huh...
+[2021-02-15 15:56:24] barancev: why do we have no unit tests for `HttpCommandExecutor` ? I think I want to write some
+[2021-02-15 15:57:00] jimevans: @barancev for .NET? or Java?
+[2021-02-15 15:57:06] jimevans: (or both)
+[2021-02-15 15:57:23] simonstewart: Feel free to write some.
+[2021-02-15 15:57:41] simonstewart: We initially relied on the testing of the class being indirect
+[2021-02-15 15:57:41] diemol: oh, we forgot to stamp the Grid jar :confused:
+[2021-02-15 15:58:00] jimevans: my ${deity}, ilmerge is slow.
+[2021-02-15 15:58:06] simonstewart: Which one? The one uploaded to Google Storage?
+[2021-02-15 15:58:09] diemol: yes
+[2021-02-15 15:58:13] simonstewart: Furrfu.
+[2021-02-15 15:58:20] simonstewart: Next time.
+[2021-02-15 15:58:42] AutomatedTester: @simonstewart do you have a link for stamping?
+[2021-02-15 15:58:50] diemol: I was looking to see the version on the Grid UI
+[2021-02-15 15:58:58] barancev: for Java
+  + :+1: jimevans
+[2021-02-15 15:58:58] simonstewart: @AutomatedTester what would you like to do?
+[2021-02-15 15:59:10] diemol: anyway, we will have prereleases soon, I guess
+[2021-02-15 15:59:23] simonstewart: @AutomatedTester it's normally enough to add `--stamp` to get build stamping working, but then there are additional hoops to jump through
+[2021-02-15 15:59:42] AutomatedTester: I was going to read up on the "fun"
+[2021-02-15 16:01:31] simonstewart: So, first things first
+[2021-02-15 16:02:07] simonstewart: The first thing to know is that we run a `workspace_status_command` for every build. It's configured in the  (https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc#L23)`.bazelrc` .bazelrc:23
+[2021-02-15 16:02:48] simonstewart: As you can see, build-info.py (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/build-info.py) outputs a single line: `STABLE_GIT_REVISION`
+[2021-02-15 16:03:03] simonstewart: This is important.
+[2021-02-15 16:03:50] simonstewart: Because we use this information to generate the manifest file (https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/BUILD.bazel#L99-L125) for the core selenium package
+[2021-02-15 16:04:14] simonstewart: You'll notice _that_ rule uses a `select` to give one of two results
+[2021-02-15 16:04:31] simonstewart: The first condition is `//common:stamp` and the other is the default case.
+[2021-02-15 16:04:47] simonstewart: So this rule will produce a different output depending on whether we're running a stamped build or not
+[2021-02-15 16:05:22] simonstewart: We set the `config_setting` here, btw: https://github.com/SeleniumHQ/selenium/blob/trunk/common/BUILD.bazel#L45-L49
+[2021-02-15 16:05:47] simonstewart: We generate one of two outputs because we only want to cause a rebuild if we're doing a stamped build
+[2021-02-15 16:06:08] simonstewart: So in the common case (the unstamped build), all we do is use stubbed values
+[2021-02-15 16:06:53] simonstewart: But when we're doing a release build (that is using `--stamp`) because a `STABLE_` prefixed workspace property has changed, we force a rebuild
+[2021-02-15 16:07:00] simonstewart: With me so far, @AutomatedTester?
+[2021-02-15 16:08:24] AutomatedTester: yep
+[2021-02-15 16:09:10] simonstewart: Right, so I guess you want to do something similar in Python?
+[2021-02-15 16:09:33] AutomatedTester: yes, which I will have a look and play with
+[2021-02-15 16:10:08] simonstewart: You probably want to copy-and-paste the `genrule` from the core selenium package and work from there
+[2021-02-15 16:10:18] simonstewart: The trick is the `select` it uses
+[2021-02-15 16:10:31] AutomatedTester: ok
+[2021-02-15 16:10:35] * AutomatedTester makes notes
+[2021-02-15 16:11:30] simonstewart: @diemol this is also why the server wasn't tagged properly --- the rake builds don't do that
+[2021-02-15 16:11:43] simonstewart: It's easy enough to fix
+[2021-02-15 16:15:02] luke: In analytics. Does anyone know what Safari 604.1 refers to.
+  | 
+  | It's either Safari 6 (Ancient), or an iOS version but I'm struggling a bit. Anyone got the :bulb:
+[2021-02-15 16:19:32] diemol: @simonstewart somehow I am not able to get it to work, I am following bazel’s example (https://github.com/bazelbuild/rules_nodejs/tree/stable/examples/create-react-app), but I bump into this
+  | ```INFO: From Testing //javascript/grid-ui:test:
+  | ==================== Test output for //javascript/grid-ui:test:
+  | internal/modules/cjs/loader.js:797
+  |     throw err;
+  |     ^
+  | 
+  | Error: Cannot find module 'javascript/grid-ui/chdir.js'```
+  | Here is how I am changing the `BUILD.bazel` file inside `javascript/grid-ui`https://gist.github.com/diemol/56e4c922678453acee43261ddabba4a7
+[2021-02-15 16:19:57] diemol: Do you know what I am doing wrong?
+[2021-02-15 16:20:09] barancev: @simonstewart if you decided to create a new lightweight command executor for `RemoteWebDriverBuilder` why can't we use the same in `RemoteWebDriver`?
+[2021-02-15 16:20:30] simonstewart: At some point, we should use the same executor in both
+[2021-02-15 16:21:06] simonstewart: I'm just worried that people will have made a set of poor assumptions
+[2021-02-15 16:21:21] simonstewart: Such as "`RemoteWebDriver always uses `HttpCommandExecutor`"
+[2021-02-15 16:21:51] simonstewart: @diemol I've not got a clue about how to get this stuff working
+[2021-02-15 16:22:06] simonstewart: I'll swap you my perf review writing for debugging the build, though
+[2021-02-15 16:22:48] diemol: hides
+  + :rolling_on_the_floor_laughing: simonstewart
+[2021-02-15 16:23:08] AutomatedTester: @diemol have you got the `chdir.js` target?
+[2021-02-15 16:23:45] diemol: this is what I see in the file
+  | ```write_file(
+  |     name = "write_chdir_script",
+  |     out = "chdir.js",
+  |     content = ["process.chdir(__dirname)"],
+  | )```
+[2021-02-15 16:23:49] diemol: so I guess not
+[2021-02-15 16:24:18] diemol: I need to be away for a few minutes, :baby: bath time
+[2021-02-15 16:32:54] barancev: @simonstewart as rar as I see `RemoteWebDriver` accepts a `CommandExecutor` and returns a `CommandExecutor` (from a getter), we use the interface. and if people don't attempt to cast it to `HttpCommandExecutor` everything should be ok
+[2021-02-15 16:54:38] jimevans: is there an update to the script i have to publish to selenium-release.storage.googleapis.com (http://selenium-release.storage.googleapis.com)?
+[2021-02-15 16:54:53] jimevans: (i’m getting a runtime error when i try to use it)
+[2021-02-15 17:00:57] jimevans: i’ve published .NET to nuget.org (http://nuget.org), but i need to push to selenium-release.
+[2021-02-15 17:17:10] jimevans: or, alternatively, how can i use whatever procedure java uses to publish to the googleapis drop point?
+[2021-02-15 17:21:58] simonstewart: @barancev people _do_ try and cast, that's the problem.
+[2021-02-15 17:22:55] simonstewart: @jimevans I make sure the `client_secrets.json` is in `third_party/py/googlestorage` and then run push-release (https://github.com/SeleniumHQ/selenium/blob/trunk/Rakefile#L425-L430) Rakefile:425-430
+[2021-02-15 17:23:17] simonstewart: I had to try a couple of times to get the authentication to actually work, but it was fine after that
+[2021-02-15 17:24:31] jimevans: @simonstewart thanks. there was a time that i had… challenges running this on windows, so i had been copying the .zip files to my macbook and running them from there. i’ll give that a shot
+[2021-02-15 17:25:20] simonstewart: The script is just a regular script....
+[2021-02-15 17:26:40] jimevans: umm… i don’t see a `googlestorage` directory in `third_party/py`.
+[2021-02-15 17:27:02] simonstewart: https://github.com/SeleniumHQ/selenium/tree/trunk/third_party/py/googlestorage
+[2021-02-15 17:27:10] simonstewart: Did you delete it somehow?
+[2021-02-15 17:29:33] jimevans: ah. my clone on my mac is effed.
+[2021-02-15 17:29:40] simonstewart: That'll be it, then
+[2021-02-15 17:34:20] jimevans: still doesn’t like something in my windows environment. can’t seem to find python-gflags.
+[2021-02-15 17:35:30] simonstewart: I had to install python-gflags by hand
+[2021-02-15 17:35:44] simonstewart: `pip install python-gflags`
+[2021-02-15 17:35:50] simonstewart: There's another missing dep as well
+[2021-02-15 17:36:04] simonstewart: `oauth2client`
+[2021-02-15 17:36:10] simonstewart: `httplib2`
+[2021-02-15 17:36:21] simonstewart: With those three installed, you should be good to go
+[2021-02-15 17:38:56] jimevans: well… that was relatively painless. still have a little work to do on making .NET releases easier, but it’s out now.
+[2021-02-15 17:39:23] simonstewart: Great news :slightly_smiling_face:
+[2021-02-15 17:39:23] simonstewart: Thank you, folks!
+[2021-02-15 17:42:19] simonstewart: @jimevans happy to boost a tweet if you've made one
+[2021-02-15 17:45:13] jimevans: just put one out
+[2021-02-15 17:45:22] barancev: @simonstewart I believe that we may break the code of those people who do cast types. I don's see any reason to cast to `HttpCommandExecutor` , it does not add any new interesting methods (except for `getAddressOfRemoteServer` maybe)
+[2021-02-15 17:45:24] jimevans: https://twitter.com/jimevansmusic/status/1361370886947934215?s=20 #Selenium 4.0 .NET bindings are now officially in beta. Beta 1 has been published to http://selenium-release.storage.googleapis.com/index.html and via #NuGet. Looking forward to getting feedback from everyone!
+[2021-02-15 17:47:30] diemol: ok, I just retweeted everything from the SeleniumHQ account
+[2021-02-15 17:47:39] simonstewart: Thank you @diemol
+[2021-02-15 17:47:48] simonstewart: @jimevans retweeted you too
+  + :heart: jimevans
+[2021-02-15 17:52:46] harsha509: Updated docs download section with latest beta release links!
+[2021-02-15 17:53:14] diemol: thank you, @harsha509!
+[2021-02-15 17:57:31] harsha509: for java maven users, is this the correct one for beta ?
+  | ```<dependency>
+  |     <groupId>org.seleniumhq.selenium</groupId>
+  |     <artifactId>selenium-java</artifactId>
+  |     <version>4.0.0-beta-1</version>
+  | </dependency>```
+  | can anyone suggest ?
+[2021-02-15 17:57:40] diemol: @AutomatedTester, do you know what  can tweak to run those `jest` tests from `bazel`?
+[2021-02-15 17:58:19] AutomatedTester: @diemol still getting that chdir.js issue?
+[2021-02-15 17:58:25] diemol: yes
+[2021-02-15 17:58:38] diemol: @harsha509, yes, that looks good
+[2021-02-15 17:58:39] simonstewart: @harsha509 the maven coordinates `org.seleniumhq.selenium:selenium-java:4.0.0-beta-1`
+  + :+1: harsha509
+[2021-02-15 17:58:42] simonstewart: So what you have looks good
+[2021-02-15 17:59:07] AutomatedTester: @diemol has the bazel file been committed or do you have changes?
+[2021-02-15 17:59:38] diemol: I can commit it, it won’t affect anything since they have never been running in GH actions
+[2021-02-15 17:59:50] simonstewart: Ohhh... branches :slightly_smiling_face:
+[2021-02-15 17:59:58] AutomatedTester: branches...
+[2021-02-15 18:00:03] AutomatedTester: not likely...
+[2021-02-15 18:00:06] AutomatedTester: :stuck_out_tongue:
+[2021-02-15 18:00:16] diemol: I thought we did `trunk` based dev
+[2021-02-15 18:00:29] diemol: and I never said where I was going to commit the file :troll:
+[2021-02-15 18:02:47] diemol: @AutomatedTester https://github.com/SeleniumHQ/selenium/blob/grid-ui-jest-tests/javascript/grid-ui/BUILD.bazel javascript/grid-ui/BUILD.bazel
+[2021-02-15 18:02:48] simonstewart: Hmmm... 39 non-selenium deps for `org.seleniumhq.selenium:selenium-java:4.0.0-beta-1` but 12 of those are netty and 9 are OT
+[2021-02-15 18:05:09] AutomatedTester: @diemol hmmm I  am not sure but I wonder if line 7 should be changed to the `:write_chdir_script`
+[2021-02-15 18:07:08] diemol: I got this
+  | ```ERROR: /Users/diegomolina/Projects/github.com/seleniumhq/selenium/javascript/grid-ui/BUILD.bazel:75:19: in args attribute of nodejs_test rule //javascript/grid-ui:test: label '//javascript/grid-ui:chdir.js' in $(location) expression is not a declared prerequisite of this rule. Since this rule was created by the macro 'react_scripts_test', the error might have been caused by the macro implementation
+  | ERROR: Analysis of target '//javascript/grid-ui:test' failed; build aborted: Analysis of target '//javascript/grid-ui:test' failed```
+[2021-02-15 18:15:33] AutomatedTester: @diemol change `"--node_options=--require=$(rootpath chdir.js)",` on line 78 to `"--node_options=--require=$(location :write_chdir_script.js)",`
+[2021-02-15 18:20:35] diemol: let me try that, thanks
+[2021-02-15 18:21:30] diemol: hm, got the same error
+[2021-02-15 18:23:15] AutomatedTester: hmm
+[2021-02-15 18:28:32] AutomatedTester: @diemol maybe ask in #javascript on https://slack.bazel.build/ Join Bazel on Slack
+[2021-02-15 18:30:12] diemol: will do, I will run their example locally to double check it is actually working
+[2021-02-15 19:43:54] simonstewart: @diemol that warning is just saying you need to add the missing input file as a dependency (either “deps” or “data”) so bazel can find it.
+[2021-02-15 20:11:42] barancev: we have a netty version divergence in maven dependencies: https://www.screencast.com/t/fMLVlcJkA1Qw 02.15.2021-23.10.39
+[2021-02-15 20:11:56] barancev: i'm sure it's not critical, but...
+[2021-02-15 20:32:19] simonstewart: Interesting. Looks like we might need the classifier in the pom.xml to make this work properly
+[2021-02-15 21:08:24] barancev: this is a standalone server serving a single long session, simply perfect, zero degradation: https://www.screencast.com/t/ZmLnSwDpZje 02.16.2021-00.07.37
+[2021-02-15 23:57:17] simonstewart: That’s exactly what we want to see.
+[2021-02-15 23:57:36] simonstewart: Have you made more changes, or is that the beta we just shipped?

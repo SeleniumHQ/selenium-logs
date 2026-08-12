@@ -1,0 +1,123 @@
+[2021-05-11 08:05:11] luke: We used gather just recently in the cukenfest 2021 online. It worked a treat.
+[2021-05-11 09:31:28] simonstewart: For my next trick, I'm going to make the list of `RequestId`s only be stored in the `NewSessionQueue`
+[2021-05-11 09:49:42] simonstewart: @diemol and @Puja Jagani any preference to which config option we use to get hold of a `SlotMatcher`?
+[2021-05-11 09:57:03] simonstewart: Found it on `DistributorOptions`
+[2021-05-11 09:57:36] simonstewart: Ah. No. That's `SlotSelector`, which is different.
+[2021-05-11 10:03:55] diemol: I think we do not have any config option for `SlotMatcher`
+[2021-05-11 10:04:13] diemol: I would not create any until there is an actual need
+[2021-05-11 10:05:00] simonstewart: There's a need --- I want to share the same implementation between the New Session Queue and the Distributor
+[2021-05-11 10:06:03] diemol: ah, good idea
+[2021-05-11 10:06:28] diemol: `slot-matcher`?
+  + :heavy_plus_sign: Puja Jagani
+[2021-05-11 10:07:49] simonstewart: That's what I've called it
+[2021-05-11 10:07:55] simonstewart: Great minds :slightly_smiling_face:
+[2021-05-11 11:27:34] simonstewart: Well, who knew that in some `Collection` instances, `equals` is implemented by looking at hashcodes?
+[2021-05-11 11:27:39] simonstewart: Furrfu
+[2021-05-11 11:28:25] simonstewart: So although `ImmutableCapabilities` and `MutableCapabilites` have an `equals` method that make them equal, because the hash codes differ, equality in collections is false
+[2021-05-11 11:28:36] simonstewart: But not all collections. Just some of them
+[2021-05-11 11:28:46] simonstewart: :face_palm:
+[2021-05-11 12:08:44] simonstewart: Ooof. `FirefoxOptions.asMap().getKeys()` is not the same as `FirefoxOptions.getCapabilityNames()`
+[2021-05-11 12:14:08] simonstewart: I shall set that aside, and deal with it soon enough.
+[2021-05-11 13:02:19] AutomatedTester: Hey folks! After a request in my last stream I am going to be talking about the differences between automation tools, chatting, coding, Q&A! | https://twitch.tv/automatedtester automatedtester - Twitch
+[2021-05-11 13:02:28] AutomatedTester: thats my twitch for today
+[2021-05-11 13:13:59] p0deje: Turns out that IEDriver doesn’t build with CrazyFun too - there are missing mappings for `gcc_library()` rule. I’ll see how I can fix it.
+[2021-05-11 13:18:43] simonstewart: Is it just me, or does the `GridModelTest` look more than a little sparse
+[2021-05-11 13:55:38] simonstewart: Good news, the new queue and changes to the distributor look like they're working
+[2021-05-11 13:56:17] simonstewart: Bad news, I don't think we're being terribly efficient --- parallel sessions don't appear to be saturating the grid like I think it should
+[2021-05-11 14:26:16] diemol: In the end, sessions are created one by one, right?
+[2021-05-11 14:31:15] simonstewart: Right now, they're being created in parallel, but not _enough_ in parallel
+[2021-05-11 14:33:26] MichaelMintz: @AutomatedTester’s stream is over. [file: file]
+[2021-05-11 14:34:12] simonstewart: @diemol I have a test that attempts to start 100 sessions in parallel
+[2021-05-11 14:35:05] simonstewart: With the current `HEAD` of `trunk`, I can get a utilisation of ~10%. With my current changes, it peaks at ~90%. It should really be going to 100% for the duration of the run
+[2021-05-11 14:35:32] diemol: how long do the tests last?
+[2021-05-11 14:35:59] diemol: sessions show up in the UI with a bit of delay
+[2021-05-11 14:36:20] diemol: it is polling every 3 seconds, I think
+[2021-05-11 14:36:27] simonstewart: I've given the test five minutes to run
+[2021-05-11 14:36:40] simonstewart: Which means 20 sessions per minute, or one every 3 seconds
+[2021-05-11 14:37:05] simonstewart: All they do it start a session, go to google, and quit.
+[2021-05-11 14:37:29] diemol: so, each test lasts 5 minutes?
+[2021-05-11 14:37:34] simonstewart: Up to 5 minutes
+[2021-05-11 14:37:48] simonstewart: But I've 20 cores, so I expect it to be over in a minute or two
+[2021-05-11 14:38:28] diemol: when I said test, I meant session, sorry
+[2021-05-11 14:38:47] simonstewart: Oh. Each session only lasts a few seconds.
+[2021-05-11 14:38:57] simonstewart: I'm watching the server logs too
+[2021-05-11 14:39:03] simonstewart: They're charmingly slow
+[2021-05-11 14:39:11] simonstewart: But we can fix that :slightly_smiling_face:
+[2021-05-11 14:39:37] diemol: Make each session last at least 10 seconds, it should make a difference
+[2021-05-11 14:41:04] simonstewart: I can do that
+[2021-05-11 14:45:20] diemol: @simonstewart what was your overall idea in terms of supporting docker api versions
+  | a few weeks ago , 1.41 was released
+[2021-05-11 14:45:36] simonstewart: Same kind of approach we took with CDP
+[2021-05-11 14:45:50] simonstewart: But I think we just pick a version and run with that
+[2021-05-11 14:46:13] simonstewart: Because all we need to do is track the handful of commands we actually use
+[2021-05-11 14:46:48] diemol: right, at this point, the API did not change (for our usage), so it would be a duplication of all the `v1_40` package
+[2021-05-11 14:47:12] diemol: I thought simply to replace it with 1.41
+[2021-05-11 14:47:31] simonstewart: Let's do that
+[2021-05-11 14:47:40] simonstewart: CDP is trickier, because it keeps changing so frequently
+[2021-05-11 14:47:57] diemol: I know, it is weird to use a stable API these days, right?
+[2021-05-11 14:49:04] simonstewart: I love it
+[2021-05-11 14:53:36] simonstewart: I just managed to get the new grid up to 100% utilisation
+  + :tada: diemol, titusfortner
+[2021-05-11 15:09:18] simonstewart: Still failed my stress test by not doing that fast enough, but that's progress, right?
+[2021-05-11 15:12:27] Dharin: @simonstewart i am curious, how are you running your stress test ?
+[2021-05-11 15:12:35] simonstewart: On my desktop machine
+[2021-05-11 15:12:58] Dharin: so you are tracking system metrics when the tests are running is it ?
+[2021-05-11 15:13:02] simonstewart: I've an iMac with 10 cores, hyperthreading, and 64GB of RAM
+  + :fire: Dharin, Puja Jagani
+[2021-05-11 15:13:39] simonstewart: I'm not tracking system metrics, but I've configured the Grid to be well within what this should be able to cope with
+  + :+1: Dharin
+[2021-05-11 15:15:23] simonstewart: Running a comparison test with Selenoid. It's UI measures how long the queue is, which is a nice touch
+[2021-05-11 15:16:54] simonstewart: Selenoid also fails the test.
+[2021-05-11 15:16:55] simonstewart: *sigh*
+[2021-05-11 15:17:55] diemol: We don’t have the length of the queue in the UI? I thought I added that
+[2021-05-11 15:18:59] simonstewart: The "Sessions" tab doesn't render in Safari, so we may have it, but it's not visible in the overview
+[2021-05-11 15:19:14] simonstewart: Ah! Now it renders
+[2021-05-11 15:19:34] simonstewart: And it's gone again
+[2021-05-11 15:43:36] simonstewart: OTOH, I can just use graphql to query this stuff: `curl -X POST -H "Content-Type: application/json" --data '{ "query": "{ grid { sessionQueueSize } }" }' http://localhost:4444/graphql`
+[2021-05-11 15:45:32] diemol: TIL what “OTOH” means
+[2021-05-11 15:46:17] simonstewart: Interesting. The queue length jumps to about 18-20, then drops to 0, then the sessions all come to an end, and it jumps up to 18 or 20 again
+[2021-05-11 15:46:54] simonstewart: Is this value reading what I actually think it's reading?
+[2021-05-11 15:47:17] diemol: GraphQL queries the GridModel
+[2021-05-11 15:47:26] simonstewart: Yeah
+[2021-05-11 15:47:52] simonstewart: But that "load up to approximately the number of cores you have, then drop to zero, then spike again" behaviour is weird
+[2021-05-11 16:18:09] * simonstewart gazes at the default ForkJoinPool and thinks it might be the cause
+[2021-05-11 16:20:54] simonstewart: *sigh*
+[2021-05-11 16:20:59] simonstewart: I think I've found a bottleneck
+[2021-05-11 16:21:43] AutomatedTester: I feel like that’s a cause to a number of problems
+[2021-05-11 16:22:06] AutomatedTester: @Puja Jagani spotted something else in the grid related to that
+    [2021-05-12 05:19:32] Puja Jagani: Yes! We use `CompletableFuture` backed by ForkJoin common pool to start and stop drivers. I fixed the stopping bit for Junit issue. I think replicating the same for starting is also needed.
+    [2021-05-12 05:19:59] Puja Jagani: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/remote/service/DriverService.java#L198 DriverService.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/remote/service/DriverService.java )
+    [2021-05-12 05:20:12] Puja Jagani: It's on my to-do list
+[2021-05-11 16:22:17] AutomatedTester: And then there is the junit issue
+  + :heavy_plus_sign: Puja Jagani
+[2021-05-11 16:24:51] simonstewart: It is here.
+[2021-05-11 16:25:42] simonstewart: The `LocalNewSessionQueue` creates a `CompletableFuture` for each incoming request, and then calls `get` on that. That uses the default ForkJoinPool, and by default that's limited to the number of processors available.
+[2021-05-11 16:25:50] simonstewart: Which is the behaviour I'm seeing
+[2021-05-11 17:08:43] diemol: ah, that is a good find!
+  + :heavy_plus_sign: Puja Jagani
+[2021-05-11 17:10:43] simonstewart: I don't believe `CountDownLatch` does the same thing
+[2021-05-11 17:24:43] simonstewart: @diemol I've pushed my current work to `trunk`
+[2021-05-11 17:25:26] simonstewart: It has the advantage that it works, doesn't appear to suffer from threading issues when creating multiple sessions simultaneously, and allows sessions to start in parallel
+[2021-05-11 17:27:10] simonstewart: I still see some weird behaviour in queue length dropping and then picking up, but my current working theory is that there's a gap between a session being taken off the queue and the browser actually starting, so maybe we're just seeing something to do with that?
+[2021-05-11 17:44:29] Luis Correia: @simonstewart can you please share how you're running those grid tests so that I can try and reproduce it here?
+  | thanks!
+[2021-05-11 17:49:00] p0deje: @simonstewart I looked into CrazyFun builds and I’m not sure what to do next, so I’d appreciate advice:
+  | 
+  | 1. Anything in `cpp/` can’t be built using CrazyFun for a while. The CrazyFun mappings `visualc_release/gcc_library` have been removed in Oct 2019. Probably accidentally.
+  | 2. Setting up C++ toolchain using Visual Studio is non-trivial. As far as I understand, CrazyFun used `msbuild` but it can’t be used with Bazel. I don’t think I can make it work with my C++ knowledge (though I managed to run the project in Visual Studio).
+  | 3. No targets in `cpp/**/build.desc` depend on CrazyFun targets in `javascript` so it should be safe to remove the latter. The only dependency is `//javascript/ie-driver:atoms` but it’s already built using Bazel and not CrazyFun.
+  | I’ll proceed with 3, but not sure what to do about 1-2. Do we plan to build IEDriver more? Can we drop CrazyFun from `cpp` given it has bee broken for 1.5 years and nobody complains? Does it make sense to spend time making Bazel work there or it’s okay to sporadically build using Visual Studio instead?
+  | 
+  | I’ll be afk so might respond slow.
+[2021-05-11 17:49:29] simonstewart: @Luis Correia I just wrote a simple test class in Java, and am running that against the selenium standalone jar
+[2021-05-11 17:50:23] simonstewart: @jimevans is clearly able to build the IEDriver and IEDriverService, so we should figure out some of that
+[2021-05-11 17:50:37] simonstewart: Dropping CrazyFun for `cpp` seems reasonable
+[2021-05-11 17:52:00] simonstewart: @diemol I've unblocked the queue problem, and have now run into another when the queue is full.
+[2021-05-11 17:52:13] simonstewart: Will have to pick this up some day that isn't today
+[2021-05-11 17:52:18] simonstewart: I'm off for the evening
+[2021-05-11 17:53:56] diemol: thanks, @simonstewart!
+  | I am checking terraform right now to see how we can deploy a Grid with 50 nodes in aws
+[2021-05-11 17:54:19] diemol: (early stages of the learning process, still)
+[2021-05-11 19:16:37] simonstewart: That’ll be a decent size grid. Can’t wait to hear what we need to improve.
+  + :heavy_plus_sign: Puja Jagani
+[2021-05-11 19:25:19] diemol: There is a GitHub issue where someone is starting a Grid with 50 nodes, and nodes are having issues to register

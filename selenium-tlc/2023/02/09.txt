@@ -1,0 +1,118 @@
+[2023-02-09 10:21:39] -> whimboo replied in thread started 2023-02-03 09:57:00 (see 2023/02/03.txt)
+[2023-02-09 10:59:52] -> AutomatedTester replied in thread started 2023-02-03 09:57:00 (see 2023/02/03.txt)
+[2023-02-09 13:14:26] titusfortner: @simonstewart / @diemol / @Puja Jagani / java experts
+  | 
+  | Is there a way to differentiate the parts of the Java log here to look more like the ruby/Python logs?
+  | https://gist.github.com/titusfortner/ef2b4c4d3ebc32dd91e44d55c2d5d2d5 (https://gist.github.com/titusfortner/ef2b4c4d3ebc32dd91e44d55c2d5d2d5)
+  | 
+  | Set a specific name/use a different leg log level/some combination?
+[2023-02-09 13:15:00] titusfortner: Would like an option to see just the input/output without all the noise
+[2023-02-09 13:19:43] titusfortner: Maybe we can move most of that to finer setting, Then filter the log output to only show org.selenium entries?
+[2023-02-09 13:21:51] -> titusfortner replied in thread started 2023-02-08 08:45:45 (see 2023/02/08.txt)
+[2023-02-09 13:41:30] diemol: I guess you want to see the output of https://github.com/SeleniumHQ/selenium/blob/23782b3b4e5551d3442af02aea3a2c85063ce90c/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L[…]44 (https://github.com/SeleniumHQ/selenium/blob/23782b3b4e5551d3442af02aea3a2c85063ce90c/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L542-L544)? RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/23782b3b4e5551d3442af02aea3a2c85063ce90c/java/src/org/openqa/selenium/remote/RemoteWebDriver.java )
+  + :heavy_plus_sign: Puja Jagani
+[2023-02-09 13:58:57] titusfortner: Yes exactly. And maybe a few other things, but mostly that
+[2023-02-09 14:06:30] Puja Jagani: @Vladimir Nechaev :wave:  I was working on enabling BiDi in Java for Chromium browsers. We had one particular test failure that was intriguing. Essentially, when BiDi is enabled and Chrome browser starts, it open a CDP-BiDi mapper tab in the window. In that window, in a new tab if a page containing iframes is opened, it simply hangs. The page keeps loading but never completes loading. Hence, any WebDriver command sent after this times out. If I manually close CDP-BiDi mapper tab, the page containing iframes loads immediately and things work as expected. I am seeing this in v109. Same test passed with Firefox. https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/WindowSwitchingTest.java#L158 is the failing test. https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/WindowSwitchingTest.java#L163 open a tab containing a page with iframes. It goes in the loading state and the next command times out each time. Is this a known issue? Any idea why this could be happening? Appreciate your thoughts here. WindowSwitchingTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/WindowSwitchingTest.java ) WindowSwitchingTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/WindowSwitchingTest.java )
+    [2023-02-09 14:37:28] whimboo: it sounds like that this is a way to debug the bidi connection and should probably be at least not the active tab and not reachable for clients
+    [2023-02-09 17:59:16] Vladimir Nechaev: I'll have a look
+    [2023-02-09 18:05:47] Vladimir Nechaev: My first guess is that the issue might be related to https://bugs.chromium.org/p/chromedriver/issues/detail?id=4295 that was fixed in ChromeDriver 110
+    [2023-02-09 18:06:07] Vladimir Nechaev: But I will run the tests locally and see
+    [2023-02-13 06:25:26] Puja Jagani: Thank you so much! Appreciate it.
+    [2023-02-13 06:25:54] Puja Jagani: It could be potentially related to the issue shared. It sounds similar.
+    [2023-02-13 14:29:23] Vladimir Nechaev: I can reproduce it
+    [2023-02-14 12:47:30] Vladimir Nechaev: The progress is tracked here: https://bugs.chromium.org/p/chromedriver/issues/detail?id=4362
+    [2023-02-15 05:02:44] Puja Jagani: Thank you for the update and the issue to track. Appreciate the quick response.
+[2023-02-09 14:07:25] titusfortner: And it looks like most Java devs set logging at a system level for some reason, so I'm not sure what it looks like to ask a user to do something specific do we can see the specific logs.
+[2023-02-09 14:26:52] diemol: So if you do this (copied from what you posted above),
+  | ```        Logger root = Logger.getLogger("");
+  |         root.setLevel(Level.FINE);
+  |         for (Handler handler : root.getHandlers()) {
+  |             handler.setLevel(Level.FINE);
+  |         }```
+  | Do you see that output?
+[2023-02-09 14:27:55] titusfortner: Yes, it's in the gist
+[2023-02-09 14:28:00] titusfortner: Just buried
+[2023-02-09 14:35:38] -> whimboo replied in thread started 2023-02-03 09:57:00 (see 2023/02/03.txt)
+[2023-02-09 14:59:04] diemol: Of course, because everything else is `FINE`
+[2023-02-09 14:59:52] diemol: I need to check, but I had it working, one second
+[2023-02-09 15:03:52] diemol: @titusfortner can you try this? Code in the thread
+    [2023-02-09 15:03:56] diemol: ```  public static void main (String[] args) {
+      |     Logger logger = Logger.getLogger(RemoteWebDriver.class.getName());
+      |     logger.setLevel(Level.FINER);
+      | 
+      |     for (Handler handler : Logger.getLogger("").getHandlers()) {
+      |       handler.setLevel(Level.FINER);
+      |     }
+      |     ChromeDriver driver = new ChromeDriver();
+      | 
+      |     driver.navigate().to("https://google.com");
+      |     driver.getScreenshotAs(OutputType.BYTES);
+      |     driver.quit();
+      |   }```
+    [2023-02-09 15:10:09] titusfortner: Yes, there we go; for some reason I thought there was more in that class than just this
+      | ```2023-02-09 09:07:11 FINE - Executing: newSession [null, newSession {capabilities=[Capabilities {browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}], desiredCapabilities=Capabilities {browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}}] 
+      | Starting ChromeDriver 109.0.5414.74 (e7c5703604daa9cc128ccf5a5d3e993513758913-refs/branch-heads/5414@{#1172}) on port 38966
+      | Only local connections are allowed.
+      | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+      | ChromeDriver was started successfully.
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: {acceptInsecureCerts=false, browserName=chrome, browserVersion=109.0.5414.119, chrome={chromedriverVersion=109.0.5414.74 (e7c5703604daa9cc128ccf5a5d3e993513758913-refs/branch-heads/5414@{#1172}), userDataDir=/var/folders/fx/nlx77ccs72g808pr1994_xtw0000gn/T/.com.google.Chrome.eSdx6M}, goog:chromeOptions={debuggerAddress=localhost:65511}, networkConnectionEnabled=false, pageLoadStrategy=normal, platformName=mac os x, proxy=Proxy(), setWindowRect=true, strictFileInteractability=false, timeouts={implicit=0, pageLoad=300000, script=30000}, unhandledPromptBehavior=dismiss and notify, webauthn:extension:credBlob=true, webauthn:extension:largeBlob=true, webauthn:virtualAuthenticators=true}) 
+      | 2023-02-09 09:07:14 FINE - Executing: get [6f801c0231046de10abe278bf97c78d5, get {url=https://www.selenium.dev/selenium/web/web-form.html}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: null) 
+      | 2023-02-09 09:07:14 FINE - Executing: getTitle [6f801c0231046de10abe278bf97c78d5, getTitle {}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: Web form) 
+      | 2023-02-09 09:07:14 FINE - Executing: setTimeout [6f801c0231046de10abe278bf97c78d5, setTimeout {implicit=500}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: null) 
+      | 2023-02-09 09:07:14 FINE - Executing: findElement [6f801c0231046de10abe278bf97c78d5, findElement {using=name, value=my-text}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: {element-6066-11e4-a52e-4f735466cecf=627e9403-a5b4-4812-8b4b-cd09a035696c}) 
+      | 2023-02-09 09:07:14 FINE - Executing: findElement [6f801c0231046de10abe278bf97c78d5, findElement {using=css selector, value=button}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: {element-6066-11e4-a52e-4f735466cecf=35deeec2-dff1-48bc-8a2c-d227303577d0}) 
+      | 2023-02-09 09:07:14 FINE - Executing: sendKeysToElement [6f801c0231046de10abe278bf97c78d5, sendKeysToElement {id=627e9403-a5b4-4812-8b4b-cd09a035696c, value=[Ljava.lang.CharSequence;@245a060f}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: null) 
+      | 2023-02-09 09:07:14 FINE - Executing: clickElement [6f801c0231046de10abe278bf97c78d5, clickElement {id=35deeec2-dff1-48bc-8a2c-d227303577d0}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: null) 
+      | 2023-02-09 09:07:14 FINE - Executing: findElement [6f801c0231046de10abe278bf97c78d5, findElement {using=id, value=message}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: {element-6066-11e4-a52e-4f735466cecf=c2b20bfc-299a-43ee-aef7-5275b1e0bc9a}) 
+      | 2023-02-09 09:07:14 FINE - Executing: getElementText [6f801c0231046de10abe278bf97c78d5, getElementText {id=c2b20bfc-299a-43ee-aef7-5275b1e0bc9a}] 
+      | 2023-02-09 09:07:14 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: Received!) 
+      | 2023-02-09 09:07:14 FINE - Executing: quit [6f801c0231046de10abe278bf97c78d5, quit {}] 
+      | 2023-02-09 09:07:16 FINE - Executed: (Response: SessionID: 6f801c0231046de10abe278bf97c78d5, Status: 0, Value: null) ```
+    [2023-02-09 15:11:18] diemol: I think the problem is that we do not have docs about it. :slightly_smiling_face:
+    [2023-02-09 15:11:24] titusfortner: yet!
+    [2023-02-09 15:11:26] titusfortner: :slightly_smiling_face:
+    [2023-02-09 15:11:45] titusfortner: that was the first step of the issue I raised, and that's what has @Tamsil Amani going down this road. Progress is good!
+    [2023-02-09 15:12:49] titusfortner: Is there a way to get *just `org.selenium` logs, or does it all have to get set by class name?
+    [2023-02-09 15:13:34] diemol: Not sure, need to try different combinations and see if it works
+    [2023-02-09 15:13:37] titusfortner: I feel like there are a handful of things we'd like to ensure we have logs for
+    [2023-02-09 15:13:50] titusfortner: (Selenium Manager being another big one)
+    [2023-02-09 16:28:52] simonstewart: We don’t have docs about setting logs in Java because we’re just using the regular Java.until.logging package, and that’s excellently documented elsewhere.
+    [2023-02-09 16:30:04] simonstewart: The official docs are pretty dense: https://docs.oracle.com/javase/10/core/java-logging-overview.htm (https://docs.oracle.com/javase/10/core/java-logging-overview.htm)
+    [2023-02-09 16:30:38] simonstewart: But then there’s things like this https://jenkov.com/tutorials/java-logging/configuration.html (https://jenkov.com/tutorials/java-logging/configuration.html) Java Logging: Configuration
+    [2023-02-09 16:31:03] titusfortner: part of my issue was trying to figure out both WebDriver Manager logging and Selenium logging
+    [2023-02-09 16:31:16] titusfortner: once I started ignoring WebDriverManager things got a *little easier?
+    [2023-02-09 16:31:31] titusfortner: but I still don't know why it isn't picking up the `logging.properties` file :smile:
+    [2023-02-09 16:36:41] titusfortner: Also, how do I set a file handler and send this to a file instead of STDOUT?
+    [2023-02-09 16:42:01] titusfortner: ```Logger logger = Logger.getLogger(RemoteWebDriver.class.getName());
+      |         logger.setLevel(Level.FINE);
+      |         for (Handler handler : Logger.getLogger("").getHandlers()) {
+      |             logger.removeHandler(handler);
+      |         }
+      |         Handler handler = new FileHandler("output.log");
+      |         handler.setFormatter(new SimpleFormatter());
+      |         handler.setLevel(Level.FINE);
+      |         logger.addHandler(handler);```
+    [2023-02-09 17:31:01] titusfortner: Yeah, I can't seem to get anything to work with `java.util.logging.config.file` I wonder if something somewhere is overriding it
+    [2023-02-09 17:32:13] titusfortner: Don't see a `java.util.logging.config.class` in properties...
+    [2023-02-09 17:36:06] titusfortner: oh, I have to set the property earlier...
+    [2023-02-09 17:36:52] titusfortner: apparently it has to get set before JUnit starts
+[2023-02-09 18:11:12] titusfortner: @Puja Jagani / @diemol — not sure why, but setting
+  | ```junit.jupiter.execution.parallel.config.fixed.max-pool-size```
+  | in JUnit 5.9,2 seems to fix the parallel issue users were having, even in Java 8, without the need for a custom class
+[2023-02-09 18:13:13] titusfortner: as in it is expected to work for Java 9+ but I added it to my Java 8 project and it seems to work as desired
+[2023-02-09 18:16:36] titusfortner: So, I have 5 classes with 8 test methods each, and this runs 9 at a time
+  | ```<configurationParameters>
+  |     junit.jupiter.execution.parallel.enabled = true
+  |     junit.jupiter.execution.parallel.mode.default = concurrent
+  |     junit.jupiter.execution.parallel.config.strategy = fixed
+  |     junit.jupiter.execution.parallel.config.fixed.parallelism = 10
+  |     junit.jupiter.execution.parallel.config.fixed.max-pool-size = 10
+  | </configurationParameters>```

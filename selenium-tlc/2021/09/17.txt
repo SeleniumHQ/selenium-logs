@@ -1,0 +1,116 @@
+[2021-09-17 01:20:08] titusfortner: omg, I just wrote the messiest hackiest Java ever, but it... works (probably)? That's at least something right?
+[2021-09-17 01:36:43] titusfortner: ok, figured out why augmenters were matching everything...
+  | ```for (Augmentation<?> augmentation : augmentations)```
+  | which is all the defined ones, needs to be `matchingAugmenters`; I fixed, added a test and merged. That was the easy one.
+  + :white_check_mark: Garry O'Gorman
+[2021-09-17 01:52:29] titusfortner: this, however, is crazy:
+  | https://github.com/SeleniumHQ/selenium/pull/9836 #9836 allow Augmenter implementations to specify additional commands (https://github.com/SeleniumHQ/selenium/pull/9836)
+[2021-09-17 05:26:43] titusfortner: and I added a couple more augmenters based on the above code, but I want to make sure what I'm doing makes sense before getting feedback on that one
+[2021-09-17 09:43:06] simonstewart: @titusfortner what are you trying to do here? How will someone actually call these methods?
+[2021-09-17 10:08:03] AutomatedTester: so I forgot to rejoin the W3C WG
+[2021-09-17 10:08:15] simonstewart: Do we need to do that?
+[2021-09-17 10:08:21] simonstewart: Because I’ve not done that either
+[2021-09-17 10:08:49] AutomatedTester: You may have an email asking you to do so
+[2021-09-17 10:09:46] AutomatedTester: `Reminder to re-join the Browser Testing and Tools Working Group` is the email title
+[2021-09-17 10:10:42] AutomatedTester: Tess might have done it automatically when rejoining Apple
+[2021-09-17 10:11:05] AutomatedTester: Assuming they are still the AC
+[2021-09-17 10:11:09] simonstewart: I think that must have happened
+[2021-09-17 10:38:42] AutomatedTester: I am doing something wrong with intercept code
+[2021-09-17 10:39:04] simonstewart: Possibly? It’s fiddly to get right
+[2021-09-17 10:39:11] AutomatedTester: when I do `fulfillRequest` it makes the browser download my request
+[2021-09-17 10:39:42] simonstewart: That’s correct
+[2021-09-17 10:39:56] simonstewart: You probably want `continueRequest` for the outgoing bit
+[2021-09-17 10:40:15] AutomatedTester: I mean, it is a physical download so it puts the page in my `Downloads` directory
+[2021-09-17 10:40:57] AutomatedTester: oh I see what you mean
+[2021-09-17 10:41:44] AutomatedTester: ```connection.execute(
+  |             'Fetch.fulfillRequest',
+  |             this.getRandomNumber(1, 10),
+  |             {
+  |               requestId: requestPausedParams['requestId'],
+  |               responseCode: httpResponse.status,
+  |               responseHeaders: httpResponse.headers,
+  |               body: httpResponse.body
+  |             }
+  |           )```
+[2021-09-17 10:41:53] AutomatedTester: that should be `continueRequest`?
+[2021-09-17 10:46:02] AutomatedTester: it would appear so, just looked at @p0deje code...
+[2021-09-17 10:54:29] simonstewart: When you’re sending the request from the browser to the site I think it’s `continueRequest`. When you’re sending the response from the site to the browser, it’s `fulfullRequest`
+[2021-09-17 10:54:35] simonstewart: The names are awful
+[2021-09-17 10:55:17] AutomatedTester: *sigh*
+[2021-09-17 10:55:18] AutomatedTester: ok
+[2021-09-17 10:55:28] AutomatedTester: so, I am nearly done, I am intercepting
+[2021-09-17 10:55:45] AutomatedTester: just not sending the right info over yet but very close
+[2021-09-17 11:00:05] simonstewart: The java change ended up being smaller than I imagined
+[2021-09-17 13:45:56] titusfortner: https://seleniumhq.slack.com/archives/CBH302726/p1631871786165700
+  | The idea is for the RemoteWebDriverBuilder to automatically add the matching commands
+  | ```WebDriver driver = RemoteWebDriver.builder()
+  |   .oneOf(new FirefoxOptions())
+  |   .address("http://localhost:4444/")
+  |   .build();
+  | ((HasFullPageScreenshot) driver).getFullPageScreenshotAs(OutputType.FILE);```
+  | I.. didn't think about how to get it to work with Augmenter directly. So, maybe there's a more straightforward way to pass in the command when defining it... @titusfortner what are you trying to do here? How will someone actually call these methods?
+[2021-09-17 13:47:11] titusfortner: Because, yeah, this is what should work:
+  | ```WebDriver returnedDriver = new Augmenter().augment(driver);
+  | ((HasFullPageScreenshot) returnedDriver).getFullPageScreenshotAs(OutputType.FILE);```
+[2021-09-17 13:48:40] simonstewart: The problem is, to access the commands, you need the interfaces
+[2021-09-17 13:48:59] simonstewart: And at that point, you’re right back at the beginning :slightly_smiling_face:
+[2021-09-17 13:53:46] titusfortner: well, what I have works if you want to go through the Builder
+[2021-09-17 13:55:01] simonstewart: Sure, but if the `FullPageShotProvider` is annotated with `AugmenterProvider`, then it’ll found automatically, and we don’t need this PR
+[2021-09-17 13:55:23] simonstewart: Just as we did yesterday for `HasExtensions`
+[2021-09-17 13:56:54] titusfortner: It can be cast, but it can't be used because the command executor doesn't have the endpoints defined
+[2021-09-17 13:57:19] titusfortner: The commandCodec needs to have `defineCommand` with the info
+[2021-09-17 13:57:59] titusfortner: The builder was hard because that's all done inside that crazy function chain. :slightly_smiling_face:
+  | Augmenter should be easier
+[2021-09-17 14:02:24] titusfortner: If you change what you did yesterday:
+  | ```assertThat(driver).isInstanceOf(HasExtensions.class);```
+  | to using a method from the interface:
+  | ```String MOOLTIPASS_PATH = "third_party/firebug/mooltipass-1.1.87.xpi";
+  | Path extension = InProject.locate(MOOLTIPASS_PATH);
+  | ((HasExtensions) driver).installExtension(extension);```
+  | you'll get a `UnsupportedCommandException` here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/codec/AbstractHttpCommandCodec.java#L244 AbstractHttpCommandCodec.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/codec/AbstractHttpCommandCodec.java )
+[2021-09-17 14:03:50] titusfortner: Honestly, maybe it is easiest to just define all these things in the W3C codec file and not worry about it?
+[2021-09-17 14:04:08] titusfortner: Since the "right" way is... very confusing :slightly_smiling_face:
+[2021-09-17 15:02:38] simonstewart: There’s a neater way of doing this, I’m sure.
+[2021-09-17 15:12:57] titusfortner: So, `defineCommand` is intended to only be used by subclasses of `HttpCommandExecutor`, not by interfaces trying to add commands.
+  | So the only way to access `commandCodec` after creation is via `CommandExecutor`, and I can't figure out how to add in a `defineCommand()` method to say nothing of whether I should (I probably shouldn't).
+[2021-09-17 15:13:53] simonstewart: I need to have a bit of a think
+[2021-09-17 15:13:55] titusfortner: I'm not a Java expert, but I'm looking at where I have the information and where I need the information and it appears the design is intentionally keeping me from doing it
+[2021-09-17 15:14:26] simonstewart: You’re meant to define all your commands as you create the command codec
+[2021-09-17 15:14:34] simonstewart: It’s not meant to be mutable
+[2021-09-17 15:14:43] titusfortner: right
+[2021-09-17 15:15:06] simonstewart: But I’m doing $DAY_JOB right now, so I’m not concentrating on that problem yet
+[2021-09-17 15:15:57] titusfortner: so one option that is still hacky is in HttpCommandExecutor#execute() to add `additionalCommands` based on matching browserName from the NEW_SESSION conditional
+[2021-09-17 15:16:23] simonstewart: Ugh.
+[2021-09-17 15:16:27] titusfortner: right
+[2021-09-17 15:17:21] titusfortner: but that's probably better than just moving all the CommandInfo definitions to W3CHttpCommandCodec
+[2021-09-17 15:17:48] titusfortner: probably(?) :slightly_smiling_face:
+[2021-09-17 15:26:29] simonstewart: We don’t want to do that
+[2021-09-17 15:26:58] simonstewart: What we probably want to do is have each driver provide its own `CommandCodec` and load that using `ServiceLoader`
+[2021-09-17 15:27:50] simonstewart: So the remote webdriver builder will ultimately construct a codec that understands _everything_, but where the APIs and interfaces mean that specific implementations will call the right thing
+[2021-09-17 15:28:05] simonstewart: (And that assumes that people don’t clobber the same URL in different drivers)
+[2021-09-17 15:53:43] titusfortner: what if... we automatically augmented the driver from the capabilities after the handshake? That's right before the codec is created
+[2021-09-17 15:55:48] titusfortner: at least, we could use the augmenter code to determine the matchingAugmenters
+[2021-09-17 18:18:11] titusfortner: ok, ok, this stuff is somewhat already there, but I think I'm hitting a bazel snag...
+  | 
+  | >  package org.openqa.selenium.chrome does not exist
+[2021-09-17 18:18:43] titusfortner: I'm trying to do this:
+  | ```import org.openqa.selenium.chrome.ChromeOptions;```
+[2021-09-17 18:20:25] titusfortner: I created a new class do I have to add something in bazel for it to pick up?
+[2021-09-17 19:18:22] titusfortner: yeah, no way to avoid cyclical dependencies how I was thinking in `HttpCommandExecutor#execute()`:
+  | ```      commandCodec = dialect.getCommandCodec();
+  |       Map<String, CommandInfo> browserCommands = new CommandLoader().getCommands(result.getCapabilities());
+  |       
+  |       for (Map.Entry<String, CommandInfo> entry : browserCommands.entrySet()) {
+  |         defineCommand(entry.getKey(), entry.getValue());
+  |       }```
+  | The thought was for Command Loader to look like this: https://gist.github.com/titusfortner/6685b2a8a7e4c7454ec51f9637e48fb0
+  | If you copy/paste the things that currently reference other packages it works, but I can't figure out how to reference other packages with Bazel :-/
+[2021-09-17 19:48:14] titusfortner: On a more successful note, @simonstewart I fixed the PR it is *much better: https://github.com/SeleniumHQ/selenium/pull/9828 #9828 Add methods to options classes for w3c compliant capabilities (https://github.com/SeleniumHQ/selenium/pull/9828)
+[2021-09-17 19:54:09] simonstewart: It’s the weekend. I’ll get to this on Monday.
+[2021-09-17 19:59:33] titusfortner: yeah, no rush :slightly_smiling_face:
+[2021-09-17 19:59:57] titusfortner: just spending way more time than I'm used to hacking on Java code I understand just well enough to be scary with it
+[2021-09-17 20:33:48] titusfortner: Whoa @simonstewart I missed this change? Why do we need to call with JWP locator syntax instead of translating them?
+  | https://github.com/SeleniumHQ/selenium/commit/0aaa401fde5f4a5ecf2d2a2325221307b9bb3e89
+[2021-09-17 20:33:59] titusfortner: This makes command lists confusing
+[2021-09-17 20:38:17] titusfortner: Is this so if something like relative locators are handled by the remote end, we won't have to keep sending executeScript?
+[2021-09-17 20:40:06] titusfortner: If that's the reason, I'd rather wait for a script pinning solution, since we highlight the 400 errors in our display and now I'm getting several that "shouldn't" be there

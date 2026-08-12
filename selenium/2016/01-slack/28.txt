@@ -1,0 +1,62 @@
+[2016-01-28 04:12:31] dborin: anyone @here is there a recommended chef repo for installing Se?
+[2016-01-28 04:13:44] dborin: repo aka cookbook
+[2016-01-28 04:18:29] dborin: specifically selenium-webdriver
+[2016-01-28 15:48:38] alan.baird: @marekj: @hmcgowan - do either of you use Chef for installing Se? (see above)
+[2016-01-28 15:50:36] hmcgowan: We just install from docker so no chef for us
+[2016-01-28 16:49:02] marekj: i use puppet
+[2016-01-28 19:26:58] marekj: I see chromedriver 2.21 is available for download but no release notes. Is it official?
+[2016-01-28 19:28:01] titusfortner: Where are you seeing it? https://sites.google.com/a/chromium.org/chromedriver/downloads Downloads - ChromeDriver - WebDriver for Chrome
+[2016-01-28 19:28:50] titusfortner: http://chromedriver.storage.googleapis.com/LATEST_RELEASE
+[2016-01-28 19:29:08] titusfortner: but they don’t always keep that up to date ¯\_(ツ)_/¯
+[2016-01-28 19:30:33] dborin: @hmcgowan: how do you create the docker image file?
+[2016-01-28 19:33:49] dborin: and I’m using Chef to spin up a hub w/ several nodes for use w/ our Jenkins instance
+[2016-01-28 20:08:04] hmcgowan: We use Jenkins to dynamically bring up AWS slaves and each slave has docker on it so we are not sharing a single grid across nodes. Each node is effectively running its own local grid. Docker was a convenient way for us to bring up any supported browser on AWS without having to install it in the startup scripts
+[2016-01-28 20:09:28] hmcgowan: So when we bring up the slave we're just grabbing docker-selenium. We're not creating any image files
+[2016-01-28 20:10:01] qageek: That’s awesome!
+[2016-01-28 20:10:36] hmcgowan: If you look above ^^ there are two gists to show what we're doing
+[2016-01-28 20:11:02] titusfortner: So you’re running multiple browsers on the same AWS session? via grid?
+[2016-01-28 20:11:58] hmcgowan: Personally I'm not the test is one or the other but I would think you could, right?
+[2016-01-28 20:12:49] titusfortner: I guess I’m wondering why you need grid on a node instead of just standalone server unless you are running multiple browsers
+[2016-01-28 20:13:04] hmcgowan: We're just using standalong
+[2016-01-28 20:13:15] titusfortner: got it
+[2016-01-28 20:13:17] titusfortner: makes more sense now
+[2016-01-28 20:13:18] hmcgowan: but I couldn't see a reason you couldn't just grab the other docker container
+[2016-01-28 20:14:30] hmcgowan: Hey so a Jenkins trick on AWS nodes we've found useful is to do something like this in the Init script:
+  | 
+  | aws s3 cp <s3://your-s3-path/your-startup-script.sh>  .
+  | chmod +x your-startup-script.sh
+  | ./your-startup-script.sh 2>&1
+  | 
+  | This way you can store your scripts in Git and in a jenkins task, have it push the script to S3 on commit. Then you don't have to mess with the jenkins config manually and you have a full record of all changes
+[2016-01-28 20:14:43] titusfortner: I’d love to find/put together a basic tutorial for how to do that. Seems like AWS jenkins with AWS nodes with Docker images would be the easiest way to get up and going with remote testing.
+[2016-01-28 20:14:50] titusfortner: well, maybe not as easy as Sauce depending
+[2016-01-28 20:14:55] titusfortner: but would be useful to see the comparison
+[2016-01-28 20:15:09] hmcgowan: It's not been bad for us at all. Maybe I need to do a blog post :simple_smile:
+[2016-01-28 20:15:16] titusfortner: I would love that
+[2016-01-28 20:15:36] titusfortner: @marekj’s stuff with grid & TeamCity don’t match my use case very well
+[2016-01-28 20:16:23] hmcgowan: worse case I can give you a walkthrough...
+[2016-01-28 20:17:06] titusfortner: I would literally like to set something up on AWS for running the Selenium & Watir specs
+[2016-01-28 20:17:41] titusfortner: not sure how cost prohibitive that would be in the long run, but I’d love to get an actual proof of concept put together
+[2016-01-28 20:35:33] dborin: “any supported browser” == Windoze
+[2016-01-28 20:37:01] hmcgowan: Yeah fortunately we don't test on IE at all. In fact, we rarely do much browser-specific tests just because we never really find many browser-dependent bugs. Every company is different tho
+[2016-01-28 20:37:20] hmcgowan: I think %80+ of our users are chrome
+[2016-01-28 20:38:26] hmcgowan: So yeah with IE/Edge that's a harder problem
+[2016-01-28 20:46:48] titusfortner: Edge is still pretty useless as far as WebDriver goes. Firefox is going to be a pain in the ass shortly with being forced to use Marionette (though Mozilla is making good progress on it)
+[2016-01-28 20:47:06] titusfortner: At this point Chrome is definitely the best choice for testing when possible :simple_smile:
+[2016-01-28 20:47:11] titusfortner: but I get the IE requirements
+[2016-01-28 21:06:09] matt: titus, when did you say Marionette will be released?
+[2016-01-28 21:06:50] matt: or is that yet to be determined?
+[2016-01-28 21:07:52] titusfortner: It is already “released” https://github.com/jgraham/wires/releases
+[2016-01-28 21:08:09] titusfortner: Marionette is in Firefox (Beta, Dev & Nightly supported now)
+[2016-01-28 21:08:15] titusfortner: and the driver can be downloaded there
+[2016-01-28 21:10:35] marekj: does AWS provide mesos marathon stuff? you can just start a container with API call and get back the URL for the standalone selenium browser provider
+[2016-01-28 21:10:44] titusfortner: the issue with timing is that it is likely that the current implementation of Firefox Driver will not work in Firefox 45
+[2016-01-28 21:10:48] matt: for some reason I thought it was tied to FF45
+[2016-01-28 21:10:56] matt: yeah, there you go
+[2016-01-28 21:11:05] matt: sorry, that’s what I was after
+[2016-01-28 21:11:08] titusfortner: :simple_smile:
+[2016-01-28 21:40:32] dborin: @here: steer me in the right direction ```Problem accessing /grid/register. Reason:
+  | 
+  |     Not a JSON Object: null```
+[2016-01-28 21:41:03] dborin: kinda vague
+[2016-01-28 21:44:07] dborin: nm

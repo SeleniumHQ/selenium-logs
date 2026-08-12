@@ -1,0 +1,105 @@
+[2025-12-08 02:08:39] Krishnan: Someone reached out to me on LinkedIn with this message
+  | 
+  | ```I saw on your profile that you have experience with Selenium HQ. I wanted to ask if you would be open to providing a review on the product in return for an Amazon Gift Voucher . Would you be open to that?
+  | ```
+[2025-12-08 02:10:28] Krishnan: I was a bit surprised that Selenium needs a product review and that too after so many years of establishing its presence. 
+  | 
+  | Then they shared this URL 
+  | 
+  | https://www.techreview.agency/available-products (https://www.techreview.agency/available-products) peer-link-navigator
+[2025-12-08 02:10:47] Krishnan: Any idea what this is about?
+  | I declined their request
+[2025-12-08 04:07:25] -> Philip Becker replied in thread started 2025-12-02 14:23:09 (see 2025/12/02.txt)
+[2025-12-08 04:08:07] -> titusfortner replied in thread started 2025-12-02 14:23:09 (see 2025/12/02.txt)
+[2025-12-08 07:12:28] Andrei Solntsev: Hi!
+  | I found out that we have two annotations for ignoring Java tests `@NotYetImplemented` and `@Ignore`:
+  | ```  @Test
+  |   @NotYetImplemented(FIREFOX)
+  |   void canListenToNavigationFailedEvent() { ... are still executed, but result is ignored ...}```
+  | ```  @Test
+  |   @Ignore(IE)
+  |   void canListDownloadedFiles() { ... are not executed ...}```
+  | The problem is that `@NotYetImplemented` tests are still executed - *and it takes time*.
+  | The abovementioned `canListenToNavigationFailedEvent`  *runs 30 seconds* (then fails, and its result is *ignored*).
+  | 
+  | The question is,
+  | 1. why we need two annotations?
+  | 2. don’t we want to always skip the test execution?
+    [2025-12-08 07:24:02] Andrei Solntsev: @bonigarcia @simonstewart @diemol
+    [2025-12-08 07:31:20] Navin Chandra: In my experience, the `NotYetImplemented` annotation and its behaviour is quite useful.
+      | 
+      | Sometimes, when the browser versions are bumped and a test which was previously unsupported (i.e it was marked `NotYetImplemented`) is now supported with this version, it will fail the test suite stating that the test already passes but is marked `NotYetImplemented`, in that case we would just remove the annotation, so in a way we know when to enable tests.
+      + :100: Swastik Baranwal
+    [2025-12-08 07:31:36] diemol: Yes, what Navin says
+    [2025-12-08 07:36:23] Andrei Solntsev: Ok, but we shouldn’t waste time on such checks during *every build*. For *every pull request.*
+      | 
+      | As an author of a PR, I would not be happy if my build fails because of some unrelated changes in browsers.
+    [2025-12-08 07:36:53] Andrei Solntsev: Let’s run these “is it already implemented?” checks *in a separate nightly build.*
+    [2025-12-08 07:39:58] Navin Chandra: Why would your build fail if the test is ignored (even if its executed) via `NotYetImplemented` annotation?
+    [2025-12-08 07:42:13] Andrei Solntsev: As you said, it fails if this feature has been implemented in some browser.
+    [2025-12-08 07:43:59] Navin Chandra: Then the annotation should be removed, that usually happens in the automated browser update PR and we remove the annotation in that PR only
+    [2025-12-08 07:46:11] Andrei Solntsev: Do you mean that in a “usual” PRs (that don’t update browser versions) these check would never fail?
+      | 
+      | It means that *it doesn’t make sense to run these check* in every PR.
+    [2025-12-08 07:49:58] Navin Chandra: > that in a “usual” PRs
+      | They may fail, its not guaranteed, there may be other factors too
+    [2025-12-08 07:51:49] Andrei Solntsev: Sure, I know. :)
+      | I mean, cannot fail because of "this feature has been implemented in browser X".
+    [2025-12-08 08:18:26] Andrei Solntsev: @Navin Chandra Can we do such a change:
+      | 
+      | Run `@NotYetImplemented` checks ONLY if the PR diff contains files a’la “browser_versions*.yml”?
+    [2025-12-08 10:47:45] simonstewart: Looking at the data from the RBE (https://gypsum.cluster.engflow.com/analytics?createdAfter=2025-09-30T23%3A00%3A00.000Z), it seems like our P90 is 33.4 minutes, but the median wall time is 4.2 minutes. This chart (https://gypsum.cluster.engflow.com/analytics?createdAfter=2025-09-30T23%3A00%3A00.000Z#bar_wall_time) indicates that the vast majority of builds are completed within 15 minutes, once they hit the RBE.
+      | 
+      | For the PR builds, it seems like this isn't a huge problem. For local builds, which have fewer resources, it may be.
+    [2025-12-08 11:25:16] Andrei Solntsev: @simonstewart I see at least one test that is just wasting 30 second on nonce waiting (and we have multiple similar tests).
+      | 
+      | I think it’s a problem, and I want to solve it.
+      | 
+      | My suggestion is very simple: let’s run `@NotYetImplemented` tests in a separate nightly built. Easy.
+    [2025-12-08 11:31:10] simonstewart: I'm just pointing you to the data, and an objective look at the facts suggests this isn't a drag on our PR build times. What we do based on complete local builds or subjective opinions is entirely different.
+    [2025-12-08 11:31:44] Andrei Solntsev: Thanks, point taken.
+      + :green_heart: simonstewart
+    [2025-12-08 14:36:15] titusfortner: Ruby has a bunch of these pending status tests as well, and Navin makes a good point, theoretically they only need to be run on new browser versions to see what got fixed. I'm not sure how much time that would actually save, but I think there's an exclude tags option in rules jvm we could try
+[2025-12-08 11:41:40] Andrei Solntsev: Another PR build time suggestion:
+  | Can we run only Java tests if the PR contains only Java changes? Seems 100% reasonable and easy to do.
+  | @simonstewart
+    [2025-12-08 11:44:11] simonstewart: This is the main action in the RBE CI build (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/github-actions/ci-build.sh#L21-L24). What this does is to run every test in the repo, except the ones that are excluded via the `.skipped-tests` file. The RBE has a persistent cache, so in reality only the affected tests are re-run.
+    [2025-12-08 11:45:05] simonstewart: Lots of the language bindings rely on parts of the java build for test infrastructure, and we don't want to accidentally break them by skipping tests for them entirely.
+    [2025-12-08 11:48:30] Andrei Solntsev: But then we could run only a small subset of tests.
+    [2025-12-08 11:50:13] simonstewart: I'm more than happy to help with janitorial work on the project, but I'm not writing PRs day-to-day. I'm recusing myself from the conversation.
+    [2025-12-08 11:51:01] Andrei Solntsev: >  The RBE has a persistent cache, so in reality only the affected tests are re-run.
+      | Sorry, in reality the cache is not helping or not working.
+      | It happened many times that some Java PR failed because of some flaky Ruby spec. PR that didn’t touch Ruby at all.
+    [2025-12-08 11:58:45] Andrei Solntsev: >  I’m not writing PRs day-to-day
+      | If we don’t care about PR submitters, we can find ourselves in a situation where nobody wants to submit PRs anymore… :disappointed:
+    [2025-12-08 11:58:54] simonstewart: `bazel query 'somepath(//rb/spec/integration/selenium/webdriver:action_builder-chrome-remote, //java/...)'` There's a clear path from the ruby tests to the java code
+      + :+1: Andrei Solntsev
+    [2025-12-08 11:59:47] simonstewart: Looks like the tests running against the remote webdriver server are the ones with the dependency, and I'd suggest those _do_ need to be run
+    [2025-12-08 12:00:17] simonstewart: > If we don’t care about PR submitters, we can find ourselves in a situation where nobody wants to submit PRs anymore… :disappointed:
+      | I'm not saying I don't care. I'm saying that people who are in that position should be the ones making the choice.
+      + :+1: Andrei Solntsev
+    [2025-12-08 14:20:40] titusfortner: For instance, Ruby has definitely caught grid bugs before by running its test suite through it.
+      | The issue is having enough people to keep up with the problems. It feels like less of an issue when there is more activity.
+    [2025-12-08 16:09:00] Corey Goldberg: Also, it's only the RBE tests that run for all languages.. for the GHA runners (which take significantly longer), only languages that have changes are run
+[2025-12-08 14:29:52] Corey Goldberg: As if dealing with AI slop and figuring out if contributors are trustworthy wasn't hard enough... welcome to the future: https://github.com/dabit3/fabricate :smirk:
+  + :nauseated_face: simonstewart, Krishnan, Michael Render, shbenzer
+    [2025-12-08 21:44:32] Philip Becker: This seems awesome for interviews.
+[2025-12-08 16:56:16] -> Daníel P. Purkhús replied in thread started 2025-12-07 19:23:45 (see 2025/12/07.txt)
+[2025-12-08 17:05:24] -> simonstewart replied in thread started 2025-12-07 19:23:45 (see 2025/12/07.txt)
+[2025-12-08 17:18:50] -> titusfortner replied in thread started 2025-12-07 19:23:45 (see 2025/12/07.txt)
+[2025-12-08 17:21:04] -> simonstewart replied in thread started 2025-12-07 19:23:45 (see 2025/12/07.txt)
+[2025-12-08 17:21:35] -> simonstewart replied in thread started 2025-12-07 19:23:45 (see 2025/12/07.txt)
+[2025-12-08 21:27:52] Nikolay Borisenko: We did great job in BiDi/.NET, do you see other areas I might be helpful? (excepting CDP, I wanna fully rework it)
+    [2025-12-08 21:31:43] Nikolay Borisenko: CDP/DevTools is "interesting" topic, I still believe we can use Chrome v64 instead of v134. Not yet verified.
+    [2025-12-08 21:32:13] Nikolay Borisenko: even for strongly typed languages (C#/Java)
+    [2025-12-08 22:00:25] jimevans: I don't believe we should support CDP at all. I believe we should deprecate and remove CDP support in the future.
+      | 
+      | Yes, I know we can't do that right now. BiDi doesn't have feature parity with CDP for some important use cases. Nevertheless, I believe that should be a long-term goal of the project.
+      | 
+      | Of course, I say this, but I really don't have any real influence over how that goes.
+    [2025-12-08 22:01:33] jimevans: (Unpopular opinion :arrow_up: )
+    [2025-12-08 22:06:17] Nikolay Borisenko: I successfully generated AOT safe CDP implementation. But this is story not about it. CDP will be deprecated.
+    [2025-12-08 22:10:03] Nikolay Borisenko: @jimevans while you are here, can you please help with this?: https://github.com/SeleniumHQ/selenium/pull/16557#discussion_r2566225128
+    [2025-12-08 22:20:19] jimevans: Do capabilities use a custom JSON serializer/deserializer?
+    [2025-12-08 22:24:19] Nikolay Borisenko: em, no comments, I don't understand the question
+    [2025-12-08 22:26:45] jimevans: When we serialize the capabilities class, does it use a custom class descending from `System.Text.Json.JsonConverter`? Probably not. I think we try to make the Dictionary have the right structure and just rely on the default serializer to do the work.

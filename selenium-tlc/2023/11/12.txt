@@ -1,0 +1,34 @@
+[2023-11-12 20:01:54] Nikolay Borisenko: Interesting how much time @jimevans spent on his implementation of BiDi for .net
+[2023-11-12 20:39:56] Nikolay Borisenko: I am curious because yesterday I jumped in this topic, and spent 6 hours to implement this: [file: file]
+[2023-11-12 20:41:15] Nikolay Borisenko: for me it is not clear yet how to deal with `bidi events` . I mean how to "translate" them to C# nature.
+[2023-11-12 20:44:29] Nikolay Borisenko: in my opinion Jim made great job, and we can can "transform" it to selenium rather than implement it from scratch. After review (I am jumping to context).
+[2023-11-12 22:30:44] jimevans: @Nikolay Borisenko Getting the plumbing right was the hardest part. Once the infrastructure was in place in the library (handling commands and events), and deciding on the model to use, incrementally adding new commands/events is pretty easy. There are a couple of things I'm thinking about changing:
+  | 
+  | • Make the `Connection` class abstract, so that a physical transport other than the raw WebSocket can be used (like, say, reading from/writing to stdin/stdout), but this is a low priority item, and may never _actually_ happen
+  | • Move to `System.Text.Json` for JSON processing (this is already done in a branch, but I'm waiting for .NET 8.0 before merging to main, because there are some 8.0 features required to do this correctly)
+  | • Other smaller changes for things that have recently landed in the spec (like the `expires` property for cookies has been renamed `expiry`, and I've not updated the library yet
+  | I'm also absolutely _not_ trying to be a "no dependency" library for .NET Standard 2.0 consumers; that is an explicit non-goal of the project. `System.Net.Channels` and `System.Text.Json` are just too useful to reinvent the wheel, and figuring out merging of assemblies is just a suboptimal approach. It might be such for .NET 8.0 or later, if I ever actually release a package, but I'm waiting for the spec to be a _little_ more mature before I release a library. For example, I want cookie retrieval and window sizing/positioning to land in the spec first.
+[2023-11-12 22:42:14] jimevans: If you're really interested in seeing what the code would look like for actually doing something _useful_ with the library, check out the `WebDriverBiDi.Demo` project in that same repo. It's designed to be a "playground" project where you can try stuff out like that.
+[2023-11-12 22:43:55] jimevans: But the code in the demo right now launches a browser, navigates to a forms page on localhost (the server code is included), types in a value into the form, and submits via the `Enter` key. It pauses for 3 seconds before ending the demo, so you can see what the result of the form submission looks like.
+[2023-11-12 22:44:40] jimevans: If you change the logging level in the demo project to `Debug`, you'll see all the bidi traffic that's sent and received across the wire.
+[2023-11-12 22:45:23] jimevans: The `README` in the project repo is pretty comprehensive, and pretty thoroughly lays out what those projects are intended to do.
+[2023-11-12 22:48:35] jimevans: But I will say that having a greenfield project to play with, which is focused on a single language runtime, without having to integrate with other tools other than those natively provided by the runtime platform, as well as not having to argue with anyone about how to structure or create or engineer the project has been incredibly restorative.
+  + :+1: titusfortner
+[2023-11-12 22:53:06] jimevans: What's the future of WebDriverBiDi.NET (http://WebDriverBiDi.NET)? I dunno. Maybe it becomes the core of Selenium's BiDi .NET implementation. Maybe I end up building a (non-Selenium) test automation framework for .NET users on top of it. Maybe nothing at all ever happens with it. All I know is that it's been a blast to work on, both as a just fun, potentially useful project, and as an independent implementation of the local-end of the BiDi spec for validation purposes.
+[2023-11-12 22:58:19] jimevans: Incidentally, working on that project has directly benefitted the Selenium project. Large portions of the WebSocket communication code was ported wholesale back to Selenium to clean up the .NET WebSocket implementation for the current BiDi commands/events therein.
+[2023-11-12 23:10:18] titusfortner: Are we still thinking we need to rename the applicable classes to be async?
+[2023-11-12 23:10:37] titusfortner: Not quite sure I understand what the ideal is for dotnet
+[2023-11-12 23:10:47] jimevans: It's not the classes that are the problem; it's the method names.
+  + :+1: titusfortner
+[2023-11-12 23:11:29] jimevans: And, since there's no such thing as an "async property", a few things that are now properties in the .NET bindings will need to be moved to methods.
+[2023-11-12 23:11:42] jimevans: (That mostly affects `WebElement`)
+[2023-11-12 23:11:44] titusfortner: Oh interesting
+[2023-11-12 23:11:59] titusfortner: Navigation is a big one, right
+[2023-11-12 23:12:41] titusfortner: Url property instead of get method
+[2023-11-12 23:13:15] jimevans: Not really. Everything for navigation is a method. You can set the `Url` property of the driver to navigate, but nobody seems to know about/do that. And anyway, the property setter just an alias for `driver.Navigate().GoToUrl()`.
+[2023-11-12 23:13:47] titusfortner: Huh, lol, guess it's just all the examples I've written do that :joy:
+[2023-11-12 23:13:52] jimevans: Note: if it's not _actually_ an alias, it _functionally_ is one.
+[2023-11-12 23:15:39] jimevans: All the .NET tests in Selenium use it too. But some have pointed out, rightly, that property setters probably _shouldn't_ involve round-trips, and should only report/set state of local data structures. To change the state of a remote object, you should call a method. I'm not entirely certain I agree with that principle, but I do understand the logic.
+  + :+1: titusfortner
+[2023-11-12 23:16:23] titusfortner: That makes sense
+[2023-11-12 23:17:03] titusfortner: Also more closely matches what the other languages do

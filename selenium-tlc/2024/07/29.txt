@@ -1,0 +1,108 @@
+[2024-07-29 00:18:42] GitHub Workflows: Notification from action run `694`, which ran against commit `77010cdccb1308eb79c5c55209c061aa932fbdba` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2024-07-29 04:49:18] Augustin Gottlieb Pequeno: Good morning, I will try to look into this failure today :blush:
+  + :+1: diemol
+[2024-07-29 06:11:46] -> whimboo replied in thread started 2024-07-10 10:08:34 (see 2024/07/10.txt)
+[2024-07-29 08:06:01] diemol: @AutomatedTester @Puja Jagani do you think you can review this PR, please?
+  | https://github.com/SeleniumHQ/selenium/pull/14311 #14311 [py] moved project metadata from `setup.py` to `pyproject.toml`
+    [2024-07-29 11:47:13] diemol: One more
+      | https://github.com/SeleniumHQ/selenium/pull/14308 #14308 Update remote_connection.py to allow proxy_url argument
+    [2024-07-30 08:28:20] AutomatedTester: I will try get to it today
+      + :+1: diemol
+    [2024-07-30 13:53:35] diemol: and one more, thanks!
+      | https://github.com/SeleniumHQ/selenium/pull/14324 #14324 py: Don't expose 0.0.0.0 as destination IP for tests
+[2024-07-29 08:23:15] -> AutomatedTester replied in thread started 2024-07-10 10:08:34 (see 2024/07/10.txt)
+[2024-07-29 08:37:28] diemol: It seems the .NET build is broken https://github.com/SeleniumHQ/selenium/actions/runs/10140769141/job/28036624139#step:15:468
+    [2024-07-29 11:12:53] Nikolay Borisenko: I forgot to update here, give me a minute
+    [2024-07-29 11:13:06] diemol: Thank you
+    [2024-07-29 11:19:27] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/14314 - hopefully it fixes
+    [2024-07-29 11:23:50] diemol: Feel free to merge if the build works
+    [2024-07-29 11:59:34] Nikolay Borisenko: I need help:
+      | ```All tests passed but there were other errors during the build.```
+      | But I don't see any other failures in output
+    [2024-07-29 12:19:05] diemol: This is what I see https://github.com/SeleniumHQ/selenium/actions/runs/10143390360/job/28044645784?pr=14314#step:15:3543
+    [2024-07-29 12:19:17] diemol: ```(11:30:13) ERROR: command succeeded, but not all targets were analyzed```
+    [2024-07-29 12:19:47] diemol: I only see a few dotnet tests getting executed
+    [2024-07-29 12:23:57] Nikolay Borisenko: in EngFlow I see [file: file]
+    [2024-07-29 12:24:50] Nikolay Borisenko: but I can build this target locally without issues
+    [2024-07-29 12:27:15] diemol: Oh ok
+    [2024-07-29 12:27:17] diemol: No clue
+    [2024-07-29 12:27:22] diemol: @simonstewart do you know?
+    [2024-07-29 13:00:35] Nikolay Borisenko: the question is here https://github.com/SeleniumHQ/selenium/pull/14314 it is not clear why `CI - RBE / Test / All RBE tests` fails to analyze some bazel targets given that locally seems everything is good
+    [2024-07-29 13:24:50] simonstewart: Looking at the output of the build, lines like:
+      | ```(11:30:13) WARNING: errors encountered while analyzing target '//py:common-firefox-bidi-test/selenium/webdriver/common/executing_async_javascript_tests.py', it will not be built.
+      | module extension "pin_browsers_extension" from "//common:repositories.bzl" does not generate repository "linux_edge", yet it is imported as "linux_edge" in the usage at /home/runner/work/selenium/selenium/MODULE.bazel:344:39
+      | (11:30:13) WARNING: errors encountered while analyzing target '//java/test/org/openqa/selenium:AlertsTest-edge', it will not be built.```
+    [2024-07-29 13:25:24] simonstewart: are likely the source of the problem
+    [2024-07-29 13:28:07] simonstewart: Since that’s on so many targets, it’s pretty easy to check: `bazel build --config=remote //java/test/org/openqa/selenium:MiscTest`
+    [2024-07-29 13:30:33] simonstewart: And it’s right: https://github.com/SeleniumHQ/selenium/blob/trunk/common/repositories.bzl does not create a `linux_edge` target. repositories.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/common/repositories.bzl )
+    [2024-07-29 13:31:48] simonstewart: Fix pushed
+    [2024-07-29 13:32:28] diemol: Thank you
+    [2024-07-29 14:03:56] diemol: https://github.com/SeleniumHQ/selenium/actions/runs/10145318212/job/28050709480#step:15:2100
+    [2024-07-29 14:04:06] diemol: Seems the target is configured for each binding?
+    [2024-07-29 14:06:15] simonstewart: We just verified that `linux_edge` wasn’t being created when you’re using a pinned browser
+    [2024-07-29 14:06:24] simonstewart: Those tests are attempting to use a browser that doesn’t exist
+    [2024-07-29 14:07:42] simonstewart: I’m currently on-call at work, but I’ll take a look at fixing this when I get a chance
+    [2024-07-29 14:08:04] simonstewart: Because we iterate over the value of `browsers`, we can’t just use a `select`, so that’s going to make things fun
+    [2024-07-29 14:08:37] simonstewart: How does Selenium Manager get Edge for linux?
+    [2024-07-29 14:12:30] simonstewart: Looks like either an rpm or a deb is downloaded
+    [2024-07-29 14:20:11] diemol: @bonigarcia would know
+    [2024-07-29 14:22:56] simonstewart: I can read the source, but I was being lazy :slightly_smiling_face:
+    [2024-07-29 14:31:22] bonigarcia: SM uses the deb package to install Edge in Linux (should also work in rpm systems - tested in Fedora)
+[2024-07-29 10:25:24] -> bonigarcia replied in thread started 2024-07-26 13:45:01 (see 2024/07/26.txt)
+[2024-07-29 19:27:36] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/14318 - big and most important PR, ready for review! #14318 [dotnet] BiDi implementation
+  + :tada: harsha509
+[2024-07-29 21:39:02] Augustin Gottlieb Pequeno: Hi everyone, so I have been investigating the failed ruby nightly build:
+  | 
+  | The line step that fails on the release tasks is the following: https://github.com/aguspe/selenium/blob/4df0a231af83908edb1a4304028b508f245d26a8/Rakefile#L683
+  | 
+  | Which raises the error here:
+  | https://github.com/SeleniumHQ/selenium/blob/eb38753337ef191560821564a91601276d41f935/rake_tasks/bazel.rb#L46
+  | 
+  | ```Error: Version 4.23.0 of "selenium-webdriver" has already been pushed.
+  | /home/runner/work/selenium/selenium/rake_tasks/bazel.rb:46:in `execute'
+  | /home/runner/work/selenium/selenium/Rakefile:683:in `block in <main>'
+  | org/jruby/ext/monitor/Monitor.java:82:in `synchronize'```
+  | And if I look at the packages, there is a 4.23.0 without a timestamp marked as latest:
+  | 
+  | https://github.com/SeleniumHQ/selenium/pkgs/rubygems/selenium-webdriver/245764890
+  | 
+  | I can see that the command in this line had no stamp, so I added it:
+  | https://github.com/SeleniumHQ/selenium/pull/14320/files
+  | 
+  | However, since I cannot run the pipeline and I cannot test that we might need to delete the previous build with the timestamp, I cannot fully test it
+  | 
+  | So I might need your help @Puja Jagani & @p0deje whenever you have time
+  | 
+  | Again, I'm not sure if this was the fix, but at least I learned something today haha:sweat_smile:
+    [2024-07-30 04:19:43] Puja Jagani: I am a little lost here. How can I help?
+    [2024-07-30 06:13:38] Augustin Gottlieb Pequeno: Is there any chance you could or change the name of the latest ruby package here: https://github.com/SeleniumHQ/selenium/pkgs/rubygems/selenium-webdriver/245764890
+      | 
+      | And then execute the pipeline for ruby again with my stamp changes?
+    [2024-07-30 06:14:52] Puja Jagani: I am clueless how to do that. :see_no_evil:  Can someone help me understand how to do it?
+    [2024-07-30 06:29:33] Augustin Gottlieb Pequeno: haha no problem, I'm also learning here, so I believe is the stamp but I'm not sure:sweat_smile:
+    [2024-07-30 06:30:47] Augustin Gottlieb Pequeno: Could you maybe instead execute this 2 Bazel commands:
+      | 
+      | https://github.com/SeleniumHQ/selenium/pull/14320/files
+      | 
+      | both with the stamp? if that does not break and generates a new build at least we know the issue was there and then maybe we can go back and check the 4.23.0 package
+    [2024-07-30 10:06:39] Puja Jagani: " `bazel run --stamp //rb:selenium-webdriver-bump-nightly-version`" - this passes with or without stamp
+    [2024-07-30 10:30:36] Augustin Gottlieb Pequeno: Thank you so much @Puja Jagani, so what I'm trying to figure out is why all the other packages except for 4.23.0 have a timestamp as you can see here: https://github.com/SeleniumHQ/selenium/pkgs/rubygems/selenium-webdriver/
+    [2024-07-30 10:31:14] Augustin Gottlieb Pequeno: because when it tries to publish the latest build, it checks for 4.23.0 and is already published without a stamp
+    [2024-07-30 10:32:13] Augustin Gottlieb Pequeno: this is why I was thinking of adding the timestamp to the 4.23.0 package and to the the bazel run command and check if that worked or removing the old nightly build and manually push one with the timestamp
+    [2024-07-30 10:34:58] Puja Jagani: I helped in releasing the 4.23.0.  I referred to https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium. But some prompts were not as expected so went through changes to find the older way of doing it.
+    [2024-07-30 10:35:19] Puja Jagani: Not sure if I missed a step that time
+    [2024-07-30 10:45:22] Augustin Gottlieb Pequeno: Oh thank you for the docs, that's really helpful, I will look into them to try to figure out which step was missing and maybe if you have time you could help me test it? :blush:
+      | 
+      | Also thanks for starting the pipeline on my PR, I noticed the RBE pipeline fail but that does not seem to be related to my PR
+    [2024-07-30 11:12:59] Puja Jagani: Sure! I will help test what you need :slightly_smiling_face:
+    [2024-07-30 11:29:00] Augustin Gottlieb Pequeno: Okey, so I can see that the version file needs to modified, with and withought nightly
+    [2024-07-30 11:29:17] Augustin Gottlieb Pequeno: and that is what is missing, revert the nightly back
+    [2024-07-30 11:29:42] Augustin Gottlieb Pequeno: Let me just push the right fix, and then you can run it, thank you Puja!
+    [2024-07-30 11:31:21] Augustin Gottlieb Pequeno: So the fix is to update now the version to VERSION = '4.24.0.nightly'
+    [2024-07-31 07:13:44] Puja Jagani: @Augustin Gottlieb Pequeno What do I need to run again?
+    [2024-07-31 07:15:24] Augustin Gottlieb Pequeno: Hi Puja, the fix for bumping the version was merged yesterday
+    [2024-07-31 07:15:38] Augustin Gottlieb Pequeno: Now I'm trying to look into why the tests are failing
+    [2024-07-31 07:16:15] Puja Jagani: Oh okay
+    [2024-07-31 07:29:57] Augustin Gottlieb Pequeno: but thank you so much for asking
+    [2024-07-31 07:32:21] Puja Jagani: Thank you for the fix
+      + :heart: Augustin Gottlieb Pequeno

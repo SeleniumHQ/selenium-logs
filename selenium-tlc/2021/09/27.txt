@@ -1,0 +1,144 @@
+[2021-09-27 05:01:44] -> Puja Jagani replied in thread started 2021-09-24 17:38:05 (see 2021/09/24.txt)
+[2021-09-27 10:33:40] simonstewart: I strongly suspect that our CDP code will have a hard time with frames.
+[2021-09-27 10:34:07] simonstewart: I’m happy to wait for people to start raising bugs about that, since I’m not sure how heavily people will lean into those features.
+[2021-09-27 10:34:09] simonstewart: Thoughts?
+[2021-09-27 10:45:59] diemol: I would do the same.
+[2021-09-27 10:49:40] AutomatedTester: I think you're right and I would rather wait and go with the comments
+[2021-09-27 10:49:53] AutomatedTester: "let's not allow perfect to be the enemy of good"
+  + :100: J.D.
+[2021-09-27 11:23:38] simonstewart: Well, I’ve got the problem of connecting and disconnecting the session working just fine locally.
+[2021-09-27 11:23:48] simonstewart: The remote tests are failing, and that’s vexing.
+[2021-09-27 11:23:51] simonstewart: Digging into that
+[2021-09-27 11:45:41] simonstewart: Now I understand.
+[2021-09-27 11:45:45] simonstewart: This isn’t going to be pretty
+[2021-09-27 11:52:01] AutomatedTester: It doesn't need to pretty, it just needs to be correct
+[2021-09-27 11:55:22] simonstewart: It’ll make the assumption that we go through the `Augmenter` because otherwise I’ll have to put in a build cycle and introduce dependencies I don’t want to
+[2021-09-27 12:07:37] simonstewart: Hmph!
+[2021-09-27 12:07:53] simonstewart: The problem I want to solve is sending a devtools command when a regular webdriver command is sent
+[2021-09-27 12:07:58] simonstewart: Locally, that’s easy to solve.
+[2021-09-27 12:08:07] simonstewart: Not so simple with the remote webdriver
+[2021-09-27 12:22:41] AutomatedTester: por que?
+    [2021-09-27 12:50:02] diemol: when asking a question, “que”, needs an accent…
+      | “por qué?”
+      | thanks for the effort to include other languages :smile:
+    [2021-09-27 21:49:59] AutomatedTester: takk!
+[2021-09-27 12:23:42] simonstewart: My fix is to watch out for “close” and “switchWindow” in the driver. When I see those, I either detach the CDP session or attach it to the new window
+[2021-09-27 12:24:17] simonstewart: The `RemoteWebDriver` doesn’t have an easy hook point for that, since we’ve never needed it
+[2021-09-27 12:24:38] simonstewart: But the `Augmenter` lets us add new implementations for methods.
+[2021-09-27 12:24:59] simonstewart: So, in theory, “all” I need to do is to override `close`, and we should be on the path to being up and running
+[2021-09-27 12:25:21] simonstewart: In the java tree, `devtools` is separate from the main `remote` jar we ship
+[2021-09-27 12:25:33] simonstewart: (That is, you can depend on `remote` without also pulling in `devtools`)
+[2021-09-27 12:26:15] simonstewart: The brute force solution would be for the driver to check whether it implements `HasDevTools` in the `close` method (for example), and then just close the devtools connection manually
+[2021-09-27 12:26:34] simonstewart: But to do that, I’ll need to make `remote` include the `devtools` package
+[2021-09-27 13:13:17] titusfortner: I think this is a valid frustration, and I raised this concern earlier this year. This is bad backwards compatibility (no warning of behavior change) and is going to break things:
+  | https://github.com/SeleniumHQ/selenium/issues/9861
+[2021-09-27 13:39:09] simonstewart: I’m thinking that `merge` is a mistake
+[2021-09-27 13:39:14] simonstewart: Getting it right is a nightmare
+[2021-09-27 13:40:15] titusfortner: oh absolutely
+[2021-09-27 13:40:58] titusfortner: I really like Ruby's bang conventions for this kind of thing, where you know if it is changing the calling object or returning a new object
+[2021-09-27 13:41:48] simonstewart: At this point, I think we should document the behaviour of not mutating existing objects, and keep the existing behaviour
+[2021-09-27 13:54:50] titusfortner: @AutomatedTester would there be a not-horribly-painful way in Python bindings to provide remote sessions with browser exclusive methods (e.g., allow a remote session to add/remove Firefox add-ons, etc)?
+[2021-09-27 13:55:42] AutomatedTester: There could be... except for installing addons which doesn't make sense without meaningful changes to the grid
+[2021-09-27 13:56:32] titusfortner: not sure how it affects the grid, grid should send on custom endpoints
+[2021-09-27 13:56:49] AutomatedTester: Geckodriver expects the addons to be local
+[2021-09-27 13:56:54] titusfortner: ohhhh
+[2021-09-27 13:56:57] titusfortner: sigh
+[2021-09-27 13:57:10] titusfortner: file detector + upload
+[2021-09-27 13:57:29] * AutomatedTester feels like he has said this like a billion times when you have mentioned about the way the python code is organised
+[2021-09-27 13:57:42] titusfortner: lol, maybe?
+[2021-09-27 13:58:13] AutomatedTester: yes, the clients would need that but we need to make sure that things get moved across like `sendKeys` does things
+    [2021-09-28 19:18:24] titusfortner: Turned out pretty easy for Ruby: https://github.com/SeleniumHQ/selenium/commit/9e8c7b3ecdf5358f6e04e741c3ccb33d21215568
+      | But we already had the browser-specific methods/commands supported for Remote Driver (metaprogramming magic). Not sure what it would look like for Python
+[2021-09-27 13:58:13] titusfortner: my brain can get picky about what it wants to remember at times
+[2021-09-27 13:59:02] titusfortner: upload method stores the Base64 encoded and returns the path, should work the same for addons
+[2021-09-27 13:59:14] titusfortner: rather should be able to use the same mechanism
+[2021-09-27 13:59:21] AutomatedTester: agreed
+[2021-09-27 13:59:35] titusfortner: I'll see if I can get it to work in Ruby and go from there
+[2021-09-27 14:27:21] jimevans: @titusfortner i _thought_ i’d documented the “update CDP versions for .NET” procedure. and indeed i did, as @Puja Jagani pointed out.
+[2021-09-27 15:03:16] titusfortner: I just failed to find it :disappointed:
+  | I'll make up for it by following the document now for v94 :smile:
+[2021-09-27 15:54:17] * simonstewart gets out the big hammer
+[2021-09-27 16:05:48] p0deje: @simonstewart Is there any way to make `--//common:pin_browsers` export environment variables? Basically I want to have something like `CHROME_BINARY` set automatically to the proper location so I could just point to it during the test.
+[2021-09-27 16:06:53] simonstewart: That’s what we do in https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/selenium_test.bzl selenium_test.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/selenium_test.bzl )
+[2021-09-27 16:07:24] simonstewart: The clever bit is the `select` in blocks like https://github.com/SeleniumHQ/selenium/blob/trunk/java/browsers.bzl#L17-L19 browsers.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/browsers.bzl )
+[2021-09-27 16:08:23] p0deje: Via `jvm_flags`? It would work only for Java targets, but there seems to be no equivalent in Ruby rules
+[2021-09-27 16:08:46] simonstewart: You can set anything that’s configurable that way
+[2021-09-27 16:09:03] simonstewart: Is there an `env` attribute or similar in the ruby rules?
+[2021-09-27 16:09:14] p0deje: No, there is no such thing
+[2021-09-27 16:09:18] simonstewart: (In a meeting, so slow replies for the next hour)
+[2021-09-27 16:09:27] simonstewart: I’d need to look at the rules to figure out the hook points
+[2021-09-27 16:10:03] p0deje: So I wonder if the `common:pin_browsers` could export the env variable, but I guess not
+[2021-09-27 16:10:59] titusfortner: what does `NeedsLocalEnvironment` annotation do in Java tests?
+[2021-09-27 16:21:37] simonstewart: It used to mean that you needed a local test environment running in order to run this test
+[2021-09-27 16:24:06] titusfortner: why would one need that, I'm not seeing the reason for some of these tests to be flagged such
+[2021-09-27 16:24:23] titusfortner: local test environment means having a grid running locally, etc?
+[2021-09-27 16:24:47] titusfortner: if run on github actions it should fail?
+[2021-09-27 16:26:11] titusfortner: Hmm, I think this is copy/paste/outdated
+[2021-09-27 16:26:49] simonstewart: I’d need to look at the project history
+[2021-09-27 16:26:59] simonstewart: `git log --follow java/test/org/openqa/selenium/testing/NeedsLocalEnvironment.java`
+[2021-09-27 16:27:10] titusfortner: looks like it might have been tied to a specific chromedriver thing 10 years ago
+[2021-09-27 16:27:38] simonstewart: I’ll dig into it and delete later if needed
+[2021-09-27 16:28:03] titusfortner: oh, I'm talking about specific tests being flagged with it
+[2021-09-27 16:28:06] titusfortner: unnecessarily
+[2021-09-27 16:28:25] titusfortner: If I remove the annotation, run on github and they pass, then the annotation isn't needed, right?
+[2021-09-27 16:30:49] simonstewart: :shrug:
+[2021-09-27 16:30:57] titusfortner: lol
+[2021-09-27 16:30:58] titusfortner: kk
+[2021-09-27 16:30:59] simonstewart: (I’m not really concentrating on this)
+[2021-09-27 16:31:01] titusfortner: np
+[2021-09-27 16:44:23] simonstewart: damny
+[2021-09-27 16:44:25] simonstewart: damnit
+[2021-09-27 16:44:45] simonstewart: I’m going to get damn grumpy about CDP
+[2021-09-27 16:59:16] simonstewart: Well, my first plan was to use the `WebDriverListener` in the `Augmenter` to make it easy to register new listeners
+[2021-09-27 16:59:35] simonstewart: So that I could have a system-wide one that listens out for `close` and then Does The Right Thing
+[2021-09-27 16:59:42] simonstewart: Of course, I never planned for that.
+[2021-09-27 16:59:59] simonstewart: So the necessary package is going to be made available
+[2021-09-27 17:00:06] simonstewart: Furrfu
+[2021-09-27 17:00:46] simonstewart: Both `devtools` and `remote` are direct children of `org.openqa.selenium`, so building them together is a non-starter
+[2021-09-27 17:04:29] jimevans: @simonstewart did you consider adding a listener on `Inspector`?
+[2021-09-27 17:04:44] jimevans: and listen for the session going away?
+[2021-09-27 17:04:56] simonstewart: I’ll give that a go now
+[2021-09-27 17:06:09] simonstewart: Ah! Yes
+[2021-09-27 17:06:11] simonstewart: Right
+[2021-09-27 17:06:19] simonstewart: The problem is the `RemoteWebDriver` case.
+[2021-09-27 17:06:39] simonstewart: For that, we connect from the local end, through the server, to the actual driver service
+[2021-09-27 17:06:59] simonstewart: We don’t have the equivalent of `ChromeDriver` anywhere in the mix, so the main hook points are missing
+[2021-09-27 17:07:45] simonstewart: (The server is doing some management of the driver service lifecycle, but there’s no need for an actual `WebDriver` instance anywhere other than the local end)
+[2021-09-27 17:08:21] simonstewart: The main problem I’m wrestling with right now is that the package hierarchy in java was never designed for this kind of mess
+[2021-09-27 17:08:41] simonstewart: DevTools was meant to build on top of the remote stuff.
+[2021-09-27 17:09:16] simonstewart: There’s some fancy footwork needed to keep our promise of backward-compat in place.
+[2021-09-27 17:11:35] jimevans: i’m not sure i follow where the issue is, if you’re not attempting to tie into `switchTo()` or to `close()`.
+[2021-09-27 17:12:00] simonstewart: I think I’ve been chasing my tail for a while on this one
+[2021-09-27 17:16:36] jimevans: so here’s what i intended to do, but haven’t done yet: (1) create an event in the idealized API that propagates `Inspector.detached` (probably in the `Target` idealized domain), (2) subscribe to that event when creating a CDP session (in the CDP session object itself), (3) when that event is triggered, rerun the “select the first Target to attach to” code.
+[2021-09-27 17:21:31] simonstewart: Ah!
+[2021-09-27 17:21:55] simonstewart: I had code that tracked `switchTo.window` and attached to that target as needed
+[2021-09-27 17:22:24] simonstewart: Turns out that both Chrome and Edge share the ChromeDriver source, and that prefixes the window `TargetID` with `CDwindow-`
+[2021-09-27 17:22:39] simonstewart: So it’s pretty easy to track the current active target
+[2021-09-27 17:23:09] simonstewart: But if we can connect to anything we want to without consequence, I’m fine with that
+[2021-09-27 17:27:17] jimevans: see, my thoughts are that, if you’re working with CDP, and the target your CDP session is attached to is important to you, you need to manage switching that yourself.
+[2021-09-27 17:28:05] jimevans: once we get bidi integrated and a supported bidi protocol, we can manage auto-switch to the appropriate target.
+[2021-09-27 17:28:54] simonstewart: I agree, but we don’t expose the fact we’re using the CDP to folks using (eg) the `NetworkInterceptor`
+[2021-09-27 17:30:03] jimevans: do devtools clients (including the actual devtools) use multiple sessions?
+[2021-09-27 17:30:57] simonstewart: They can
+[2021-09-27 17:30:58] jimevans: i mean, we set autoattach when we create our session, so we’re already attached to any new targets that get created during our initial session.
+[2021-09-27 17:31:04] simonstewart: True
+[2021-09-27 17:31:10] simonstewart: Well, let’s get this test passing
+[2021-09-27 17:31:16] simonstewart: One painful step at a time
+[2021-09-27 17:33:21] jimevans: so the important thing in this whole scenario is that when you’re reinitializing the session by doing the `Target.attachToTarget` command, that you send that command with no session ID.
+[2021-09-27 17:34:10] simonstewart: I’m not getting the `Inspector.detached` event, either
+[2021-09-27 17:35:06] jimevans: hmm… when i log all events coming back over the socket in the test scenario, i see that event getting fired over the socket.
+[2021-09-27 17:35:21] jimevans: s/log all events/log all traffic/
+[2021-09-27 17:36:12] jimevans: like i said, i hadn’t actually _tried_ it, i just saw the event getting fired, and assumed we could subscribe to it.
+[2021-09-27 17:36:26] * jimevans goes to fire up his VM
+[2021-09-27 17:42:04] simonstewart: Listing out for `Target.detachedFromTarget` seems okay
+[2021-09-27 17:49:02] jimevans: i guess my only concern with that would be how to tell the difference between receiving that event caused by the tab being closed vs. when the user manually detaches from a target (not likely, i’ll admit, but a possible edge case)
+[2021-09-27 17:52:27] simonstewart: I'm just closing my devtools client. When the next command is sent, that's when I reattach.
+[2021-09-27 22:08:23] simonstewart: I’ve just pushed `ddfcd94f123081a5d7029155b02d6b6753c6a8a6` which is my attempt at fixing the CDP blocker in the java bindings.
+[2021-09-27 22:08:51] simonstewart: I’ve had to make the `devtools` package part of the main `remote` maven artifact to do it, and I’m not happy about that
+[2021-09-27 22:09:01] simonstewart: But it does make the test pass, so it can’t be all bad
+[2021-09-27 22:09:07] simonstewart: Thoughts?
+[2021-09-27 22:09:18] AutomatedTester: whats the worst that could happen?
+[2021-09-27 22:09:41] B020524M7EC: @AutomatedTester: /gifs explosion
+[2021-09-27 22:09:52] simonstewart: It could get very messy indeed.
+[2021-09-27 22:10:11] simonstewart: And tomorrow, I need to do some clean up of those CDP tests
+[2021-09-27 22:11:07] simonstewart: There seem to be some java tests with hard-coded ports. *sigh*

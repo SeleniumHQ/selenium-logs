@@ -1,0 +1,89 @@
+[2021-11-02 00:25:13] Peter Kinzelman: :wave: - how do i declare an `X-REGISTRATION-SECRET` when deploying a Hub/Node grid? may be a silly question but doesn’t make immediate sense. Would love to use some of these Grid Endpoints for some creatives solutions to remote grid maintenance
+[2021-11-02 10:46:53] paul_n: Is there a debug version of the latest `selenium/standalone-chrome-95.0`? not sure what advantages this gives but I have been asked by my devops guys to go for that one if it is available
+[2021-11-02 10:52:54] diemol: there is no `debug` version anymore, they all have VNC as the performance was not really affected
+  + :+1: paul_n
+[2021-11-02 11:45:21] -> Axel Möller replied in thread started 2021-11-01 07:59:15 (see 2021/11/01.txt)
+[2021-11-02 12:43:14] User42: Hello!
+[2021-11-02 12:43:39] User42: How to cite Selenium project?
+[2021-11-02 12:44:53] User42: @ChanServ
+[2021-11-02 12:46:06] User42: tadzik
+[2021-11-02 14:42:01] SimonK: Hi there, since upgrading to use `selenium 4.0.0` our file uploads via `send_keys(...)` (which ends up in `_upload(...)` are completely broken with a cryptic stacktrace, any ideas?
+  | 
+  | ```E       selenium.common.exceptions.WebDriverException: Message: unknown command: unknown command: session/dad1aa5469e3357eebc5c0f52e3865bf/se/file
+  | E       Stacktrace:
+  | E       #0 0x564bc0056ac3 <unknown>
+  | E       #1 0x564bbfb308f8 <unknown>
+  | E       #2 0x564bbfb81294 <unknown>
+  | E       #3 0x564bbfb80ff7 <unknown>
+  | E       #4 0x564bbfb084c4 <unknown>
+  | E       #5 0x564bbfb09370 <unknown>
+  | E       #6 0x564bc008825e <unknown>
+  | E       #7 0x564bc009dafa <unknown>
+  | E       #8 0x564bc00891b5 <unknown>
+  | E       #9 0x564bc009f4c8 <unknown>
+  | E       #10 0x564bc007d95b <unknown>
+  | E       #11 0x564bbfb08042 <unknown>
+  | E       #12 0x7f3a5505a0b3 <unknown>```
+  | It's a `chrome-95.0` / `chrome-94.0` container using `selenoid`, consistently broken on every run in CI, We don't seem to be doing anything overly fancy, just using send_keys on an element to set a file path.  Can't seem to find anything in the docs around deprecations or a new way of doing these things, any pointers are appreciated.  Just started investigating so apologies for the early thread thought someone might know already - Thanks
+[2021-11-02 14:48:18] jimevans: @SimonK you’re using RemoteWebDriver?
+[2021-11-02 14:48:35] SimonK: @jimevans Yes, but we have always been doing just that with this code
+[2021-11-02 14:48:57] SimonK: it does pass locally when I remove the grid out
+[2021-11-02 14:51:21] jimevans: right, so selenium 4 is now fully spec compliant, which means that the remote end (i.e., selenoid) must understand that the end point for file upload is now `/session/{sessionId}/*se*/upload`. if i recall correctly, selenoid doesn’t understand the end point, meaning that it’s broken by not being compliant with the W3C WebDriver Specification (https://w3c.github.io/webdriver/). WebDriver
+[2021-11-02 14:51:45] SimonK: alrighty, let me chase that one up - great info tyvm!
+[2021-11-02 14:51:56] jimevans: (that end point may be slightly incorrect, but the concept still stands)
+[2021-11-02 14:52:50] SimonK: we have quite a comprehension test suite and this is the only outlier, i'll look into that on their repo and look at submitting a patch
+[2021-11-02 14:53:58] jimevans: i’m right, that end point is incorrect. it’s actually `/session/{sessionId}/se/file`. the `/se/` is important, as it’s how the spec allows different implementers to make custom commands not covered by the spec (it’s a vendor prefix)
+  + :heart: SimonK
+[2021-11-02 15:09:11] SimonK: Thanks again @jimevans, I had a look at the source, just confirming:
+  | ```Command.UPLOAD_FILE: ('POST', "/session/$sessionId/se/file"), # new
+  | Command.UPLOAD_FILE: ('POST', "/session/$sessionId/file"), # old```
+  | will liase with the maintainers and look at patching that, thanks again sir
+[2021-11-02 15:12:37] pdj: I am wondering if anyone know the reason why selenium 4 in python deprecated find_element_by_* ? There's a deprecation warning
+[2021-11-02 15:14:14] SimonK: I guess they want to maintain a simple api through `find_element(...)``
+[2021-11-02 15:15:54] joshin4colours: wait I had a similar question pdj. Is this only for the Python bindings?
+[2021-11-02 15:18:22] pdj: I am not sure, I have done some researches, the reason they say is because that makes most similar to other languages like Java
+[2021-11-02 15:18:56] pdj: I am wondering also if I need to implement that in my project
+[2021-11-02 15:19:26] pdj: Which is a huge one
+[2021-11-02 15:27:47] pdj: I did a branch called SeleniumRefactor for that. VSCode helps a lot.
+[2021-11-02 15:28:20] jimevans: by providing the `find_element_by_*` methods directly on a driver instance, it is wildly divergent from other language bindings. while all other language bindings _did_ provide similar methods, they were implemented as other interfaces rather than the core `WebDriver` interface (in java; equivalent in other languages).
+[2021-11-02 15:28:49] jimevans: and other language bindings have deprecated those additional interfaces, and are in the process of removing them and their implementation methods.
+[2021-11-02 15:29:35] jimevans: additionally, `find_element(…)` allows for more flexibility rather than just the enumerated mechanisms of finding elements.
+[2021-11-02 15:30:32] pdj: Thank you, Jimevans
+[2021-11-02 15:31:05] jimevans: imagine an extension mechanism that allows one to find an element by matching on, say, an image.
+[2021-11-02 15:32:04] jimevans: having the enumerated methods means that, as they used to say on Sesame Street, “one of these things is not like the other.”
+[2021-11-02 15:32:39] jimevans: (appium does have just such an extension mechanism, as it happens)
+[2021-11-02 15:34:30] pdj: I got it, makes sense
+[2021-11-02 15:36:18] pdj: When such a method is deprecated in selenium, how long does it take to be removed for good
+[2021-11-02 15:36:35] pdj: (?) sorry i forgot the marker
+[2021-11-02 15:38:07] jimevans: standard deprecation policy for the project has been that it’s fair game to remove deprecated things after two public releases, where “release” means an incrementing of the “minor” field of the version.
+[2021-11-02 15:44:14] pdj: Do you highly recommend to upgrade the library and refactor the deprecated methods instead to keep older selenium versions in a project?
+[2021-11-02 15:46:52] SimonK: I would, they are not extensible by design, using `find_element(...)` will make having various locator strategies just work nicely w/o future refactoring etc, do you have tons of deprecated calls scattered around the place? I'd of thought you have kind of one central place managing the element finding, and replacing it should be relatively light work
+[2021-11-02 16:28:01] Peter Kinzelman: :wave: - how do i declare an `X-REGISTRATION-SECRET` when deploying a Hub/Node grid? may be a silly question but doesn’t make immediate sense. Would love to use some of these Grid Endpoints for some creatives solutions to remote grid maintenance
+[2021-11-02 16:33:59] diemol: @Peter Kinzelman there is a `registration-secret` CLI option
+[2021-11-02 16:34:19] diemol: you should see it when you run the `--help` option
+[2021-11-02 16:34:37] Peter Kinzelman: i’m trying to declare it in a helm chart via env vars
+[2021-11-02 16:35:35] diemol: we do not have any helm chart at the moment
+[2021-11-02 16:36:40] Peter Kinzelman: > `registration-secret` CLI option
+[2021-11-02 16:36:50] Peter Kinzelman: does this set an env var on the hub ?
+[2021-11-02 16:37:12] diemol: no, you can add it to the hub when it starts
+[2021-11-02 16:41:13] ravireddy07: Hey Guys,
+  | I wanted a build a automation framework from scratch for a web application, I referred few tutorials, but they’re missing something or I’m not getting it completely.. like the initialisation part, driver setup, multi-threading...etc
+  | 
+  | So, I request you guys to share any good resource to follow and learn to build a framework from scratch. I Prefer *Java*, But, i’m comfortable in JavaScript and Python.
+  | 
+  | Thank you
+[2021-11-02 16:42:05] diemol: You can try something already built like Selenide or FluentLenium
+  + :ok: ravireddy07
+[2021-11-02 16:44:25] MichaelMintz: @ravireddy07 For Python, there's SeleniumBase: https://github.com/seleniumbase/SeleniumBase seleniumbase/SeleniumBase
+  + :+1: ravireddy07
+[2021-11-02 18:30:50] Emmanuel: Hello,I have an issue : https://github.com/SeleniumHQ/docker-selenium/issues/1442
+  | Not critical, but blocking in case you want to test appium with Selenium 4
+  | Do you need more input about this issue? [:bug: Bug]: NodeDocker start-selenium-grid-node-docker.sh config file path · Issue #1442 · SeleniumHQ/docker-selenium
+[2021-11-02 18:58:18] ARod: @diemol not sure if you would know but I'm trying to set the --allow-cors flag in my docker compose yaml but not sure how to do so. I set it under environments with se_opts but its returning an error. Any suggestions?
+[2021-11-02 19:00:58] ARod: Ahh wait I think I got it. I did --allow-cors = true but the equal sign is not required
+  + :+1: diemol
+[2021-11-02 23:24:58] erdem: Hello guys, I have a problem.
+  | My test script that works without opening a vpn logs in after opening the vpn, then does not click on the img element. I tried with both opera vpn and avast vpn.
+  | 
+  | How can i fix it ?
+  | version python 3.8

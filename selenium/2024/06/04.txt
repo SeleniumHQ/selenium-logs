@@ -1,0 +1,189 @@
+[2024-06-04 02:49:06] CBreeze: Setting up a Selenium Grid on Google Kubernetes Engine (GKE) involves multiple steps, and issues like the one you're facing can be tricky. Here are some steps and checks to help you resolve the `ConnectionFailedException` issue:
+  | 
+  | 1. **Networking Configuration**:
+  |     ◦ Ensure that your GKE cluster allows traffic between the nodes. Verify that the nodes can communicate with each other over the necessary ports.
+  |     ◦ Check if there are any network policies applied that might be restricting the communication.
+  | 1. **Service Configuration**:
+  |     ◦ Ensure that the services (like NodePort or LoadBalancer) are correctly exposing the necessary ports for the Selenium Grid.
+  |     ◦ Verify the Kubernetes service definitions for the hub and node pods. Make sure the services are correctly routing traffic.
+  | 1. **Firewall Rules**:
+  |     ◦ Check your Google Cloud Platform (GCP) firewall rules. Ensure that the firewall rules allow traffic to and from your GKE nodes on the necessary ports (usually 4444 for Selenium Grid).
+  | 1. **DNS Resolution**:
+  |     ◦ Ensure that DNS resolution is working correctly within your GKE cluster. The nodes should be able to resolve the hub's service name.
+  | 1. **Helm Configuration**:
+  |     ◦ When deploying Selenium Grid using Helm, make sure the values in your `values.yaml` file are correctly set. Here is an example `values.yaml` configuration:
+  |      ```yaml
+  |      hub:
+  |        image:
+  |          repository: selenium/hub
+  |          tag: latest
+  |        service:
+  |          type: LoadBalancer
+  |          port: 4444
+  |      
+  |      nodes:
+  |         ▪︎ name: chrome
+  |          image:
+  |            repository: selenium/node-chrome
+  |            tag: latest
+  |          replicas: 3
+  |          service:
+  |            type: ClusterIP
+  |            port: 4444
+  |      ```
+  | 
+  | 1. **Pod Logs**:
+  |     ◦ Check the logs of the hub and node pods for any errors or warnings. This might give you more insight into what is going wrong.
+  | 1. **Resource Limits**:
+  |     ◦ Ensure that the nodes have sufficient resources (CPU, memory) allocated. Sometimes, the pods might fail if they don't have enough resources.
+  | Here's a step-by-step guide to deploy Selenium Grid on GKE using Helm:
+  | 
+  | 1. **Install Helm** (if not already installed):
+  |    ```sh
+  |    curl https://raw.githubusercontent.com/<https://raw.githubusercontent.com/helm/helm/master/scripts/get-helm-3%7Chelm/helm/master/scripts/get-helm-3 | bash
+  |    ```
+  | 
+  | >
+  | 1. **Add the Selen (https://raw.githubusercontent.com/helm/helm/master/scripts/get-helm-3)ium Chart Repository**:
+  |    ```sh
+  |    helm repo add selenium https://helm.selenium.dev/
+  |    helm<https://helm.selenium.dev/| repo update
+  |    ```
+  | 
+  | >
+  | 1. ** (https://helm.selenium.dev/)Create a `values.yaml` file with your configuration**:
+  |    ```yaml
+  |    hub:
+  |      image:
+  |        repository: selenium/hub
+  |        tag: 3.141.59
+  |      service:
+  |        type: LoadBalancer
+  |        port: 4444
+  | 
+  |    node:
+  |      chrome:
+  |        image:
+  |          repository: selenium/node-chrome
+  |          tag: 3.141.59
+  |        replicas: 2
+  |        service:
+  |          port: 5555
+  |      firefox:
+  |        image:
+  |          repository: selenium/node-firefox
+  |          tag: 3.141.59
+  |        replicas: 2
+  |        service:
+  |          port: 5556
+  |    ```
+  | 
+  | 1. **Deploy Selenium Grid using Helm**:
+  |    ```sh
+  |    helm install selenium-grid -f values.yaml selenium/selenium-grid
+  |    ```
+  | 
+  | 1. **Verify the Deployment**:
+  |     ◦ Check the status of the pods:
+  |      ```sh
+  |      kubectl get pods
+  |      ```
+  |     ◦ Check the services to ensure the hub is exposed correctly:
+  |      ```sh
+  |      kubectl get svc
+  |      ```
+  | 
+  | 1. **Access the Selenium Grid Hub**:
+  |     ◦ Get the external IP of the hub service:
+  |      ```sh
+  |      kubectl get svc selenium-grid-hub
+  |      ```
+  |     ◦ Access the hub using the external IP and port 4444.
+    [2024-06-04 05:39:38] VietND96: The shared steps look detailed & helpful, if having time, you can create a topic discussion and put all those details there https://github.com/SeleniumHQ/docker-selenium/discussions
+    [2024-06-05 09:28:11] Deepak: @CBreeze - All these config are correct and I can access the grid from external network. However, I see this error when the session is being assigned to the pod. As soon as the session gets assigned, I see this exception at my end. However, the session is still alive in the pod without any further action.
+      | 
+      | I don't see any error in Pod  logs as well
+      | Hub Log
+      | `09:08:25.722 INFO [LocalDistributor.newSession] - Session request received by the Distributor:` 
+      |  [Capabilities {acceptInsecureCerts: true, browserName: chrome, goog:chromeOptions: {args: [--disable-dev-shm-usage, --disable-web-security, --no-sandbox], extensions: []}, goog:loggingPrefs: {performance: ALL}, pageLoadStrategy: eager}]
+      | 09:08:29.185 INFO [LocalDistributor.newSession] - Session created by the Distributor. Id: 1131a3530385952088f2818b98f5ea2e
+      |  Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 125.0.6422.76, chrome: {chromedriverVersion: 125.0.6422.76 (67dcf7562b8f..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:46281}, goog:loggingPrefs: {performance: ALL}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: {}, se:bidiEnabled: false, se:cdp: <ws://admin:admin@selenium-g>..., se:cdpVersion: 125.0.6422.76, se:vnc: <ws://admin:admin@selenium-g>..., se:vncEnabled: true, se:vncLocalAddress: <ws://XX.XX.XX.XX:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | 
+      | Node Log
+      | `09:08:29.165 INFO [LocalNode.newSession] - Session created by the Node. Id: 1131a3530385952088f2818b98f5ea2e, Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 125.0.6422.76, chrome: {chromedriverVersion: 125.0.6422.76 (67dcf7562b8f..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:46281}, goog:loggingPrefs: {performance: ALL}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: Proxy(), se:bidiEnabled: false, se:cdp: <ws://admin:admin@selenium-g>..., se:cdpVersion: 125.0.6422.76, se:vnc: <ws://admin:admin@selenium-g>..., se:vncEnabled: true, se:vncLocalAddress: <ws://XX.XX.XX.XX:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}`
+      | 09:13:30.952 INFO [LocalNode.stopTimedOutSession] - Session id 1131a3530385952088f2818b98f5ea2e timed out, stopping...
+      | 09:13:31.123 INFO [SessionSlot.stop] - Stopping session 1131a3530385952088f2818b98f5ea2e
+    [2024-06-05 09:44:37] Deepak: When I deploy the same in a local minikube, it works fine
+    [2024-07-15 12:21:48] Nagam Naidu: @Deepak Have you found any solution on the above issue. Am also facing the same issue
+    [2024-07-15 12:22:22] Nagam Naidu: cc: @Sachin Nikam
+    [2024-07-15 12:24:26] Deepak: @Nagam Naidu - No luck on GKE. Let me know if you get any break through.. We have moved to EKS, so, I am not looking into that. May require a support ticket with the GKE team, not sure though.
+    [2024-07-15 12:25:21] Nagam Naidu: sure , if possible can you share the Helm yaml file so that we can try
+    [2024-07-15 12:27:31] Deepak: I tried the standard steps documented in Selenium GitHub page. Didn't create any separate values.yaml
+[2024-06-04 07:16:34] -> Benjamin Bischoff replied in thread started 2024-06-03 06:32:46 (see 2024/06/03.txt)
+[2024-06-04 07:44:46] -> Benjamin Bischoff replied in thread started 2024-06-03 06:32:46 (see 2024/06/03.txt)
+[2024-06-04 09:29:12] Jirawatk: Hello everyone, I have setup my selenium dynamic grid
+  | docker-compose.yaml
+  | ```  node-docker:
+  |     image: selenium/node-docker:4.21.0-20240522
+  |     volumes:
+  |       - ./videos:/opt/selenium/assets
+  |       - ./config.toml:/opt/bin/config.toml
+  |       - /var/run/docker.sock:/var/run/docker.sock
+  |     depends_on:
+  |       - selenium-hub
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=selenium-hub
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |   selenium-hub:
+  |     image: selenium/hub:latest
+  |     container_name: selenium-hub
+  |     ports:
+  |       - "4442:4442"
+  |       - "4443:4443"
+  |       - "4444:4444"```
+  | config.toml
+  | ```[docker]
+  | # Configs have a mapping between the Docker image to use and the capabilities that need to be matched to
+  | # start a container with the given image.
+  | configs = [
+  |     "selenium/standalone-chrome:4.21.0-20240522", "{\"browserName\": \"chrome\"}"
+  |     ]
+  | url = "http://127.0.0.1:2375"
+  | # Docker image used for video recording
+  | video-image = "selenium/video:ffmpeg-6.1.1-20240522"
+  | 
+  | # Uncomment the following section if you are running the node on a separate VM
+  | # Fill out the placeholders with appropriate values
+  | [server]
+  | # host = <ip-from-node-machine>
+  | # port = <port-from-node-machine>```
+  | i facing issue about permission denied for opening the video record. the assets folder also change owner and group to `1200:1201`  I can’t figure out what’s wrong. Has anyone helped or suggested, please? :face_holding_back_tears: [file: file] [file: file]
+    [2024-06-04 10:49:10] VietND96: can you workaround for host dir sudo chmod 777 -R ./videos ?
+    [2024-06-04 10:57:45] Jirawatk: i have try already and still got the same issue:face_holding_back_tears: [file: file] [file: file]
+    [2024-06-04 10:58:58] Jirawatk: the video still missing :sob: [file: file]
+    [2024-06-04 10:59:02] VietND96: is this run on which env? OpenShift?
+    [2024-06-04 10:59:27] Jirawatk: this run on my local machine with WSL
+    [2024-06-04 11:00:07] VietND96: Is it docker engine or podman?
+    [2024-06-04 11:00:38] Jirawatk: docker engine
+[2024-06-04 17:41:22] Giridhar: Hi all! Probably this is a old issue... I am trying to use Robot class to enter credentials using google incognito authentication pop up... it works fine in headed mode, but fails in headless... is it expected behaviour? I am worried if this would fail in my CI pipeline... Any advise? Thanks...
+    [2024-06-04 17:42:58] titusfortner: are you using `--headless=new`
+    [2024-06-04 17:43:15] Giridhar: Yes mate...
+    [2024-06-04 17:46:45] Giridhar: Basically, I am trying to understand if Robot works in headless mode, as our test scripts contain Robot functions like clicking Enter, file uploads, etc.:fearful:
+    [2024-06-04 18:03:27] titusfortner: I can't speak to Robot exactly, except to the extent that it extends Selenium which works in headless mode. There may be things that can't be done in Headless because of a Google issue. The original `--headless` argument essentially started a fake browser, whereas  `--headless=new` is pretty much the standard browser in headless mode. So I would expect the differences between non-headless and headless=new to be small. If that is not the case, then it is likely a Google bug
+      + :+1: Giridhar
+    [2024-06-04 19:28:01] Josh: @Giridhar I know you're using `--headless=new`- have you tried also setting a `window-size=x,y` value? I ran into a similar problem last year and that fixed it for me.
+      + :+1: Giridhar
+    [2024-06-04 19:41:49] Giridhar: Thanks @titusfortner and @Josh... I will have a look at it... keep you posted :slightly_smiling_face:
+      + :shamrock: Josh
+    [2024-06-04 20:22:57] Ed Manlove: Making the same assumption here that by Robot you are meaning Robot Framework. And yes Robot Framework / SeleniumLibrary works with headless Chrome (either by using the `headlesschrome` browser with the Open Browser keyword or specifying the `--headless=new` option yourself - both are the same). I would repeat what Titus says about headless and Google.
+      + :+1: Giridhar
+    [2024-06-04 21:19:21] Giridhar: Thanks, Ed... I tried both theways, but both didn't work out in the headless mode... guess it should be the chrome issue which Titus mentioned... :sleepy:
+    [2024-06-05 12:03:10] Ed Manlove: I have not a lot of headless versus headful development but have asked and seen conversations with people, like Titus, who have both a lot of selenium experience and have worked for companies like SauceLabs or Browstack and others .. as I recall, and anyone please correct me if I am wrong .. there is little advantage to running headless. Yes it is a bit less configuration and some OSes make headful harder but overall there is little advantages. In addition how to run with headful browsers in server environment is a solved problem. So if running headless is problematic (and I see fairly frequent statements like yours across bindings and solutions within this space) then why not just run headful?
+    [2024-06-05 12:57:55] titusfortner: xvfb is a better option if running on linux; otherwise headless mode is useful if you want to test things locally without a browser constantly taking focus.
+      + :+1::skin-tone-2: Josh
+    [2024-06-05 13:28:41] titusfortner: but, the new chrome headless _should_ be ok for most things most of the time
+      + :+1::skin-tone-2: Josh
+      + :+1: Giridhar
+    [2024-06-05 16:49:19] Ed Manlove: @Giridhar which versions of SeleniumLibrary, Selenium, Robot Framework are you running?
+[2024-06-04 17:56:13] -> Viktoriia replied in thread started 2024-06-03 16:02:23 (see 2024/06/03.txt)

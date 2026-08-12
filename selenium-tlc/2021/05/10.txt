@@ -1,0 +1,149 @@
+[2021-05-10 08:20:51] simonstewart: G'day folks.
+[2021-05-10 08:21:08] diemol: :wave:
+[2021-05-10 08:21:33] simonstewart: Today, I'm picking up the challenge of sorting out the Distributor to make it follow the spec rather than just considering one set of capabilities
+[2021-05-10 08:22:02] simonstewart: (Which, to be honest, may well be synthesised from the `desiredCapabilities` and therefore a weird fiction made up by the machine dreaming)
+[2021-05-10 08:28:04] diemol: Good luck!
+[2021-05-10 08:29:05] diemol: I mostly use Firefox, and Chrome for testing every now and then.
+  | But I wonder, how does Chrome stay up to date? I don’t open it often and I don’t see a pop up asking for permission to update
+[2021-05-10 08:30:10] diemol: Today I will spend some time triaging a few issues and learning Terraform to setup an env for load testing the Grid
+[2021-05-10 08:36:51] simonstewart: If you're using pinned browsers, it's whenever one of us updates the browsers in the `repositories.bzl` file.
+[2021-05-10 08:37:38] diemol: Not wondering about bazel, it was more a general “how does Chrome do that” question :slightly_smiling_face:
+    [2021-05-10 13:44:09] dude-x: Chrome uses a program called “Keystone” to keep Chrome up to date. It is speculated that it slows down Macs a lot today.
+[2021-05-10 08:38:29] simonstewart: Oh. I believe it downloads updates in the background and applies them on startup, but I may be wrong.
+[2021-05-10 08:39:56] simonstewart: Hunting around, it appears to use Omaha (https://github.com/google/omaha) google/omaha
+[2021-05-10 08:40:29] diemol: sneaky Chrome then
+[2021-05-10 08:40:33] Luis Correia: yes it does, Chrome updates are usually blocked in out proxies because thwey break everything :slightly_smiling_face:
+[2021-05-10 08:45:35] diemol: :wave: @Puja Jagani
+  | Would this PR `https://github.com/SeleniumHQ/selenium/pull/9430` solve the JUnit 5 issue @titusfortner reported?
+[2021-05-10 08:56:48] Puja Jagani: Yes! It would solve the error faced when `driver.quit()`  is called when tests run in parallel using JUnit 5
+[2021-05-10 08:57:34] Puja Jagani: https://github.com/SeleniumHQ/selenium/issues/9359#issuecomment-827054479 Comment on #9359 Can no longer limit the number of parallel sessions from JUnit 5 (https://github.com/SeleniumHQ/selenium/issues/9359#issuecomment-827054479)
+[2021-05-10 09:14:00] diemol: I am wondering if there is a similar issue in the Grid, as sometimes I see this https://github.com/SeleniumHQ/docker-selenium/pull/1274/checks?check_run_id=2527385616#step:9:4682
+[2021-05-10 09:14:29] diemol: Which is the same error you found, which happens when we want to stop the driver process
+[2021-05-10 09:17:45] diemol: The `Timed out waiting for driver server to stop` you mention in the issue happens when we want to stop the driver process, but the PR does not touch that part of the code, though
+[2021-05-10 09:51:43] Puja Jagani: It might be actually. How often do you see it?
+[2021-05-10 09:52:47] diemol: Every time I run the docker-selenium CI and tests are using Edge
+[2021-05-10 09:53:34] diemol: But it is interesting that some users are seeing it too, for example `https://github.com/SeleniumHQ/selenium/issues/9452`
+[2021-05-10 09:53:45] diemol: Might be a thing only happening in Linux
+[2021-05-10 09:54:34] Puja Jagani: That could be the case
+[2021-05-10 10:17:01] simonstewart: @diemol (and @Puja Jagani and @barancev) I've just pushed a refresh of the way that the `LocalDistributor` creates sessions.
+[2021-05-10 10:18:31] simonstewart: Notably, this spends a bare minimum amount of time holding locks while finding slots and starting sessions, so we should be able to create more sessions in parallel
+[2021-05-10 10:20:40] simonstewart: My next trick is to extract the logic for starting a session so we can reuse it easily without needing to subclass `Distributor`
+[2021-05-10 10:20:50] simonstewart: s/`Distributor`/`LocalDistributor`/
+[2021-05-10 11:16:50] diemol: I like the move of session creation from `Distributor` to the its own class
+[2021-05-10 11:17:05] diemol: and I see tests passing in GitHub actions, that is good :slightly_smiling_face:
+[2021-05-10 12:52:04] simonstewart: I ran all the small and medium tests for java locally.
+[2021-05-10 12:52:09] simonstewart: It doesn't not fail :slightly_smiling_face:
+[2021-05-10 13:06:39] diemol: this brought me a smile today `https://github.com/SeleniumHQ/selenium/blob/1ead9eeeddcfc8392d77dc54aa9816eb32f5f65f/java/client/src/org/openqa/selenium/os/OsProcess.java#L117-L118`
+[2021-05-10 13:13:04] simonstewart: What are the blockers for the next release?
+[2021-05-10 13:13:17] simonstewart: And should that be beta4 or rc1?
+[2021-05-10 13:13:52] simonstewart: I should probably make script pinning work with the cdp
+[2021-05-10 13:19:08] jimevans: i’m not ready for rc1 for .NET. i need a couple of days’ hack time to get it ready. i also don’t know when i’m going to find them.
+[2021-05-10 13:22:02] titusfortner: @diemol / @Puja Jagani just to be clear, that PR will fix the error I saw with what was being run in parallel, but I don't think it will actually close the Issue, which has to do with being able to get the number of parallel sessions being asked for.
+    [2021-05-10 14:13:36] diemol: then I guess I misunderstood the PR, let’s wait for @Puja Jagani’s comment :slightly_smiling_face:
+    [2021-05-10 14:14:44] titusfortner: I pinged Stefan about it last week, hoping for an update soon
+    [2021-05-10 14:20:07] diemol: Thank you
+    [2021-05-10 14:24:38] Puja Jagani: Yes, the PR fixes the issue faced while quitting the driver in parallel execution. For now, the workaround mentioned in the issue should help till Junit folks provide any update.
+    [2021-05-10 14:25:46] Puja Jagani: We can leave the issue open but I am not sure since it is not exactly Selenium related. But your call Diego :slightly_smiling_face:
+    [2021-05-10 14:33:22] diemol: I agree, it is on the JUnit side, I think we can close it, what do you think, @titusfortner?
+    [2021-05-10 14:35:21] titusfortner: Can we wait until we hear back from JUnit devs? If there's something simple we can do to make it work with JUnit's current approach, I think we should seriously consider it
+    [2021-05-10 14:36:01] diemol: sure, we can leave it open then
+      + :+1: Puja Jagani, titusfortner
+[2021-05-10 13:22:34] titusfortner: that part I think is more JUnit's fault than Selenium's, and hopefully we get a response back from them soon on it
+[2021-05-10 13:25:24] simonstewart: @jimevans I'm fine with a beta 4.
+[2021-05-10 13:28:28] p0deje: hey folks!
+[2021-05-10 13:28:33] p0deje: +1 for beta4
+[2021-05-10 13:30:13] p0deje: So, what is our plans for CrazyFun? We still have about 20 build files here and there. Do we want to keep those or migrate to Bazel?
+[2021-05-10 13:31:54] p0deje: I can try to migrate as much as I can, though I might need guidance on builds in `cpp/` directory
+[2021-05-10 13:32:09] titusfortner: also curious, are we going to use `./go ` as a wrapper for various bazel commands? Or is the plan to gut it all? :slightly_smiling_face:
+[2021-05-10 13:44:02] simonstewart: @p0deje lemme have a look
+[2021-05-10 13:44:31] p0deje: I think most of `build.desc` are leftovers as they have similar `BUILD.bazel` files
+[2021-05-10 13:44:37] simonstewart: @titusfortner there are things where we want to coordinate several tasks. Unless we want those to be scripts, we can leave them in the Rakefile
+  + :+1: titusfortner
+[2021-05-10 13:44:52] simonstewart: @p0deje that's what I want to check :slightly_smiling_face:
+[2021-05-10 13:53:03] simonstewart: @jimevans Do I need to coax anything in `//cpp/iedriverserver` to use Bazel?
+[2021-05-10 13:54:57] jimevans: @simonstewart yes, i’m afraid so. the CPP toolchain needs to be defined.
+[2021-05-10 13:55:03] jimevans: it’s incorrect as-is.
+[2021-05-10 13:55:18] simonstewart: So that still needs CrazyFun, then
+[2021-05-10 13:59:48] simonstewart: Which means, @p0deje that we should leave the `build.desc` files around for a little longer
+[2021-05-10 14:01:09] p0deje: @simonstewart Can I remove those that are duplicated by `BUILD.bazel`? This is probably all in `javascript/`
+[2021-05-10 14:01:16] simonstewart: Nope.
+[2021-05-10 14:01:34] simonstewart: More precisely, "yes, as long as nothing in `//cpp` depends on them"
+[2021-05-10 14:02:40] simonstewart: (transitively depends on them)
+[2021-05-10 14:03:42] p0deje: Hmm, but won’t CrazyFun pick them up from Bazel targets? That’s how it worked in Ruby before.
+[2021-05-10 14:04:20] simonstewart: Good point. I'd forgotten that :slightly_smiling_face:
+[2021-05-10 14:04:38] simonstewart: Then we just need to make sure the targets with the same name are present in the bazel build
+[2021-05-10 14:05:47] p0deje: I wonder how hard it is going to build `cpp/` to make sure nothing is broken :slightly_smiling_face:
+[2021-05-10 14:06:08] simonstewart: If we had a Windows machine to work on, I reckon we could make it work
+[2021-05-10 14:07:12] p0deje: I’ll give it a try
+[2021-05-10 14:07:13] diemol: I have a windows machine, if you create a GitHub issue with the steps, I can take a look
+[2021-05-10 14:08:16] simonstewart: @diemol delete all the `build.desc` files, then build the iedriverserver and iedriver
+[2021-05-10 14:08:31] p0deje: @jimevans is there anything complicated in migrating  `./dotnet/docs/build.desc`?
+[2021-05-10 14:09:15] diemol: how do I build the `iedriver` and `iedriverserver`?
+[2021-05-10 14:09:59] simonstewart: `./go //cpp/iedriverserver:x64`
+[2021-05-10 14:10:13] simonstewart: CrazyFun and Bazel targets look the same....
+[2021-05-10 14:13:51] titusfortner: So do we think we're in a place to do a quick release of beta 4?
+[2021-05-10 14:18:15] simonstewart: Java is now, I think
+[2021-05-10 14:18:23] diemol: but there is Grid stuff left and also dotnet needs a hand
+[2021-05-10 14:19:49] diemol: what is the approach in monorepos to do independent releases for each component and version them “properly”?
+[2021-05-10 14:22:35] simonstewart: Just update your particular version file, and you're done
+[2021-05-10 14:22:50] simonstewart: How we store code shouldn't affect how we release it
+[2021-05-10 14:23:00] simonstewart: If it does, we find the coupling and remove it
+[2021-05-10 14:23:16] simonstewart: Which "Grid stuff" do we need for the beta, @diemol?
+[2021-05-10 14:26:14] diemol: Actually, I can do Grid prereleases whenever is needed, so no need to wait for Grid
+[2021-05-10 14:27:42] diemol: I believe my question is more thinking to the future as in “what do we need to agree on to do a release”, some sort of a simple rule
+  | to avoid some bindings have many more features than others
+  | and giving a hand to parts of the code when needed
+[2021-05-10 14:30:37] simonstewart: I can answer this:
+  | • Alphas: it's nice to release together, but not vital
+  | • Betas: let's all flip to the beta releases at the same time, then try and release at the same time, but skew is fine
+  | • RCs: as betas
+  | • Releases: All ship the major releases at the same time. Keeping major versions the same is important. Minor and patch versions, increasingly less so
+[2021-05-10 14:32:45] diemol: that is a pretty good start :slightly_smiling_face:
+[2021-05-10 14:34:28] jimevans: problem with the IE driver is that the toolchain as written doesn’t (and can’t) cross-compile a 32-bit executable, which is critical.
+    [2021-05-10 14:40:07] diemol: Does that mean that I need a 32-bit Windows OS?
+    [2021-05-10 14:41:36] jimevans: you don’t, no. the visual studio C++ compiler is capable of cross-compiling both architectures. however, bazel’s default VS-based C++ toolchain doesn’t know anything about that, and in fact, flat out refuses to build 32-bit binaries.
+    [2021-05-10 14:42:29] diemol: thanks for clarifying
+[2021-05-10 14:35:18] jimevans: @p0deje to migrate the dotnet docs build.desc, you’d need to create a toolchain for the help compiler, which is distinctly non-trivial.
+  + :pray: p0deje
+[2021-05-10 14:36:28] jimevans: i’m sorry, folks, i’m still away from home, and unable to really concentrate on too many things at once.
+[2021-05-10 14:39:16] diemol: no worries :slightly_smiling_face:
+[2021-05-10 14:39:43] jimevans: i fly home tomorrow, and will be able to talk more later in the week
+[2021-05-10 14:40:10] jimevans: if i were going to push for a beta4, i’d say let’s do it next week.
+[2021-05-10 15:44:35] AutomatedTester: I saw there is some breakage in python 3.9 so want to make sure that is all catered for as well as the python 3.10 alphas
+[2021-05-10 15:45:06] simonstewart: OK. ETA for that?
+[2021-05-10 15:45:47] AutomatedTester: This week definitely
+[2021-05-10 15:45:58] AutomatedTester: probably tomorrow
+[2021-05-10 15:46:04] simonstewart: kk
+[2021-05-10 15:46:14] AutomatedTester: I am in agreement with Jim
+[2021-05-10 15:47:36] simonstewart: Alright then, folks, here's the tentative plan. :thumbsup: for "yes", :thumbsdown: for "I'd like to make a change":
+  | • Ship beta4 next week (Wednesday, probably)
+  | • RC1 ships May 16
+    [2021-05-10 15:49:25] simonstewart: June 16! June 16! Not May!
+      + :laughing: titusfortner, MichaelMintz
+[2021-05-10 15:48:09] simonstewart: @p0deje, @titusfortner, @AutomatedTester, @jimevans, @barancev, @harsha509, @diemol ^^
+  + :+1: AutomatedTester, diemol, jimevans, harsha509, MichaelMintz, titusfortner, p0deje
+[2021-05-10 15:48:51] simonstewart: We'll do as many RC releases as we need to, but I'd like to ship them once every two weeks once they're out.
+[2021-05-10 15:48:52] diemol: May 16 or June 16?
+[2021-05-10 15:49:06] simonstewart: June 16. My bad
+[2021-05-10 15:49:12] simonstewart: Not in 6 days time :slightly_smiling_face:
+[2021-05-10 15:49:15] diemol: then adding my :thumbsup:  :slightly_smiling_face:
+[2021-05-10 15:49:52] simonstewart: Calendars are hard. I still think we're in March 2020
+[2021-05-10 15:50:16] AutomatedTester: It is indeed March 420th
+[2021-05-10 15:55:05] Luis Correia: you all mean
+  | https://covidstandardtime.com/
+[2021-05-10 15:55:15] Luis Correia: :slightly_smiling_face:
+[2021-05-10 15:56:57] simonstewart: I miss being able to see people
+  + :100: titusfortner, Puja Jagani
+[2021-05-10 16:00:04] MichaelMintz: Being here counts, right? More Google Hangouts!
+[2021-05-10 16:00:52] Luis Correia: last saturday I was physically in the same space with my sister, last time was almost a year ago
+[2021-05-10 16:14:25] MichaelMintz: The last Boston Python Meetup took place on an app called https://gather.town/ (It's slightly more advanced than the typical meetup.) You can walk around in a virtual room and only video chat with people nearby, like at a real conference. Maybe we can try holding a Virtual Selenium Conf here? Gather
+[2021-05-10 16:17:21] diemol: We used that for an internal event here at Sauce, I think it was fun as a new tool, but overall I do not think there was a lot of value added. People rarely engage between themselves behind a camera.
+[2021-05-10 16:20:05] Luis Correia: I usually went to at least three large events per year, some were canceled, some were converted to online
+  | Didn't attend a single day at any of those online events, it just isn't the same thing
+[2021-05-10 16:20:26] AutomatedTester: That's the common complaint I have seen for tools like that... and marketing hate them for that exact reason. You pay for your name but nearly no way to interact
+[2021-05-10 16:24:15] MichaelMintz: I guess no more conferences until we can all meet safely in person again.
+[2021-05-10 16:25:59] * simonstewart makes noise like Scooby-Doo when something goes wrong
+[2021-05-10 16:26:06] simonstewart: Roh-oh! `{"id":4,"error":{"code":-32601,"message":"'Runtime.enable' wasn't found"}}`
+[2021-05-10 17:01:15] simonstewart: Now I remember why I didn't do this before.
+[2021-05-10 17:18:21] simonstewart: Well, of course "ScriptIdentifier" and "ScriptId" are two different things
+[2021-05-10 18:09:46] AutomatedTester: Bwahaha

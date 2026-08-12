@@ -1,0 +1,347 @@
+[2017-01-06 00:04:40] travis-ci: *SeleniumHQ/selenium#1445 (master - 3402e78 : Alexei Barantsev): The build is still failing.*
+[2017-01-06 00:04:41] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/f4ac68577d70...3402e7874467*
+[2017-01-06 00:04:41] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/189345384*
+[2017-01-06 00:06:25] travis-ci: *SeleniumHQ/selenium#1445 (master - 3402e78 : Alexei Barantsev): The build is still failing.*
+[2017-01-06 00:06:26] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/f4ac68577d70...3402e7874467*
+[2017-01-06 00:06:26] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/189345384*
+[2017-01-06 01:27:43] sirlewis: how does you test a page which changes its elements depending on screen size
+[2017-01-06 01:43:48] chibi: you could resize the browser before your verification code executes
+[2017-01-06 01:51:18] sirlewis: well if I wanted to change screen size for each test to ensure that a particular scenario works in every element
+[2017-01-06 02:07:52] sirlewis: Do you run separate tests for different screen sizes?
+[2017-01-06 02:34:53] lucast: AutomatedTester: yt?
+[2017-01-06 03:00:46] lucast: :note @barancev this correctly opens with the profile (home page of http://www.google.com) using the last official release of standalone server (3.0.1) but not one built from master https://gist.github.com/lmtierney/8ccf295f7a8f7c60ae68e679d84152cb
+[2017-01-06 03:00:47] selbot2: ok!
+[2017-01-06 03:10:07] lucast: :note @barancev I do only get one `mozprofile::profile     INFO     Using profile path` message with 3.0.1 as well
+[2017-01-06 03:10:07] selbot2: ok!
+[2017-01-06 04:54:51] Avnish: hi
+[2017-01-06 04:56:02] Avnish: Caused by: org.openqa.selenium.StaleElementReferenceException: Element not found in the cache - perhaps the page has changed since it was looked up For documentation on this error
+[2017-01-06 04:56:16] Avnish: how can i resolve this issue
+[2017-01-06 04:56:17] Avnish: ?
+[2017-01-06 05:13:24] smccarthy: Avnish, thats usually a timing issue. You get an element, the element changes, and you try to interact with the element
+[2017-01-06 06:47:04] lishoujun: @lucast: what is @barancev?
+[2017-01-06 08:37:46] selbot2: @barancev: note from @lucast about 6 hours ago: this correctly opens with the profile (home page of http://www.google.com) using the last official release of standalone server (3.0.1) but not one built from master https://gist.github.com/lmtierney/8ccf295f7a8f7c60ae68e679d84152cb
+[2017-01-06 08:37:46] selbot2: @barancev: note from @lucast about 5 hours ago: I do only get one `mozprofile::profile     INFO     Using profile path` message with 3.0.1 as well
+[2017-01-06 08:38:20] barancev: :note @lucast I bet this commit broke profile handling: 93f5a238b2503c28a680100c2c657143a31cd627
+[2017-01-06 08:38:20] selbot2: `jleyba` about 1 month ago - *[java] Update FirefoxDriver to handle serialized FirefoxOptions in DesiredCapabilities* | https://github.com/SeleniumHQ/selenium/commit/93f5a23
+[2017-01-06 08:38:20] selbot2: ok!
+[2017-01-06 08:39:07] AutomatedTester: @barancev: so it's a selenium bug?
+[2017-01-06 08:40:47] barancev: AutomatedTester: I don't know yet. who wanted to pass the same options three times?
+[2017-01-06 08:41:02] AutomatedTester: *shrug*
+[2017-01-06 08:41:29] barancev: I bet it's server, for backward and forward and sidewide compatibility
+[2017-01-06 08:42:43] barancev: instead of negotiating the protocol version we pass a message that fits all versions at once
+[2017-01-06 08:43:26] AutomatedTester: that makes sense
+[2017-01-06 08:44:53] barancev: ha! now I have outofmemory exception trying to pass a profile that two months ago worked like a charm
+[2017-01-06 08:51:44] AutomatedTester: @barancev: OOM from what?
+[2017-01-06 08:52:03] barancev: from toJson converter
+[2017-01-06 08:52:28] AutomatedTester: @barancev: how do you test the selenium java suite with nightly?
+[2017-01-06 08:53:28] barancev: I run tests in IDEA :(
+[2017-01-06 08:53:50] barancev: I'm not yet capable to use buck
+[2017-01-06 08:53:56] AutomatedTester: ok
+[2017-01-06 08:54:13] barancev: AutomatedTester: https://github.com/SeleniumHQ/selenium/blob/master/java/client/src/org/openqa/selenium/firefox/FirefoxOptions.java#L59-L61
+[2017-01-06 08:54:44] barancev: these are two of the three copies
+[2017-01-06 08:54:56] barancev: for "old geckodriver" and "new geckodriver"
+[2017-01-06 08:57:15] barancev: aha, I think I know what we do wrong. we don't have to extract profile from capabilities to disk at all if we use geckodriver!
+[2017-01-06 08:57:44] AutomatedTester: no, we just need to Base64 it and pass it on
+[2017-01-06 08:57:58] AutomatedTester: touching the disk more than that is silly
+[2017-01-06 08:58:17] barancev: server goes crazy -- it extracts a profile from capabilities, that pack it again and passes it to geckodriver
+[2017-01-06 08:58:25] barancev: lots of useless work
+[2017-01-06 08:58:28] AutomatedTester: lmao
+[2017-01-06 09:00:16] barancev: FirefoxDriver constructors should be reworked...
+[2017-01-06 09:01:21] barancev: but it does not resolve OOM exception :(
+[2017-01-06 09:51:45] invlab: We are trying to put across a presentation as to why we should prefer Selenium vs Coded Ui for cross browser support which would move almost all of our testing to Selenium. Anyone else can point me where I could get hold of these documents?
+[2017-01-06 09:52:12] invlab: Or else the points that I could put together and share the same document across the community /help
+[2017-01-06 11:37:48] lucast: AutomatedTester: I tried it with different combinations of geckodriver 12 & 11 and FF 50 and 49, all point to it being selenium
+[2017-01-06 11:37:48] selbot2: @lucast: note from @barancev about 3 hours ago: I bet this commit broke profile handling: 93f5a238b2503c28a680100c2c657143a31cd627
+[2017-01-06 11:37:48] selbot2: `jleyba` about 1 month ago - *[java] Update FirefoxDriver to handle serialized FirefoxOptions in DesiredCapabilities* | https://github.com/SeleniumHQ/selenium/commit/93f5a23
+[2017-01-06 11:39:27] AutomatedTester: @lucast: yea, @barancev found some "interesting" code
+[2017-01-06 11:40:09] lucast: reading....
+[2017-01-06 11:42:08] lucast: crazy stuff :)
+[2017-01-06 11:47:07] AutomatedTester: @lucast: so to be all-the-compatibles we send it 3 times
+[2017-01-06 11:48:54] lucast: but first it's getting unpacked and repacked which is causing issues? i did see some {"error":"unknown error","message":"Failed to unzip profile"} from geckodriver
+[2017-01-06 11:49:12] AutomatedTester: @lucast: look at the :log
+[2017-01-06 11:49:12] selbot2: https://botbot.me/freenode/selenium
+[2017-01-06 11:49:24] AutomatedTester: @barancev explained the craziness here
+[2017-01-06 11:49:44] lucast: I did, but I'm still not completely understanding... I'll look at the fix when @barancev :fixit :-P
+[2017-01-06 11:49:45] selbot2: https://www.youtube.com/watch?v=xjzzLelV0Y0 FIXIT! (SNL Oscar Rogers)
+[2017-01-06 11:49:47] AutomatedTester: we pack/unpack jump over the moon, repack and then send it across
+[2017-01-06 11:49:59] lucast: ah ok
+[2017-01-06 11:50:11] AutomatedTester: tl;dr; we are doing way to much
+[2017-01-06 11:51:16] lucast: I did find it odd that the tests started crapping out after a different set of commits
+[2017-01-06 11:51:34] lucast: and when i reverted back to before those commits and built server, it still crapped out (could be my local setup)
+[2017-01-06 11:52:36] AutomatedTester: @lucast: did you do ./go clean <target> ?
+[2017-01-06 11:53:24] lucast: no but i cleared out /build and /buck-out.... figuring that would be enough
+[2017-01-06 11:53:27] lucast: i can try that
+[2017-01-06 11:55:40] AutomatedTester: that should have worked so *shrug*
+[2017-01-06 11:57:21] lucast: still the same... I'll just let @barancev fix it since he's pointed in the right direction :-P
+[2017-01-06 11:57:40] AutomatedTester: :+1::skin-tone-3:
+[2017-01-06 12:20:50] lucast: oh derp, i was reverting but keeping changes as local... /facepalm
+[2017-01-06 12:31:08] AutomatedTester: @lucast: doh
+[2017-01-06 14:21:21] lucast: @barancev: I've narrowed it down to this commit that actually ended up breaking it 7264b8a
+[2017-01-06 14:21:22] selbot2: `barancev` 13 days ago - *Refactoring utility classes* | https://github.com/SeleniumHQ/selenium/commit/7264b8a
+[2017-01-06 15:04:24] selbot2: ok!
+[2017-01-06 15:04:24] AutomatedTester: :note simonstewart I can't reproduce that webdriver-rust not compiling issue you had
+[2017-01-06 16:25:42] lucast: :note @barancev I narrowed it down to this commit that actually ended up breaking it 7264b8a
+[2017-01-06 16:25:42] selbot2: ok!
+[2017-01-06 16:25:42] selbot2: `barancev` 13 days ago - *Refactoring utility classes* | https://github.com/SeleniumHQ/selenium/commit/7264b8a
+[2017-01-06 17:17:32] selbot2: simonstewart: note from AutomatedTester about 2 hours ago: I can't reproduce that webdriver-rust not compiling issue you had
+[2017-01-06 17:45:02] F2Knight: Q: Trying to figure out the best way to download files from a website, (using Selenium and Splinter) , I have a script that navigates to the website and logs in, and I have managed to get the links loaded into an array and extract the href, but when I 'click' the link, PDF pages open automatically (engine is chrome), and I am unable to save the content. (actually when I click the link I have a redirect page that loads for 5 seconds, it has a
+[2017-01-06 17:45:02] F2Knight: download here link that I can capture too but that doesn't seem to let me 'click'. The page no matter what redirects, resulting in the PDF being displayed vs saved. Any suggestions?. Refs? This site has PDF, EPUB, and MOBI which I intend to download once a month.
+[2017-01-06 17:49:42] WhereIsMySpoon: F2Knight: :downloads
+[2017-01-06 17:49:43] selbot2: Please read this article about how to download files with Selenium, and why you shouldn't: http://ardesco.lazerycode.com/index.php/2012/07/how-to-download-files-with-selenium-and-why-you-shouldnt/
+[2017-01-06 17:51:40] F2Knight: @selbot2 I skimmed that artical but I actually "NEED" to download them. it also appears to be in Javascript which i do not know, and as to the "NEED" it is a subscription service I subscribe to, where I have access to years of past periodicals, but downloading link by link is a pain, so I wish to automate it.
+[2017-01-06 17:52:12] WhereIsMySpoon: @selbot2 is a bot :)
+[2017-01-06 17:52:26] F2Knight: oh duh should have seen that.
+[2017-01-06 17:52:55] WhereIsMySpoon: so please elicit your requirements here. you want to download files because _____
+[2017-01-06 17:53:24] sanscoeur: F2Knight: I think a "Download Manager" might be more appropriate in your case.
+[2017-01-06 17:53:40] F2Knight: I am downloading ebooks, i have paid for.
+[2017-01-06 17:53:55] sanscoeur: F2Knight: The Firefox extension DownloadThemAll, for instance.
+[2017-01-06 17:54:23] F2Knight: The issue with the 'Download Managers'  such as download them all, does not work on the site.
+[2017-01-06 17:54:56] WhereIsMySpoon: how can you download them? open up the pdf and click download somewhere there?
+[2017-01-06 17:55:02] F2Knight: Also I want to cron this task up to run every month, not have to 'manually' start it. which makes any download manager or browser plugin not applicable
+[2017-01-06 17:55:37] F2Knight: Well on the epub and mobi they automatically just save when I click on the links, it is only the PDF's that have an issue
+[2017-01-06 17:55:50] F2Knight: mostly because Chorome automatically opens PDF's
+[2017-01-06 17:56:19] F2Knight: so when se clicks the link, it just happens that chrome opens it, and it is never save to disk
+[2017-01-06 17:56:42] WhereIsMySpoon: have you tried disabling the pdf viewer?
+[2017-01-06 17:57:00] WhereIsMySpoon: :D
+[2017-01-06 17:57:04] sanscoeur: F2Knight: For Chrome, you would Disable the PDF Viewer on the special page <chrome://plugins/>
+[2017-01-06 17:57:14] WhereIsMySpoon: yup
+[2017-01-06 17:57:17] WhereIsMySpoon: try that
+[2017-01-06 17:57:19] F2Knight: When you start the Browser() object, how is that possible?
+[2017-01-06 17:57:28] sanscoeur: F2Knight: But, maybe you might want to look at PhantomJS and PhantomDriver.
+[2017-01-06 17:57:28] WhereIsMySpoon: you'll need to send it via capabilities somehow
+[2017-01-06 17:57:35] F2Knight: I do not want to disable it for all of my browswer windows, just the one that selenium runs
+[2017-01-06 17:57:56] WhereIsMySpoon: http://stackoverflow.com/questions/37617061/how-to-disable-chrome-plugins-in-selenium-webdriver-using-java
+[2017-01-06 17:57:56] WhereIsMySpoon: :D
+[2017-01-06 17:58:00] WhereIsMySpoon: exactly ur issue here
+[2017-01-06 17:58:05] F2Knight: any references with python?
+[2017-01-06 17:58:24] WhereIsMySpoon: >.<
+[2017-01-06 17:58:39] WhereIsMySpoon: just translate it to python, it'll be the same class names
+[2017-01-06 17:58:54] WhereIsMySpoon: except this answer is a little out of date
+[2017-01-06 17:58:57] WhereIsMySpoon: using setexperimentaloption
+[2017-01-06 17:59:00] lucast: https://sites.google.com/a/chromium.org/chromedriver/capabilities
+[2017-01-06 17:59:15] lucast: combine the 'Set a Chrome preference' section on that page to the answer WhereIsMySpoon linked
+[2017-01-06 17:59:29] F2Knight: Will look into it.
+[2017-01-06 17:59:30] lucast: oh sorry that's not python either :-P
+[2017-01-06 17:59:36] WhereIsMySpoon: there's ruby there
+[2017-01-06 17:59:38] WhereIsMySpoon: it'll be close enough
+[2017-01-06 17:59:49] F2Knight: Ruby is close enough that I can understand it I think
+[2017-01-06 17:59:55] WhereIsMySpoon: quite
+[2017-01-06 18:00:12] F2Knight: My other ideal was to use SE to automate bitcoin faucets :),
+[2017-01-06 18:00:46] WhereIsMySpoon: captchas are designed to not be able to be automated
+[2017-01-06 18:00:50] WhereIsMySpoon: :P
+[2017-01-06 18:01:16] WhereIsMySpoon: and if the owner catches onto someone making 100s or 1000s of satoshis in short spaces of time, they'll get a bit suspicious
+[2017-01-06 18:01:19] F2Knight: 'Designed' but people overcome things all the time.
+[2017-01-06 18:01:34] F2Knight: Oh now I planned to do it legit. 1 click every 5 min.
+[2017-01-06 18:01:50] WhereIsMySpoon: how long?
+[2017-01-06 18:01:52] WhereIsMySpoon: 24/7?
+[2017-01-06 18:01:56] WhereIsMySpoon: 16/7?
+[2017-01-06 18:02:04] F2Knight: probably not.
+[2017-01-06 18:02:14] WhereIsMySpoon: 2 hours every day?
+[2017-01-06 18:02:24] WhereIsMySpoon: you'd need to space it out
+[2017-01-06 18:02:34] WhereIsMySpoon: regular intervals is suspicious
+[2017-01-06 18:02:40] WhereIsMySpoon: every day is also suspicious
+[2017-01-06 18:02:53] WhereIsMySpoon: im not sure this is such a money making bank
+[2017-01-06 18:02:54] WhereIsMySpoon: ;)
+[2017-01-06 18:02:56] F2Knight: probably during the day, say 8 hours / 7 days a week with a random timer on the delay 5 - 15 min
+[2017-01-06 18:02:59] WhereIsMySpoon: else everyone would do it
+[2017-01-06 18:03:28] WhereIsMySpoon: damnit, i have 50+ tabs open again
+[2017-01-06 18:03:30] simonstewart: AutomatedTester: Am I correct in assume that the geckodriver maintains input device state between calls to the Actions endpoint?
+[2017-01-06 18:03:32] WhereIsMySpoon: *ctrl-w*
+[2017-01-06 18:07:18] sanscoeur: I had to look up what a "Bitcoin Faucet" was... If the Wiki article is correct, then they're a resource to crowd source CAPTCHAs?! If the CAPTCHA could be easily defeated with Selenium, then there would be no need to crowd source it.
+[2017-01-06 18:07:47] WhereIsMySpoon: theyre little sites where people do tasks to get satoshis
+[2017-01-06 18:07:53] WhereIsMySpoon: which are fragments of bitcoins
+[2017-01-06 18:07:58] WhereIsMySpoon: the tasks can be captchas
+[2017-01-06 18:08:01] WhereIsMySpoon: or something else
+[2017-01-06 18:08:28] sanscoeur: Ah. The Wiki page doesn't give any other examples. +1
+[2017-01-06 18:12:07] sanscoeur: How frequently do people come to IRC for help with homework and crackpot money making schemes?
+[2017-01-06 18:12:11] sanscoeur: Daily?
+[2017-01-06 18:12:54] Staunch: haha. Occasionally.
+[2017-01-06 18:13:26] Staunch: http://68.media.tumblr.com/55e98e436e3c84e98a460c4c897a66be/tumblr_ncoix7BH4i1t36cgzo1_1280.png 610x915px image
+[2017-01-06 18:13:55] hazmeister: :confused:
+[2017-01-06 18:14:26] F2Knight: No but coin mining is pretty much dead for PC/VM power, however running a small script to take a few faucet drips during all the idle time, makes for a good trickle. Across a couple dozen low usage websites, it could pull 1100 requests a day with out violation, 35k a month. From each site. using say 20 sites, thats 700000 a month. That translates to ... 142 days before you get about 100,000,000 satoshi, or 1 bit coin. current value over $1000 UDS.
+[2017-01-06 18:14:26] F2Knight: cost of VM,s (already paid for but $5 a mo. or about $300 over 5 months) so yeah , while satoshi is not a bank trip, a small trickle over a large number of systems, could, very well cause a nice offset of coins.
+[2017-01-06 18:15:00] Elcalo8: HEY GUYS,i got a crackpot money making scheme
+[2017-01-06 18:15:00] F2Knight: I could only imagine if I had a 100 systems doing the same thing, and timed out slowly like that. it won't even effect the systems performance.
+[2017-01-06 18:15:06] Elcalo8: hear me out for a second
+[2017-01-06 18:16:19] Elcalo8: we open a car window and tire repair shop, then go around the neighborhood at night popping tires and windows
+[2017-01-06 18:16:25] Elcalo8: business will be booming
+[2017-01-06 18:16:36] Elcalo8: oh wait that's probably illegal
+[2017-01-06 18:16:39] Elcalo8: nevermind
+[2017-01-06 18:18:05] WhereIsMySpoon: F2Knight: good luck, but I have severe doubts :P
+[2017-01-06 18:18:24] WhereIsMySpoon: F2Knight: you'll need to pay for vpns for all those vms too
+[2017-01-06 18:18:36] WhereIsMySpoon: lots of these coming from the same ip is suspicious
+[2017-01-06 18:18:53] F2Knight: This is true, but I already have the vms
+[2017-01-06 18:19:01] WhereIsMySpoon: and you need to make it work :D
+[2017-01-06 18:19:09] F2Knight: and they are already paid for,
+[2017-01-06 18:19:38] F2Knight: but they sit idle for about 90% of the time, so low low volume
+[2017-01-06 18:20:28] F2Knight: I am not so sure, most of the sites work pretty well, my problem is forgetting to click on them every few min because I am busy.
+[2017-01-06 18:34:58] sanscoeur: But, more likely, you're not the first person to think about this so there are limits on how many fractions-of-a-coin that will be distributed to a wallet/account and you'll be banned before you make any profit.
+[2017-01-06 18:36:43] moo-_-: F2Knight: This was already tried back in 2013
+[2017-01-06 18:36:44] moo-_-: it doesn't work
+[2017-01-06 19:20:29] F2Knight: .....
+[2017-01-06 19:22:56] lucast: ......
+[2017-01-06 19:23:01] Staunch: …….
+[2017-01-06 19:52:49] F2Knight: Okay so odd question. Maybe its just my lack of understanding here...
+[2017-01-06 19:54:04] F2Knight: once I have a browser object, and I search for all the links on a page and load them into a list. Awesome now I have 50 objects. No problems soar.
+[2017-01-06 19:55:20] F2Knight: Now, my mind says that if I follow the link, do what I want, and then do a browser.back(), I should be able to use the next link object from my stared list, and go to that link, and so forth. But what I get instead is. StaleElementReferenceException: Message: stale element reference: element is not attached to the page document
+[2017-01-06 19:56:26] lucast: once you leave that page, all your previous links will be stale
+[2017-01-06 19:56:28] F2Knight: If I search out all the links and rebuild the list it works again, but that makes it a royal pain to keep track of what links has been visited and which has not. It would be much better to simply follow each link out of the list
+[2017-01-06 19:56:42] F2Knight: even though I load them into an array (list)
+[2017-01-06 19:56:45] lucast: yes
+[2017-01-06 19:56:52] lucast: they are stored as webelements
+[2017-01-06 19:56:58] lucast: which are per document tree
+[2017-01-06 19:57:06] lucast: once you navigate, the document tree changes
+[2017-01-06 19:57:12] F2Knight: umm... okay so ...
+[2017-01-06 19:57:29] lucast: so you can either do it by index or use attributes and find them again
+[2017-01-06 19:57:45] F2Knight: How would one follow links in a page with out having to keep track of what has been visited and what has not?
+[2017-01-06 19:57:54] lucast: you can still use a list and iterate over it
+[2017-01-06 19:58:02] lucast: but you just can't store webelements in it
+[2017-01-06 19:58:13] barancev: @lucast: anyway, please tell me how to reproduce the issue with ruby, because I can't reproduce it with java
+[2017-01-06 19:58:13] selbot2: `barancev` 13 days ago - *Refactoring utility classes* | https://github.com/SeleniumHQ/selenium/commit/7264b8a
+[2017-01-06 19:58:13] selbot2: @barancev: note from @lucast about 4 hours ago: I narrowed it down to this commit that actually ended up breaking it 7264b8a
+[2017-01-06 19:58:32] lucast: @barancev: what about python?
+[2017-01-06 19:58:40] barancev: python is ok too
+[2017-01-06 19:58:53] lucast: https://gist.github.com/lmtierney/8ccf295f7a8f7c60ae68e679d84152cb
+[2017-01-06 19:59:02] F2Knight: yea my logic so far has been get the list of "a" and append it to a variable called 'links' then do something like for link in links: link.click()
+[2017-01-06 19:59:40] lucast: so you could make that list still, but instead of storing the webelement, store the webelement.get_attribute('href')
+[2017-01-06 19:59:50] barancev: @lucast: thanks!
+[2017-01-06 20:00:45] lucast: then iterate over that and driver.find_element_by_css_selector("a[href='<stored href>']").click()
+[2017-01-06 20:01:06] F2Knight: @lucast , I actually did make a list of just the hrefs, but I was thinking to use python-requests to navigate them, not exactly working right. Do you suggest doing a browser.visit(href) on each one?
+[2017-01-06 20:01:23] lucast: you can do that too
+[2017-01-06 20:01:31] F2Knight: what were you thinking of doing?
+[2017-01-06 20:01:38] lucast: i said above^
+[2017-01-06 20:02:12] Maplicant: Hello. I'm getting really frustrated. I've been trying to use an authenticated proxy for 2 hours now. The problem is that even though the firefox proxy settings are set, every time I try to retrieve a webpage I get a 8-byte response
+[2017-01-06 20:02:36] F2Knight: Oh missed your second comment,
+[2017-01-06 20:03:05] Maplicant: http://prntscr.com/dscixe
+[2017-01-06 20:03:10] Maplicant: This should be fine, right?
+[2017-01-06 20:03:35] Maplicant: My about:config
+[2017-01-06 20:23:20] F2Knight: @lucast thank you, I could not get the element_by_css option to work, it couldn't find anything, but I did get the browser vistit(href) to work,
+[2017-01-06 20:23:44] lucast: how were you forming your css selector
+[2017-01-06 20:23:49] F2Knight: Everything works find, except the damn PDF portion, which I will have to investigate more to disable programmically.
+[2017-01-06 20:25:27] F2Knight: @lucast like this http://pastebin.com/EXCJ2U3Z
+[2017-01-06 20:27:13] lucast: i don't see any attempts at find_by_css_selector in there
+[2017-01-06 20:27:25] lucast: find_element_by_css_selector*
+[2017-01-06 20:28:05] F2Knight: Oh no I showed you the working code, link 32 is how I am getting the objects find_link_by_partial_href
+[2017-01-06 20:28:39] lucast: i was asking because you said you couldn't get the css option to work, but it's a moot point since you're doing it another way
+[2017-01-06 20:30:03] F2Knight: What i tried was link.find_by_css("a[href='{}']".format(href).click() apparently the .click() is not available on that, but then I am using splinter as a wrapper and maybe that is why.
+[2017-01-06 20:30:36] F2Knight: yea, I think this was an easier way to do it, but I still want to learn the other way.
+[2017-01-06 20:30:55] F2Knight: but first to learn how to download a damn pdf lol
+[2017-01-06 20:31:43] lucast: i see
+[2017-01-06 20:35:46] sanscoeur: F2Knight: Pull the cookie (via javascript) and then use Requests (or PyCurl) to download the PDFs. Set the UA to something more legitimate and set the Cookie header.
+[2017-01-06 20:36:00] sanscoeur: You should be g2g.
+[2017-01-06 21:03:55] sanscoeur: When using RemoteDriver, is it possible to find out which WebDriver is being used on the remote?
+[2017-01-06 21:04:35] titusfortner: as in the driver version?
+[2017-01-06 21:05:24] sanscoeur: Well, in this case, the difference between FirefoxDriver and GeckoDriver is all I want to know, but exact version information would be nice too.
+[2017-01-06 21:07:25] sanscoeur: I have a stacktrace -- using Standalone 3.0.1 -- which claims FirefoxDriver even though 'marionette' is True.
+[2017-01-06 21:08:15] sanscoeur: Driver info: org.openqa.selenium.firefox.FirefoxDriver
+[2017-01-06 21:08:24] lukeis: FirefoxDriver class is for both
+[2017-01-06 21:08:32] sanscoeur: Ah, thanks.
+[2017-01-06 21:09:08] sanscoeur: So, that stacktrace doesn't tell me the actual driver then.
+[2017-01-06 21:09:25] lukeis: i thought it should… :gist it?
+[2017-01-06 21:09:26] selbot2: Please paste >3 lines of text to https://gist.github.com
+[2017-01-06 21:10:20] tourdedave: I'll just leave this here: http://xkcd.com/1782/ Team Chat
+[2017-01-06 21:11:07] lukeis: heh
+[2017-01-06 21:12:01] simonstewart: IRC is the best :)
+[2017-01-06 21:12:33] lucast: a co-worker of mine piped up saying that more OSS are migrating to gitter due to slack "screwing them over"
+[2017-01-06 21:12:52] lukeis: at my work… we have irc, google hangouts, hipchat, slack, quip…. all as "sanctioned" communication tools…. it's a mess
+[2017-01-06 21:13:25] lucast: we only have IRC for our SW dev group, I can talk to IS with skype though...
+[2017-01-06 21:15:44] titusfortner: hah
+[2017-01-06 21:31:31] juangj: [insert joke about google having 12 messaging apps]
+[2017-01-06 21:36:42] simonstewart: Hmmm...
+[2017-01-06 21:37:10] simonstewart: What I want is to separate the action from the spec from how it's encoded, from how it's implemented.
+[2017-01-06 21:37:28] simonstewart: So the user-facing APIs are just "create an action".
+[2017-01-06 21:37:32] sanscoeur: lukeis: Sorry about the delay; Co-worker needed my help. https://gist.github.com/sanscore/dea4d681dcf066da032392c708f50995
+[2017-01-06 21:37:59] simonstewart: And once you've built up your sequences, we can then encode however we want
+[2017-01-06 21:38:16] simonstewart: My brain hurts
+[2017-01-06 21:39:12] sanscoeur: I have this is a Jupyter Notebook, if interested.
+[2017-01-06 21:39:14] lukeis: sanscoeur: so a couple of things in your trace tell me it is using GeckoDriver, 1) marionette=true in the capabilities…. 2) the stack trace shows W3CHttpResponseCodec in it… which will only happen with geckodriver
+[2017-01-06 21:39:28] sanscoeur: +1, thanks.
+[2017-01-06 21:39:46] simonstewart: Now, if all we cared about was the current set of actions in the spec, we'd be fine
+[2017-01-06 21:40:16] simonstewart: But it'd be nice if people could write up complex actions ("rotate in a circle") and have it work
+[2017-01-06 21:40:59] lukeis: yep
+[2017-01-06 21:41:11] simonstewart: And the next version of the spec may do something fancy
+[2017-01-06 21:41:17] simonstewart: Like add new actions
+[2017-01-06 21:41:37] simonstewart: So it'd be nifty if you didn't need to update the underlying library, but just bolted on the new classes
+[2017-01-06 21:42:20] simonstewart: I guess I could break the API into "Action" and "Encodable" and have all public APIs return "Action"
+[2017-01-06 21:42:56] simonstewart: Though all Action implementations would need to also implement Encodable
+[2017-01-06 21:43:58] simonstewart: Because things like "PointerUp" are associated with a sequence which knows the device name already.
+[2017-01-06 21:44:40] sanscoeur: Interesting. Setting the proxy via FirefoxProfile is causing GeckoDriver (0.12.0) to think that python.org (http://python.org) is insecure. But, proxy settings on the desired capabilities work now. +1
+[2017-01-06 22:56:44] barancev: AutomatedTester: do you know what preference disables this addon checking in FF 45? http://screencast.com/t/j7Qf7ZV9Xkp 01.07.2017-01.55.48
+[2017-01-06 22:58:01] sanscoeur: When using a Remote driver w/ Standalone, can I tell Selenium which port to look for GeckoDriver?
+[2017-01-06 22:59:31] sanscoeur: (^^ I want to watch the output of 'geckodriver -vv' on the console, incase there's a better way to do that.)
+[2017-01-06 23:08:14] JimBomb: good morning
+[2017-01-06 23:12:59] JimBomb: manager finally caved and we're gearing to build out selenium tests, but i haz questions
+[2017-01-06 23:13:46] JimBomb: specifically, will tests built in the IDE using IDE plugins still run under a webdriver?
+[2017-01-06 23:15:05] lukeis: there's an exporter… but it generates less than ideal code… really better off writing webdriver from scratch and use a code organizing technique (like the Page Object pattern)
+[2017-01-06 23:15:14] JimBomb: i've read that it's advisable to rebuild tests specifically for webdriver rather than use IDE-built tests, but for the time-being i want to know if i should stop with the IDE plugins
+[2017-01-06 23:16:00] lukeis: i would recommend stopping, yes
+[2017-01-06 23:16:56] Staunch: JimBomb: Using the export function can be helpful to get started if you have no idea, but as lukeis mentioned it will generate code that doesn't follow any pattern really and will need to be reworekd
+[2017-01-06 23:16:58] Staunch: er, reworked
+[2017-01-06 23:17:19] JimBomb: okay, and sounds like also recommended to stop with the IDE sooner rather than later too
+[2017-01-06 23:17:24] Staunch: definitely, yes
+[2017-01-06 23:17:35] lukeis: :ide :)
+[2017-01-06 23:17:36] selbot2: Selenium IDE is no longer being maintained. You can ask a question, but most people here will be unable to help you. Instead, consider using WebDriver - http://www.seleniumhq.org/projects/webdriver/
+[2017-01-06 23:17:37] JimBomb: since the endgame is automation
+[2017-01-06 23:18:06] JimBomb: roger that
+[2017-01-06 23:18:21] JimBomb: thanks so much!
+[2017-01-06 23:18:39] lukeis: other common things that I'll preempt before you even ask :)   :phantomjs  :downloads
+[2017-01-06 23:18:39] selbot2: No users will ever visit your site using a browser even approximating phantomjs. While phantomjs is based on a rendering engine used by one of the major desktop browsers (webkit), it's not the current version, and more importantly, the javascript engine is completely different.
+[2017-01-06 23:18:39] selbot2: Please read this article about how to download files with Selenium, and why you shouldn't: http://ardesco.lazerycode.com/index.php/2012/07/how-to-download-files-with-selenium-and-why-you-shouldnt/
+[2017-01-06 23:19:30] JimBomb: excellent! thanks
+[2017-01-06 23:20:19] JimBomb: always good to get ahead of the game
+[2017-01-06 23:29:28] Selenium-Github: `selenium`/`interactions` `9638c0e` `Simon Stewart`: Interactions: no real changes
+[2017-01-06 23:29:28] Selenium-Github: `selenium`/`interactions` `d7d567d` `Simon Stewart`: cp: Initial rough draft of interactions api for mouse events
+[2017-01-06 23:29:28] Selenium-Github: [`selenium`] `shs96c` created `interactions` (+*2* new commits): `https://git.io/vMcwy`
+[2017-01-06 23:31:18] simonstewart: Alright folks, who wants to pick holes in the current hacked up stuff for the new Advanced User Interactions work?
+[2017-01-06 23:31:20] simonstewart: https://github.com/SeleniumHQ/selenium/tree/interactions/java/client/src/org/openqa/selenium/interactive
+[2017-01-06 23:31:36] simonstewart: lukeis, @barancev, AutomatedTester ^^
+[2017-01-06 23:33:57] simonstewart: I'd suggest running the "o.o.s.interactive.InteractionsTest" and setting a break point to look at the encoding
+[2017-01-06 23:34:31] lukeis: interactions/Encodable.java  appears unused?
+[2017-01-06 23:34:57] simonstewart: It's used by most things
+[2017-01-06 23:35:06] lukeis: no, interactive is
+[2017-01-06 23:35:23] simonstewart: MouseInput, Sequence, MousePress, Move, and Pause
+[2017-01-06 23:35:31] simonstewart: Ah!
+[2017-01-06 23:35:32] simonstewart: Yeah
+[2017-01-06 23:35:34] simonstewart: Gotcha
+[2017-01-06 23:35:42] simonstewart: I'll delete that Encodable :)
+[2017-01-06 23:36:09] simonstewart: Done
+[2017-01-06 23:36:26] Selenium-Github: [`selenium`] `shs96c` pushed *1* new commit to `interactions`: `https://git.io/vMcr8`
+[2017-01-06 23:36:26] Selenium-Github: `selenium`/`interactions` `06d3250` `Simon Stewart`: cp: remove unused class
+[2017-01-06 23:37:09] simonstewart: If we think that this is Doing The Right Thing, I'll retro fit this into the existing "interactions" package and then do some fancy footwork with the encoders
+[2017-01-06 23:40:38] lukeis: you should start doing more Java 8 ;)  streams + lambdas… reduce a lot of those for loops
+[2017-01-06 23:42:59] simonstewart: Feel free to futz with them
+[2017-01-06 23:43:05] simonstewart: It's just code :)
+[2017-01-06 23:43:19] simonstewart: My next set of diffs will do the keyboard stuff
+[2017-01-06 23:43:26] lukeis: there seems to be some logic issues with the padding of the pause… are you intending on trying to allow one to pass in tick's for different devices and we Do The Right Thing ™
+[2017-01-06 23:43:45] simonstewart: Yeah
+[2017-01-06 23:44:31] simonstewart: So you call "Actions.tick(defaultMouse.move).tick(defaultKeyboard.keyDown("a");"
+[2017-01-06 23:44:55] simonstewart: And the sequence for the keyboard will be created with a pause and then the keydown
+[2017-01-06 23:45:10] lukeis: the api should expose the sequences for users who "know what they're doing" to set the different sequences as they see fit
+[2017-01-06 23:45:41] simonstewart: You can do that by getting the InputDevice to create Actions and then appending them using "tick"
+[2017-01-06 23:46:50] simonstewart: The Sequence is an internal construct
+[2017-01-06 23:46:54] lukeis: ah, so something like  actions.tick( one sequence…).tick( another sequence )
+[2017-01-06 23:47:19] lukeis: assuming you pass in a single device to the 'tick'
+[2017-01-06 23:47:22] simonstewart: You want to have two sets of sequences happening at the same time?
+[2017-01-06 23:47:32] lukeis: _not really a fan of the name "tick" :) makes me think of the bug_
+[2017-01-06 23:47:38] simonstewart: Heh
+[2017-01-06 23:47:53] simonstewart: It's not used anywhere in our APIs yet. Makes it easy to merge in :)
+[2017-01-06 23:47:58] lukeis: i want to be able to control the sequences completely
+[2017-01-06 23:48:18] simonstewart: What's the use case?
+[2017-01-06 23:48:34] lukeis: complex interaction that i care about?
+[2017-01-06 23:48:57] simonstewart: And calling "Actions.tick().tick().tick()" won't do that for you?
+[2017-01-06 23:49:07] lukeis: that's what it looks like it will do
+[2017-01-06 23:49:35] lukeis: so you going to add a method to the driver?
+[2017-01-06 23:49:48] simonstewart: Nope
+[2017-01-06 23:49:52] lukeis: driver.performActions(new Actions().tick()….);  or how?
+[2017-01-06 23:50:15] simonstewart: I'll merge this on top of the existing Actions class
+[2017-01-06 23:50:22] barancev: great start! I'll dig later, it's too late today
+[2017-01-06 23:50:32] simonstewart: And then do some funky footwork in the JsonCommandCodec
+[2017-01-06 23:50:40] lukeis: ok, so another .perform() and the constructor will take a driver / etc
+[2017-01-06 23:50:49] simonstewart: Right
+[2017-01-06 23:51:02] simonstewart: And "perform" will end up using the new "actions" end point
+[2017-01-06 23:51:19] simonstewart: And in the Json Command Codec, I'll unwrap and do some magic
+[2017-01-06 23:51:26] Selenium-Github: [`selenium`] `barancev` pushed *2* new commits to `master`: `https://git.io/vMcKf`
+[2017-01-06 23:51:26] Selenium-Github: `selenium`/`master` `2b622c5` `Alexei Barantsev`: Extracting binary and profile from capabilities as late as possible.
+[2017-01-06 23:51:26] Selenium-Github: `selenium`/`master` `8977c2f` `Alexei Barantsev`: Fixing use of deprecated method
+[2017-01-06 23:52:01] simonstewart: Which means when we ship 4.0, the default code path will be lovely and clean
+[2017-01-06 23:53:55] barancev: @lucast: I tried your sample. legacy driver respects changes in profile, geckodriver does not. I suspect it is a geckodriver issue

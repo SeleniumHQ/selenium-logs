@@ -1,0 +1,90 @@
+[2020-11-30 06:00:04] rajendra: Now, I can die peacefully when time comes :sunglasses:  :joy: [file: file]
+  + :grinning: simonstewart
+[2020-11-30 09:56:51] simonstewart: @barancev if we’re taking a concrete class and extending it (like we do with the `Augmenter`) or need “reflexive” calls between two interfaces in the same class, bytebuddy is the way to go.
+[2020-11-30 09:57:26] simonstewart: Huh. Seems like `msedgedriver` doesn’t like Big Sur.
+[2020-11-30 09:57:33] simonstewart: The canary version is okay
+[2020-11-30 10:02:20] simonstewart: I’ve a bit of time today. I might take a look to see if there’s anything smarter we can do around how we build test suites
+[2020-11-30 10:02:54] simonstewart: In particular, once we get browser pinning, each of the runfiles for each test will be “Pretty Bloaty”, and I’d like to reduce that a little
+[2020-11-30 10:18:46] barancev: @simonstewart I want to remind that `Augmenter` can't work with concrete drivers like `FirefoxDriver`
+[2020-11-30 10:18:56] barancev: and I don't know how to fix this
+[2020-11-30 10:20:22] barancev: when we dynamically generate a new class that extends `FirefoxDriver` we should create a constructor that should call a super-constructor. and when we create an instance of this new class it starts a new browser
+[2020-11-30 10:21:30] barancev: to fix this issue we should separate driver construction phase from session creation phase
+[2020-11-30 10:23:21] barancev: the only idea I have looks weird: implement a special constructor in all drivers to be called by bytebuddy that only creates an object and does not start a session
+[2020-11-30 10:24:51] simonstewart: We used to have that constructor
+[2020-11-30 10:25:14] simonstewart: In `RemoteWebDriver`, it’s commented as being `For cglib`
+[2020-11-30 10:25:53] barancev: yes. that's why we can augment `RemoteWebDriver`
+[2020-11-30 10:26:21] barancev: but `FirefoxDriver` is different, its no-args constructor starts a new session
+[2020-11-30 10:27:09] simonstewart: Huh. I see
+[2020-11-30 10:27:30] simonstewart: Same problem with every other concrete driver too
+[2020-11-30 10:28:59] simonstewart: Objenesis used to be able to create new class instances without calling the constructors….
+[2020-11-30 10:29:53] simonstewart: Your idea of a special constructor seems like the least complex
+[2020-11-30 10:36:00] diemol: @Puja Jagani, how did the presentation go?
+  + :this: simonstewart
+    [2020-11-30 10:45:36] Puja Jagani: Thanks for following up. I think it went well :slightly_smiling_face: Few people within BrowserStack have reached out to me and are curious about observability.
+    [2020-11-30 11:14:25] diemol: That’s great to know!
+      + :slightly_smiling_face: Puja Jagani
+[2020-11-30 10:41:40] barancev: that's why I think that using bytebuddy does not add much value over using valilla java dynamic proxies
+[2020-11-30 10:42:44] barancev: but if we separate construction phase from initialization phase this would become worth to use bytebuddy to subclass concrete classes
+[2020-11-30 11:43:06] simonstewart: OK. I think I can rejig how test suites are created, and that _should_ reduce the number of build targets we create, which should (in turn) reduce build times
+[2020-11-30 13:05:49] AutomatedTester: @harsha509 hey, did I see an issue like https://github.com/SeleniumHQ/selenium/issues/8925 in the JS bindings a couple weeks ago or am I imagining it? #8925 Python selenium 3.141.0 typing '@' sign into any field will dump the content of the clipboard instead of '@' sign
+[2020-11-30 13:19:21] harsha509: HI @AutomatedTester
+[2020-11-30 13:19:23] harsha509: yes https://github.com/SeleniumHQ/selenium/issues/8824 #8824 WebElement.sendKeys fails to send @ sign
+[2020-11-30 13:31:04] AutomatedTester: thank you
+[2020-11-30 13:51:15] simonstewart: Good news: I can reduce the number of test targets we build dramatically while still maintaining the overall efficiency of our test runs by parallelising
+[2020-11-30 13:51:34] simonstewart: Bad news: test reporting becomes more verbose, as we’d be using test sharding
+[2020-11-30 13:51:57] simonstewart: Bad news: IJ seems to pick a random suite when you tell it to “run test” and that’s deeply upsetting
+[2020-11-30 14:13:54] simonstewart: I have an idea.
+[2020-11-30 14:16:52] simonstewart: Hahaha! Thanks, Bazel. https://github.com/bazelbuild/bazel/issues/10893 #10893 Aliased test rule is not recognized as test
+[2020-11-30 14:17:41] AutomatedTester: I hit that issue when I was setting up aliases before
+[2020-11-30 14:18:28] simonstewart: so have I
+[2020-11-30 14:18:48] AutomatedTester: I wish bazel had a way to help people alias "this is what is needed to pass to land" aliases
+[2020-11-30 14:19:03] simonstewart: A top-level `test_suite` would work
+[2020-11-30 14:24:28] AutomatedTester: ok... slack appears to be using 1.2GB of storage on my computer
+[2020-11-30 14:26:16] simonstewart: I’d quite like an M1 Mac, just so I can run the iOS version of Slack on it
+[2020-11-30 14:27:29] AutomatedTester: I am using Firefox for slack
+[2020-11-30 14:28:00] AutomatedTester: I don't use the electron app, I don't have enough memory on this machine to use Chromium products
+  + :smile: titusfortner
+[2020-11-30 14:37:20] simonstewart: How do we want browser pinning in our build to work?
+[2020-11-30 14:37:47] simonstewart: My gut instinct is to pin the browser unless someone passes in a command flag to override that
+[2020-11-30 14:37:56] titusfortner: I got 32 GB of RAM just so I could go 2 weeks between cleaning up my Chrome tabs instead of every week ...
+    [2020-11-30 14:44:37] dude-x: The extension “The Great Suspender” handled 1600 tabs for me like a champ. But when an update happens to the extension itself it can take a while.
+[2020-11-30 14:42:59] AutomatedTester: @titusfortner You have 4x the RAM I do
+[2020-11-30 14:44:14] titusfortner: And infinitely more chrome browser tabs apparently
+[2020-11-30 14:45:40] AutomatedTester: I have 0 so having 1 is a 100% more than me
+[2020-11-30 14:46:04] AutomatedTester: I do use VSCode so there is a bit of memory usage
+[2020-11-30 14:46:20] AutomatedTester: but I know MS are constantly tweaking it to be performant
+[2020-11-30 14:47:07] simonstewart: I remember when we used to dream of 16GB of RAM
+[2020-11-30 14:47:28] simonstewart: I’m trying to get a machine with 64GB so I can run both docker and chrome at the same time
+[2020-11-30 14:48:17] * AutomatedTester truly believes the future is remote dev terminals
+[2020-11-30 14:48:28] AutomatedTester: I just wish we were there already
+[2020-11-30 14:48:49] simonstewart: I’m just going to hack things up the way I want them with the browser pinning
+  + :+1: titusfortner
+[2020-11-30 14:48:56] simonstewart: And we’ll take it from there
+[2020-11-30 14:50:12] AutomatedTester: just looking at the survey responses, which are now at 160, I spotted that @Paul Hammant replied... that guy is a trouble maker
+[2020-11-30 14:50:19] AutomatedTester: :stuck_out_tongue:
+[2020-11-30 14:51:53] simonstewart: Love Paul
+[2020-11-30 14:53:17] simonstewart: OK. So, without my changes, a full clean build of `java/...` without a pre-warmed cache took 1007s (825s on the critical path)
+[2020-11-30 14:53:49] simonstewart: With the changes, the same build on the same machine without a pre-warmed cache took 457s (263s on the critical path)
+[2020-11-30 14:55:05] AutomatedTester: that's a great improvement
+[2020-11-30 15:48:37] simonstewart: Hmmm… figuring out which test has failed also takes a but more work….
+[2020-11-30 17:07:47] simonstewart: OK. My plan is to check in the current work on the test suites, then iterate on improving test output so it’s not so noisy
+[2020-11-30 18:14:33] jimevans: is it just me, or does chromedriver exhibit a delay between launching chrome and returning the response for a new session (about 5 seconds, in my environment)? i suppose it could be a windows thing, but i’m trying to make sure whether what i’m seeing is just me.
+[2020-11-30 18:15:20] AutomatedTester: Anecdotally chrome driver isn’t in top form at the moment
+[2020-11-30 18:15:52] jimevans: yeah, i’ve got it crashing when you try to set a cookie with a different domain than the current domain (among other challenges)
+[2020-11-30 18:16:10] jimevans: but this isn’t new behavior. i’ve observed this for quite some time, just never said anything about it.
+[2020-11-30 18:17:53] jimevans: i guess i’m trying to figure out if it’s windows-specific, .NET-specific, or just a chromedriver thing.
+[2020-11-30 18:18:50] diemol: @simonstewart, is the `allow-cors` option gone?
+[2020-11-30 18:26:43] diemol: oh, so it seems it was relying on Jetty
+[2020-11-30 18:36:51] simonstewart: Is there a test that’s failing for it?
+[2020-11-30 18:38:06] AutomatedTester: @jimevans the main one that keeps cropping up is chromedriver is unable to type @
+[2020-11-30 18:39:06] diemol: I was checking that and I see that the PR added a couple of tests but I don’t think they actually test something
+[2020-11-30 18:39:30] diemol: I was asking because `getAllowCORS` is used nowhere
+[2020-11-30 18:45:32] diemol: ah, the test is disabled :face_with_rolling_eyes:
+[2020-11-30 19:19:12] barancev: @jimevans yes, I saw the same in some environments
+[2020-11-30 22:11:17] AutomatedTester: @jimevans looking at the atoms -> typescript again
+[2020-11-30 22:11:27] AutomatedTester: There is a lot of dead code there
+[2020-11-30 22:12:02] AutomatedTester: I know that closure will remove it all
+[2020-11-30 22:53:55] AutomatedTester: getting closure errors when they work in the atoms tests is really annoying
+[2020-11-30 22:56:07] AutomatedTester: @jimevans if you have a mo, at some point, could you cast your eyes over https://github.com/SeleniumHQ/selenium/pull/8916/files and make sure I am still within IE11 rules
+[2020-11-30 22:56:41] AutomatedTester: I've tried to go old school as much as I can think but I dont have an old browser to test IE driver in
+[2020-11-30 23:09:04] jimevans: @AutomatedTester at a glance, it looks right. the biggest issue is the use of “fat arrow” functions, which i don’t see any in that diff.

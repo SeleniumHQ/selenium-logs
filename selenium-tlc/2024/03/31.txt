@@ -1,0 +1,47 @@
+[2024-03-31 20:37:01] Nikolay Borisenko: Currently in trunk I cannot execute any test in IDE for .NET:
+  | ```OneTimeSetUp: System.TimeoutException : Could not start the test web server in 30 seconds.
+  | Working directory: D:\SeleniumHQ\selenium\bazel-bin
+  | Process Args:  59642
+  | stdout: 
+  | stderr: LAUNCHER ERROR: Rlocation failed on maven/com/google/guava/guava/33.1.0-jre/processed_guava-33.1.0-jre.jar, path doesn't exist in MANIFEST file```
+    [2024-03-31 20:51:06] Nikolay Borisenko: Seems it is not related to .net, trying to execute the same manually:
+      | ```d:\SeleniumHQ\selenium\bazel-bin\java\test\org\openqa\selenium\environment>appserver.exe
+      | LAUNCHER ERROR: Rlocation failed on maven/com/google/guava/guava/33.1.0-jre/processed_guava-33.1.0-jre.jar, path doesn't exist in MANIFEST file```
+    [2024-04-01 03:17:16] p0deje: rlocation returns a path to jar under Bazel runfiles tree
+    [2024-04-01 03:17:41] p0deje: So if for some reason it’s missing (e.g. it’s not a dependency of the target), it would fail
+    [2024-04-01 18:00:55] Nikolay Borisenko: can somebody help to resolve it? I am newbie
+    [2024-04-01 19:41:54] p0deje: What target are you trying to build/test?
+    [2024-04-01 19:47:13] Nikolay Borisenko: ```bazel build //java/test/org/openqa/selenium/environment:appserver_deploy.jar```
+    [2024-04-01 19:47:39] p0deje: But you said something about .net?
+    [2024-04-01 19:48:04] Nikolay Borisenko: this command is used to build test web server, which is used later
+    [2024-04-01 19:48:25] p0deje: I get it, but how do I reproduce the failure?
+    [2024-04-01 19:50:52] Nikolay Borisenko: in Windows:
+      | ```bazel build //java/test/org/openqa/selenium/environment:appserver_deploy.jar```
+      | and then start test web server:
+      | ```bazel-bin\java\test\org\openqa\selenium\environment\appserver.exe```
+      | error:
+      | ```LAUNCHER ERROR: Rlocation failed on maven/com/google/guava/guava/33.1.0-jre/processed_guava-33.1.0-jre.jar, path doesn't exist in MANIFEST file```
+    [2024-04-01 20:13:34] simonstewart: I suspect I know what the problem is, if it’s the test server not starting. Will have a poke tomorrow.
+      + :eyes: Nikolay Borisenko
+    [2024-04-01 21:26:08] p0deje: @Nikolay Borisenko Any chance to reproduce it on non-Windows build?
+    [2024-04-01 21:29:39] Nikolay Borisenko: I have no non-windows setup (yet?)
+    [2024-04-01 21:32:42] Nikolay Borisenko: actually I don't want to setup linux VM on Windows for dev (I can if it  matters)
+    [2024-04-01 21:44:37] p0deje: I mean ideally I’d have some bazel command that I would run
+    [2024-04-01 21:45:12] p0deje: Such as
+      | ```bazel test //dotnet/…```
+    [2024-04-01 21:45:28] p0deje: Pretty sure I cannot run exe on non-Windows :slightly_smiling_face:
+    [2024-04-01 21:48:23] Nikolay Borisenko: I am not interested in non-Windows, let's wait Simon with potential fix
+    [2024-04-02 11:25:07] simonstewart: @Nikolay Borisenko, if you revert the changes to OutOfProcessSeleniumServer (https://github.com/SeleniumHQ/selenium/commit/12344fe74af55ee6731ccda860b63fd77e6ffd96#diff-a691c6dd772bc0cfb253df9794a719ce5ed9b68748ffe098f1a76a555eb0b531) we made in the Bazel 7 update, does the app server work for you?
+    [2024-04-02 11:25:26] simonstewart: I don’t have a Windows machine available, so can’t check this on the command line
+    [2024-04-02 11:26:14] simonstewart: But if you can build and start it using the command line as you do, I can probably hack things to work the way we want them to
+    [2024-04-02 11:39:11] Nikolay Borisenko: trying it now
+    [2024-04-02 11:48:37] Nikolay Borisenko: @simonstewart seems the file you referenced to is not a part of test webserver
+    [2024-04-02 11:50:59] Nikolay Borisenko: If I change the content of this file (make compilation error for example), then `bazel build //java/test/org/openqa/selenium/environment:appserver_deploy.jar` is successful
+    [2024-04-02 12:25:46] simonstewart: Well, that’s the easy answer that doesn’t work :slightly_smiling_face:
+    [2024-04-02 12:25:53] simonstewart: On to looking at some harder causes :slightly_smiling_face:
+    [2024-04-02 12:27:08] simonstewart: @Nikolay Borisenko, does `bazel run //java/test/org/openqa/selenium/environment:appserver` work for you?
+    [2024-04-02 12:39:15] Nikolay Borisenko: it works. I don't know what I did, but now it works
+    [2024-04-02 12:44:07] simonstewart: And does the deploy jar work now?
+    [2024-04-02 12:47:33] Nikolay Borisenko: yep, even after `bazel clean`
+    [2024-04-02 12:49:14] simonstewart: Then I’m going to relax for now :slightly_smiling_face:
+    [2024-04-02 12:49:46] Nikolay Borisenko: thank you Simon, it is magic for me

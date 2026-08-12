@@ -1,0 +1,85 @@
+[2021-06-04 00:05:55] jimevans: okay, folks. suppose i wanted to build, start, and run a remote java standalone server, locally, to run tests through the remote server. what would be the bazel target to execute, and what would be the command line to use to start the remote server?
+[2021-06-04 00:53:05] titusfortner: @jimevans
+  | Ruby has this in the bazel file: https://github.com/SeleniumHQ/selenium/blob/trunk/rb/BUILD.bazel#L44-L47
+  | These are the parameters that get used to create the command that gets run: (https://github.com/SeleniumHQ/selenium/blob/8c9faf500e4c51e91520ac3841dfa24519554822/rb/lib/selenium/server.rb#L221)
+  | `["java", "-jar", "/Users/titusfortner/code/selenium/bazel-bin/java/server/src/org/openqa/selenium/grid/selenium_server_deploy.jar", "standalone", "--port", "4444"]` BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/rb/BUILD.bazel ) server.rb (https://github.com/SeleniumHQ/selenium/blob/8c9faf500e4c51e91520ac3841dfa24519554822/rb/lib/selenium/server.rb )
+[2021-06-04 00:54:05] titusfortner: Selenium 4 needs to add the role after the jar location, and it is 2 dashes for port instead of 1
+[2021-06-04 08:13:48] simonstewart: @jimevans you can build the standalone server with `bazel build grid`. The build will tell you where the output is. You can then run that directly, or use `java -jar` on it.
+[2021-06-04 12:11:38] diemol: Folks, we have a green build in Java again, let’s take care of it :slightly_smiling_face:
+  | https://github.com/SeleniumHQ/selenium/actions/runs/906107736
+  + :tada: simonstewart, Puja Jagani, titusfortner, Dharin, Todd Tarsi
+  + :raised_hands: Puja Jagani, Dharin
+[2021-06-04 14:00:04] jimevans: @simonstewart thanks, mate. next question: can someone explain to me how the cdp version stuff is supposed to work across remote? like, just give me a quick rundown of how to extract the right version (presumedly via capabilities), and launch the session?
+[2021-06-04 14:01:46] titusfortner: capabilities['se:cdpVersion'].split('.').first
+[2021-06-04 14:02:13] titusfortner: If it's coming through grid
+[2021-06-04 14:02:39] titusfortner: Firefox we have hard coded and Chrome we are dynamically checking version of browser
+[2021-06-04 14:03:14] titusfortner: (Firefox is currently always using CDP 85)
+[2021-06-04 14:04:35] titusfortner: Oh looks like ruby is now getting browser version from capabilities for Chrome
+[2021-06-04 14:12:53] jimevans: thanks @titusfortner. i was looking simply for remote/grid. i’m already doing chrome and firefox appropriately.
+[2021-06-04 14:53:55] jimevans: next question about remote devtools: in the local case, you have to issue an HTTP call to the debugger address end point, and parse the resulting JSON to get the websocket address. in the remote case, we’re already providing the websocket connection address directly, right?
+[2021-06-04 15:41:43] simonstewart: Right.
+[2021-06-04 15:42:49] simonstewart: `se:cdp` is the websocket address to connect to. `se:cdpVersion` is the version of the protocol to use.
+[2021-06-04 15:51:50] jimevans: okay, CDP proxying over remote for .NET has just landed.
+  + :tada: titusfortner, simonstewart, diemol, J.D.
+[2021-06-04 15:52:11] jimevans: that was the big outlier for .NET
+[2021-06-04 15:52:22] jimevans: (i think)
+[2021-06-04 15:53:34] jimevans: some of the pending PRs for .NET may now be obsolete.
+[2021-06-04 15:59:33] jimevans: just so other people are in the know… it is no longer the case that every browser-specific driver class in .NET descends from `RemoteWebDriver`. instead, all driver classes, including `RemoteWebDriver` and all browser specific drivers now descend from a `WebDriver` base class, which implements `IWebDriver`. as long as people are coding to the interface, and not making the assumption that “everything is a `RemoteWebDriver`,” they’re fine. this allows `RemoteWebDriver` to implement the `IDevTools` interface, while not requiring every browser-specific driver (i’m looking at you, `InternetExplorerDriver`) to do the same, since there’s no .NET analogue to the Java `Augmenter`.
+[2021-06-04 16:01:05] jimevans: if people have questions or concerns about that new architecture, i’m happy to entertain them, but my time is going to be pretty limited, save for fixing a couple of random bugs that i already know about.
+  + :+1: titusfortner, simonstewart, diemol, Dharin, J.D.
+[2021-06-04 16:09:51] simonstewart: The Augmenter was fiendish to write.
+[2021-06-04 16:11:32] simonstewart: Thanks for working on this @jimevans I know you've been swamped. You're a star!
+  + :100: titusfortner, diemol, Dharin, Puja Jagani
+  + :star2: titusfortner, diemol, Dharin, Puja Jagani
+[2021-06-04 16:14:26] jimevans: i’m about to add shadow methods too, even though they won’t work.
+[2021-06-04 16:15:25] simonstewart: That's on my list for java at some point too. If my brain worked, that'd help.
+[2021-06-04 16:15:43] simonstewart: Anything else you want to be in place before we tag beta4?
+[2021-06-04 16:16:08] jimevans: i’ve got a couple of bugs that i need to at least address. i’m planning on getting those sussed out this weekend.
+[2021-06-04 16:22:07] simonstewart: Only if you feel like you have the energy. We can hold the beta until we're all ready.
+[2021-06-04 16:50:55] titusfortner: So, we have this deprecation in Java:
+  | >  ChromeDriver(org.openqa.selenium.Capabilities)' is deprecated 
+  | But presumably we're planning to continue to support this:
+  | ```MutableCapabilities capabilities = createDynamicCapabilities();
+  | driver = new ChromeDriver(capabilities);```
+[2021-06-04 16:51:26] titusfortner: or are we going to force conditionals for toggling between Drivers?
+    [2021-06-04 18:42:13] simonstewart: We have the RemoteWebDriverBuilder for the case where you’re using capabilities.
+    [2021-06-04 18:45:08] titusfortner: Ohh, right, yes, I still haven't used that yet. Perfect.
+    [2021-06-04 19:58:40] simonstewart: If you build locally, you'll get a concrete subclass (like FirefoxDriver). For actual remote instances, we don't do anything fancy and just return a remotewebdriver that's been through the Augmenter.
+    [2021-06-04 19:59:02] simonstewart: (“Actual remote” meaning you've set a url to connect to)
+[2021-06-04 17:10:14] AutomatedTester: If you ask for chromedriver you will get chromedriver or an error if you ask for caps with Firefox
+[2021-06-04 17:11:05] titusfortner: Sure, I'm saying if I want to build MutableCapabilities instance from a config file or other lookup structure rather than a conditional that requires explicitly setting specific browser options instances
+[2021-06-04 17:11:51] titusfortner: I fully expect it to fail if I use the wrong values in the capabilities
+[2021-06-04 17:12:09] titusfortner: Oh, right, but I'm specifying ChromeDriver anyway
+[2021-06-04 17:12:21] titusfortner: I'm already setting up the need for a conditional
+[2021-06-04 17:12:50] AutomatedTester: Yeah. By explicitly saying a driver you’re stuck
+[2021-06-04 17:13:27] titusfortner: yay static languages :smile:
+[2021-06-04 17:13:29] titusfortner: but makes sense
+[2021-06-04 17:13:30] titusfortner: thanks
+[2021-06-04 17:13:50] titusfortner: as long as we get to keep a generic `setCapabilities()` I can pull from a config file for the rest of it
+[2021-06-04 17:13:59] AutomatedTester: Fwiw… you would have the same problem in python
+[2021-06-04 17:14:29] AutomatedTester: The driver object makes certain assumptions in the constructor
+[2021-06-04 17:15:24] titusfortner: but can't you dynamically set it?
+  | Ruby:
+  | ```driver = Selenium::WebDriver.for(browser_name, optionsHash)```
+[2021-06-04 17:15:43] titusfortner: as long as the `optionsHash` contains valid parameters for the driver, the right thing happens
+[2021-06-04 17:16:33] titusfortner: I'll be digging back into Python code next week for a project, so I'll check it out.
+[2021-06-04 17:25:18] AutomatedTester: JavaScript is the only other bindings that do that
+[2021-06-04 17:25:39] AutomatedTester: In python you would use reflection to pick the right driver for you
+[2021-06-04 17:25:59] AutomatedTester: Anyway… back to my holidays
+  + :+1: titusfortner, Luis Correia
+[2021-06-04 18:31:54] jimevans: did we decide that a better approach for relative locators was to have them take a `By` instead of individual methods for each locator type?
+[2021-06-04 18:35:00] diemol: a PR was sent to the Java bindings implementing individual methods for most of the locator types, and IIRC, it gave the impression of duplicated code so we gave the feedback of only passing the `By`
+[2021-06-04 18:35:16] diemol: this should have been probably asked around before accepting the PR
+[2021-06-04 19:05:13] diemol: @AutomatedTester, I made this change to let the unit tests run in GitHub actions, they are running now but one of them is failing (could not figure out quickly why)
+  | https://github.com/SeleniumHQ/selenium/commit/656c55fceecd598913cd5ae173b2dee4579efce6
+  | Feel free to revert it in case you find a better approach :slightly_smiling_face:
+[2021-06-04 19:31:53] jimevans: okay, shadow dom finding methods added to .NET. these will not work until there is support for them in the browser drivers.
+  + :tada: diemol, simonstewart, titusfortner, harsha509
+[2021-06-04 20:09:17] jimevans: say, is there a way, from within a bazel target, to get the current commit sha that’s being built?
+[2021-06-04 20:24:23] simonstewart: What do you want to do?
+[2021-06-04 20:33:42] jimevans: there’s a way, when creating a nuget package, to add the commit hash into the package’s metadata, which will enable it to find the correct commit in the source code control system and let the user download that commit from the specified repository.
+[2021-06-04 20:34:03] jimevans: but it would need to be passed in on the command line of the packaging tool.
+[2021-06-04 20:34:30] jimevans: the last is easy; i just need to know how to get the information from within the rule implementation.
+[2021-06-04 22:32:29] simonstewart: You can use a genrule to get the information out of the build config we expose. We do that in the Java tree.
+[2021-06-04 22:33:25] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/BUILD.bazel#L95 (https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/BUILD.bazel#L95) BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/BUILD.bazel )
+[2021-06-04 22:34:11] simonstewart: That check on //common:stamp is important as it means we only embed the sha when we run the build with —stamp

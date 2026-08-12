@@ -1,0 +1,48 @@
+[2025-09-16 02:09:26] dmax: Can I get a job in testing only with selenium?
+[2025-09-16 02:09:31] dmax: Entry level
+[2025-09-16 02:09:34] dmax: ?
+[2025-09-16 11:51:19] Corey Goldberg: @dmax maybe? I don't think anyone can answer that
+[2025-09-16 12:13:07] elgatov: it seems selenium it's stopping all processes on breakpoint in visual studio, even the browser ones so the browser is unresponsive. this didn't happen in previous versions, why could it be?
+    [2025-09-16 12:35:04] Corey Goldberg: No idea... but I don't see how a breakpoint pausing Selenium could possibly stop an unrelated process like the browser.
+    [2025-09-18 17:46:33] Nikolay Borisenko: one more time for me please. You have simple program which manipulates the browser. As soon as you pause program's execution in debug via breakpoint, the browser becomes unresponsive?
+    [2025-09-18 17:48:30] Corey Goldberg: I do that pretty much every single day and have never seen the browser become unresponsive
+    [2025-09-18 17:56:13] Nikolay Borisenko: the same for me, works fine
+    [2025-09-18 19:35:16] elgatov: yes, the main chrome process seems to still run but javascript engine is definitely paused. i am not sure if it has anything to do with using async in the test but right now i have two different projects one older in which this is not happening and a new one with latest selenium that does happen
+    [2025-09-18 19:35:41] elgatov: i am not sure how to debug it beyond downgrading selenium and checking if it happens
+    [2025-09-18 19:58:09] Corey Goldberg: @elgatov Is there somewhere specific you have to set a breakpoint for this to happen, or just any breakpoint pauses the browser?
+    [2025-09-23 07:59:43] elgatov: i believe exceptions and breakpoints both stop the browser context, i am not sure how to debug it to get more info
+    [2025-09-23 11:47:40] Nikolay Borisenko: Please prepare simple project to reproduce
+    [2025-09-24 13:31:44] elgatov: i was finally able to find the culprit: `await networkInterceptor.StartMonitoring();`
+    [2025-09-24 13:32:31] elgatov: this will make some of the chrome processes hang: [file: file]
+    [2025-09-24 13:33:15] elgatov: minimum reproducible code:
+      | ```namespace seleniumfreeze
+      | {
+      |     [TestClass]
+      |     public sealed class Test1
+      |     {
+      |         [TestMethod]
+      |         public async Task TestMethod1()
+      |         {
+      |             using var driver = new OpenQA.Selenium.Chrome.ChromeDriver();
+      |             var networkInterceptor = driver.Manage().Network;
+      |             await networkInterceptor.StartMonitoring();
+      |             driver.Navigate().GoToUrl("https://www.google.com");
+      |             var searchBox = driver.FindElement(OpenQA.Selenium.By.Name("q"));
+      |             searchBox.SendKeys("Selenium WebDriver");
+      |             searchBox.Submit();
+      |             System.Threading.Thread.Sleep(2000); // Wait for 2 seconds to see the results
+      |             await networkInterceptor.StopMonitoring();
+      | 
+      |         }
+      |     }
+      | }```
+    [2025-09-24 20:49:15] Nikolay Borisenko: so when you use 4.35 it doesn't happen, but as soon as you use source code directly (upcoming 4.36) it freezes?
+    [2025-09-25 07:34:41] elgatov: testing against `v4.19` , it does NOT stop process execution
+    [2025-09-25 19:59:01] Nikolay Borisenko: 4.19? Meaning in 4.20 the behaviour has been changed?
+    [2025-09-26 07:33:56] elgatov: i would have to bisect exactly which version introduced the problem
+    [2025-09-26 19:45:24] Nikolay Borisenko: yes please, it will help so much
+      + :+1: elgatov
+    [2025-09-26 19:46:48] Nikolay Borisenko: I have idea why it might happen, but please let's find out exact version where it started to be a problem
+    [2025-09-27 09:20:37] elgatov: No probs, I will report back
+    [2025-10-01 09:02:22] elgatov: after testing i believe the version does not matter, it matters if the browser developer tools are opened before `await networkInterceptor.StartMonitoring();` is hit
+    [2025-10-08 12:26:19] elgatov: i also believe this is generating a race condition with `ExecuteAsyncScript` but i am not sure

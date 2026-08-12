@@ -1,0 +1,84 @@
+[2026-06-05 08:05:44] -> simonstewart replied in thread started 2026-05-28 14:37:24 (see 2026/05/28.txt)
+[2026-06-05 09:17:26] -> Pallavi replied in thread started 2026-06-03 12:26:43 (see 2026/06/03.txt)
+[2026-06-05 09:21:35] -> Pallavi replied in thread started 2026-06-03 12:24:13 (see 2026/06/03.txt)
+[2026-06-05 09:49:48] AutomatedTester: @diemol can I have access to the netlify deploy for PRs? I am trying to review @Pallavi's PRs and want to check how it renders but it said the deploy needs approval
+    [2026-06-05 09:52:30] diemol: Which email?
+    [2026-06-05 09:53:12] AutomatedTester: david.burns@theautomatedtester.co.uk please :slightly_smiling_face:
+    [2026-06-05 09:57:04] diemol: Check your email, please
+    [2026-06-05 09:57:41] AutomatedTester: thank you
+    [2026-06-05 10:42:57] diemol: :slightly_smiling_face:
+[2026-06-05 13:01:22] titusfortner: @AutomatedTester I'm fixing the root cause of the rust failure in bazel.yml and will rerun your changes in browser update
+[2026-06-05 13:12:17] AutomatedTester: we need a new /whobrokeit :stuck_out_tongue:
+[2026-06-05 13:12:55] AutomatedTester: @titusfortner could you have a look https://github.com/SeleniumHQ/selenium/pull/17631 to see if it matches your ideas
+  + :+1: titusfortner
+[2026-06-05 13:15:37] titusfortner: Well, I should say it isn't the root cause. The root cause is it found the wrong thing on PATH and tried to use it. I'm fixing by deleting the drivers on PATH because rust tests shouldn't rely on system state
+[2026-06-05 13:41:27] Nikolay Borisenko: About BiDi in .NET, and not only:
+  | ```Everything is technically resolved.
+  | 
+  | Last question: driver.AsBiDiAsync() extension method. It should? be part of some interface or we can leave it as is. To answer on this question we should understand deterministically who will support/implement BiDi protocol. Any WebDriver? Or Chromium/Firefox only?```
+  | https://github.com/SeleniumHQ/selenium/issues/16095
+  | 
+  | Any thoughts?
+[2026-06-05 13:57:12] titusfortner: I'd really like not to need a reference to bidi in the class name. If bidi is enabled the bidi stuff is available
+[2026-06-05 14:00:32] titusfortner: It isn't supposed to be a separate API but an implementation replacement and extended functionality. New async changes should add flexibility, right?
+[2026-06-05 14:02:22] Nikolay Borisenko: in Java as I understand propoertly it is separate interface `IHasBiDi`
+[2026-06-05 14:03:07] Nikolay Borisenko: and as I understand users will not be able to write `safari.GetMeBiDi()`
+[2026-06-05 14:03:56] titusfortner: The High Level API is ((Remote) driver).network().addRequestHandler() without casting
+[2026-06-05 14:12:55] Nikolay Borisenko: my personal vote is to fail in runtime if browser doesn't support bidi. Because `remote` driver... who knows whether it supports bidi, so we cannot resolve at compilation level, only in runtime. Thus it leads me to a conclusion: assume any webdriver supports bidi.
+  | 
+  | Moreover, if eventually safari will support bidi, then selenium is not required to release new version, users will get it in current release.
+[2026-06-05 14:14:52] Nikolay Borisenko: contract via "capabilities": we start driver with requested capabilities... driver responses... yes, only in runtime we can check whether bidi is supported.
+[2026-06-05 14:30:22] titusfortner: no, we want to fall back and have minimum impact on users
+[2026-06-05 14:31:00] titusfortner: further, not all browsers are going to support all methods. We want users to be able to access network events in Safari even if it doesn't fully support actions API methods, etc
+[2026-06-05 14:37:50] jimevans: For what it's worth, I have it on reasonably good authority that our friends in Cupertino _are_ planning on WebDriver BiDi support. We just don't know when or how completely it'll happen, because Apple. Indeed, some BiDi support has already landed in the upstream WebKit repo. If the project wants to expose an "escape hatch" to drop out of the high-level API and work with the protocol directly at a low level, that's an option, but the high-level API should be the priority.
+    [2026-06-05 16:30:47] AutomatedTester: I've started contributing to it too… they're very far behind
+[2026-06-05 14:41:08] titusfortner: I'm just pointing out that "support for BiDi" isn't going to be all-or-nothing
+[2026-06-05 14:42:35] Nikolay Borisenko: it is kind of DevTools (CDP). For now I am not focused on high-level api. I want to understand how to open the low-level world to end users (via interface over IWebDriver? I don't understand). Currently, it is just extension method for any `IWebDriver` .
+  | Java for .NET is the closest partner, we want to be aligned.
+[2026-06-05 14:45:34] titusfortner: CDP was always intended to be a temporary hack until BiDi happened, not a replacement option
+[2026-06-05 14:45:48] titusfortner: and it only works for Chrome, so we couldn't make it universal
+[2026-06-05 14:48:41] Nikolay Borisenko: in any case technical leadership should decide, I have no enough context to propose the best solution. This is why I raised this question here. Java is our sister.
+[2026-06-05 15:32:58] titusfortner: ok The release should be much much easier to recover from if there's a problem this time; I've updated https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium
+  + :+1: Nikolay Borisenko
+[2026-06-05 15:54:03] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/actions/runs/27022658835/job/79754415948?pr=17635 - not clear why CI fails. Can somebody reveal the error?
+    [2026-06-05 16:08:32] titusfortner: This is the relevant bit:
+      | ```(15:08:36) ERROR: /home/runner/work/selenium/selenium/dotnet/test/webdriver/BUILD.bazel:23:24: Compiling webdriver failed: (Exit 1): compiler_wrapper.sh failed: error executing CSharpCompile command (from csharp_test rule target //dotnet/test/webdriver:webdriver)
+      |   (cd /home/runner/.bazel/execroot/_main && \
+      |   exec env - \
+      |     DOTNET_CLI_HOME=external/rules_dotnet++dotnet+dotnet_x86_64-unknown-linux-gnu \
+      |   external/rules_dotnet+/dotnet/private/compiler_wrapper.sh external/rules_dotnet++dotnet+dotnet_x86_64-unknown-linux-gnu/dotnet external/rules_dotnet++dotnet+dotnet_x86_64-unknown-linux-gnu/sdk/10.0.100/Roslyn/bincore/csc.dll @bazel-out/k8-fastbuild-ST-f889ebeceba7/bin/dotnet/test/webdriver/webdriver/net10.0/WebDriver.Tests.dll-0.params)
+      | # Configuration: ae999fed0689efaf87b3124efc7a138aed34fa44280da34b5c7c9b87b191ba54
+      | # Execution platform: //common/remote-build:platform
+      | Remote server execution message: Execution result: https://gypsum.cluster.engflow.com/actions/executions/ChCcuFKLnRpVsahs2a2ukvWbEgdkZWZhdWx0GiUKIJzhivBTSAo-FgduBT5TAkgZx1fF9u_jZh1SzOkrciPbELcD
+      | dotnet/test/webdriver/BiDi/WebDriverExtensionsTests.cs(20,7): error CS0246: The type or namespace name 'Moq' could not be found (are you missing a using directive or an assembly reference?)```
+    [2026-06-05 16:08:49] titusfortner: so Moq
+    [2026-06-05 16:14:34] Nikolay Borisenko: not obvious where to find it in CI, but yes, you revealed the error, thanks
+[2026-06-05 16:02:55] titusfortner: Good point
+[2026-06-05 16:03:14] titusfortner: I updated some of the conditionals
+[2026-06-05 16:03:25] titusfortner: That failure says the previous step failed
+[2026-06-05 16:03:47] titusfortner: What we were seeing is that tests were failing in "Run Bazel" but passing in "Rerun with Failures"
+[2026-06-05 16:04:05] titusfortner: So I changed it such that "Run Bazel" will continue-on-error
+[2026-06-05 16:04:20] titusfortner: "Rerun with failures" can't execute because the problem in the previous step was:
+  | ```//dotnet/test/support:Events/EventFiringWebDriverElementTests-firefox FAILED TO BUILD
+  | //dotnet/test/support:Events/EventFiringWebDriverTests-firefox  FAILED TO BUILD
+  | //dotnet/test/support:Extensions/ExecuteJavaScriptTests-firefox FAILED TO BUILD
+  | //dotnet/test/support:UI/DefaultWaitTests-firefox               FAILED TO BUILD
+  | //dotnet/test/support:UI/LoadableComponentTests-firefox         FAILED TO BUILD```
+[2026-06-05 16:05:06] titusfortner: So rerun with debug message is:
+  | ```Error: Run Bazel failed but no test failures were parsed — likely a build error or infra failure.```
+[2026-06-05 16:05:13] titusfortner: which is what happened here
+[2026-06-05 16:05:39] Nikolay Borisenko: still not clear, locally works fine
+[2026-06-05 16:06:23] Nikolay Borisenko: ah bazel, now I see locally
+[2026-06-05 16:06:34] Nikolay Borisenko: anyway CI doesn't reveal the error
+[2026-06-05 16:07:32] titusfortner: omg, these Java warnings are out of hand
+    [2026-06-05 21:18:35] simonstewart: Which ones?
+    [2026-06-06 12:57:48] titusfortner: https://github.com/SeleniumHQ/selenium/pull/17640 #17640 [build] silence protobuf sun.misc.Unsafe warnings from Java compile workers
+    [2026-06-06 12:58:29] titusfortner: Let me know if this is the wrong way to do this
+[2026-06-05 16:34:12] MichaelMintz: Maybe they'll speed up if they get some engineers from the recently disbanded Vision Pro team.
+[2026-06-05 17:36:04] Nikolay Borisenko: I am confident for bidi implementation in .NET. I will start to generate PRs to document it. Will start from readme.md in bidi namespace to show the concepts.
+[2026-06-05 17:36:55] Nikolay Borisenko: kind of why this way
+[2026-06-05 17:39:03] Nikolay Borisenko: and it means the implementation is written in stone
+[2026-06-05 17:41:41] -> jimevans replied in thread started 2026-05-22 22:17:46 (see 2026/05/22.txt)
+[2026-06-05 17:44:49] -> Nikolay Borisenko replied in thread started 2026-05-22 22:17:46 (see 2026/05/22.txt)
+[2026-06-05 17:46:45] -> jimevans replied in thread started 2026-05-22 22:17:46 (see 2026/05/22.txt)
+[2026-06-05 18:14:17] -> Nikolay Borisenko replied in thread started 2026-05-22 22:17:46 (see 2026/05/22.txt)

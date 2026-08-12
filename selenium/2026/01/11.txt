@@ -1,0 +1,172 @@
+[2026-01-11 17:35:55] baflQA: Hey - I have a decorator, which before each findElement(s) call executes some JS snippet, in order to check the angular testabilities state (irrelevant). I was trying to switch from the classic WD protocol to BiDi for this script evaluation. But things became slower than before. I've created a simple benchmark, which, assuming the benchmark is correct, shows that the Bidi is ~25% slower than the good old webdriver protocol :sweat_smile:
+  | 
+  | Here is the "benchmark" [file: Untitled.java]
+    [2026-01-11 17:52:18] Ed Manlove: I would be curious as to see if one could see the underlying logging and where time is spent. I had this old code from one point when trying to add in logging for some sample test
+      | 
+      | ```import logging
+      | from selenium import webdriver
+      | 
+      | logging.getLogger('selenium').setLevel(logging.DEBUG)
+      | 
+      | options = webdriver.ChromeOptions()
+      | options.add_argument('--headless=new')
+      | driver = webdriver.Chrome(options=options)
+      | driver.get("about:blank")
+      | driver.quit()```
+      | .. been a good while since I have needed to do this in base python. (Robot Framework has this built in). And with the iterations, I suspect the very quick and dirty might need a bit more to capture logs and see if one can get the individual log messages into structed record of timings. But would be good to see where in that call time differences occur ..
+    [2026-01-11 17:55:58] Ed Manlove: Also baflQA am I correct in assuming by your choice of the word "irrelevant" you are meaning that how you are using the execute javascript call in your decorator is irrelevant or does not matter in this observation of the time differences;  as demonstrated by this sample script. And not irrelevant in some other way?
+    [2026-01-11 17:57:32] baflQA: hey - what I found irrelevant is what am I actually trying to achieve with my decorator. What really matters there is the comparison between the classic and bidi script evaluation performance
+      + :+1: Ed Manlove
+    [2026-01-11 17:57:57] Ed Manlove: That is what I thought. Just wanted to verify. Thanks!
+    [2026-01-11 18:00:51] Ed Manlove: Sorry  those import statements threw me off as I was thinking this was Python code. Just went back to look at it more careful and see it was not. I would be curious if similar results are seen across the bindings.
+    [2026-01-12 01:10:46] Corey Goldberg: Here's a benchmark using Python (executes `return document` for a simple page):
+      | 
+      | ```execute script with WebDriver Classic:
+      |   - time for 500 iterations: 1886.744 millisecs
+      |   - average time per execution: 3.773 millisecs
+      | 
+      | execute script with WebDriver BiDi:
+      |   - time for 500 iterations: 50844.753 millisecs
+      |   - average time per execution: 101.690 millisecs
+      | 
+      | WebDriver Classic is 26.95X faster than WebDriver BiDi```
+      | https://gist.github.com/cgoldberg/3ebc4dae0eb8eea771ef65dad5d12bc0
+    [2026-01-12 01:13:22] Corey Goldberg: ^^ that is `driver.execute_script()` (classic) vs. `driver.script.execute()`(bidi)
+    [2026-01-12 01:23:51] Ed Manlove: Just pushed up my Python interpretation of  baflQA's Java script - https://github.com/emanlove/selenium-bidi-benchmark
+      | 
+      | Seeing similar results
+      | ```Measuring Classic path...
+      | Measuring BiDi path...
+      | 
+      | --- FINAL RESULTS ---
+      | Classic: 3.1369825000000002 ms/call
+      | BiDi:    107.52933533400001 ms/call```
+    [2026-01-12 01:24:26] Ed Manlove: Admittedly not sure if I am doing the bidi side of things correctly here.
+    [2026-01-12 01:32:05] Corey Goldberg: @Ed Manlove that's pretty similar to what mine showed
+    [2026-01-12 01:44:17] Ed Manlove: Trying to get DEBUG level output to see the low level logging. But has been a while since I did this in raw python selenium ..
+    [2026-01-12 01:47:37] Corey Goldberg: You can add `
+      | ```logging.basicConfig(level=logging.DEBUG)```
+      | ... but I doubt you will uncover much in our code (maybe you will?). I have a feeling it's just the browser is slow to return BiDi responses
+    [2026-01-12 01:49:22] Corey Goldberg: I'm not sure what kind of debug logging we have around websocket calls, but we can add more if that's helpful
+    [2026-01-12 02:16:36] Ed Manlove: Thanks. That is what I was looking for. Pushed up a change to my repo.
+      | 
+      | Here is an initial look ..
+      | ```Measuring Classic path...
+      | 
+      | 15:09.274 DEBUG    POST http://localhost:52989/session/a84bb1dd11f62a56b557b7b599e3c60e/execute/sync {'script': "document.getElementById('classic-counter').innerText = 'Iter: 1';", 'args': []}
+      | 15:09.286 DEBUG    http://localhost:52989 "POST /session/a84bb1dd11f62a56b557b7b599e3c60e/execute/sync HTTP/1.1" 200 0
+      | 15:09.286 DEBUG    Remote response: status=200 | data={"value":null} | headers=HTTPHeaderDict({'Content-Length': '14', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 15:09.286 DEBUG    Finished Request
+      | 
+      | 15:09.287 DEBUG    POST http://localhost:52989/session/a84bb1dd11f62a56b557b7b599e3c60e/execute/sync {'script': "document.getElementById('classic-res').innerText = 'Avg: 12.0025 ms/call';", 'args': []}
+      | 15:09.329 DEBUG    http://localhost:52989 "POST /session/a84bb1dd11f62a56b557b7b599e3c60e/execute/sync HTTP/1.1" 200 0
+      | 15:09.329 DEBUG    Remote response: status=200 | data={"value":null} | headers=HTTPHeaderDict({'Content-Length': '14', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 15:09.329 DEBUG    Finished Request
+      | 
+      | 
+      | Measuring BiDi path...
+      | 
+      | 15:09.332 INFO     Websocket connected
+      | 
+      | 15:09.436 DEBUG    GET http://localhost:52989/session/a84bb1dd11f62a56b557b7b599e3c60e/window {}
+      | 15:09.437 DEBUG    http://localhost:52989 "GET /session/a84bb1dd11f62a56b557b7b599e3c60e/window HTTP/1.1" 200 0
+      | 15:09.437 DEBUG    Remote response: status=200 | data={"value":"B589E8205C256256DAB63C8877C80312"} | headers=HTTPHeaderDict({'Content-Length': '44', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 15:09.437 DEBUG    Finished Request
+      | 15:09.437 DEBUG    -> {"method": "script.evaluate", "params": {"expression": "document.getElementById('bidi-counter').innerText = 'Iter: 1';", "target": {"context": "B589E8205C256256DAB63C8877C80312"}, "awaitPromise": false, "userActivation": false}, "id": 1}
+      | 15:09.512 DEBUG    <- {'id': 1, 'result': {'realm': '-5814231159879562925.-5936214993533338164', 'result': {'type': 'string', 'value': 'Iter: 1'}, 'type': 'success'}, 'type': 'success'}
+      | 
+      | 15:09.542 DEBUG    POST http://localhost:52989/session/a84bb1dd11f62a56b557b7b599e3c60e/execute/sync {'script': "document.getElementById('bidi-res').innerText = 'Avg: 212.469208 ms/call';", 'args': []}
+      | 15:09.548 DEBUG    http://localhost:52989 "POST /session/a84bb1dd11f62a56b557b7b599e3c60e/execute/sync HTTP/1.1" 200 0
+      | 15:09.548 DEBUG    Remote response: status=200 | data={"value":null} | headers=HTTPHeaderDict({'Content-Length': '14', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 15:09.548 DEBUG    Finished Request```
+    [2026-01-12 02:27:32] Ed Manlove: What I see here is the execute/sync command is 6 milliseconds. (Should that bidi endpoint/command look different than webdriver classic?). Where as its ~100 milliseconds between Websocket connected and GET /window. Then ~75 between this -> and <- lines which looks like some message parsing. Then another 30 milliseconds between that and the POST command for execute/sync.
+      | 
+      | Basically my initial thoughts is this looks like a lot of message parsing ..
+    [2026-01-12 02:29:18] Ed Manlove: I should add for this run of iterations=1 the overal results were
+      | 
+      | ```--- FINAL RESULTS ---
+      | Classic: 12.0025 ms/call
+      | BiDi:    212.469208 ms/call```
+      | As iterations increase that time drops. I suspect on the bidi side that websocket connect happens only once .. but just a guess on my part ..
+    [2026-01-12 02:34:33] Ed Manlove: Well read that bidi debug logging all wrong. That last POST execute/sync is in fact a webdriver classic call. It is the script posting the time results to the sample page.
+      | 
+      | And that -> and <- appears to be the script.evaluate call.
+      | 
+      | Sorry I am just learning the bidi stuff :zany_face:
+    [2026-01-12 02:44:47] Ed Manlove: Increasing the iterations to 3 ..
+      | 
+      | ```Measuring BiDi path...
+      | 38:45.750 INFO     Websocket connected
+      | 
+      | 
+      | 38:45.849 DEBUG    GET http://localhost:58924/session/2979b6c572e0879ba881582cf2a88482/window {}
+      | 38:45.850 DEBUG    http://localhost:58924 "GET /session/2979b6c572e0879ba881582cf2a88482/window HTTP/1.1" 200 0
+      | 38:45.850 DEBUG    Remote response: status=200 | data={"value":"9EDB7C569424ED473625ECD289786A1E"} | headers=HTTPHeaderDict({'Content-Length': '44', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 38:45.850 DEBUG    Finished Request
+      | 38:45.850 DEBUG    -> {"method": "script.evaluate", "params": {"expression": "document.getElementById('bidi-counter').innerText = 'Iter: 1';", "target": {"context": "9EDB7C569424ED473625ECD289786A1E"}, "awaitPromise": false, "userActivation": false}, "id": 1}
+      | 38:45.890 DEBUG    <- {'id': 1, 'result': {'realm': '2031850120110591051.4326667679391454048', 'result': {'type': 'string', 'value': 'Iter: 1'}, 'type': 'success'}, 'type': 'success'}
+      | 
+      | 38:45.953 DEBUG    GET http://localhost:58924/session/2979b6c572e0879ba881582cf2a88482/window {}
+      | 38:45.954 DEBUG    http://localhost:58924 "GET /session/2979b6c572e0879ba881582cf2a88482/window HTTP/1.1" 200 0
+      | 38:45.954 DEBUG    Remote response: status=200 | data={"value":"9EDB7C569424ED473625ECD289786A1E"} | headers=HTTPHeaderDict({'Content-Length': '44', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 38:45.954 DEBUG    Finished Request
+      | 38:45.954 DEBUG    -> {"method": "script.evaluate", "params": {"expression": "document.getElementById('bidi-counter').innerText = 'Iter: 2';", "target": {"context": "9EDB7C569424ED473625ECD289786A1E"}, "awaitPromise": false, "userActivation": false}, "id": 2}
+      | 38:45.971 DEBUG    <- {'id': 2, 'result': {'realm': '2031850120110591051.4326667679391454048', 'result': {'type': 'string', 'value': 'Iter: 2'}, 'type': 'success'}, 'type': 'success'}
+      | 
+      | 38:46.056 DEBUG    GET http://localhost:58924/session/2979b6c572e0879ba881582cf2a88482/window {}
+      | 38:46.057 DEBUG    http://localhost:58924 "GET /session/2979b6c572e0879ba881582cf2a88482/window HTTP/1.1" 200 0
+      | 38:46.057 DEBUG    Remote response: status=200 | data={"value":"9EDB7C569424ED473625ECD289786A1E"} | headers=HTTPHeaderDict({'Content-Length': '44', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 38:46.057 DEBUG    Finished Request
+      | 38:46.057 DEBUG    -> {"method": "script.evaluate", "params": {"expression": "document.getElementById('bidi-counter').innerText = 'Iter: 3';", "target": {"context": "9EDB7C569424ED473625ECD289786A1E"}, "awaitPromise": false, "userActivation": false}, "id": 3}
+      | 38:46.093 DEBUG    <- {'id': 3, 'result': {'realm': '2031850120110591051.4326667679391454048', 'result': {'type': 'string', 'value': 'Iter: 3'}, 'type': 'success'}, 'type': 'success'}
+      | 
+      | 
+      | 38:46.162 DEBUG    POST http://localhost:58924/session/2979b6c572e0879ba881582cf2a88482/execute/sync {'script': "document.getElementById('bidi-res').innerText = 'Avg: 138.24675 ms/call';", 'args': []}
+      | 38:46.167 DEBUG    http://localhost:58924 "POST /session/2979b6c572e0879ba881582cf2a88482/execute/sync HTTP/1.1" 200 0
+      | 38:46.168 DEBUG    Remote response: status=200 | data={"value":null} | headers=HTTPHeaderDict({'Content-Length': '14', 'Content-Type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'})
+      | 38:46.168 DEBUG    Finished Request
+      | 
+      | 
+      | --- FINAL RESULTS ---
+      | Classic: 15.091930333333332 ms/call
+      | BiDi:    138.24675 ms/call```
+    [2026-01-12 02:46:54] Corey Goldberg: @Ed Manlove if you want to focus just on script execution, check out my benchmark, it's much simpler: https://gist.github.com/cgoldberg/3ebc4dae0eb8eea771ef65dad5d12bc0
+    [2026-01-12 02:51:34] Corey Goldberg: I think in your version, some time will be spent inside the javascript execution parsing the DOM
+    [2026-01-12 02:52:05] Corey Goldberg: (not sure if that really matters)
+    [2026-01-12 02:57:26] Ed Manlove: Worth looking at yours .. Looking at moving the logger to memory, pre allocating that memory then dumping post execution so one can parse out the bidi request/response and timing on those ..
+    [2026-01-12 02:58:21] Ed Manlove: and trying to do so in this manner to avoid adding my logging print statements to the time and also being able to parse that print statements
+    [2026-01-12 02:59:58] Corey Goldberg: you might want to use a profiler instead of doing it with logging. you can use `cProfile` or create your own using `sys.setprofile` and adding a tracing function
+      + :+1: Ed Manlove
+    [2026-01-12 03:02:22] Corey Goldberg: I have a neat one that adds profiling reports to a pytest test suite... I'll try it with the selenium test suite
+    [2026-01-12 03:05:03] Ed Manlove: .. but will the profiler look at internal selenium calls .. I mean at the level I am doing this I don't want to yet modify the selenium python code. I guess for this test that is still yes as I am not sending any multi commands/bidi requests per single action.
+      | 
+      | Ok I just need to say that out loud to make sure I am measuring what I am wanting to measure and seeing what I am actually doing and not what I think I may be doing ..
+    [2026-01-12 03:07:36] Corey Goldberg: a profiler will measure all function calls from selenium and any 3rd part libraries we use. I don't think the payloads you would log have any sort of timing data inside them
+    [2026-01-12 03:09:25] Corey Goldberg: i think what you want to measure is how long does it take to get the payload from the browser, and then where any time is spent unwrapping and parsing it in our code
+    [2026-01-12 03:12:48] Ed Manlove: Yeah, I am just used to working at a higher level where some method I call results in several webdriver  commands going out. In this case I was wanting to look at single script.excute bidi command if possible. And at this level I am thinking I am getting both the browser response and then the parsing.
+      | 
+      | In part that was why I was thinking about logging in that I can get some internal timing without having to profile the selenium code but just my test script.
+    [2026-01-12 03:42:59] Corey Goldberg: @Ed Manlove this might be more low level than you are looking for, but give this a try: https://gist.github.com/cgoldberg/2b61cfd9f431635352d711533501cf79  Drop it in the same directory as your code, and just add `import simple_selenium_profiler` to your code
+    [2026-01-12 03:47:55] Corey Goldberg: It will profile all function/method calls in your code + all the ones coming from selenium and its dependencies (it will skip python built-ins)
+    [2026-01-12 07:16:38] Nikolay Borisenko: Chromium is slow, Firefox is fast
+      + :heavy_plus_sign: Andrei Solntsev
+    [2026-01-12 07:24:31] Andrei Solntsev: I did research what is the most effective way to take screenshots (to record a video from them).
+      | 
+      | My results (though, in Java):
+      | 1. In FireFox - BiDi is the fastest
+      | 2. In Chromium - CDP is the fastest (while BiDi is very slow)
+      | 3. In other browsers - only standard WD methods.
+    [2026-01-12 08:03:56] baflQA: oh lord, FF is indeed fast!
+      | ```--- FINAL RESULTS ---
+      | Classic: 0,7048 ms/call
+      | BiDi:    0,2323 ms/call```
+    [2026-01-12 08:04:38] baflQA: 10x faster than Chrome
+    [2026-01-12 08:04:50] baflQA: for BiDi
+    [2026-01-12 15:38:36] simonstewart: I wonder how much of that delay is translating from bidi to cdp in the browser?
+    [2026-01-12 16:26:46] Ed Manlove: Simon, is that what Chrome is doing under the hood?
+    [2026-01-12 16:29:09] Ed Manlove: Seeing from Bartek issue (https://github.com/GoogleChromeLabs/chromium-bidi/issues/3974) that it is the case ..
+    [2026-01-12 17:37:52] simonstewart: Yeah, that's what they do
+    [2026-01-12 18:02:46] baflQA: Do You know if this is some kind of a temp solution, and there will be a native implementation, or is it a target design?
+    [2026-01-12 18:07:42] simonstewart: I can't say for sure, but I don't think CDP will go away (since they'll always need Dev Tools) and the path of least resistance will be to avoid multiple ways of automating a browser.
+    [2026-01-12 18:07:59] simonstewart: I'd ask the Chrome folks directly. They can give you the definitive answer....
+      + :+1: baflQA

@@ -1,0 +1,110 @@
+[2023-07-02 13:45:44] Primus Pares: Hi all. Autoload latest version of chromedriver, how to disable? I work with Adspower, it itself indicates the address where the required driver for the required browser version is located, but chromedriver version 114 is stubbornly downloading, how can I change this behavior? Specified the path service.DriverServicePath = webdriverPath;
+  | I removed the Selenium.ChromeDriver library, removed everything that is possible, but the new version is still automatically downloaded and launched.
+[2023-07-02 15:23:50] titusfortner: Selenium will automatically download the driver if it does not detect any other drivers
+[2023-07-02 15:24:13] titusfortner: If Selenium is downloading it, then whatever you think you are using to designate the driver is not working
+[2023-07-02 15:24:56] titusfortner: Looks like you are in .NET and we don't have an easy way to dig into what it's doing
+[2023-07-02 15:26:20] titusfortner: Oh, wait, .NET is weird this way. the service class has both the path and the file
+[2023-07-02 15:27:39] titusfortner: hmm, but that's what's in the documentation. I wonder if it is wrong. let me check
+[2023-07-02 15:37:08] titusfortner: oof, yes, documentation is wrong;
+[2023-07-02 15:40:18] titusfortner: @Primus Pares what is the value of `webdriverPath`? Make sure it does not include the filename, only the path name
+    [2023-07-02 22:20:10] Primus Pares: Thanks for the explanation, but it didn't help. Yes, chromedriver.exe was specified in the confusion, I removed it, the default driver still starts. This path gives me the server to use the desired driver (depending on the version of chrome running) "C:\\Users\\User\\AppData\\Roaming\\adspower_global\\cwd_global\\chrome_111" Here I have already removed the file itself, left catalog. Here is the code
+      |  options.DebuggerAddress = remoteAddressWithSelenium;
+      |         string? chromeDriverDirectory = Path.GetDirectoryName(webdriverPath);
+      |         var driver = new ChromeDriver(ChromeDriverService.CreateDefaultService(chromeDriverDirectory, "chromedriver"), options, TimeSpan.FromMinutes(5));
+      |         driver.Manage().Timeouts().PageLoad.Add(System.TimeSpan.FromMinutes(5));
+      |         return driver;
+[2023-07-02 15:47:35] titusfortner: In the other languages we have a "driver finder":
+  | • Use what user provided
+  | • Use what is on PATH
+  | • Use Selenium Manager
+  | In .NET things are slightly different based on how it is looking on PATH, so we have a "driver verifier"
+  | • Check if what is in the class (either user provided or from PATH) is valid
+  | • Use Selenium Manager
+  | What I think is happening is that what you're passing in as DriverServicePath is causing this line to be false, which means Selenium Manager takes over.
+  | ```      if (File.Exists(Path.Combine(service.DriverServicePath, service.DriverServiceExecutableName)```
+  + :raised_hands: Primus Pares
+[2023-07-02 15:52:11] titusfortner: @diemol
+  | 1. We need to make sure that if a user is passing in the wrong thing we throw an error so they can fix it rather than trying to use Selenium Manager
+  | 2. We probably need to make that class an actual `DriverFinder` to handle the upcoming (#11356)
+  | 3. We should figure out how to ensure in .NET that users are passing a Directory and not a File, or auto remove the file name, or /something/
+    [2023-07-02 19:08:59] diemol: Yeah, I’ll check issues when I have time.
+    [2023-07-02 20:39:32] titusfortner: Hmm, I should probably make issues for 1 &/or 3
+    [2023-07-02 20:49:59] titusfortner: https://github.com/SeleniumHQ/selenium/issues/12301 #12301 [:bug: Bug]: Selenium Manager and.NET
+    [2023-07-02 23:03:52] Primus Pares: It turns out it was a mistake to create var driver = new ChromeDriver(ChromeDriverService.CreateDefaultService(chromeDriverDirectory, "chromedriver"), options, TimeSpan.FromMinutes(5)); I created a separate service and passed it to ChromeDriver (service) I started running it, I have access to chrome. Thanks for support
+[2023-07-02 19:08:57] kKowalski: Hello :slightly_smiling_face: I'm setting up cross browser testing for the first time on my own and I have a question. Why does this code work?
+  | ```public WebDriver setDriver() {
+  |         System.setProperty("webdriver.chrome.driver", "src/main/resources/chromedriver.exe");
+  |         WebDriver driver = new ChromeDriver();
+  |         return driver;
+  |     }```
+  | and this code
+  | ```public WebDriver setDriver() {
+  |         System.setProperty("webdriver.edge.driver", "src/main/resources/msedgedriver.exe");
+  |         WebDriver driver = new EdgeDriver();
+  |         return driver;
+  |     }```
+  | throws a java.lang.AbstractMethodError: Receiver class org.openqa.selenium.edge.EdgeDriverService$Builder does not define or inherit an implementation of the resolved method 'abstract java.util.List createArgs()' of abstract class org.openqa.selenium.remote.service.DriverService$Builder. ?
+  | 
+  | Is there some reasoning behind it? And can I solve it in a simple manner?
+[2023-07-02 20:47:07] titusfortner: I'm not sure, but you shouldn't need to specify the location of the driver any more, Selenium will download and use the correct driver for you
+[2023-07-02 21:45:59] daanielcarvalho: hi. someone can help me with a docker compose  with selenium and chrome. i am using rails, Capybara. getting allways "Could not start a new session. Could not start a new session. Error while creating session with the driver service. Stopping driver service: Driver server process died prematurel" . i think i tried everything :/
+[2023-07-02 21:54:16] titusfortner: This could get you more info into what is happening:
+  | ```Selenium::WebDriver.logger.level = :debug```
+[2023-07-02 21:55:03] titusfortner: how are you referencing the drivers?
+[2023-07-02 21:56:34] daanielcarvalho: thanks for answering
+[2023-07-02 21:56:34] daanielcarvalho: hi
+[2023-07-02 21:56:41] daanielcarvalho: i am making a post to http://selenium-hub:4444/wd/hub/session
+[2023-07-02 21:57:00] daanielcarvalho: {"capabilities":{"alwaysMatch":{"browserName":"chrome","goog:chromeOptions":{"args":["--headless=new","--start-maximized","--ignore-ssl-errors=yes","--ignore-certificate-errors","--no-sandbox","--disable-dev-shm-usage","--disable-default-apps","--disable-extensions","--disable-infobars","--disable-notifications","--disable-popup-blocking","--disa
+[2023-07-02 21:57:02] daanielcarvalho: ble-save-password-bubble","--disable-translate","--disable-infobars","--mute-audio","--no-default-browser-check","--incognito","--window-size=1440,1024","--verbose","--ignore-certificate-errors","--whitelisted-ips='172.21.0.7'","--enable-features=NetworkService,NetworkServiceInProcess","--enable-managed-downloads","true","--remote-debugging-port=92
+[2023-07-02 21:57:02] daanielcarvalho: 22","--user-data-dir=/tmp/webdriver-chrome-profile20230702-18-chbdg0"],"prefs":{"download":{"prompt_for_download":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false,"default_content_settings":{"popups":0},"content_settings":{"pattern_pairs":{"*":{"multiple-automatic-downloads":1}}}}}}}}}
+[2023-07-02 21:57:20] daanielcarvalho: rails started on Listening on http://172.22.0.7:3000
+[2023-07-02 21:57:41] daanielcarvalho: my chrome is
+[2023-07-02 21:57:55] daanielcarvalho: image: selenium/node-chrome:4.10.0-20230607
+[2023-07-02 21:57:56] daanielcarvalho: container_name: chrome
+[2023-07-02 21:57:59] daanielcarvalho: - selenium-hub
+[2023-07-02 21:57:59] daanielcarvalho: shm_size: 2gb
+[2023-07-02 21:57:59] daanielcarvalho: depends_on:
+[2023-07-02 21:57:59] daanielcarvalho: environment:
+[2023-07-02 21:57:59] daanielcarvalho: - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+[2023-07-02 21:57:59] daanielcarvalho: - SE_EVENT_BUS_PUBLISH_PORT=4442
+[2023-07-02 21:57:59] daanielcarvalho: - SE_EVENT_BUS_HOST=selenium-hub
+[2023-07-02 21:57:59] daanielcarvalho: - SE_VNC_NO_PASSWORD=1
+[2023-07-02 21:58:00] daanielcarvalho: # - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+[2023-07-02 21:58:02] daanielcarvalho: ports:
+[2023-07-02 21:58:02] daanielcarvalho: # - SE_NODE_MAX_SESSIONS=1
+[2023-07-02 21:58:02] daanielcarvalho: - SE_SESSION_REQUEST_TIMEOUT=500
+[2023-07-02 21:58:03] daanielcarvalho: - SE_SESSION_RETRY_INTERVAL=2
+[2023-07-02 21:58:03] daanielcarvalho: - JAVA_OPTS=-Dwebdriver.chrome.whitelistedIps='172.21.0.7'
+[2023-07-02 21:58:04] daanielcarvalho: - "6900:5900"
+[2023-07-02 21:58:04] daanielcarvalho: - "7900:7900"
+[2023-07-02 21:58:16] daanielcarvalho: and selenium
+[2023-07-02 21:58:22] daanielcarvalho: selenium-hub:
+[2023-07-02 21:58:23] daanielcarvalho: image: selenium/hub:4.10.0-20230607
+[2023-07-02 21:58:23] daanielcarvalho: # image: seleniarm/hub:4.1.1-alpha-20220119
+[2023-07-02 21:58:23] daanielcarvalho: container_name: selenium-hub
+[2023-07-02 21:58:24] daanielcarvalho: ports:
+[2023-07-02 21:58:24] daanielcarvalho: - "4442:4442"
+[2023-07-02 21:58:25] daanielcarvalho: - "4443:4443"
+[2023-07-02 21:58:25] daanielcarvalho: - "4444:4444"
+[2023-07-02 21:59:18] daanielcarvalho: i already done with -Dwebdriver.chrome.whitelistedIps='' empty
+[2023-07-02 21:59:26] daanielcarvalho: but i always get
+[2023-07-02 21:59:44] daanielcarvalho: Could not start a new session. Could not start a new session. Error while creating session with the driver service. Stopping driver service: Driver server process died prematurely.
+[2023-07-02 21:59:45] daanielcarvalho: icn-app-1  |       Build info: version: '4.10.0', revision: 'c14d967899'
+[2023-07-02 21:59:45] daanielcarvalho: icn-app-1  |       System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.15.49-linuxkit-pr', java.version: '11.0.19'
+[2023-07-02 21:59:46] daanielcarvalho: icn-app-1  |       Driver info: driver.version: unknown
+[2023-07-02 21:59:46] daanielcarvalho: icn-app-1  |       Host info: host: '782c58590ce0', ip: '172.22.0.6'
+[2023-07-02 21:59:47] daanielcarvalho: icn-app-1  |       Build info: version: '4.10.0', revision: 'c14d967899'
+[2023-07-02 21:59:47] daanielcarvalho: icn-app-1  |       System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.15.49-linuxkit-pr', java.version: '11.0.19'
+[2023-07-02 21:59:48] daanielcarvalho: icn-app-1  |       Driver info: driver.version: unknown
+[2023-07-02 21:59:48] daanielcarvalho: icn-app-1  |       Build info: version: '4.10.0', revision: 'c14d967899'
+[2023-07-02 21:59:48] daanielcarvalho: icn-app-1  |       System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.15.49-linuxkit-pr', java.version: '11.0.19'
+[2023-07-02 21:59:49] daanielcarvalho: icn-app-1  |       Driver info: driver.version: unknown (Selenium::WebDriver::Error::SessionNotCreatedError)
+[2023-07-02 23:39:30] omar jafet ortega: Btw JS, python and java, which one has more adoption with selenium?
+    [2023-07-03 11:56:53] titusfortner: impossible to say exactly at Sauce its about
+      | • 45% Java 
+      | • 25% Python
+      | • 20% JS
+      | • 5% Ruby 
+      | • 5% .NET
+      | Recognize that a lot of JS devs use WebDriverIO or Puppeteer/Cypress/Playwright, not Selenium specifically
+      + :smiley: omar jafet ortega

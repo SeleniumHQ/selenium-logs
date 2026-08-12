@@ -1,0 +1,296 @@
+[2021-07-14 11:00:17] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2021-07-14 14:25:21] Todd Tarsi: Hey guys, this is probably a dumb question, but for ide v4, do you have any preferences for how to run playback via Electron?
+  | 
+  | The only reason I'm asking is because my current plan is to make two binaries, the big ide binary, and then like a tiny hello world app which will maybe open a single BrowserWindow, and that's what we'll actually control as our playback / recording environment using spectron.
+  | 
+  | So uh, does this sound okay? Or is there a way different way I should be doing this?
+    [2021-07-14 14:38:11] Todd Tarsi: Actually I'm probably being dumb here.
+      | @corevo put together a much simpler way of doing this only using selenium-webdriver. I'll try and follow that example more closely.
+[2021-07-14 14:43:01] corevo: I was using selenium-webdriver specifically because playback should work on all browsers, not just electron
+[2021-07-14 14:43:11] corevo: Recording can only be done on electron
+[2021-07-14 14:43:19] corevo: Playback on any browser that support the webdriver protocol
+[2021-07-14 14:44:41] corevo: Also another plan that I had, was to use CDP as the recording protocol, its much stronger, and less compute heavy than the js recorder we have now
+[2021-07-14 14:45:07] corevo: The main issue with recording via CDP, is that the DOM may change from the moment of the event to the moment that the selectors are picked
+[2021-07-14 14:46:12] corevo: So an idea was to maybe somehow block the processing of all user interactions, copy the DOM to memory, enable the interaction, and if it is necessary for record we can then extract the selectors from that
+[2021-07-14 14:46:39] corevo: Based on my intuition that dumping the dom is faster than extracting the selectors
+[2021-07-14 14:46:55] corevo: Then we can just calculate them in a different worker thread pol
+[2021-07-14 14:46:57] corevo: pool*
+[2021-07-14 15:00:55] Todd Tarsi: @corevo - Thank you for adding your thoughts here. These are very valuable to me.
+  | 
+  | I totally get the CDP thing. There was someone discussing a couple days back about attaching to a running process and a similar conclusion was reached about it being more powerful and flexible.
+  | 
+  | Man, I love the idea of playback on any browser that supports it, but I also don't love it because playback and recording are so intermingled in the ide usually. You'll playback halfway, then record some new stuff, then playback that to test, etc.
+  | 
+  | I am on board with blocking the processing of all user interactions as well, and then instead processing those and replaying the interactions through the playback system. I believe Electron has a method for blocking keyboard events (https://www.electronjs.org/docs/api/web-contents#event-before-input-event), but I'm not sure for clicks yet. webContents | Electron
+[2021-07-14 15:06:36] corevo: Yea, I was thinking that too from a product perspective, we can allow running on other browsers only through `side-cli`
+[2021-07-14 15:06:56] corevo: And the GUI itself is the editor, that will interweave the record and playback behavior
+[2021-07-14 15:07:19] corevo: But for the users to get their ROI, they’ll need in CI to be able to run on the same browsers their users use
+[2021-07-14 15:07:25] corevo: That’s what the decision makers care for
+[2021-07-14 15:11:29] titusfortner: If it has the Selenium name, it needs to generate code that is w3c webdriver compliant and be runnable on any platform/browser.
+[2021-07-14 15:11:30] Todd Tarsi: @corevo - That all makes sense, thanks for taking the time to walk me through your thoughts. I can definitely calibrate for this as the plan.
+[2021-07-14 15:12:29] corevo: I don’t necessarily agree Titus, the product needs to work, and generating code is less effective than specifically built functions in the IDE
+[2021-07-14 15:12:52] corevo: To reiterate, the playback functionality can encompass much more than what code exporting can
+[2021-07-14 15:13:01] corevo: And I think can yield better results for users
+[2021-07-14 15:13:14] corevo: Code export is another, different user flow
+[2021-07-14 15:13:29] titusfortner: Yeah, it's ultimately why i don't think Selenium should have a R&P offering
+[2021-07-14 15:13:32] corevo: For people who just want to record, and then iterate on their own, but it is a one-way street
+[2021-07-14 15:13:57] corevo: I think some tests are better than none
+[2021-07-14 15:14:05] corevo: But that is a different discussion
+[2021-07-14 15:14:12] corevo: That I don’t want to get into atm
+[2021-07-14 15:15:13] diemol: I understand this regarding the recording, but why can’t the playback use WebDriver commands?
+[2021-07-14 15:15:51] diemol: (asking from my complete ignorance on the matter)
+[2021-07-14 15:17:09] Luis Correia: @Todd Tarsi
+  | we've tried to use the IDE a long time ago but came to the unfortunate conclusion that, for our app type, it's mostly useless
+  | see, Java PrimeFaces bastardizes the DOM and creates visual elements that are everything from reality.
+  | 
+  | So, if you have something working in the near future, I can give it a go to see if that improves usages for our case
+[2021-07-14 15:18:02] Todd Tarsi: @Luis Correia - It might be something closer to the intermediate future :rolling_on_the_floor_laughing:
+[2021-07-14 15:19:01] Todd Tarsi: @diemol - I think there are some very good security limitations on selenium-webdriver that may not apply to CDP, specifically around attaching to and detaching from sessions, which makes it perhaps better suited for stepped playback / recording interactions. Of course, all of my knowledge of how this stuff works is often secondhand, so I could be wrong about this.
+[2021-07-14 15:20:19] diemol: I also imagine that doing playback from a recorded test would imply generating the code in between
+[2021-07-14 15:20:34] diemol: (if we wanted to have it using WebDriver)
+[2021-07-14 15:21:37] Todd Tarsi: @diemol - Perhaps not (I think). For a lot of the last IDE version, there was a system that would read the json step by step and execute kinda custom promises to do things.
+[2021-07-14 15:21:42] diemol: I believe we should iterate, first move the same logic/concept we have in the IDE to the Electron App
+  | and then see how we could use WebDriver in the playback
+  | just throwing ideas
+[2021-07-14 15:22:28] titusfortner: I think the point is that using webdriver commands alone is limiting. So for the best R/P tool possible, you would want more than just webdriver commands.
+[2021-07-14 15:22:38] corevo: That’s there, I’ve written webdriver-based playback
+  + :+1: titusfortner
+[2021-07-14 15:23:07] diemol: ah, so the playback already uses WebDriver? nice
+[2021-07-14 15:23:20] Todd Tarsi: Yeah, nice work d00d!
+[2021-07-14 15:23:40] corevo: I didn’t have time to rewrite the recording to use CDP
+[2021-07-14 15:23:54] corevo: I figured to use the old recording while building the UI
+[2021-07-14 15:24:01] corevo: But I think the UI can wait
+[2021-07-14 15:26:25] Todd Tarsi: @corevo - Oh, I'm a doink. Is that what the contents of side-runtime are for?
+[2021-07-14 15:27:05] Todd Tarsi: Playback I mean
+[2021-07-14 15:31:12] jimevans: I think it’s nearly time for me to get out of the browser automation space. No one seems to care about standardization, not even the project that’s pushed it most over the decade-plus I’ve been working in the space.
+[2021-07-14 15:32:55] jimevans: For me, it’s not even about purity over practicality; it’s about being beholden to proprietary over open.
+[2021-07-14 15:33:40] diemol: is this because there is an idea about using CDP to do the recording in the Selenium IDE?
+[2021-07-14 15:34:15] corevo: @Todd Tarsi precisely
+  + :white_check_mark: Todd Tarsi
+[2021-07-14 15:34:16] diemol: (which I do not understand yet why we could use CDP, as I would like to understand what we use now :slightly_smiling_face:)
+[2021-07-14 15:35:06] corevo: Now we use JS events to do that, which has 2 big disadvantages
+[2021-07-14 15:35:25] corevo: • slows the application execution
+  | • dirties the application’s sandbox
+[2021-07-14 15:35:33] corevo: CDP will allow observation from outside
+[2021-07-14 15:35:54] Todd Tarsi: @jimevans - Ah I'm sorry! I'm not officially part of the team yet. I don't even have a hat! It  looks like we're gonna try the selenium-webdriver bindings first anyway, since they've already been written and I'm lazy. I'm just feeling around for what the best method here is.
+[2021-07-14 15:35:59] corevo: We could standardize the recording endpoints that we need through w3c, but that seems far off and not agile enough
+[2021-07-14 15:37:07] corevo: So hooking into CDP seems like a choice, also I don’t think it necessarily binds us to proprietary software in a way that we shouldn’t be comfortable with
+[2021-07-14 15:37:13] diemol: that was my next question, following the same principle of WebDriver BiDi…
+  | could we eventually use it?
+  | as in, first CDP (as the current Selenium bindings do), and in the future BiDi
+[2021-07-14 15:37:22] corevo: it is non-standard browser APIs, but they are unlikely to change
+[2021-07-14 15:37:52] corevo: I don’t know what it encompasses, if you have a spec then I’ll read it
+[2021-07-14 15:38:03] titusfortner: Jim, is your concern the playback or both the recording and playback?
+[2021-07-14 15:38:08] corevo: But from what I know, everything is designed towards automation rather than being able to record
+[2021-07-14 15:38:11] jimevans: @corevo I dispute that assertion (that the CDP API is unlikely to change).
+[2021-07-14 15:38:25] diemol: @corevo `https://github.com/w3c/webdriver-bidi`
+  + :+1: corevo
+[2021-07-14 15:38:30] corevo: I think we can build on CDP, and then see what we really need from that and try to standardize
+[2021-07-14 15:38:53] jimevans: @titusfortner playback, for certain.
+[2021-07-14 15:39:23] jimevans: I don’t have a proverbial dog in the hunt for recording.
+  + :+1: titusfortner
+[2021-07-14 15:39:24] corevo: @jimevans what I meant, is that its unlikely to change in the areas that we care for, enough so that Selenium IDE will die, if so we’ll know enough in advance to push it via standardization in BiDi
+[2021-07-14 15:40:09] diemol: if I understood correctly, IDE already does the playback through WebDriver, @jimevans
+  | right, @corevo?
+[2021-07-14 15:40:21] corevo: The one in electron, yes
+  + :+1: diemol
+[2021-07-14 15:41:15] corevo: It builds an AST of commands, which are then executed over the webdriver protocol
+[2021-07-14 15:41:58] corevo: The gripe I do have with Selenium IDE as a whole, which we can discuss
+[2021-07-14 15:42:12] corevo: Is the fact that Selenium IDE is a testing tool, rather than an automation tool
+[2021-07-14 15:42:54] corevo: And I don’t know if that was ever a discussion that has been made and resolved
+[2021-07-14 15:43:07] jimevans: I _strongly_ oppose use of CDP, because of its proprietary nature. I recognize the reality that it’s being (mis-) used by many other tools in the industry and relevance matters, but I don’t have to be happy about it.
+[2021-07-14 15:43:32] jimevans: (I mean in general, not in the IDE-specific case)
+[2021-07-14 15:43:35] corevo: Since testing tool is a much bigger thing than an automation tool, we’re adding entities that do not exist in Selenium pe se, like suites, tests, assertions etc…
+[2021-07-14 15:44:29] corevo: @jimevans then definitely pushing it via BiDi is a solution, but these things move slowly, too slow for what we need, since it is hard to define what we need
+[2021-07-14 15:44:41] corevo: Also I’m doubtful that Apple will play along
+[2021-07-14 15:45:02] titusfortner: So, IDE right now always generates suites & assertions and things?
+[2021-07-14 15:45:08] corevo: Though now we have more partners than just Google, Microsoft too
+[2021-07-14 15:45:22] titusfortner: or it's just all baked in?
+[2021-07-14 15:45:30] corevo: We don’t generate those, only the recordings, but users can add assertions
+[2021-07-14 15:45:39] corevo: Wrap the recording in a test, and build a suite
+[2021-07-14 15:45:57] corevo: The users see it as a testing tool, since its called IDE
+[2021-07-14 15:46:08] corevo: I think there is a case to rescope it to be Selenium Recorder
+[2021-07-14 15:46:34] corevo: But then users will be unlikely to move
+[2021-07-14 15:46:54] corevo: Its a strategic decision over what should be built, and whats the project’s position
+[2021-07-14 15:46:58] simonstewart: For recording in Electron, I don’t think it matters _how_ it does that. To the user, however, it’s important that it _appears_ to be Selenium
+  + :+1: titusfortner
+[2021-07-14 15:47:04] titusfortner: So you propose removing the assertion portions?
+[2021-07-14 15:47:26] corevo: On the contrary, I propose building the best product possible
+[2021-07-14 15:47:34] corevo: But there should be an agreement over what it is
+[2021-07-14 15:47:36] AutomatedTester: Distracting comment: I found a bug in python
+  + :rolling_on_the_floor_laughing: Todd Tarsi, simonstewart
+[2021-07-14 15:47:45] jimevans: It also seems very clear that I’m in the minority these days, even in the open-source world. So, I guess I’m just gonna stop caring, because I can’t make people see my way of thinking.
+[2021-07-14 15:47:50] simonstewart: So the IDE can use CDP, WebDriver Bidi, or Amazon Mechanical Turk internally, but the exports should be in Selenium APIs
+  + :+1: Todd Tarsi
+[2021-07-14 15:48:25] simonstewart: (In the same way that the chromedriver uses CDP, but presents to the world as plain webdriver)
+[2021-07-14 15:48:28] corevo: I see your way, I just don’t see how Selenium IDE can be built using that
+[2021-07-14 15:48:38] simonstewart: How so?
+[2021-07-14 15:48:53] corevo: Webdriver doesn’t give us the granularity needed to record
+[2021-07-14 15:49:10] simonstewart: >  For recording in Electron, I don’t think it matters _how_ it does that. To the user, however, it’s important that it _appears_ to be Selenium
+[2021-07-14 15:49:34] simonstewart: For gathering the data, sure, use CDP. But the file format used to persist that should be webdriver
+  + :+1: titusfortner
+[2021-07-14 15:49:48] diemol: feels like we are saying the same thing a few times
+[2021-07-14 15:49:56] simonstewart: So take the raw stream of events and build the equivalent webdriver commands
+[2021-07-14 15:50:38] corevo: I think we’re in agreement here, I just want to try and get Jim to understand our position
+[2021-07-14 15:51:26] simonstewart: Playback across multiple different browsers is a killer feature
+[2021-07-14 15:51:35] titusfortner: I think Jim's in agreement on these points as well. He said:
+  | >  I don’t have a proverbial dog in the hunt for recording.
+[2021-07-14 15:51:55] simonstewart: To be honest, recording in multiple browsers is also incredibly valuable
+[2021-07-14 15:52:10] titusfortner: that would likely require the bidi standard
+[2021-07-14 15:52:15] simonstewart: I remember heaps of times people were attempting to use IDE with IE so they could record tests in sites designed for that
+[2021-07-14 15:52:43] simonstewart: It’s incredibly sad that we’ve lost so much diversity in the world of browser engines.
+[2021-07-14 15:52:53] simonstewart: I don’t think it’s going to lead to a more open or better Web
+[2021-07-14 15:53:06] titusfortner: I think we just want to avoid CDP recording and CDP playback with "code output" and "cross browser" being seen as optional add-ons
+[2021-07-14 15:54:32] titusfortner: @corevo I like the idea of calling it Recorder; "IDE" has always seemed more confusing than descriptive
+  | I think I'd also rather see it as a more universal browser automation tool than a testing tool.
+[2021-07-14 15:54:53] titusfortner: so if that means we can pare out some things that are there now...
+[2021-07-14 15:55:03] titusfortner: but I'm not sure if I'm missing your point on that
+[2021-07-14 15:55:37] jimevans: Fortunately, I have the luxury of no longer caring. I can use open software and protocols in the software I have direct professional influence over, and can safely ignore calls to use proprietary things where people outside my sphere of influence refuse to see reason.
+[2021-07-14 15:56:17] jimevans: And yes, I’m starting to move Selenium into the category of “things where I don’t have influence”
+[2021-07-14 15:56:43] simonstewart: You still have influence here
+[2021-07-14 15:56:49] simonstewart: I listen to you an awful lot
+[2021-07-14 15:57:10] jimevans: _Starting to_ is doing the heavy lifting in that statement.
+[2021-07-14 15:57:56] Todd Tarsi: @corevo - What all would we lose if we used a modified version of the same injected JS recorder that we currently use in v3?
+[2021-07-14 15:58:53] AutomatedTester: w3c meeting about to start
+[2021-07-14 15:58:58] AutomatedTester: will be ignoring here
+[2021-07-14 15:59:05] simonstewart: Can’t make it this time round
+[2021-07-14 15:59:54] Todd Tarsi: Sounds good, thanks for taking time to talk about this stuff all! I appreciate everyone's feedback and learning about where people stand on things.
+[2021-07-14 16:00:24] corevo: Its not what would we lose, its what we have to gain
+[2021-07-14 16:01:00] corevo: The recorder I think is very old in terms of tech and the fidelity of the recordings
+[2021-07-14 16:01:21] corevo: Moving to CDP can allow us to record more accurately
+[2021-07-14 16:01:25] corevo: And faster
+[2021-07-14 16:01:41] corevo: The recorder slows down the application considerably while recording
+[2021-07-14 16:01:43] MichaelMintz: Katalon has a "Recorder". They don't call it an "IDE".
+[2021-07-14 16:01:57] MichaelMintz: So the naming of "Recorder" makes sense.
+[2021-07-14 16:02:15] corevo: I don’t see Selenium IDE and Katalon in the same boat
+[2021-07-14 16:02:24] corevo: Katalon recorder is a hook to paid tiers
+[2021-07-14 16:02:42] simonstewart: I think the comparison is in terms of names, rather than anything else
+  + :white_check_mark: MichaelMintz
+[2021-07-14 16:02:45] MichaelMintz: It doesn't have to be. I use the Recorder for Record and Export into Python.
+[2021-07-14 16:03:07] corevo: Yes, but naming it Katalon Recorder is also a way to diminish it, and create a clear call to action in terms of upgrade
+[2021-07-14 16:03:10] corevo: IDE > Recorder
+[2021-07-14 16:03:15] simonstewart: Gotcha
+[2021-07-14 16:03:21] corevo: So the pricing and call to action is clear
+[2021-07-14 16:04:21] MichaelMintz: I've been using the Katalon Recorder for years, without every using their paid products or signing up for anything.
+[2021-07-14 16:04:28] MichaelMintz: *without ever
+[2021-07-14 16:05:04] MichaelMintz: The Recorder has full Record and Export abilities into any programming language.
+[2021-07-14 16:05:16] MichaelMintz: *That supports Selenium
+[2021-07-14 16:05:26] corevo: That’s great, I’m not saying they are evil corp, I’m saying the naming convention that they’ve picked is not just a product decision, but also a marketing and sales decision as well
+[2021-07-14 16:05:29] titusfortner: So, I'm trying to remember the last major conversation we had here about IDE
+  | We were talking about moving from the extension to an app. Is that so we could use CDP instead of JS?
+[2021-07-14 16:06:01] corevo: No
+[2021-07-14 16:06:01] titusfortner: (back in february 2019 since I remember which client visit I was on)
+[2021-07-14 16:06:10] corevo: Its so we can do playback over webdriver
+[2021-07-14 16:06:19] corevo: but we also get a ton of other goodies too
+[2021-07-14 16:06:32] corevo: I should say, first and foremost playback on webdirver
+[2021-07-14 16:06:50] MichaelMintz: Is that any different from naming tactics employed by Applitools, which is the company you work for, @corevo?
+[2021-07-14 16:06:56] Todd Tarsi: @titusfortner - Yeah, playback runs so different from browser. Alerts don't work right, element visibility isn't factored in, etc etc.
+[2021-07-14 16:08:06] titusfortner: So in the current extension I just downloaded... it uses JS to do the recording, but doesn't use webdriver to play it back, but can export to webdriver code as a separate function
+[2021-07-14 16:08:17] titusfortner: (current Selenium IDE extension)
+[2021-07-14 16:08:35] corevo: @MichaelMintz everyone here has a job, me too, I was speaking for Selenium IDE here, I’ve done an awful lot for it in the past
+[2021-07-14 16:09:48] corevo: I don’t appreciate this comment, and I wasn’t trying to harm anyone, I was only trying to say my perspective over what things should go into making this decision in an open-source org, rather than a for-profit org
+[2021-07-14 16:10:34] Todd Tarsi: I was honestly sent here as a plant by the Opera mobile team to try and divide us, and I have to say, my plan is :male-cook::ok_hand::100:
+  + :rolling_on_the_floor_laughing: diemol
+[2021-07-14 16:11:05] diemol: Most of us here work at a company who benefits directly from Selenium, and even though we do not promote our companies at all.
+  | We are with the solely spirit of making Selenium better.
+[2021-07-14 16:11:53] MichaelMintz: My original comment was just on the naming of "IDE" vs "Recorder", as Simon commented.
+[2021-07-14 16:12:29] corevo: I didn’t refer to that comment, and I’m sure that neither did @diemol
+[2021-07-14 16:13:45] Todd Tarsi: I look up to you guys a lot, and I work for a nobody pop-up shop. Please be respectful to each other, you're all my heroes. I've used Selenium IDE at three different places and I just want to help with the next cool version.
+  + :+1: MichaelMintz
+[2021-07-14 16:16:44] diemol: completely agree, there is no need for those comments since we are all here working for Selenium
+  | in addition, the conversation is/was about the Selenium IDE, not more not less
+[2021-07-14 16:17:18] titusfortner: yes please, I'd like for us to figure out what our plan should be for IDE :slightly_smiling_face:
+[2021-07-14 16:18:07] titusfortner: and I unfortunately still do not understand all the cool things that @corevo has done and what he sees as the main limitations for the next step
+[2021-07-14 16:18:31] Todd Tarsi: For playback, I'll definitely make sure to use @corevo’s totally badass webdriver stuff. I think everyone is on agreement that that's the right move. Thanks for that mate!
+[2021-07-14 16:19:12] diemol: I believe most of what @corevo has said can be seen here, right?
+  | https://groups.google.com/g/selenium-developers/c/vzN6O259pQQ
+  + :white_check_mark: Todd Tarsi
+[2021-07-14 16:19:40] titusfortner: thank you for finding that!
+[2021-07-14 16:19:56] titusfortner: I knew the info was out there somewhere
+[2021-07-14 16:26:44] titusfortner: @corevo so the one piece that isn't in that post has to do with what you were saying as far as testing tool vs automation tool. I'm interested in understanding what you would propose it be changed to do?
+[2021-07-14 16:27:17] corevo: I have to go to a meeting soon-ish
+[2021-07-14 16:27:39] corevo: What I want to get through here
+[2021-07-14 16:27:54] corevo: Is an agreement about what the scope of Selenium IDE is
+[2021-07-14 16:28:15] corevo: What kind of product does the project want to build
+[2021-07-14 16:29:49] titusfortner: I guess I'd like to know more about what the tradeoffs are for it. I'd be more in favor of having it less test-focused and more general-automation focused, but it depends
+[2021-07-14 16:32:26] Todd Tarsi: I personally like the tests, suites, and assert commands, but I do see how the current design shoehorns us into e2e tests and pretty much just that.
+[2021-07-14 16:46:54] titusfortner: Yeah, trying to figure out the target audience is important here.
+  | I'm mostly against R/P tools because they are too often used by the wrong people for the wrong things.
+  | Managers want them to be a magic solution that allows anyone with a computer to automate a test suite rather than hiring people who know how to write code.
+  | In my experience, this is never long-term successful
+  + :white_check_mark: MichaelMintz, J.D.
+[2021-07-14 16:47:38] titusfortner: but if it's a small team that's never going to hire a developer, and they just need something to try to keep up?
+[2021-07-14 16:47:40] titusfortner: maybe?
+[2021-07-14 16:48:25] titusfortner: does having the test suite / assertions stuff help that use case? Or does it encourage a manager to fire his QA department and replace them with R/P tests?
+[2021-07-14 16:49:46] MichaelMintz: Titus is right. These Record & Playback tools are mostly a distraction. Let's make it easy to write automated tests so that people aren't tempted to push R&P tools as a rescue solution.
+  + :100: J.D.
+[2021-07-14 16:50:59] titusfortner: I like the idea of recorded tests for simple things that don't change often that you want to run frequently maybe to get a heartbeat of your app and can't afford in investing in an actual monitoring offering
+[2021-07-14 16:52:49] titusfortner: The reason Sauce bought autonomiq was for SaaS apps like Salesforce, where the people maintaining the integrations for a company are not developers and don't have access to devs, they just need to make sure that it works in a sustainable way. Ok, that makes sense to me.
+[2021-07-14 16:54:11] titusfortner: but also in these use cases does it actually need to be cross-browser?
+[2021-07-14 16:54:32] MichaelMintz: I've mainly used these tools as a fun way to show people how to do some automation in minutes without having to do much work. But for testing and automating real products, the bar must be higher, and people should know at least a bit about coding so that they have all the control they need. Maintaining recorded tests is certainly far from optimal. It doesn't take much these days to learn enough of a programming language to be powerful with automation.
+[2021-07-14 16:55:02] titusfortner: So yeah, I like the idea of using R/P tools to train people how to write their own automation
+[2021-07-14 16:56:12] titusfortner: but back when that was really a thing we didn't have the devtools panels in browsers that we do today. We needed to use the Firebug extension and dig into things
+[2021-07-14 16:56:31] titusfortner: "that" == "Selenium IDE extension for Firefox"
+[2021-07-14 17:04:51] Todd Tarsi: I tend to write plugins to boost the R/P tools to have data mocking commands, etc etc. If I need something custom, I'll write a custom command. I like keeping my source living in side format, except for the fact that it is an absolute monster if you have merge conflicts. However, I like realizing my click needs to do xyz if Android Lynx 5.0, modifying a single transpiled step, and regenerating all of my tests.
+[2021-07-14 17:08:36] corevo: Right, so my “motivation” I guess
+[2021-07-14 17:08:44] corevo: Is that some tests are better than no tests
+[2021-07-14 17:08:48] corevo: But it is subjective
+[2021-07-14 17:08:56] corevo: Some people say, no tests are better than bad tests
+[2021-07-14 17:09:31] corevo: And saying soemthing like anyone can learn how to code, and Selenium IDE code-export path is a catalyst to that, is not true in my opinion
+[2021-07-14 17:09:40] corevo: I think that coding is hard
+[2021-07-14 17:10:02] corevo: And regardless of the type of people we want to write tests, companies are gonna do what they want, and hire whom they want to hire
+[2021-07-14 17:10:25] corevo: And we can either help them or not, but by not helping, we won’t stop the practice, they’ll just look elsewhere
+[2021-07-14 17:14:48] titusfortner: That's a good way to put it
+  | Some tests are better than no tests
+[2021-07-14 17:15:09] titusfortner: even if the tests are not of great quality
+[2021-07-14 17:15:46] titusfortner: until the effort of maintaining the few low quality tests exceeds the resources of the team responsible for them.
+[2021-07-14 17:16:36] titusfortner: and that happens quickly, in my experience
+[2021-07-14 17:24:55] Luis Correia: I tend to agree
+  | one of the projects that use our framework was analised last month
+  | from 840 scenario steps, 340 are no longer used
+  | 
+  | way too much code is present and unused, action is needed
+[2021-07-14 17:26:13] corevo: That can happen in code as well
+[2021-07-14 17:26:20] corevo: Any tech project accrues tech-debt
+[2021-07-14 17:26:29] corevo: Its up to the org to pay it
+[2021-07-14 17:26:35] titusfortner: yeah, that's the thing that gets me... Way too many Selenium projects are ultimately unsuccessful
+[2021-07-14 17:27:05] titusfortner: and an unsuccessful R/P project is much cheaper than an unsuccessful WebDriver project :smile:
+[2021-07-14 17:27:26] corevo: Yes
+[2021-07-14 17:27:35] corevo: Also ROI is cheaper
+[2021-07-14 17:28:03] titusfortner: I'm overall less opposed to it than I used to be. :slightly_smiling_face:
+[2021-07-14 17:30:29] MichaelMintz: Let's talk about reasons why Selenium projects might be unsuccessful, and then brainstorm solutions. Personally I haven't encountered any unsuccessful Selenium projects, but I'm curious to hear about reasons from others.
+[2021-07-14 17:32:34] titusfortner: definitions are important
+[2021-07-14 17:32:44] titusfortner: many ways to be unsuccessful
+[2021-07-14 17:33:20] titusfortner: initiatives are unsuccessful if they are the bottle neck to a release
+[2021-07-14 17:33:57] titusfortner: initiatives are unsuccessful if code is released but the state of the code is unclear based on the tests that have been run (e.g., more failures than could be evaluated)
+[2021-07-14 17:34:57] titusfortner: There's a lot of noise in the data we have at Sauce, but big picture...
+  | over 50% of our users report that over 50% of the tests they run are failing.
+[2021-07-14 17:35:43] diemol: I think that’s a conversation more suited for #selenium 
+  | I believe the whole community can benefit from it :hugging_face:
+[2021-07-14 17:36:54] MichaelMintz: I could copy/paste a screenshot of this and restart the conversion there.
+  + :+1: diemol
+[2021-07-14 17:37:03] MichaelMintz: *conversation
+[2021-07-14 17:38:52] titusfortner: really I should just write a blog post about it all :slightly_smiling_face:
+[2021-07-14 17:52:35] Luis Correia: our analists haven't embraced the "writing cucumber feature files" like they were asked to do
+  | 
+  | all of the other work, automation and not only that is based on them being a part of the solution
+[2021-07-14 17:54:13] titusfortner: I'm giving a talk at Mile High Testing Conference in 2 weeks about the hidden cost of BDD tools
+[2021-07-14 17:54:44] titusfortner: people refusing to change their existing processes to accommodate is one of those costs :slightly_smiling_face:
+  + :white_check_mark: Luis Correia
+[2021-07-14 17:56:17] jimevans: i’m pretty much bowing out of the conversation at this point (i have far, far too much on my plate at `${paidJob}` to spend more cycles on it), but i’ll just point out that “some tests are better than no tests” is how we ended up with puppeteer. :slightly_smiling_face:
+  + :+1: J.D., titusfortner, Luis Correia, Todd Tarsi, MichaelMintz
+[2021-07-14 18:08:45] Luis Correia: @titusfortner will you provide slides for that talk afterwards and/or video recording
+[2021-07-14 18:14:20] titusfortner: it's going to look very similar to this: https://www.softwaretestpro.com/the-hidden-costs-of-bdd-tools/
+[2021-07-14 18:14:41] Luis Correia: thanks!
+[2021-07-14 21:26:18] titusfortner: @Puja Jagani / @diemol - You fixed the JUnit 5 / parallel issue in beta4 and I didn't notice! I'm very excited.
+  | 
+  | Can you tell me what these values should be set to for running in parallel? The docs are tautological.
+  | I know maxPoolSize is supposed to be the number of tests I want to run in parallel. Should I keep all the values the same?
+  | ```minimumRunnable
+  | maxPoolSize
+  | corePoolSize```
+  + :slightly_smiling_face: Puja Jagani
+    [2021-07-15 05:00:58] Puja Jagani: I am glad!
+    [2021-07-15 05:01:52] Puja Jagani: As far as I understand, I would suggest keep all the values the same to get the desired parallelism.
+      + :+1: titusfortner
+    [2021-07-15 14:09:47] titusfortner: Thank you!

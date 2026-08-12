@@ -1,0 +1,76 @@
+[2023-05-22 09:09:04] diemol: @p0deje how hard would it be to run tests only for the affected targets?
+[2023-05-22 11:11:40] simonstewart: @p0deje or @titusfortner, how hard would it be to pre-compile a version of Ruby that just requires stock macOS, without any HomeBrew installed dependencies?
+    [2023-05-22 11:41:33] simonstewart: For now, I’m switching to jruby, but a pre-compiled native Ruby would be lovely
+    [2023-05-22 11:42:00] simonstewart: Also a pre-compiled version tailored specifically for our images in the EngFlow grid
+    [2023-05-22 13:11:23] p0deje: Pre-compiling on macOS is a mess also there are some dependencies we need to install (libyaml, libopenssl)
+    [2023-05-22 13:51:48] simonstewart: It can’t just use whatever is on the base system?
+    [2023-05-22 13:52:08] simonstewart: I’m pretty sure libopenssl is floating around. Not so sure about libyaml
+    [2023-05-22 14:04:24] p0deje: @simonstewart It cannot use system AFAIK
+    [2023-05-22 14:04:51] p0deje: I think macOS ships with LibreSSL and it is missing some headers
+    [2023-05-22 14:04:58] simonstewart: *sigh*
+    [2023-05-22 14:05:10] simonstewart: What a PITA
+    [2023-05-22 14:05:50] p0deje: Worse, everything is built with absolute paths to libraries
+    [2023-05-22 14:06:07] simonstewart: That’s… suboptimal
+    [2023-05-22 14:07:42] p0deje: I’ve been talking to the author of python-build-standlone, hopefully I can figure out how he solves this for python
+    [2023-05-22 14:08:08] simonstewart: Perfect. Thank you
+    [2023-05-22 14:08:30] simonstewart: I suspect that’ll have a huge amount of impact, especially outside of this project
+    [2023-05-22 14:15:14] p0deje: I think I need to add a proper JRuby support in rules_ruby
+    [2023-05-22 14:15:31] p0deje: That would be much easier than building precompiled Ruby
+    [2023-05-22 14:23:19] simonstewart: Sure, but the current “set the version to `jruby-x.y.z.a` works
+    [2023-05-22 14:24:07] p0deje: Does it?
+    [2023-05-22 14:24:20] p0deje: I mean it installs it, but it doesn’t work remotely
+[2023-05-22 14:06:54] simonstewart: @p0deje I’m working on getting the java tests passing on the EngFlow grid. Once that’s good to go, how do we wire that up so that it runs on PRs?
+[2023-05-22 14:07:23] simonstewart: @p0deje Once the tests pass, the next reason is to find out why the GH Action machine appears to run out of disk space when we’re running the tests remotely
+    [2023-05-22 14:07:43] simonstewart: I think all we actually need to make those run efficiently is (perhaps?) the repository cache
+    [2023-05-22 14:07:56] simonstewart: We don’t need a local disk cache because everything happens remotely
+[2023-05-22 14:09:12] p0deje: @simonstewart To wire up to PRs, we need to call it from the main `CI` workflow similar to https://github.com/SeleniumHQ/selenium/blob/35530cc7be59e0355d556a78659822f6c009f5a8/.github/workflows/ci.yml#L56-L65 ci.yml (https://github.com/SeleniumHQ/selenium/blob/35530cc7be59e0355d556a78659822f6c009f5a8/.github/workflows/ci.yml )
+    [2023-05-22 14:09:54] simonstewart: Good to know. Thank you
+    [2023-05-22 14:10:04] simonstewart: Amazingly, I’ve never had to really delve into them before
+    [2023-05-22 14:10:22] p0deje: You can omit `cache-key` - it should disable disk cache
+    [2023-05-22 14:10:53] simonstewart: Nice. That’ll save some disk :slightly_smiling_face:
+    [2023-05-22 14:11:15] p0deje: Hmm, maybe it won’t be enough, let me know if that’s the case
+    [2023-05-22 14:11:33] p0deje: I believe it might also disable external cache which I think you don’t want to do
+    [2023-05-22 14:12:15] simonstewart: This is why I ask questions. I have no idea….
+    [2023-05-22 14:12:36] p0deje: They all end up here https://github.com/SeleniumHQ/selenium/blob/35530cc7be59e0355d556a78659822f6c009f5a8/.github/workflows/bazel.yml#L66-L78 bazel.yml (https://github.com/SeleniumHQ/selenium/blob/35530cc7be59e0355d556a78659822f6c009f5a8/.github/workflows/bazel.yml )
+    [2023-05-22 14:13:27] p0deje: Yeah, we actually need to pass
+      | ```disk-cache: false```
+    [2023-05-22 14:13:45] simonstewart: TIL
+    [2023-05-22 14:13:50] simonstewart: Thank you
+    [2023-05-22 14:14:48] p0deje: If you have PR with the changes, I can help to figure out the action
+    [2023-05-22 14:16:14] simonstewart: I’ll get the medium tests working first, and then switch focus to that
+    [2023-06-05 20:42:31] simonstewart: @p0deje your turn! I think we’re good to go for the java tests, and we can run them all in one go — no need to separate out linting or the small and medium tests
+    [2023-06-05 21:52:39] p0deje: So the pipeline is:
+      | • run lint,small,medium tests
+      | • run every browser separately (as they are now)
+    [2023-06-05 21:52:54] p0deje: How do we handle chrome/firefox betas?
+    [2023-06-05 22:28:22] simonstewart: The new pipeline will be “test everything in one go”
+    [2023-06-05 22:28:49] simonstewart: We’ll need to add the betas as pinned browsers.
+    [2023-06-05 22:28:54] simonstewart: Haven’t done that yet.
+[2023-05-22 15:37:33] simonstewart: Good news! I can get all the `small` and `medium` java tests passing in EngFlow (and the `small` Python ones too)
+[2023-05-22 15:37:55] simonstewart: Bad news! The `DistributorTest` is so large it doesn’t pass unless I run each test individually.
+[2023-05-22 15:38:01] simonstewart: I’m going to break that thing up into pieces
+[2023-05-22 15:58:53] titusfortner: @Ed Manlove @Krishnan any feedback on https://github.com/SeleniumHQ/seleniumhq.github.io/pull/1390 making things more clear? #1390 WIP - driver install redo (English only)
+    [2023-05-22 16:00:31] Krishnan: Can I take a look at it first thing tomorrow morning @titusfortner ?
+    [2023-05-22 16:01:22] titusfortner: yes of course, it needs admin work stuff still (need to do translation pages and verify all the redirects), just wanted a few more people to agree that it explains things better
+    [2023-05-22 16:01:39] Krishnan: Ah ok. Sure
+    [2023-05-23 02:22:25] Krishnan: @titusfortner good morning.. I went through the PR contents. They are pretty elaborate and detailed. I added a few comments. Pls help take a look when you get a chance.
+    [2023-05-23 03:04:51] Ed Manlove: Started to take a look through the lense of the sample site -Thanks for that :slightly_smiling_face: . Will send my notes in the next couple days
+    [2023-05-23 03:18:39] titusfortner: I'll take a look at those links, @Krishnan those are alrefady in the project, so I'll have to see what all needs to be addrefssed
+    [2023-05-23 03:19:41] Krishnan: @titusfortner I think the links are now broken because the bullet items are no more there in the debugging page... That perhaps is why they need to be refactored. Alternatively, we can perhaps bring back the bullet points into the debugging page..
+    [2023-05-23 03:20:44] titusfortner: What do you mean the bullet items?
+    [2023-05-23 03:20:50] titusfortner: the links should all be updated
+    [2023-05-23 03:21:02] titusfortner: ohh
+    [2023-05-23 03:21:16] titusfortner: you mean the links in the Selenium errorfs?
+    [2023-05-23 03:21:22] Krishnan: yeah
+    [2023-05-23 03:21:54] titusfortner: moving from `/troubleshooting/errors.en.md` to `/troubleshooting/errors/_index.en.md` actually stays the same
+    [2023-05-23 03:23:03] Krishnan: For e.g., `getting_started/install_drivers.md#2-driver-management-software"` has the number `2` in the hyperlink because the deleted page `install_drivers.en.md` had bullet items as sections..
+      | 
+      | but now in the newly added `driver_location.en.md` there are no bullet headings and so the links are broken...
+    [2023-05-23 03:24:26] titusfortner: ohhh, I see what you mean
+    [2023-05-23 03:24:37] titusfortner: good catch
+[2023-05-22 16:50:03] simonstewart: Hurrah! I got the medium java tests passing on EngFlow: https://gypsum.cluster.engflow.com/invocation/f8d1ebbd-a2fb-4c49-aa69-95090e62acd1#highlights
+[2023-05-22 16:51:58] simonstewart: For my next trick, I’ll get the `large` tests passing.
+[2023-05-22 16:52:01] simonstewart: How hard can it be?
+  + :joy: titusfortner
+[2023-05-22 16:52:06] Luis Correia: _very_
+[2023-05-22 17:01:00] simonstewart: Only about 90 failing tests: https://gypsum.cluster.engflow.com/invocation/34fa5cd1-b423-47a2-b130-84e96d376f3f Lots of them seem to be IE tests for some reason. Those should be easy to fix

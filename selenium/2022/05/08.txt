@@ -1,0 +1,441 @@
+[2022-05-08 01:14:50] MichaelMintz: @Dmitry Kireev Are you spinning up a new browser per test? Perhaps you can share the browser sessions between tests for increased performance.
+    [2022-05-08 21:05:40] Dmitry Kireev: Sure, but what causes incremental time increase, that's the question...
+      | Also, it has to be a new browser, ideally.
+    [2022-05-08 21:40:49] MichaelMintz: It could be that Chromedriver isn't being quit properly, and a process is left hanging, which adds up resources being used. You could run all the tests via the same browser session, while still clearing out the cache and cookies between tests.
+    [2022-05-08 21:47:30] Dmitry Kireev: There are some networking requirements
+    [2022-05-08 21:47:56] Dmitry Kireev: which would make the driver actions almost meaningless :disappointed:
+    [2022-05-08 21:48:24] Dmitry Kireev: So if the process of the node left hanging, why is the next node taking more time to complete?
+    [2022-05-08 21:49:31] Dmitry Kireev: It looks like this, meaning that every node is occupied during those 10 tests [file: file]
+    [2022-05-08 21:56:53] MichaelMintz: It looks like the node isn't being freed according to that
+    [2022-05-08 21:57:22] MichaelMintz: make sure to use ``driver.quit()`` instead of ``driver.close()``
+    [2022-05-08 22:00:14] MichaelMintz: Or, it might be easier to use a selenium framework that automatically handles closing drivers after tests.
+    [2022-05-08 22:02:24] Dmitry Kireev: Yeah, it's the state when the test is active
+    [2022-05-08 22:04:43] MichaelMintz: I looked at the test. If a failure occurs during the loop, the driver would never get quit.
+    [2022-05-08 22:05:28] MichaelMintz: Since you're using Python, you could try using SeleniumBase, which I wrote https://github.com/seleniumbase/SeleniumBase seleniumbase/SeleniumBase
+    [2022-05-08 22:06:09] Dmitry Kireev: How does it solve the issue? Sorry, I'm probably missing something
+    [2022-05-08 22:06:31] Dmitry Kireev: Also, python is just for validation of the issue. Actual tests are in c#
+    [2022-05-08 22:06:43] MichaelMintz: Tests automatically close the browser at the end. Impossible to leave a hanging browser.
+    [2022-05-08 22:07:00] MichaelMintz: It spins up a browser for you before the first test beings.
+    [2022-05-08 22:07:03] MichaelMintz: *begins
+    [2022-05-08 22:07:18] Dmitry Kireev: @MichaelMintz I don't see the issue with tests quitting, every test gets to the final point, this is how I'm getting start and end time
+    [2022-05-08 22:08:19] Dmitry Kireev: This is where the slowdown happens [file: file]
+    [2022-05-08 22:09:31] MichaelMintz: Your first screenshot showed all the browsers in use
+    [2022-05-08 22:09:35] MichaelMintz: on the grid
+    [2022-05-08 22:09:58] MichaelMintz: if they were all in use, new tests would hang until a browser becomes available
+    [2022-05-08 22:09:59] Dmitry Kireev: Right, that's exactly during the test
+    [2022-05-08 22:10:36] Dmitry Kireev: They go released right after the test is done. I was just showing it to you to show that browsers are used efficiently
+    [2022-05-08 22:10:55] Dmitry Kireev: *get released
+    [2022-05-08 22:11:02] MichaelMintz: Either you have a lot more tests running than there are browsers available, or the browsers aren't being freed after a test completes.
+    [2022-05-08 22:11:39] MichaelMintz: Are you able to set how many tests run at once. Via pytest multithreading, for example?
+    [2022-05-08 22:12:19] Dmitry Kireev: I'm configuring it via env vars. On the node:
+      | ```NODE_MAX_SESSION        = 1
+      |     NODE_MAX_INSTANCES      = 1
+      |     ```
+      | on the hub:
+      | ```GRID_MAX_SESSION = 100```
+    [2022-05-08 22:13:21] MichaelMintz: There are lots of other configurations you can change to make it faster.
+    [2022-05-08 22:13:40] Dmitry Kireev: Which ones, for example?
+    [2022-05-08 22:14:11] Dmitry Kireev: and specifically, I'm interested to learn why the session save request is taking so long
+    [2022-05-08 22:15:04] MichaelMintz: ```chrome_options.add_argument("--disable-dev-shm-usage")
+      | chrome_options.add_argument("--disable-gpu")
+      | chrome_options.add_argument("--no-sandbox")```
+    [2022-05-08 22:15:42] MichaelMintz: There's at least 30 different options I use to maximize grid efficiency.
+    [2022-05-08 22:16:22] Dmitry Kireev: `-disable-dev-shm-usage` is only worth adding if it's not enabled on the box, right?
+    [2022-05-08 22:16:50] Dmitry Kireev: I tested with shm and there was no significant benefit, but let me add it back, thanks
+    [2022-05-08 22:17:04] MichaelMintz: ```chrome_options.add_argument("--disable-infobars")
+      | chrome_options.add_argument("--disable-notifications")
+      | chrome_options.add_argument("--disable-save-password-bubble")
+      | chrome_options.add_argument("--disable-single-click-autofill")
+      | chrome_options.add_argument("--disable-translate")
+      | chrome_options.add_argument("--homepage=about:blank")
+      | chrome_options.add_argument("--dns-prefetch-disable")
+      | chrome_options.add_argument("--dom-automation")
+      | chrome_options.add_argument("--disable-hang-monitor")
+      | chrome_options.add_argument("--disable-prompt-on-repost")```
+    [2022-05-08 22:17:56] MichaelMintz: I'm basically pulling the things I set in https://github.com/seleniumbase/SeleniumBase/blob/master/seleniumbase/core/browser_launcher.py browser_launcher.py (https://github.com/seleniumbase/SeleniumBase/blob/master/seleniumbase/core/browser_launcher.py )
+    [2022-05-08 22:18:19] Dmitry Kireev: Thanks, I'll try but it still doesn't answer how a single node chrome performance on test #1 affects performance on test #100
+    [2022-05-08 22:18:47] MichaelMintz: Memory leak
+    [2022-05-08 22:18:52] Dmitry Kireev: of what?
+    [2022-05-08 22:19:01] Dmitry Kireev: on the node?
+    [2022-05-08 22:19:26] MichaelMintz: I wouldn't know at this point. It would require some debugging.
+    [2022-05-08 22:19:35] Dmitry Kireev: Exactly
+    [2022-05-08 22:20:07] Dmitry Kireev: But if you are inferring memory leak on a node, it won't make any sense, because all 100 nodes are completely isolated.
+    [2022-05-08 22:20:52] Dmitry Kireev: ```START: 2022-05-08 23:19:28.616182
+      | END: 2022-05-08 23:19:43.945793
+      | DURATION: 15.329611
+      | START: 2022-05-08 23:19:28.930197
+      | END: 2022-05-08 23:19:44.339990
+      | DURATION: 15.409793
+      | START: 2022-05-08 23:19:28.908935
+      | END: 2022-05-08 23:19:44.747892
+      | DURATION: 15.838957
+      | START: 2022-05-08 23:19:28.865818
+      | END: 2022-05-08 23:19:44.908923
+      | DURATION: 16.043105
+      | START: 2022-05-08 23:19:28.795700
+      | END: 2022-05-08 23:19:45.132266
+      | DURATION: 16.336566
+      | START: 2022-05-08 23:19:28.732747
+      | END: 2022-05-08 23:19:45.295575
+      | DURATION: 16.562828
+      | START: 2022-05-08 23:19:28.602315
+      | END: 2022-05-08 23:19:45.332979
+      | DURATION: 16.730664
+      | START: 2022-05-08 23:19:28.887121
+      | END: 2022-05-08 23:19:45.470043
+      | DURATION: 16.582922
+      | START: 2022-05-08 23:19:28.953865
+      | END: 2022-05-08 23:19:45.917780
+      | DURATION: 16.963915
+      | START: 2022-05-08 23:19:28.883122
+      | END: 2022-05-08 23:19:46.918676
+      | DURATION: 18.035554
+      | START: 2022-05-08 23:19:28.872909
+      | END: 2022-05-08 23:19:47.713548
+      | DURATION: 18.840639
+      | START: 2022-05-08 23:19:28.578847
+      | END: 2022-05-08 23:19:48.356114
+      | DURATION: 19.777267
+      | START: 2022-05-08 23:19:28.923843
+      | END: 2022-05-08 23:19:48.497367
+      | DURATION: 19.573524
+      | START: 2022-05-08 23:19:28.839039
+      | END: 2022-05-08 23:19:49.102271
+      | DURATION: 20.263232
+      | START: 2022-05-08 23:19:28.884220
+      | END: 2022-05-08 23:19:49.145137
+      | DURATION: 20.260917
+      | START: 2022-05-08 23:19:28.562818
+      | END: 2022-05-08 23:19:49.216010
+      | DURATION: 20.653192
+      | START: 2022-05-08 23:19:28.929223
+      | END: 2022-05-08 23:19:49.355603
+      | DURATION: 20.42638
+      | START: 2022-05-08 23:19:28.843252
+      | END: 2022-05-08 23:19:49.419690
+      | DURATION: 20.576438
+      | START: 2022-05-08 23:19:28.603893
+      | END: 2022-05-08 23:19:49.525321
+      | DURATION: 20.921428
+      | START: 2022-05-08 23:19:28.932956
+      | END: 2022-05-08 23:19:49.530043
+      | DURATION: 20.597087
+      | START: 2022-05-08 23:19:28.227938
+      | END: 2022-05-08 23:19:49.537971
+      | DURATION: 21.310033
+      | START: 2022-05-08 23:19:28.976449
+      | END: 2022-05-08 23:19:49.728749
+      | DURATION: 20.7523
+      | START: 2022-05-08 23:19:28.931450
+      | END: 2022-05-08 23:19:49.741705
+      | DURATION: 20.810255
+      | START: 2022-05-08 23:19:28.884940
+      | END: 2022-05-08 23:19:49.827729
+      | DURATION: 20.942789
+      | START: 2022-05-08 23:19:28.568040
+      | END: 2022-05-08 23:19:49.940118
+      | DURATION: 21.372078
+      | START: 2022-05-08 23:19:28.702203
+      | END: 2022-05-08 23:19:50.093820
+      | DURATION: 21.391617
+      | START: 2022-05-08 23:19:28.919139
+      | END: 2022-05-08 23:19:50.339421
+      | DURATION: 21.420282
+      | START: 2022-05-08 23:19:28.336818
+      | END: 2022-05-08 23:19:50.414336
+      | DURATION: 22.077518
+      | START: 2022-05-08 23:19:28.895929
+      | END: 2022-05-08 23:19:51.657353
+      | DURATION: 22.761424
+      | START: 2022-05-08 23:19:28.967094
+      | END: 2022-05-08 23:19:51.825738
+      | DURATION: 22.858644
+      | START: 2022-05-08 23:19:28.968491
+      | END: 2022-05-08 23:19:51.908294
+      | DURATION: 22.939803
+      | START: 2022-05-08 23:19:28.952392
+      | END: 2022-05-08 23:19:52.265845
+      | DURATION: 23.313453
+      | START: 2022-05-08 23:19:28.835089
+      | END: 2022-05-08 23:19:52.383597
+      | DURATION: 23.548508
+      | START: 2022-05-08 23:19:28.733542
+      | END: 2022-05-08 23:19:52.480019
+      | DURATION: 23.746477
+      | START: 2022-05-08 23:19:28.967652
+      | END: 2022-05-08 23:19:52.579341
+      | DURATION: 23.611689
+      | START: 2022-05-08 23:19:28.866469
+      | END: 2022-05-08 23:19:52.764886
+      | DURATION: 23.898417
+      | START: 2022-05-08 23:19:28.847818
+      | END: 2022-05-08 23:19:53.006935
+      | DURATION: 24.159117
+      | START: 2022-05-08 23:19:28.895650
+      | END: 2022-05-08 23:19:53.210940
+      | DURATION: 24.31529
+      | START: 2022-05-08 23:19:28.743714
+      | END: 2022-05-08 23:19:53.235902
+      | DURATION: 24.492188
+      | START: 2022-05-08 23:19:28.469784
+      | END: 2022-05-08 23:19:53.261984
+      | DURATION: 24.7922
+      | START: 2022-05-08 23:19:28.675675
+      | END: 2022-05-08 23:19:53.399150
+      | DURATION: 24.723475
+      | START: 2022-05-08 23:19:28.961230
+      | END: 2022-05-08 23:19:53.651215
+      | DURATION: 24.689985
+      | START: 2022-05-08 23:19:28.951769
+      | END: 2022-05-08 23:19:53.807022
+      | DURATION: 24.855253
+      | START: 2022-05-08 23:19:28.586178
+      | END: 2022-05-08 23:19:53.825948
+      | DURATION: 25.23977
+      | START: 2022-05-08 23:19:28.973247
+      | END: 2022-05-08 23:19:53.860026
+      | DURATION: 24.886779
+      | START: 2022-05-08 23:19:28.956070
+      | END: 2022-05-08 23:19:53.924187
+      | DURATION: 24.968117
+      | START: 2022-05-08 23:19:28.889004
+      | END: 2022-05-08 23:19:54.155636
+      | DURATION: 25.266632
+      | START: 2022-05-08 23:19:28.880273
+      | END: 2022-05-08 23:19:54.227113
+      | DURATION: 25.34684
+      | START: 2022-05-08 23:19:28.563505
+      | END: 2022-05-08 23:19:54.252173
+      | DURATION: 25.688668
+      | START: 2022-05-08 23:19:28.914045
+      | END: 2022-05-08 23:19:54.374251
+      | DURATION: 25.460206
+      | START: 2022-05-08 23:19:28.873902
+      | END: 2022-05-08 23:19:54.579524
+      | DURATION: 25.705622
+      | START: 2022-05-08 23:19:28.928543
+      | END: 2022-05-08 23:19:54.613520
+      | DURATION: 25.684977
+      | START: 2022-05-08 23:19:28.844917
+      | END: 2022-05-08 23:19:54.661820
+      | DURATION: 25.816903
+      | START: 2022-05-08 23:19:28.941347
+      | END: 2022-05-08 23:19:54.722496
+      | DURATION: 25.781149
+      | START: 2022-05-08 23:19:28.947978
+      | END: 2022-05-08 23:19:54.757225
+      | DURATION: 25.809247
+      | START: 2022-05-08 23:19:28.916048
+      | END: 2022-05-08 23:19:54.893999
+      | DURATION: 25.977951
+      | START: 2022-05-08 23:19:28.606585
+      | END: 2022-05-08 23:19:54.911745
+      | DURATION: 26.30516
+      | START: 2022-05-08 23:19:28.914141
+      | END: 2022-05-08 23:19:54.941477
+      | DURATION: 26.027336
+      | START: 2022-05-08 23:19:28.896877
+      | END: 2022-05-08 23:19:55.098599
+      | DURATION: 26.201722
+      | START: 2022-05-08 23:19:28.944019
+      | END: 2022-05-08 23:19:55.202755
+      | DURATION: 26.258736
+      | START: 2022-05-08 23:19:28.879873
+      | END: 2022-05-08 23:19:55.721625
+      | DURATION: 26.841752
+      | START: 2022-05-08 23:19:28.937899
+      | END: 2022-05-08 23:19:55.886128
+      | DURATION: 26.948229
+      | START: 2022-05-08 23:19:28.916479
+      | END: 2022-05-08 23:19:56.369311
+      | DURATION: 27.452832
+      | START: 2022-05-08 23:19:28.860924
+      | END: 2022-05-08 23:19:56.517782
+      | DURATION: 27.656858
+      | START: 2022-05-08 23:19:28.847888
+      | END: 2022-05-08 23:19:56.623484
+      | DURATION: 27.775596
+      | START: 2022-05-08 23:19:28.969111
+      | END: 2022-05-08 23:19:56.659842
+      | DURATION: 27.690731
+      | START: 2022-05-08 23:19:28.578852
+      | END: 2022-05-08 23:19:56.674408
+      | DURATION: 28.095556
+      | START: 2022-05-08 23:19:28.917178
+      | END: 2022-05-08 23:19:56.968630
+      | DURATION: 28.051452
+      | START: 2022-05-08 23:19:28.917058
+      | END: 2022-05-08 23:19:57.739247
+      | DURATION: 28.822189
+      | START: 2022-05-08 23:19:28.453741
+      | END: 2022-05-08 23:19:57.921716
+      | DURATION: 29.467975
+      | START: 2022-05-08 23:19:28.832852
+      | END: 2022-05-08 23:19:57.933962
+      | DURATION: 29.10111
+      | START: 2022-05-08 23:19:28.922878
+      | END: 2022-05-08 23:19:57.991479
+      | DURATION: 29.068601
+      | START: 2022-05-08 23:19:28.652090
+      | END: 2022-05-08 23:19:58.066159
+      | DURATION: 29.414069
+      | START: 2022-05-08 23:19:28.789949
+      | END: 2022-05-08 23:19:58.132441
+      | DURATION: 29.342492
+      | START: 2022-05-08 23:19:28.875730
+      | END: 2022-05-08 23:19:58.171171
+      | DURATION: 29.295441
+      | START: 2022-05-08 23:19:28.953581
+      | END: 2022-05-08 23:19:58.237517
+      | DURATION: 29.283936
+      | START: 2022-05-08 23:19:28.958149
+      | END: 2022-05-08 23:19:58.431885
+      | DURATION: 29.473736
+      | START: 2022-05-08 23:19:28.675874
+      | END: 2022-05-08 23:19:58.709344
+      | DURATION: 30.03347
+      | START: 2022-05-08 23:19:28.625237
+      | END: 2022-05-08 23:19:58.790281
+      | DURATION: 30.165044
+      | START: 2022-05-08 23:19:28.924823
+      | END: 2022-05-08 23:19:59.089534
+      | DURATION: 30.164711
+      | START: 2022-05-08 23:19:28.832315
+      | END: 2022-05-08 23:19:59.195455
+      | DURATION: 30.36314
+      | START: 2022-05-08 23:19:28.924354
+      | END: 2022-05-08 23:19:59.235942
+      | DURATION: 30.311588
+      | START: 2022-05-08 23:19:28.772290
+      | END: 2022-05-08 23:19:59.591143
+      | DURATION: 30.818853
+      | START: 2022-05-08 23:19:28.923883
+      | END: 2022-05-08 23:19:59.591148
+      | DURATION: 30.667265
+      | START: 2022-05-08 23:19:28.945210
+      | END: 2022-05-08 23:19:59.746400
+      | DURATION: 30.80119
+      | START: 2022-05-08 23:19:28.801823
+      | END: 2022-05-08 23:19:59.835356
+      | DURATION: 31.033533
+      | START: 2022-05-08 23:19:28.857970
+      | END: 2022-05-08 23:20:00.186904
+      | DURATION: 31.328934
+      | START: 2022-05-08 23:19:28.952176
+      | END: 2022-05-08 23:20:00.241630
+      | DURATION: 31.289454
+      | START: 2022-05-08 23:19:28.869343
+      | END: 2022-05-08 23:20:00.264141
+      | DURATION: 31.394798
+      | START: 2022-05-08 23:19:28.914247
+      | END: 2022-05-08 23:20:00.524448
+      | DURATION: 31.610201
+      | START: 2022-05-08 23:19:28.959187
+      | END: 2022-05-08 23:20:00.614733
+      | DURATION: 31.655546
+      | START: 2022-05-08 23:19:28.937782
+      | END: 2022-05-08 23:20:00.641221
+      | DURATION: 31.703439
+      | START: 2022-05-08 23:19:28.920635
+      | END: 2022-05-08 23:20:00.892299
+      | DURATION: 31.971664
+      | START: 2022-05-08 23:19:28.581109
+      | END: 2022-05-08 23:20:00.908470
+      | DURATION: 32.327361
+      | START: 2022-05-08 23:19:28.644104
+      | END: 2022-05-08 23:20:01.093635
+      | DURATION: 32.449531
+      | START: 2022-05-08 23:19:28.953834
+      | END: 2022-05-08 23:20:01.195996
+      | DURATION: 32.242162
+      | START: 2022-05-08 23:19:28.903704
+      | END: 2022-05-08 23:20:01.213098
+      | DURATION: 32.309394
+      | START: 2022-05-08 23:19:28.876835
+      | END: 2022-05-08 23:20:01.607843
+      | DURATION: 32.731008
+      | START: 2022-05-08 23:19:28.944510
+      | END: 2022-05-08 23:20:01.726389
+      | DURATION: 32.781879
+      | START: 2022-05-08 23:19:28.963340
+      | END: 2022-05-08 23:20:04.047169
+      | DURATION: 35.083829```
+    [2022-05-08 22:21:12] Dmitry Kireev: More than doubles over 100 parallel tests.
+    [2022-05-08 22:21:27] MichaelMintz: But the grid communicates with all the nodes, so there's a common link.
+    [2022-05-08 22:21:48] Dmitry Kireev: Yes, and that's where it's probably failing
+    [2022-05-08 22:22:22] MichaelMintz: Is this Grid 4 or Grid 3?
+    [2022-05-08 22:22:45] Dmitry Kireev: Grid 3
+    [2022-05-08 22:23:58] MichaelMintz: The best I can say given all the data I have, is try to change those chrome options. There might be a better combo.
+    [2022-05-08 22:24:14] Dmitry Kireev: Yeah, I'll do my best, thank you for your help
+    [2022-05-08 22:24:35] Dmitry Kireev: Hub's memory is nothing [file: file]
+    [2022-05-08 22:24:43] Dmitry Kireev: [file: file]
+    [2022-05-08 22:24:52] Dmitry Kireev: hm thread count looks kinda flat :thinking_face:
+    [2022-05-08 22:25:43] MichaelMintz: That doesn't seem correct. It should be ramping up until you've used up all available nodes.
+    [2022-05-08 22:26:02] MichaelMintz: And then it should stay flat
+    [2022-05-08 22:26:11] Dmitry Kireev: I am using all the nodes
+    [2022-05-08 22:26:23] Dmitry Kireev: it's just adding time
+    [2022-05-08 22:26:36] Dmitry Kireev: but something to look into
+    [2022-05-08 22:27:14] MichaelMintz: Yep, would require some debugging. Unless you can solve the issue by changing grid options and chrome options
+    [2022-05-08 22:27:39] Dmitry Kireev: ```-jettyThreads 512```
+      | I'll try this
+    [2022-05-08 22:28:02] Dmitry Kireev: or 1024
+    [2022-05-08 22:29:08] MichaelMintz: :white_check_mark:
+    [2022-05-08 22:29:31] Dmitry Kireev: https://stackoverflow.com/questions/30303081/running-a-selenium-grid-2-with-200-nodes-how-can-i-increase-the-jetty-threads Running a Selenium Grid 2 with 200 nodes. How can I increase the Jetty threads?
+    [2022-05-08 22:29:35] Dmitry Kireev: could be it. checking
+    [2022-05-08 22:36:51] MichaelMintz: While you're working on that, I'll be working on finalizing SeleniumBase 3.0.0. I want to ship that no later than tomorrow. There's was already a pytest integration. Now I'm adding a "behave" BDD integration.
+    [2022-05-08 22:37:14] Dmitry Kireev: Sadly the project is using c#, but thanks anyway
+    [2022-05-08 22:51:06] Dmitry Kireev: @MichaelMintz do you know if there is anything special about `wd/hub/session/?/element/?/value`  url?
+    [2022-05-08 22:51:36] Dmitry Kireev: it's one of the slowest [file: file]
+    [2022-05-08 23:07:45] MichaelMintz: That could be a bug
+    [2022-05-08 23:08:09] MichaelMintz: but the people in #selenium-tlc might know more
+    [2022-05-08 23:12:19] MichaelMintz: If a bug, then it was possibly fixed in Grid 4
+    [2022-05-08 23:14:25] Dmitry Kireev: yeah, makes sense. I'll ask around,  thank you @MichaelMintz
+[2022-05-08 01:20:26] Sherry: Hello
+[2022-05-08 01:21:20] Sherry: I need help with installing Selenium
+[2022-05-08 02:04:27] titusfortner: https://www.selenium.dev/documentation/webdriver/getting_started/install_library/ Install a Selenium library
+[2022-05-08 16:07:57] Pavan Mudigonda: image.png
+[2022-05-08 16:07:57] Pavan Mudigonda: Could someone help me how to mount Selenium Grid 4 to retrieve my allure reports ?
+[2022-05-08 16:08:09] Pavan Mudigonda: is this correct ?
+[2022-05-08 17:28:03] diemol: but Grid does not generate any allure reports...
+[2022-05-08 17:49:52] Pavan Mudigonda: So after i do docker-compose up, i have to issue command in terminal for "npm run wdio" which runs tests on docker selenium grid and the results directly come in my local ?
+[2022-05-08 21:04:44] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:07:41] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:08:13] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:08:32] Pavan Mudigonda: Yes I am using selenium grid and running tests in parallel
+[2022-05-08 21:08:50] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:09:00] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:09:16] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:09:49] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:10:44] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:11:18] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:11:50] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:12:06] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:12:33] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:12:56] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:13:50] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:13:55] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:14:39] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:16:18] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:16:31] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:19:56] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:27:27] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:27:54] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:28:18] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:29:03] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:30:50] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:31:01] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:31:13] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:32:40] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:32:47] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:33:24] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:33:46] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:33:52] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:34:21] -> titusfortner replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:50:13] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:50:16] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:53:00] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 21:55:24] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 22:02:58] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)
+[2022-05-08 22:18:29] selbot2: krosenvold closed Please accept this documentation update - https://github.com/SeleniumHQ/selenium/pull/1 [] Please accept this documentation update by krosenvold · Pull Request #1 · SeleniumHQ/selenium
+[2022-05-08 22:18:29] selbot2: bayandin closed [Python] Add methods clear for actions - https://github.com/SeleniumHQ/selenium/pull/100 [] [Python] Add methods clear for actions by bayandin · Pull Request #100 · SeleniumHQ/selenium
+[2022-05-08 22:58:52] -> Dmitry Kireev replied in thread started 2022-05-07 22:10:57 (see 2022/05/07.txt)

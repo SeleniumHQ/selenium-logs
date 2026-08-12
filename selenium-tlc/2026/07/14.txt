@@ -1,0 +1,34 @@
+[2026-07-14 13:10:58] simonstewart: Is there a way to get the accessibility graph using bidi? So that I can do something akin to playwright's accessibility snapshots (https://playwright.dev/docs/getting-started-mcp#accessibility-snapshots)?
+    [2026-07-14 13:58:49] jimevans: As far as I know, there is not, at least, not yet. You might look at their `generateAriaTree` method in their source code (https://github.com/microsoft/playwright/blob/33173da843d942e1f862c72820ac25044513db12/packages/injected/src/ariaSnapshot.ts#L85).
+    [2026-07-14 14:00:06] simonstewart: Yeah, that's what I'm doing. Just wondered if we had a better way, because we _can_ use bidi to find elements in the accessibility tree
+    [2026-07-14 14:04:32] jimevans: Indeed. But we've not done anything with snapshots of the accessibility tree in the spec. The ATDriver project started doing some stuff in that area, but I think they've abandoned it because of implementation differences.
+    [2026-07-14 14:07:16] simonstewart: *sigh* One day, this will be perfect
+    [2026-07-14 14:07:36] simonstewart: Until then, we'll paper over the cracks and keep going :slightly_smiling_face:
+    [2026-07-14 14:20:17] p0deje: I keep my eye on github.com/w3c/webdriver-bidi/issues/443 (https://github.com/w3c/webdriver-bidi/issues/443) for this
+      + :thankyou: simonstewart
+[2026-07-14 18:52:36] titusfortner: @jimevans  quick BiDi design question. You put AdditionalData on the base CommandParameters, so callers can attach arbitrary properties to any command, including closed (non-Extensible) ones. Is that a deliberate universal escape hatch based on current real world requirements? I'm thinking through whether a low-level layer should allow outbound extras only on Extensible types and reject unknown arguments elsewhere, so a typo'd field becomes a local error rather than a silent wire send.
+    [2026-07-14 19:09:10] jimevans: Every command is `Extensible`, per spec definition (https://w3c.github.io/webdriver-bidi/#protocol-definition). When the `CommandParameters` gets serialized to JSON, anything in `AdditionalData` gets promoted to the top-level of the command payload. So for instance:
+      | ```NavigateCommandParameters parameters = new("some browsing context id", "http://some.target.url");
+      | parameters.AdditionalData["myCusttomProperty"] = "myCustomValue";```
+      | gets serialized by the serializer like this:
+      | ```{
+      |   "id": 0,
+      |   "method": "browsingContext.navigate",
+      |   "params": {
+      |     "context": "some browsing context id",
+      |     "url": "http://some.target.url"
+      |   },
+      |   "myCustomProperty": "myCustomValue"
+      | }```
+      | Command parameters _must_ have additional data to fulfill the spec's contract of a command payload.
+      | 
+      | An object that would be serialized within the `params` property of the payload that is also `Extensible`  (like a cookie or a capability) will have its own `AdditionalData` property also.
+    [2026-07-14 19:27:13] titusfortner: ohhh, i misunderstood. thanks!
+      + :+1: jimevans
+    [2026-07-15 15:19:32] titusfortner: I've been comparing BiDi client implementations against a behavioral contract I'm drafting based significantly on your repo. One thing I wanted to check: deserializing {"ready":true,"message":null} into StatusCommandResult gives back Message == null with no throw, even though it's a non-nullable [JsonRequired] string. Looks like [JsonRequired] checks presence but not null, and RespectNullableAnnotations isn't set. Is that intended?
+    [2026-07-15 15:25:52] jimevans: That's a bug; it should be throwing an exception. Thanks for finding it.
+    [2026-07-15 15:27:46] jimevans: And `RespectNullableAnnotations` is .NET 9.0+ only, so doesn't work with .NETStandard 2.0, so I have to find a workaround to fix it.
+      + :+1: titusfortner
+    [2026-07-15 15:28:51] titusfortner: I'm almost done with this ADR for the contract and I'm looking forward to getting your take on it
+    [2026-07-15 19:58:15] jimevans: For what it's worth, I've fixed the bug in the WebDriverBiDi.Net (http://WebDriverBiDi.Net) implementation.
+      + :+1: titusfortner

@@ -1,0 +1,227 @@
+[2024-05-21 00:17:48] titusfortner: the problem is that I'm getting the error well before the appserver is defined or referenced. it's complaining about the missing runfiles, so I'm thinking this may be two issues with the same root cause?
+[2024-05-21 00:18:33] p0deje: ```stderr: /Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver: Cannot locate runfiles directory. (Set $JAVA_RUNFILES to inhibit searching.)```
+  | This is your error and I think it’s the same as mine
+[2024-05-21 00:18:50] titusfortner: it's the same error, but the .NET one isn't trying to execute the appserver yet
+[2024-05-21 00:19:26] titusfortner: so just fixing the appserver execution might not be sufficient, unless it also defines the runfiles somehow
+[2024-05-21 00:25:21] p0deje: Can you point me to the error from .NET?
+[2024-05-21 00:25:39] p0deje: Looking at https://seleniumhq.slack.com/archives/CBH302726/p1716228890974019, it’s the same as I described Full stack trace:
+  | > System.TimeoutException : Could not start the test web server in 30 seconds.
+  | > Working directory: /Users/titusfortner/code/selenium/bazel-bin
+  | > Process Args:  56917
+  | > stdout: 
+  | > stderr: /Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver: Cannot locate runfiles directory. (Set $JAVA_RUNFILES to inhibit searching.)
+  | > 
+  | > TearDown : System.Net (http://System.Net).Http.HttpRequestException : Connection refused (localhost:56917)
+  | >   ----> System.Net (http://System.Net).Sockets.SocketException : Connection refused
+  | >    at OpenQA.Selenium.Environment.TestWebServer.Start() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/TestWebServer.cs:line 153
+  | >    at OpenQA.Selenium.AssemblyFixture.RunBeforeAnyTest() in /Users/titusfortner/code/selenium/dotnet/test/common/AssemblyFixture.cs:line 17
+  | >    at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+  | >    at System.Reflection.MethodInvoker.Invoke(Object obj, IntPtr* args, BindingFlags invokeAttr)
+  | > --TearDown
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.CreateHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.AddHttp11ConnectionAsync(QueueItem queueItem)
+  | >    at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.HttpConnectionWaiter`1.WaitForConnectionAsync(Boolean async, CancellationToken requestCancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+  | >    at OpenQA.Selenium.Environment.TestWebServer.Stop() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/TestWebServer.cs:line 164
+  | >    at OpenQA.Selenium.AssemblyFixture.RunAfterAnyTests() in /Users/titusfortner/code/selenium/dotnet/test/common/AssemblyFixture.cs:line 28
+  | >    at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+  | >    at System.Reflection.MethodInvoker.Invoke(Object obj, IntPtr* args, BindingFlags invokeAttr)
+  | > --SocketException
+  | >    at System.Net (http://System.Net).Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Sockets.Socket.AwaitableSocketAsyncEventArgs.System.Threading.Tasks.Sources.IValueTaskSource.GetResult(Int16 token)
+  | >    at System.Net (http://System.Net).Sockets.Socket.<ConnectAsync>g__WaitForConnectWithCancellation|281_0(AwaitableSocketAsyncEventArgs saea, ValueTask connectTask, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+  | > 
+  | > Standalone jar is /Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver 56917
+[2024-05-21 00:26:17] titusfortner: It might be multiple errors
+[2024-05-21 00:26:38] titusfortner: The bisect was a pain
+[2024-05-21 00:26:45] titusfortner: I'll rerun tomorrow to verify
+[2024-05-21 00:27:46] p0deje: From what I can see .NET tries to run appserver, then waits for it to start which never happens because the launcher errors
+    [2024-05-21 16:16:42] titusfortner: Ok, I was getting different failures depending on the commit and the cache, this is what I have currently on trunk; well before it tries to start the server
+      | 
+      | > System.IO.FileNotFoundException : Cannot find runfiles: $RUNFILES_DIR and $JAVA_RUNFILES are both unset or empty. argv0 was: /usr/local/share/dotnet/d...
+      | > 
+      | > System.IO.FileNotFoundException : Cannot find runfiles: $RUNFILES_DIR and $JAVA_RUNFILES are both unset or empty. argv0 was: /usr/local/share/dotnet/dotnet
+      | > TearDown : System.IO.FileNotFoundException : Cannot find runfiles: $RUNFILES_DIR and $JAVA_RUNFILES are both unset or empty. argv0 was: /usr/local/share/dotnet/dotnet
+      | >    at Bazel.Runfiles.Create(String argv0, IDictionary`2 env, String sourceRepo)
+      | >    at Bazel.Runfiles.Create()
+      | >    at OpenQA.Selenium.Environment.EnvironmentManager..ctor() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/EnvironmentManager.cs:line 27
+      | >    at OpenQA.Selenium.Environment.EnvironmentManager.get_Instance() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/EnvironmentManager.cs:line 197
+      | >    at OpenQA.Selenium.AssemblyFixture.RunBeforeAnyTest() in /Users/titusfortner/code/selenium/dotnet/test/common/AssemblyFixture.cs:line 19
+      | >    at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+      | >    at System.Reflection.MethodInvoker.Invoke(Object obj, IntPtr* args, BindingFlags invokeAttr)
+      | > --TearDown
+      | >    at Bazel.Runfiles.Create(String argv0, IDictionary`2 env, String sourceRepo)
+      | >    at Bazel.Runfiles.Create()
+      | >    at OpenQA.Selenium.Environment.EnvironmentManager..ctor() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/EnvironmentManager.cs:line 27
+      | >    at OpenQA.Selenium.Environment.EnvironmentManager.get_Instance() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/EnvironmentManager.cs:line 197
+      | >    at OpenQA.Selenium.AssemblyFixture.RunAfterAnyTests() in /Users/titusfortner/code/selenium/dotnet/test/common/AssemblyFixture.cs:line 29
+      | >    at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+      | >    at System.Reflection.MethodInvoker.Invoke(Object obj, IntPtr* args, BindingFlags invokeAttr)
+    [2024-05-21 16:18:49] titusfortner: @simonstewart does .NET need to access JAVA_RUNFILES info, or create its own RUNFILES_DIR? I'm not sure what is the next step
+    [2024-05-21 16:19:29] titusfortner: and I'm not entirely sure what it is trying to do when it breaks (at least when it was breaking trying to start the server it was more tangible)
+    [2024-05-21 16:25:13] simonstewart: The appserver is a java binary. You’ll need to pass through the env vars to the process builder equivalent for .Net: https://github.com/bazelbuild/bazel/blob/master/tools/java/runfiles/Runfiles.java#L107-L111
+    [2024-05-21 16:25:36] simonstewart: Or rather, I believe that’s the problem from this thread
+    [2024-05-21 17:13:59] titusfortner: ohh, the error changed when you moved that command out of the try block @p0deje - https://github.com/SeleniumHQ/selenium/commit/6978ea8c9d69c31431d1f10ac3892619eb7ce557
+      | I think I need to go back to before 7.1 and see what it was getting.
+    [2024-05-21 18:19:45] p0deje: Oh, I assumed the exception was for Rlocation(…) call
+    [2024-05-21 19:37:15] titusfortner: Yeah, no, this code has always failed (when run with dotnet, not sure about bazel)
+      | ```var runfiles = Runfiles.Create();```
+    [2024-05-21 19:37:29] titusfortner: but it does mean that the underlying issue is getting appserver to start
+[2024-05-21 07:42:14] -> simonstewart replied in thread started 2024-05-20 23:03:32 (see 2024/05/20.txt)
+[2024-05-21 07:42:43] simonstewart: There’s a bunch of environment variables that can be set. If they’re not present, then things may go awry.
+[2024-05-21 07:42:54] simonstewart: I’ll look up how to set them properly once I get to the office
+[2024-05-21 13:11:08] simonstewart: Yeah. The Java `Runfiles` class offers a getEnvVars (https://github.com/bazelbuild/bazel/blob/master/tools/java/runfiles/Runfiles.java#L472-L481) method which exposes a bunch of useful env vars, including `JAVA_RUNFILES`
+[2024-05-21 13:11:24] simonstewart: I guess the other languages need to do something similar
+    [2024-05-21 13:55:05] p0deje: There is a runfiles manifest but no runfiles dir in the output
+      | ```$ ls -l bazel-bin/java/test/org/openqa/selenium/environment/
+      | total 69656
+      | drwxr-xr-x  3 p0deje  wheel        96 May 20 13:26 _javac/
+      | -rwxr-xr-x  1 p0deje  wheel     22819 May 20 15:43 appserver*
+      | -r-xr-xr-x  1 p0deje  wheel       353 May 20 13:26 appserver.jar*
+      | -r-xr-xr-x  1 p0deje  wheel     17328 May 20 15:31 appserver.repo_mapping*
+      | -r-xr-xr-x  1 p0deje  wheel   1646632 May 20 15:31 appserver.runfiles_manifest*
+      | -r-xr-xr-x  1 p0deje  wheel  33864954 May 20 15:41 appserver_deploy.jar*
+      | -rwxr-xr-x  1 p0deje  wheel     17142 May 20 15:41 appserver_deploy.jar-0.params*
+      | -r-xr-xr-x  1 p0deje  wheel       284 May 20 13:26 libenvironment-native-header.jar*
+      | -r-xr-xr-x  1 p0deje  wheel     39936 May 20 13:26 libenvironment.jar*
+      | -rwxr-xr-x  1 p0deje  wheel      5811 May 20 13:26 libenvironment.jar-0.params*
+      | -rwxr-xr-x  1 p0deje  wheel     12884 May 20 13:26 libenvironment.jar-1.params*
+      | -r-xr-xr-x  1 p0deje  wheel      2978 May 20 13:26 libenvironment.jar_manifest_proto*
+      | -r-xr-xr-x  1 p0deje  wheel      1880 May 20 13:26 libenvironment.jdeps*```
+    [2024-05-21 13:59:01] simonstewart: There are two implementations of that method in the file
+    [2024-05-21 13:59:35] simonstewart: Sorry, three
+    [2024-05-21 14:01:37] simonstewart: You get something different based on whether you have directory or manifest-based runfiles: https://github.com/bazelbuild/bazel/blob/master/tools/java/runfiles/Runfiles.java#L265-L274 Runfiles.java (https://github.com/bazelbuild/bazel/blob/master/tools/java/runfiles/Runfiles.java )
+[2024-05-21 13:41:25] Nir Tal IL: @titusfortner regarding https://github.com/SeleniumHQ/selenium/issues/13994 does it mean `devTools.send` command and `devTools.addListener` commands will be removed? #13994 [:rocket: Feature]: Remove high level CDP implementations
+    [2024-05-21 13:57:47] diemol: In the long term, yes
+    [2024-05-21 13:58:01] diemol: Because the needed features should be implemented in BiDi
+    [2024-05-21 13:58:13] Nir Tal IL: this will break all my tests :disappointed:
+    [2024-05-21 13:58:58] diemol: We will collect feedback to understand what features are missing and implement them, if they make sense
+    [2024-05-21 13:59:52] diemol: @Nir Tal IL, well, using CDP is a risk.
+      | But there will be enough time before they get removed and users can migrate.
+    [2024-05-21 14:01:00] Nir Tal IL: i am using it since selenium in alpha mode 4+ years ago - only benefits no risks (run millions of tests)
+    [2024-05-21 14:02:25] diemol: With BiDi you will be able to run those tests in all browsers and no need to rely on the CDP version
+    [2024-05-21 14:03:23] Nir Tal IL: this used to be a huge problem but since CFT and the ability to set browser version via options (via SM) it’s not a problem anymore
+    [2024-05-21 14:04:02] diemol: Do you stay with a fixed browser version and never update?
+    [2024-05-21 14:05:11] Nir Tal IL: i update but if you remove CDP API i will probably not upgrade to 5 and work with a fixed version
+    [2024-05-21 14:07:57] Nir Tal IL: every time i update selenium version i bump the browser version via options for now to get the matching CDP version
+    [2024-05-21 14:08:35] Nir Tal IL: this is also good to keep consistency between different computers and CI
+    [2024-05-21 14:09:23] diemol: The CDP part will be removed in Selenium 6, most likely
+    [2024-05-21 14:09:37] diemol: However, it will have very low maintenance
+    [2024-05-21 14:09:56] Nir Tal IL: [file: file]
+    [2024-05-21 14:10:04] Nir Tal IL: this is the bump version example
+    [2024-05-21 14:10:26] diemol: It is expected to be against this if you are using it heavily, once you see BiDi benefits, then you will probably change your mind.
+    [2024-05-21 15:15:53] titusfortner: Regardless, a non-standardized chrome specific solution was always going to be temporary in Selenium
+      | We'll provide an upgrade path and collect feedback as we go
+      + :heavy_plus_sign: Puja Jagani
+[2024-05-21 17:02:32] titusfortner: @p0deje question about: https://github.com/SeleniumHQ/selenium/pull/13977
+  | I think the plan is to remove the high level CDP implementations for Selenium 5. Should, we go directly to implementing them in BiDi?
+[2024-05-21 17:03:25] titusfortner: i.e., the stuff you are working on in that PR is only as much as is needed for WebDriver-BiDi implementation, with the added benefit of access to low level CDP methods
+[2024-05-21 18:18:32] p0deje: I would like to iterate in small PRs if possible
+  | 1. low-level sync CDP
+  | 2. high-level API backed by CDP
+  | 3. bidi generation from spec
+  | 4. switch high-level API to bidi
+  | Do you think we should skip 2?
+  | I’d still prefer to have to bring Python on par with other bindings and make sure users can start consuming high-level APIs
+    [2024-05-21 19:09:46] titusfortner: But if the feature doesn't exist at all right now, and we can implement it in BiDi right away, then we won't end up needing to tell users not to use it :slightly_smiling_face:
+    [2024-05-21 19:11:15] p0deje: I would need to figure out how to implement all these apis in bidi, which is a big effort compared to just copying existing cdp implementation
+      + :+1: titusfortner, Puja Jagani
+    [2024-05-21 19:11:36] titusfortner: that's the primary consideration, the effort involved :slightly_smiling_face:
+    [2024-05-21 19:55:06] diemol: If possible, I would not skip 2
+    [2024-05-21 19:55:23] diemol: Then, all bindings would be paired
+    [2024-05-21 19:56:09] diemol: And more importantly, people could do low level stuff through that high level API, without the need to look for another tool
+    [2024-05-21 20:06:26] titusfortner: so is the plan to remove or toggle that functionality in Selenium 5?
+    [2024-05-21 23:49:07] p0deje: Toggle?
+    [2024-05-22 00:34:51] titusfortner: I guess I was thinking we could do something where if websocketurl is found use bidi, if not use CDP, but I guess that doesn't make sense since the return objects will be completely different, so nevermind
+      + :heavy_plus_sign: simonstewart
+    [2024-05-22 01:28:03] p0deje: Why do they have to be different? I thought we are going to provide high-level API in returned objects too? Similar to https://github.com/SeleniumHQ/selenium/blob/trunk/rb/lib/selenium/webdriver/devtools/console_event.rb w/o `DevTools` namespace console_event.rb (https://github.com/SeleniumHQ/selenium/blob/trunk/rb/lib/selenium/webdriver/devtools/console_event.rb )
+    [2024-05-22 04:55:02] Puja Jagani: However, this is tricky for statically typed language like Java. The return types are completely different and using the existing high level CDP APIs to use BiDi later might not work for all things. Plus they dont align we the API design we agreed on too. But I guess with Python is a different case.
+    [2024-05-22 07:49:03] diemol: That high level API we have right now is the “idealized” one we were talking about. Which I think is not ergonomic for CDP but at least people can do things except when they want to do Python.
+    [2024-05-22 07:49:22] diemol: I believe the API defined last week is much better than the “idealized” one for CDP
+      + :heavy_plus_sign: Puja Jagani
+    [2024-05-22 08:32:58] simonstewart: The idealised CDP API was designed solely to abstract away changes in the CDP stuff. If I was writing the Bidi stuff, I’d pretend it doesn’t exist at all.
+      + :+1: Puja Jagani
+    [2024-05-22 14:11:23] p0deje: > However, this is tricky for statically typed language like Java.
+      | @Puja Jagani Can you give me an example? What I was thinking is smth like this pseudo-code
+      | ```driver.script().addConsoleMessageHandler((event: ConsoleMessage) =>
+      |   ...
+      | )
+      | 
+      | class ConsoleMessage {
+      |   var type;
+      |   var arguments
+      | 
+      |   static func fromCDP(json)
+      |   static func fromBiDi(json)
+      | }```
+    [2024-05-22 14:32:02] simonstewart: The other way would be to do an `instanceof` check in the Java code, so you’d not need to leak the presence bidi/cdp out of our classes
+    [2024-05-22 14:32:18] simonstewart: We try not to leak the presence of HTTP from the WebDriver Classic bindings
+    [2024-05-22 14:33:53] simonstewart: So something like `NetworkIntereceptor` should just do something like:
+      | ```public NetworkInterceptor(WebDriver driver) {
+      |   if (driver instanceof Bidi) {
+      |     // do one thing
+      |   } else if (driver instanceof Cdp) {
+      |     // do another
+      |   } else {
+      |     throw new IllegalArgumentException();
+      |   }
+      | }```
+    [2024-05-22 14:39:30] diemol: We want a more straightforward API. Like the one Playwright has.
+    [2024-05-22 14:39:44] diemol: Might not be easy at all.
+    [2024-05-22 14:40:53] p0deje: @diemol The API I suggest is straightforward, isn’t it?
+    [2024-05-22 14:41:11] diemol: What we discussed last week, I meant
+      + :heavy_plus_sign: Puja Jagani
+    [2024-05-22 14:41:30] diemol: Ah yes, that is the one
+    [2024-05-22 14:42:16] p0deje: What I’m saying is that the transition from CDP to BiDi should be seamless for users. To achieve that, we need to ensure that classes we expose (e.g. ConsoleMessage) can be constructed both from CDP and BiDi events.
+      + :heavy_plus_sign: simonstewart, Puja Jagani
+    [2024-05-22 14:42:53] p0deje: Unless I’m missing something, it’s mostly simple as deserializing CD/BIDI JSON to our data structure
+    [2024-05-22 15:14:02] simonstewart: @diemol we do want a straight-forward API, but raw bidi is like raw webdriver classic --- it’s not something our users should be exposed to. Our users should be using helper classes and APIs that are a level higher (`ConsoleMessage` or `NetworkInterceptor` or whatever new thing we want to add)
+    [2024-05-22 15:21:21] titusfortner: Let's talk Python-only for a second, because I think it's a slightly special case right now
+      | • Do we have the low-level CDP implementation we need to implement a synchronous version of the high level APIs?
+    [2024-05-22 15:21:44] titusfortner: or does the code we have only work with the async wrappers?
+    [2024-05-22 15:27:09] titusfortner: There are a lot of the high level API things we don't have implemented in Python. Users shouldn't have to care if it is BiDi or CDP underneath, so creating CDP just for consistency seems excessive. If you want a script or network feature, you toggle on BiDi to get access
+    [2024-05-22 15:29:16] diemol: I think the benefit of implementing the CDP part is that we can test the approach.
+    [2024-05-22 15:29:39] diemol: I assume more people are interested to use it since it is already available.
+    [2024-05-22 15:32:55] titusfortner: but is it actually already available in Python?
+    [2024-05-22 15:33:14] titusfortner: or are we going to implement it just so we can deprecate it with the rest of the bindings?
+    [2024-05-22 15:33:53] diemol: I think the only missing part is the network interception… that’s the only one that does not work, isn’t it?
+    [2024-05-22 15:48:00] titusfortner: we are missing *all synchronous execution
+    [2024-05-22 15:49:17] titusfortner: Like, if we don't ever offer a sync CDP implementation in Python, I'm ok with that
+    [2024-05-22 15:49:24] titusfortner: even if all the other languages have it
+    [2024-05-22 15:49:44] titusfortner: Because we should be implementing and pushing BiDi as much as possible
+    [2024-05-22 15:50:58] diemol: I have not digged into any details, but this is why I mentioned the above https://github.com/SeleniumHQ/seleniumhq.github.io/issues/800 #800 [py] BiDi APIs for python That's too bad
+    [2024-05-22 15:52:16] titusfortner: Right, the current async API that we have in Python can't do the things that can be done in all the other languages
+    [2024-05-22 15:52:17] diemol: and this https://github.com/SeleniumHQ/seleniumhq.github.io/issues/815 #815 [:rocket: Feature]: BiDi APIs Register Basic Auth
+    [2024-05-22 15:52:34] titusfortner: I'm not sure why those are in the docs issues
+    [2024-05-22 15:52:40] diemol: So I wondered if the sync implementation could do the above
+    [2024-05-22 15:52:42] titusfortner: it's not possible with our current selenium implementation
+    [2024-05-22 15:53:03] diemol: Because people tried to copy the code examples from the docs and failed
+    [2024-05-22 15:53:32] titusfortner: Right, the docs were wrong, and the code was removed
+    [2024-05-22 15:53:38] titusfortner: everything currently documented works
+    [2024-05-22 15:53:55] titusfortner: I'm saying that unless the CDP implementation is super easy, it seems like a large waste of time to focus on that instead of BiDi
+    [2024-05-22 15:54:09] titusfortner: but maybe it is super easy
+    [2024-05-22 15:54:12] titusfortner: or easy enough
+    [2024-05-22 15:54:32] titusfortner: but if we had BiDi in the state it is in now, we wouldn't have implemented CDP at all
+      + :heavy_plus_sign: Puja Jagani
+    [2024-05-22 15:54:46] titusfortner: Keeping CDP is more about backwards compatibility than additional functionality
+    [2024-05-23 04:28:11] Puja Jagani: My concern is the effort required to implement CDP in Python, only to have it deprecated or ported to BiDi relatively soon.
+    [2024-05-23 07:42:16] diemol: If things work out and we release Selenium 5 in the Autumn, CDP in Python would still be around until for quite a while
+    [2024-05-23 07:42:31] diemol: When do we want to remove CDP altogether? Selenium 6?
+    [2024-05-23 07:43:25] Puja Jagani: That makes sense. Then its alright to add it.
+    [2024-05-23 13:43:44] titusfortner: First, my proposal was to remove high level CDP for 5
+      | Second, the reason to keep low level CDP until 6 is for backwards compatibility by people using that functionality, which isn't an issue for python
+[2024-05-21 18:20:33] p0deje: speaking of which, @AutomatedTester any chance you could take a quick look at https://github.com/SeleniumHQ/selenium/pull/13977? #13977 [py] Add low-level sync API to use DevTools
+    [2024-05-21 18:21:36] AutomatedTester: Added it to my todo
+[2024-05-21 22:58:59] titusfortner: @Puja Jagani / @diemol did 4.21 break BiDi in Java?
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/actions/runs/9131983280/job/25112352279?pr=1726
+  | Or is it nightly that is broken?
+    [2024-05-22 05:09:27] Puja Jagani: I think examples need to be updated. Let me go fix that.
+    [2024-05-22 07:04:45] titusfortner: Should we have caught this before release from running tests against nightly?
+    [2024-05-22 07:21:34] Puja Jagani: Actually we caught this while running tests during the release.
+      + :+1: titusfortner

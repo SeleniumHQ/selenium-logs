@@ -1,0 +1,225 @@
+[2021-03-26 03:08:31] Brendon: Has anyone deployed the full selenium grid to AKS? If so, what are some appropriate resource requests for each component?
+[2021-03-26 03:10:27] 오은택: anyone connect selenium with thunderbird to access mail pls help
+[2021-03-26 03:25:44] titusfortner: @오은택 are you just looking to check email contents as part of your test, or is there a specific thunderbird requirement?
+[2021-03-26 03:33:01] 오은택: @titusfortner no requirement. i just want get content in mail but i don't know use thunderbird in selenium
+  | sr my English bad :)
+[2021-03-26 04:00:27] titusfortner: You don't need to worry about your English skills here. :)
+  | Selenium automates browsers, so you won't be able to access the thunderbird application with Selenium. You can use an online service for mail retrieval, but using Selenium for that is also not recommended for various security reasons.
+  | I recommend using an email web service with an API that will let you use an HTTP or REST client to obtain the email information.
+  | Gmail offers a solution with a Google Developers Account : https://developers.google.com/gmail/api/quickstart/java Java Quickstart  |  Gmail API  |  Google Developers
+[2021-03-26 10:20:47] luke: I'm biased, but there's a paid for service called mailosaur which is also quite good. And not too expensive. www.mailosaur.com (http://www.mailosaur.com) - This one gives you a lot more customisation about sending/receiving/testing/boxing sets of emails.
+[2021-03-26 10:32:16] Jim Trenowden: I use Mailosaur as well, can highly recommend it
+[2021-03-26 11:25:08] Luke: Hi all, I’ve a question, I’m using Selenium Hub and Grid v3 on k8s to deploy our tests, is there the possibility to kill a specific browser instance running on a node?
+  | i.e. if there are two nodes available (node A and node B) and each node supports 5 browser instances (A: 1-5, B: 1- 5), it might be useful to kill a specific instance (for example A: 3) to make it available again without waiting for the timeout to occur.
+[2021-03-26 11:28:29] AutomatedTester: I don't think you can... with Selenium 4 we added the ability to drain and shutdown a node
+[2021-03-26 11:28:38] AutomatedTester: but not specific browsers I think
+[2021-03-26 11:29:47] AutomatedTester: are you getting a specific browser crash
+[2021-03-26 11:31:15] -> Luke replied in thread started 2021-03-25 18:42:40 (see 2021/03/25.txt)
+[2021-03-26 11:31:31] -> Luke replied in thread started 2021-03-25 18:42:40 (see 2021/03/25.txt)
+[2021-03-26 11:37:35] Luke: I’ve developed with my team a web user interface that let you start automatic tests and monitor them through a websocket that print the stdio of each selected test (each test runs on a browser instance).. sometime would happen that a user starts a test that would like to stop, in this case I’d need a way to provide a user the ability to kill that test and freeup the browser instance for another test.
+  | Maybe implementing a script, running on each instance, that share the pid of selenium could be an option? If yes, how can I use this pid to perform a “kill pidNumber” to that specific browser instance?
+[2021-03-26 11:41:42] diemol: I assume you start the test with a `RemoteWebDriver`
+[2021-03-26 11:41:59] diemol: if the user wants to end the test, perhaps you can use the `quit()` method?
+[2021-03-26 11:43:41] Luke: how does it work?
+[2021-03-26 11:44:35] diemol: What happens when the user starts the automatic tests? How are they started?
+[2021-03-26 11:47:53] Luke: there is a backend application written in Go that fires the command (node node_modules/.bin/wdio wdio.conf.js --test featureFileName.feature) to Node.js that starts the test (I’m using WebdriverIO) on the grid
+[2021-03-26 11:50:10] Luke: every test acts like a job in the backend part written in Go, so it is atomic and each one has a websocket channel that is opened until an exit signal is received
+[2021-03-26 11:51:48] diemol: I would try to get the session id, store it, and when the user stops the test, send a DELETE to the {gridUrl}/session/{sessionId} endpoint
+[2021-03-26 11:51:55] Luke: we use the websocket to receive the stdio and print the test’s steps into the web console and see what is doing
+[2021-03-26 11:52:09] diemol: that should stop the session and release the slot
+[2021-03-26 11:52:35] Luke: I’ll try that way, thank you for share
+  + :+1: diemol
+[2021-03-26 12:00:13] Luke: @diemol does stopping the session reduce the total amount of browser ? ie if I have 2 nodes and 5 browser for each node (10 browser in total) if i send a DELETE to the grid endpoint for that specific sessionID, the browser restarts itself and back available automatically?
+[2021-03-26 12:00:52] diemol: the browser will be closed and the browser driver process should be stopped
+[2021-03-26 12:01:05] diemol: and the node slot should be released
+[2021-03-26 12:01:06] Luke: I would not be in the situation where I’ve 9 browser of 10
+[2021-03-26 12:01:34] diemol: you always have 10 slots, some of them are used, some of them are free
+[2021-03-26 12:01:54] Luke: ok it’s clear thank you man
+  + :+1: diemol
+[2021-03-26 12:01:55] diemol: by stopping the session, you will turn a used one into a free one
+[2021-03-26 12:10:02] Luke: I’ve another question: why sometimes, after the test has been started, fails before opening the browser saying “invalid session id”.. using the retry option is workaround, I’d like to prevent this to happening.. do you have any idea about the cause?
+[2021-03-26 12:19:38] Jim Trenowden: Sounds like a race condition, trying to get the session ID before the browser has started
+[2021-03-26 12:20:29] Jim Trenowden: This is JavaScript, right? So async / await might help here
+[2021-03-26 12:20:38] Luke: sounds possible.. how to prevent it?
+[2021-03-26 12:20:52] Luke: await what?
+[2021-03-26 12:21:16] Luke: I mean, what to ‘await’ ?
+[2021-03-26 12:23:17] Jim Trenowden: Await opening the browser, for example `driver = new webdriver.Builder().forBrowser('chrome').build()` becomes `driver = await new webdriver.Builder().forBrowser('chrome').build()`
+  + :+1: Luke
+[2021-03-26 12:23:25] Luke: ok
+[2021-03-26 12:24:02] Luke: and what about the case when there is an ‘invalid session id’ in the middle of a started test?
+[2021-03-26 12:26:29] Luke: It happens very occasionally.
+[2021-03-26 12:27:22] Jim Trenowden: Is the browser open when that happens?
+[2021-03-26 12:27:27] Luke: yes it is
+[2021-03-26 12:28:01] Luke: we use cucumber and gherkin -> given when then ..
+[2021-03-26 12:28:17] Luke: it happens, occasionally, in the ‘when’ step
+[2021-03-26 12:28:48] Luke: this step is a recursive function that tries to select an available item from a search result page
+[2021-03-26 12:29:59] Jim Trenowden: Might be worth logging out the session ID while you’re debugging, so that when it fails you can see if it’s undefined
+[2021-03-26 12:30:22] Luke: if its undefined what could be the problem ?
+[2021-03-26 12:30:46] Luke: it’s *
+[2021-03-26 12:31:32] Jim Trenowden: Would suggest it’s either not being set, or being overridden at some point I would guess. If the session ID is being set before the browser has spun up then that could cause it I suppose
+[2021-03-26 12:32:16] Luke: Ok i’ll try to investigate, thank you Jim
+[2021-03-26 13:22:02] Tim Dyer: Morning. I've got a question about this product. Recently, I ran into an issue where there was a lot of people on the server and causing one of the queries to lock and cause timeouts. I'm looking for a software where I can re-create that load so I can troubleshoot the why. Can Selenium do that? Thanks for you time
+[2021-03-26 13:29:05] ardesco: I would suggest something like k6.io (http://k6.io) for perf testing
+[2021-03-26 13:29:30] ardesco: or load testing
+[2021-03-26 13:31:24] Tim Dyer: Thanks. I'll check it out
+[2021-03-26 13:32:50] Milencho: @ardesco, most of the ppl/QAs that i know are using jmeter as a free tool which simulate a lot of requests
+[2021-03-26 13:33:18] ardesco: k6 is free as well, you could also use JMeter or Gatling
+[2021-03-26 13:34:03] ardesco: I can also recommend this if you want to run JMeter tests as part of your Maven build https://github.com/jmeter-maven-plugin/jmeter-maven-plugin :wink: jmeter-maven-plugin/jmeter-maven-plugin
+[2021-03-26 13:35:02] Milencho: https://pbs.twimg.com/media/ExRDVyjVIAIkAWX?format=jpg&name=900x900 500x700px image
+[2021-03-26 13:35:03] Tim Dyer: One of my co-workers tried JMeter and couldn't get it to work. I might have to check it out
+[2021-03-26 13:35:27] Milencho: @Tim Dyer, there are a lot of tutorials even noobs like me can use it sometimes
+[2021-03-26 13:36:03] ardesco: Generally I would suggest the following:
+  | 
+  | Java - JMeter
+  | Scala - Gatling
+  | JavaScript - K6
+[2021-03-26 13:36:46] Tim Dyer: The application is a old asp.net (http://asp.net) 4.0 webforms (i know that's part of the problem lol)
+[2021-03-26 13:37:13] ardesco: In the above I’m talking the language you want to write things in, you can test a .NET app with all of the above
+[2021-03-26 13:38:44] Tim Dyer: @ardesco Thanks. Maybe that's why he couldn't get it to work. He's not a programmer lol
+[2021-03-26 13:39:23] ardesco: well really JMeter can all be done through the GUI, the test scripts themselves are JMX
+[2021-03-26 13:39:43] Milencho: @Tim Dyer, if you need to use certificates also proxies and so on it could be difficult but for straight case it's easy
+[2021-03-26 13:41:48] Tim Dyer: Cool. I'll check out JMeter. I appreciate the feedback. So is Selenium just for QA testing?
+[2021-03-26 13:45:52] fmartyka16: Hi guys, I have a question regarding selenium-java `4.0.0-beta-2` .
+  | I have a setup of 2 machines, first is running selenium code and the other one is acting as a dockerized selnium grid. I would like to launch ChromeDriver on that second remote machine. With selenium 3.* I've used RemoteWebDriver to handle that, but I would like to acces new DevTools implemented by ChromiumDriver class. Is there a way to have ChromeDriver behave as a Remote driver?
+[2021-03-26 13:46:06] Milencho: Both are QA tools , but one is performance tool , the other one is testing GUI
+[2021-03-26 13:46:54] Milencho: i think you have issue because there are a lot of requests for short time and could not process them and database gets locked
+[2021-03-26 13:47:23] ardesco: Selenium is a browser automation tool
+[2021-03-26 13:47:57] Milencho: if i were you - i 'll start with 5 requests in a second and increase until i reproduce the issue
+[2021-03-26 13:49:06] diemol: @fmartyka16 here is how you can instantiate the devTools session when using Grid https://github.com/SeleniumHQ/selenium/blob/6f0f3e94d582fc2a08a892018f263f7d892c23[…]er/test/org/openqa/selenium/grid/router/DistributedCdpTest.java (https://github.com/SeleniumHQ/selenium/blob/6f0f3e94d582fc2a08a892018f263f7d892c2328/java/server/test/org/openqa/selenium/grid/router/DistributedCdpTest.java#L88) java/server/test/org/openqa/selenium/grid/router/DistributedCdpTest.java:88
+[2021-03-26 13:49:07] selbot2: `shs96c` about 1 month ago - *Add a stress test for the new grid* | https://github.com/SeleniumHQ/selenium/commit/6f0f3e9
+[2021-03-26 13:49:25] diemol: Be sure to be using `beta-2` for the Grid as well, this does not work in Grid 3
+  + :raised_hands: fmartyka16
+[2021-03-26 13:50:15] fmartyka16: Thanks!
+[2021-03-26 14:32:56] simonstewart: Happy :friday, one and all!
+  + :fastparrot: Sergiu B, harsha509
+  + :fencer: MichaelMintz
+  + :+1: Royal Wizard
+[2021-03-26 14:33:00] selbot2: https://www.youtube.com/watch?v=kfVsfOSbJY0 Rebecca Black - Friday
+[2021-03-26 15:01:30] Jake91: personally not on the dev team for the project so at this stage I don't have access to the code, just what is published on the site thus far. I am part of the IT team dealing with running the servers the web app is hosted on and now testing the web app. My general goal is to have a test script that can try thousands of use cases on various pages of
+[2021-03-26 15:01:30] Jake91: Hello all. I am super new to Selenium and struggling to get it up and running. I've tried both the ChromeDriver and the IDE, of which the ChromeDriver I could not get to a working state and the IDE is just too basic for the testing I am trying to do. Does anyone have a fully detailed How To on getting set up from scratch? Couple notes, I am
+[2021-03-26 15:01:31] Jake91: the website. Where I have gotten to in the set up process is: Downloading Selenium, Downloading and running ChromeDriver, Java JDE and JDK are up to date. Ive tried all of the above on both Mac and PC, and tried the WebDriver for Safari as well. Appreciate any insight.
+[2021-03-26 15:03:05] Salmon Mode: thousands is quite a lot. What sorts of things are you looking to test?
+[2021-03-26 15:05:49] Jake91: Thousands is maybe an exaggeration. At this current stage, as the site is relatively underdeveloped, I am looking to test a basic sign up/sign page, credit card payments, and general page navigation to other sub pages of the site
+[2021-03-26 15:07:17] Jake91: Essentially want to integrate as little user input as possible throughout the process in order to make it as future proof as possible once the site becomes more developed
+[2021-03-26 15:11:22] Salmon Mode: that sounds like things you may not need a browser to verify, and certainly things that will require constant maintenance. You may be able to save yourself some headaches by refining the approach a bit, but if you're verifying behavior when you're not the development team implementing that behavior, it's likely you won't be able to keep up, regardless of how undeveloped the site is now.
+[2021-03-26 15:12:16] Salmon Mode: I don't mean to imply anything regarding competence. I mean it would be an issue regardless of skill of the person trying to automate that stuff
+[2021-03-26 15:12:31] Salmon Mode: especially if it's being done at the UI level
+[2021-03-26 15:13:28] Salmon Mode: https://salmonmode.github.io/2020/12/16/prisoners-dilemma-in-testing.html
+[2021-03-26 15:15:35] Salmon Mode: That's also not to say there's nothing for you to do, or that involving a browser in some tests isn't valuable, either. Just something to be aware of so that you don't overpromise/underdeliver anything
+[2021-03-26 15:16:39] Jake91: Ok, what is your recommended approach? Do I need the development team to implement selenium into their code then (or do it for them for that matter)?
+[2021-03-26 15:18:34] Salmon Mode: My recommended approach is first to avoid the browser as much as possible. It's an enormous resource hog, and involving it is costly in more ways than just that.
+[2021-03-26 15:19:10] Salmon Mode: Beyond that, I would recommend having the developers be 100% responsible for verifying and automating the verification of all known expectations, regardless of the scope those expectations are relevant at.
+[2021-03-26 15:20:19] Salmon Mode: there's a common misconception that they can't do this because they'd be too biased, but that's untrue. It would be like saying a carpenter couldn't verify the house they built was done according to the spec (i.e. the blueprint)
+[2021-03-26 15:20:58] Salmon Mode: sure, they often bring in an inspector, but mostly to make sure the carpenter didn't lie about what they did
+[2021-03-26 15:22:04] Jake91: So basically they should do the heavy lifting and automated testing, and then periodically I can use something like the IDE to do UI testing for minor testing
+[2021-03-26 15:22:05] Salmon Mode: there's also a common misconception that verifying things through the browser is easy/simple/fast, but it's the most complex, difficult, expensive, and brittle way to go about it
+[2021-03-26 15:22:22] Salmon Mode: possibly. it depends on your role
+[2021-03-26 15:23:16] Salmon Mode: and I wouldn't describe it as "heavy lifting". Verification should be the cheapest part, but that assumes internal quality is high. When it's not easy/cheap/fast, it often means internal quality is being neglected
+[2021-03-26 15:23:33] Jake91: Very well
+[2021-03-26 15:23:46] Jake91: Side question with the IDE if you're able to help
+[2021-03-26 15:23:58] Salmon Mode: sure
+[2021-03-26 15:24:32] Salmon Mode: I'm familiar with Selenium and WebDriver, but not so much the IDE. So I'll try :slightly_smiling_face:
+[2021-03-26 15:24:44] Jake91: I ran into issues with the script stalling mid process because of a mouse click, as if the script couldn't replicate that mouse click while running. Is there anyway to mitigate that?
+[2021-03-26 15:24:59] Salmon Mode: yes
+[2021-03-26 15:25:15] Salmon Mode: and this relates to this level being the most complex/brittle stuff
+[2021-03-26 15:26:27] Salmon Mode: when a web page "loads", it grabs all the resources it needs to start building the page. It's at this moment that most JS starts to execute (so things like React would only start rendering their components at this point), and it's also at this point that WebDriver starts doing stuff
+[2021-03-26 15:27:39] Salmon Mode: there's no way for it to automatically know when the page would be fully "loaded" (according to what humans would consider it to be), at least, not in a universal way, because there's an unsolvable problem in the way: The Halting Problem
+[2021-03-26 15:28:16] Salmon Mode: so it's often required to have to put in what we call "explicit waits". These are basically loops that repeatedly check for some criteria to be met before allowing the script to proceed
+[2021-03-26 15:28:31] Salmon Mode: if the loop runs too long, it would throw an error saying so
+[2021-03-26 15:28:37] Jake91: Got it
+[2021-03-26 15:28:41] Jake91: Makes sense
+[2021-03-26 15:29:03] Salmon Mode: (or at least it would be best to make it do so if you're implementing the loop yourself)
+[2021-03-26 15:29:23] Jake91: Right, got it
+[2021-03-26 15:29:40] Salmon Mode: There's likely a way to do this in the IDE, because it's such a fundamental part of automating browsers, but how exactly, I'm not sure
+[2021-03-26 15:30:04] Jake91: Ok, cool. That I can look into.
+[2021-03-26 15:30:09] Salmon Mode: also, keep in mind, "sleeps" are not explicit waits. Nor is an "implicit wait"
+[2021-03-26 15:30:17] Salmon Mode: good luck!
+[2021-03-26 15:30:25] Salmon Mode: and we'll be here if you have any more questions
+[2021-03-26 15:30:32] Jake91: Thanks so much! I really appreciate your help
+[2021-03-26 15:30:37] Jake91: Of course!
+[2021-03-26 15:30:44] Salmon Mode: also, keep a hold of that link
+[2021-03-26 15:31:00] Salmon Mode: devs often don't like being told they have to be responsible for their own work
+[2021-03-26 15:31:11] Jake91: lol fair enough
+[2021-03-26 15:31:11] Salmon Mode: there's an explanation in the link
+[2021-03-26 15:31:24] Salmon Mode: as well as evidence to back up the claim that it's not possible
+[2021-03-26 15:31:33] Salmon Mode: not possible for testers to do it
+[2021-03-26 15:31:34] Salmon Mode: *
+[2021-03-26 15:32:31] Jake91: Perfect, thank you. I'm sure I can get them to budge
+[2021-03-26 17:44:18] Peadge: If you're using NUnit framework for Selenium tests and you use a Setup and Teardown method in a TestBase file.. how do you ensure the driver instances for each test are completely unique? Currently my tests are inheriting TestBase, but that means they all use the same instance of driver, no? [file: file]
+[2021-03-26 17:45:39] Peadge: Also please ignore the rubbish tests, just trying to resolve this one issue before I do something actually sensible. [file: file]
+[2021-03-26 17:46:50] Peadge: Anyway, it seems like they are using the same Driver field, and if I run them in parallel they overwrite each other's sessions.
+[2021-03-26 17:54:37] Peadge: If I ditch Setup and Teardown and instead get/dispose a new driver instance in each test, might it become a bit of an annoyance to write that into every single one?
+[2021-03-26 17:56:08] Peadge: Also... if my tests fail then I couldn't dispose of the driver without Teardown...
+[2021-03-26 17:59:51] Peadge: I wonder if there's a really simple solution that I haven't realised yet
+[2021-03-26 18:01:41] jimevans: class-level parallelization rather than method-level parallelization would be your friend.
+  + :+1: Peadge
+[2021-03-26 18:04:52] Peadge: *nods* I have always done it that way, but now I am picking it apart. Is it not better to have everything truly independent to the point where neither the instance nor the field are shared?
+[2021-03-26 18:04:56] Peadge: If not, why?
+[2021-03-26 18:08:06] jimevans: ideally, yes, but you’re running into the exact reason why not. because the test class is instantiated once, and the methods called in parallel by your test runner. the implications of that is that all methods in the shared class instance use the shared member variables.
+[2021-03-26 18:08:27] jimevans: that’s truly up to the test framework (NUnit, in this case)
+[2021-03-26 18:11:53] Peadge: OK, hmm.. NUnit also allows you to use ParallelScope(Self) which confused me, because it seems like it's impossible LOL. Oh well, as long as I can't make it any better then I may as well carry on as normal, but I really hoped I was missing something and that there was something else I could do.
+[2021-03-26 18:14:27] jimevans: @Peadge it’s very much an nunit question, not a selenium question.
+[2021-03-26 18:14:46] Peadge: True.
+[2021-03-26 18:43:49] Sam: Hi I am using python selenium setup on Pycharm IDE to launch chrome browser. i see everytime i launch the browser i see another dummy web page open before the main page . it looks like this .On the url field i see `data:,` any suggestions on how to avoid this? [file: file]
+    [2021-03-26 18:45:21] Sam: This is how i have initiated my webdriver
+      | ```
+      | class WebCareManager(object):
+      |     def __init__(self, browser_type):
+      |         self.browser = None
+      |         self.browser_type = browser_type
+      |         self.locator = WebCareLoginPageElements()
+      | 
+      |         if self.browser_type == 'Chrome':
+      |             path_to_web_driver = os.path.join(
+      |                 os.path.dirname(os.path.realpath(__file__)),
+      |                 '../../Automation/WCVirtual\\')
+      |             print(f'WebDriver Path: {path_to_web_driver}')
+      |             web_driver_executable = "chromedriver.exe" if platform.system() == "Windows" else "chromedriver"
+      |             options = webdriver.ChromeOptions()
+      |             options.add_argument('--disable-gpu')
+      |             options.add_experimental_option('excludeSwitches', ['enable-logging'])  # To avoid dev tools error
+      |             options.add_experimental_option("detach", True)  # To keep browser open
+      |             # options.add_argument('--ignore-ssl-errors')
+      |             # options.add_argument('--ignore-certificate-errors')
+      |             self.browser = webdriver.Chrome(
+      |                 chrome_options=options,
+      |                 executable_path=path_to_web_driver + web_driver_executable)
+      |             self.locator = WebCareLoginPageElements()```
+[2021-03-26 18:49:44] simonstewart: When the chromedriver starts that browser, it starts it point at that `data:` URL. It's guaranteed to be there, and it's empty and won't do things like set cookies on your machine
+    [2021-03-26 18:56:13] Sam: thank you for the clarification @simonstewart is there a way to supress it? i have not seen this behavior with my previous organization. this is new to me..
+[2021-03-26 18:50:30] simonstewart: Consider that the homepage of the driver....
+[2021-03-26 18:56:29] Sam: thank you for the clarification @simonstewart is there a way to supress it? i have not seen this behavior with my previous organization. this is new to me.
+[2021-03-26 18:56:44] simonstewart: @Sam what page would you prefer a new browser window open on?
+[2021-03-26 18:57:26] simonstewart: Because there are various flags and settings you can tweak to change it, but this empty page loads instantly and it doesn't affect the rest of your test run
+[2021-03-26 18:58:56] Sam: True agreed it doesnt affect my test. my preferred page opens as expected. but this one accompanies the desired page. fyi towards the end of my test case even if i go a browser.quit it doesnt kill this page.. when we run 1000 of test cases on jenkins the tear down step should kill all the processes. firstly this should not open. 2nd the driver doesnt have control over quiting this browser its annoying and might over load the chrome process
+[2021-03-26 19:02:32] jimevans: that sounds suspiciously like you’re instantiating multiple driver instances somehow, and one is not actually being controlled by the test. this can happen, for example, if you have a static variable holding a driver instance, and then create another local instance within a given test.
+[2021-03-26 19:08:05] Sam: `that sounds suspiciously like you're instantiating multiple driver instances somehow` exactly that is my guessas well but dont know how to fix it. fyi i dont have the browser defined in my init function in this class that i am importing onto my robot frame work test case
+  | ```def __init__(self, browser_type):
+  |     # self.browser = None
+  |     self.browser_type = browser_type
+  |     self.locator = WebCareLoginPageElements()```
+[2021-03-26 19:08:46] Sam: later i am check the browser type and launching the appropriate browser.
+  | ```        if self.browser_type == 'Chrome':
+  |             path_to_web_driver = os.path.join(
+  |                 os.path.dirname(os.path.realpath(__file__)),
+  |                 '../../Automation/WCVirtual\\')
+  |             print(f'WebDriver Path: {path_to_web_driver}')
+  |             web_driver_executable = "chromedriver.exe" if platform.system() == "Windows" else "chromedriver"
+  |             options = webdriver.ChromeOptions()
+  |             # options.add_argument('--headless')
+  |             options.add_argument('--disable-gpu')
+  |             options.add_experimental_option('excludeSwitches', ['enable-logging'])  # To avoid dev tools error
+  |             options.add_experimental_option("detach", True)  # To keep browser open
+  |             # options.add_argument('--ignore-ssl-errors')
+  |             # options.add_argument('--ignore-certificate-errors')
+  |             self.browser = webdriver.Chrome(
+  |                 chrome_options=options,
+  |                 executable_path=path_to_web_driver + web_driver_executable)
+  |             self.locator = WebCareLoginPageElements()```
+[2021-03-26 19:09:59] simonstewart: Ahhh... so there are two windows? Not just the one? I think @jimevans got the issue.
+[2021-03-26 19:21:45] jimevans: adding the `detach` option will absolutely leave a browser open…
+[2021-03-26 19:22:50] jimevans: that’s actually its _raison d’etre_
+[2021-03-26 19:25:01] Sam: thanks @jimevans removing the detach cleaned up the default browser. if you know of anyways to avoid opening it in the first place please let me know.  it would clutter and cause issues with parallel test runs
+[2021-03-26 19:29:41] J.D.: With v4 and the methods for opening new windows in a browser are you able to open an incognito window with a regular window or would that still require initializing another WebDriver instance?
+[2021-03-26 19:32:30] jimevans: @J.D. that would require a new driver instance, i’m afraid.
+  + :+1: J.D.

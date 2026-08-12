@@ -1,0 +1,88 @@
+[2025-01-18 00:42:06] GitHub Workflows: Notification from action run `904`, which ran against commit `335898311cc077b0b78eb579ecbe476f21806ef7` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2025-01-18 11:13:40] Nikolay Borisenko: Java: the following is very strange https://github.com/SeleniumHQ/selenium/blob/335898311cc077b0b78eb579ecbe476f21806e[…]/java/src/org/openqa/selenium/remote/service/DriverService.java (https://github.com/SeleniumHQ/selenium/blob/335898311cc077b0b78eb579ecbe476f21806ef7/java/src/org/openqa/selenium/remote/service/DriverService.java#L508)
+  | why arabic locale is special? DriverService.java (https://github.com/SeleniumHQ/selenium/blob/335898311cc077b0b78eb579ecbe476f21806ef7/java/src/org/openqa/selenium/remote/service/DriverService.java)
+  + :heavy_plus_sign: Andrei Solntsev
+  + :scream: Andrei Solntsev
+  + :eyes: Andrei Solntsev
+    [2025-01-18 11:14:23] Nikolay Borisenko: [file: file]
+    [2025-01-19 02:36:52] Mostafa Agamy: Because the Numbers are formatted as Persian Numbers which causes the session to fail,
+      | Not Sure what's the best way to handle this but do we not want the user Settings to apply? 
+      | Or, only of it's causing a start-up issue?
+    [2025-01-19 02:38:41] Mostafa Agamy: And this only happens with Arabic
+    [2025-01-19 03:39:06] Mostafa Agamy: Plus adding this logic will require adding it at each DriverSerivce subclass, cannot be done at the super class level
+      | 
+      | And I tried adding Locale.Root with the String.format(Locale.ROOT, "port=%D", getPort());
+      | 
+      | It throw illegalArgumentException because URI is not supported so port is still not formatted successfully
+    [2025-01-19 10:58:30] Nikolay Borisenko: > Plus adding this logic will require adding it at each DriverSerivce subclass, cannot be done at the super class level
+      | It is better than requiring user change his application's locale to en-US
+    [2025-01-19 11:00:58] Mostafa Agamy: The first implemenation was we were going to fix the locale at the port formatting to be In English to order to make Sure the formatting will be done successfully but then some had concerns that it might affect somewhere. So, we ended uo implementing this workaround ( throwing a descriptive exception and the user can fix it by adding the required Args Manually)
+    [2025-01-19 11:04:43] Nikolay Borisenko: it is not good approach
+    [2025-01-19 11:05:17] Nikolay Borisenko: just format number with invariant culture, that's it
+      + :heavy_plus_sign: Andrei Solntsev
+    [2025-01-19 11:05:41] Mostafa Agamy: I tried formatting with locale Root as suggested it didn't fix it
+    [2025-01-19 11:05:54] Mostafa Agamy: Only forcing the string formatting with English worked
+    [2025-01-19 11:06:30] Mostafa Agamy: But as I mentioned before there were some concerns from some member that it might affect somewhere else
+    [2025-01-19 21:51:32] Nikolay Borisenko: Selenium should resolve number formatting without requesting user to change his locale. I believe it is possible.
+      + :heavy_plus_sign: Andrei Solntsev
+    [2025-01-19 21:54:39] Nikolay Borisenko: `Root` or `en-US` .. I am not from Java world, I am sure it is possible.
+    [2025-01-19 21:56:32] Nikolay Borisenko: @Andrei Solntsev please suggest right solution plz
+    [2025-01-19 23:21:55] Mostafa Agamy: Yes by using Locale.US (http://Locale.US) or Locale.English Both should work. That was the 1st implemenation of the fix but because some members had concerns that forcing the locale of port formatting to specific language In the code might have some Side effects I changed it to the current implemenation
+    [2025-01-19 23:32:37] Mostafa Agamy: Which is
+      | Descriptive exception with the suggested fix according to the last PR discussion (to be fixed locally by the user)
+    [2025-01-20 12:07:02] Andrei Solntsev: Where it was? Can you drop a link?
+      | 
+      | Generally, Locale.ROOT is exactly for such situations.  If it "didn't work", please share what exactly didn't work (code snippet and error message)? @Mostafa Agamy
+    [2025-01-20 16:54:12] Mostafa Agamy: @Andrei Solntsev [file: file]
+    [2025-01-20 17:11:18] Nikolay Borisenko: Locale.ENGLISH is used later: https://github.com/SeleniumHQ/selenium/blob/ac342546e9e34d4ca94eceeb27cce22a4fe3b7[…]9f/java/src/org/openqa/selenium/chrome/ChromeDriverService.java (https://github.com/SeleniumHQ/selenium/blob/ac342546e9e34d4ca94eceeb27cce22a4fe3b79f/java/src/org/openqa/selenium/chrome/ChromeDriverService.java#L304)
+      | probably it would be good to use it here as well ChromeDriverService.java (https://github.com/SeleniumHQ/selenium/blob/ac342546e9e34d4ca94eceeb27cce22a4fe3b79f/java/src/org/openqa/selenium/chrome/ChromeDriverService.java)
+    [2025-01-20 17:14:51] Mostafa Agamy: Yeah I guess we can go back to the 1st implemenation then, have each DriverSerivce Class with Locale.English Line
+    [2025-01-20 17:33:30] Andrei Solntsev: @Mostafa Agamy Sorry, I cannot reproduce the problem.
+      | 
+      | I am running this code with system parameters `-Duser.country=AE -Duser.language=ar`:
+      | ```    @Test
+      |     void locale() {
+      |         System.out.println(String.format("AR: port=%d", 8080));
+      |         System.out.println(String.format(Locale.ROOT, "ROOT: port=%d", 8080));
+      |         System.out.println(String.format(Locale.ENGLISH, "ENGLISH: port=%d", 8080));
+      |     }```
+      | and getting the correct result:
+      | ```AR: port=٨٠٨٠
+      | ROOT: port=8080
+      | ENGLISH: port=8080```
+      | @Nikolay Borisenko I think `Locale.ROOT` is preferable to `Locale.ENGLISH` because it emphasizes that the language is not important.
+      + :+1: Mostafa Agamy
+    [2025-01-20 17:56:08] Nikolay Borisenko: he says ROOT doesn't work, English works
+    [2025-01-20 17:57:23] Mostafa Agamy: Okay I'll review the class files and give it another go and will see What went wrong and let you know
+      + :eyes: Andrei Solntsev
+    [2025-01-20 19:20:19] Mostafa Agamy: @Nikolay Borisenko
+      | @Andrei Solntsev
+      | 
+      | Seems to be working there was another line that had to be fixed In another class.
+      | So what's the situation now?
+      | 
+      | Should we change the whole thing?
+      | I can revert the changes to add the formatting where it's required and I'll fix the added tests accordingly
+      + :+1: Andrei Solntsev, Nikolay Borisenko
+    [2025-01-20 19:30:16] Nikolay Borisenko: >  So what's the situation now?
+      | and what is the situation? Locale.ROOT works? Locale.English is better? Or the issue in different place?
+    [2025-01-20 19:37:37] Mostafa Agamy: Locale.ROOT is working just fine
+      | We will have to add that line In each DriverSerivce Class (except safari) and at the super DriverSerivce Class we will have to format another line
+    [2025-01-20 19:39:07] Mostafa Agamy: So we've
+      | ChromeDriverService
+      | EdgeDriverService
+      | GekoDriverService
+      | InternetExplorerDriverService
+      | DriverService
+      | 
+      | 5 classes, 5 lines + The Tests
+    [2025-01-20 19:44:38] Mostafa Agamy: I already made the changes should I create the PR?
+      + :+1: Andrei Solntsev
+    [2025-01-20 19:51:20] Nikolay Borisenko: yes, good to know Locale.ROOT works as expected.
+      + :+1: Andrei Solntsev, Mostafa Agamy
+    [2025-01-20 20:07:55] Mostafa Agamy: https://github.com/SeleniumHQ/selenium/pull/15121
+      | PR Created #15121 Add Locale.ROOT to fix the avoid port formatting issues for all drivers
+    [2025-01-20 21:17:02] Nikolay Borisenko: Java guys, please help to review.
+      + :+1: Puja Jagani
+      + :eyes: Andrei Solntsev
+    [2025-01-21 04:47:16] Puja Jagani: Done

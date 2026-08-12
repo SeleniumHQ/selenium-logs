@@ -1,0 +1,108 @@
+[2020-06-09 03:10:17] Dharin: Hi, is there a way to run standalone selenium alpha-6 in debug mode? Verbose logs or something
+[2020-06-09 06:01:00] rajendra: @simonstewart - For this https://github.com/SeleniumHQ/selenium/commit/6bb623fa0d30f1051c32366b05e8c2c40cc41652, now the options won’t show in the `sessions` command. are we planning to fix it other way? :thinking_face:
+[2020-06-09 06:01:34] rajendra: flag options for jdbc backed session map
+[2020-06-09 08:34:14] rajendra: Started off with draft PR for redis backed distributor - https://github.com/SeleniumHQ/selenium/pull/8403
+  | And as of now, I can store `nodeId` and `nodeUri` .
+  | Ofc, I would need more info to store than the above mentioned, for say, `newSession` that decision has to be taken based on caps, etc.
+  | But since we are now depending on `Node` class, this is the info I can see from the class. WDYT? @simonstewart
+    [2020-06-09 09:42:22] rajendra: @simonstewart just fyi.
+    [2020-06-09 09:43:57] simonstewart: It’s a good start
+      + :+1: rajendra
+[2020-06-09 08:34:37] rajendra: >  And as of now, I can store `nodeId` and `nodeUri` .
+  | Continuing development with these for now.
+[2020-06-09 08:35:35] AutomatedTester: @Dharin did logging work in alpha 5 or alpha 4?
+[2020-06-09 08:41:57] Dharin: Not in alpha 5 - i see from the code we have NullLogger which does nothing
+[2020-06-09 08:42:05] Dharin: I think it needs to added
+[2020-06-09 08:49:24] AutomatedTester: ok, I see what @simonstewart 's comment meant yesterday
+[2020-06-09 08:49:33] AutomatedTester: https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/grid/log/LoggingFlags.java needs hooking up java/server/src/org/openqa/selenium/grid/log/LoggingFlags.java
+[2020-06-09 09:14:49] simonstewart: @AutomatedTester so long as that file is on the classpath, it’s already hooked up
+[2020-06-09 09:15:17] AutomatedTester: yea, I assumed that IJ not finding usages meant it wasnt used
+[2020-06-09 09:15:28] AutomatedTester: then noticed its doing reflective magic
+[2020-06-09 09:15:30] simonstewart: @Dharin we just use normal JUL logging, so set the right system properties and it’ll work
+[2020-06-09 09:15:30] AutomatedTester: :D
+[2020-06-09 09:15:52] simonstewart: And by “it”, I mean “be able to tweak the verboseness level of logging” :slightly_smiling_face:
+[2020-06-09 09:16:28] Dharin: yeep trying out, however there are places where there isnt any log where I want, hence adding that on my local build
+[2020-06-09 09:16:30] simonstewart: @rajendra I tested with `./selenium --ext bazel-bin/java/server/src/org/openqa/selenium/grid/sessionmap/jdbc/libjdbc.jar sessions -h` and the JDBC stuff is seen
+    [2020-06-09 09:23:35] rajendra: Ow. Cool Cool. Yes, that works. Thanks for clarification.
+[2020-06-09 09:16:38] simonstewart: That’s how we expect to use it
+  + :+1: rajendra
+[2020-06-09 09:16:53] simonstewart: @Dharin if there aren’t log statements, feel free to add them
+[2020-06-09 09:17:24] Dharin: sure, also the feature of streaming it to file, which we had in sel3 ‘-log’ flag, we need to add that right?
+[2020-06-09 09:17:29] Dharin: as a command parameter
+[2020-06-09 09:17:56] Dharin: JUL can be configured I guess, dont have much exp with it, can check that out
+[2020-06-09 09:18:03] simonstewart: Modify `LogFlags` to help make that happen
+[2020-06-09 09:18:17] Dharin: Gotchya
+[2020-06-09 09:18:18] simonstewart: We use normal `java.util.logging` since it’s baked into the JRE
+[2020-06-09 09:18:29] Dharin: yep
+[2020-06-09 09:18:37] simonstewart: And so we don’t clash with the million and one logging frameworks that people use
+[2020-06-09 09:19:36] Dharin: right got it. Thanks, will check this out
+    [2020-06-09 09:46:30] AutomatedTester: do you still want the `--log` item back?
+    [2020-06-09 09:47:59] Dharin: yeah, i think its still missing in terms of streaming a log to the file. I havent still checked this. Will check and raise a PR if needed
+    [2020-06-09 09:48:45] AutomatedTester: I think I see how the code works so can add it quickly :)
+    [2020-06-09 09:49:28] Dharin: yeep, will catchup with you today :slightly_smiling_face:
+    [2020-06-09 12:56:46] AutomatedTester: just pushed `--log` argument to master
+    [2020-06-09 12:57:42] Dharin: :tada:  awesome thanks
+[2020-06-09 09:21:14] AutomatedTester: @simonstewart I can't see anything reading the LoggingFlags
+[2020-06-09 09:21:34] AutomatedTester: I can see how the other flags are used but logging doesnt appear to work that way
+[2020-06-09 09:23:48] AutomatedTester: and then I find it
+[2020-06-09 09:24:31] simonstewart: Well, let’s ask bazel
+[2020-06-09 09:24:58] simonstewart: What we need to do is find out whether there’s any path of dependencies from `grid` to `//java/server/src/org/openqa/selenium/grid/log:log`
+[2020-06-09 09:25:10] simonstewart: Where `grid` should be `//:grid`
+[2020-06-09 09:26:13] simonstewart: `bazel query 'somepath(//:grid, //java/server/src/org/openqa/selenium/grid/log:log)'`
+[2020-06-09 09:26:35] simonstewart: Which on my working copy gives:
+  | ```//:grid
+  | //java/server/src/org/openqa/selenium/grid:executable-grid
+  | //java/server/src/org/openqa/selenium/grid:selenium_server_deploy.jar
+  | //java/server/src/org/openqa/selenium/grid:selenium_server
+  | //java/server/src/org/openqa/selenium/grid:grid
+  | //java/server/src/org/openqa/selenium/grid:generated-grid-lib
+  | //java/server/src/org/openqa/selenium/grid:base-command
+  | //java/server/src/org/openqa/selenium/grid/log:log```
+[2020-06-09 09:27:21] simonstewart: So the logging flags are definitely in the right package
+[2020-06-09 09:27:39] simonstewart: They’re also compiled with a dep on `"//java:auto-service"`
+[2020-06-09 09:27:47] simonstewart: Which means that the service file should be generated too
+[2020-06-09 09:28:32] simonstewart: I have, of course, currently utterly smashed my working copy, so it doesn’t compile
+[2020-06-09 09:28:33] simonstewart: *sigh*
+[2020-06-09 09:28:42] AutomatedTester: :)
+[2020-06-09 11:00:47] simonstewart: DAMN IT!
+[2020-06-09 11:01:12] simonstewart: `javac` is smart enough to know that an anonymous inner-class can’t possibly be a `RemoteWebDriver`
+[2020-06-09 11:01:32] simonstewart: And that’s because it doesn’t know that with the mixin implementation I have that assumption, while sensible, is actually wrong
+[2020-06-09 11:01:38] simonstewart: Now I need to get clever
+[2020-06-09 11:01:43] simonstewart: Furrfu
+[2020-06-09 12:10:48] rajendra: Added a addNode and RemoveNode implementation for RedisBacked Distributor.
+[2020-06-09 12:25:11] simonstewart: Got the `Augmenter` cleaned up. It now works as intended
+  + :tada: rajendra
+[2020-06-09 12:33:49] rajendra: Now with add/remove logic in place, @simonstewart I wanted to sort of understand how should I go about implementing `newSession` , `DistributorStatus getStatus()` and `refresh(NodeStatus status)` :thinking_face:
+    [2020-06-10 07:52:20] rajendra: @simonstewart any ideas here? :sweat_smile:
+    [2020-06-10 07:58:14] simonstewart: I’m hacking up an idealised Distributor as we discussed yesterday
+    [2020-06-10 07:58:28] simonstewart: Paid work today, but I’ll get the skeleton in a gist
+    [2020-06-10 07:58:56] rajendra: Cool Cool.
+    [2020-06-10 07:59:06] rajendra: THanks much Simon :raised_hands:
+    [2020-06-10 07:59:28] rajendra: lmk
+[2020-06-09 12:34:29] rajendra: Add and Remove do what they are doing, adds nodeid and nodeuri in redis, deletes on remove call.
+[2020-06-09 12:58:59] AutomatedTester: ok... that's enough looking at Java code for a while...
+[2020-06-09 13:38:41] AutomatedTester: @mmerrell is https://github.com/SeleniumHQ/selenium/issues/2070 your "drain" feature? #2070 Feature Request - Node : Prepare to shutdown / Accept no more sessions
+[2020-06-09 13:39:10] diemol: yes
+[2020-06-09 13:47:04] mmerrell: yes
+[2020-06-09 14:57:09] AutomatedTester: why do we have noFocus stuff in firefox profile?
+[2020-06-09 14:58:03] AutomatedTester: oh... its the old FirefoxDriver stuff
+[2020-06-09 14:59:20] AutomatedTester: oh my... I found a rabbit hole
+  + :cry: Saksham Gupta
+[2020-06-09 15:02:50] simonstewart: The current firefox also suffers from the focus problem
+[2020-06-09 15:04:25] AutomatedTester: so... there is a `loadNoFocusLib` in `FirefoxProfile`... where does this get created...
+[2020-06-09 15:05:24] AutomatedTester: oh... its here https://github.com/SeleniumHQ/selenium/blob/master/java/client/src/org/openqa/selenium/firefox/FirefoxProfile.java#L48 java/client/src/org/openqa/selenium/firefox/FirefoxProfile.java:48
+[2020-06-09 15:06:12] AutomatedTester: and what uses it? https://github.com/SeleniumHQ/selenium/blob/master/java/client/src/org/openqa/selenium/firefox/xpi/XpiDriverService.java#L136-L138 java/client/src/org/openqa/selenium/firefox/xpi/XpiDriverService.java:136-138
+[2020-06-09 15:06:20] AutomatedTester: cool cool cool cool
+[2020-06-09 15:06:42] AutomatedTester: except `loadNoFocusLib` is hardcoded as false as far as I can see
+[2020-06-09 15:18:46] AutomatedTester: oh I see you can set it and it's for the old XPIDriver
+[2020-06-09 15:20:25] simonstewart: I’d be careful with that old code….
+[2020-06-09 15:29:39] AutomatedTester: that's why I said "oh my... a rabbit hole"
+[2020-06-09 15:31:13] simonstewart: Unless there’s a good reason to go there, there are better oceans to boil
+[2020-06-09 15:31:28] AutomatedTester: I closed the IDE and went to wash my eyes
+[2020-06-09 15:32:14] AutomatedTester: tomorrow I am currently meetingless and will try add cdp to python
+[2020-06-09 15:32:43] simonstewart: That’s a good thing to hack on
+[2020-06-09 15:32:46] AutomatedTester: I might try later but my brain is currently mush
+[2020-06-09 16:29:21] Dharin: Hey everyone, quick question, we have changed the selenium server from jetty to netty right?
+[2020-06-09 16:29:30] Dharin: in selenium alpha 5 onwards
+[2020-06-09 16:38:14] simonstewart: Yeah. We’re netty-based
+[2020-06-09 17:05:15] Dharin: cool, thank you. the root call is now giving 404 :sweat_smile:

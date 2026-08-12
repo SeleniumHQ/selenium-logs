@@ -1,0 +1,39 @@
+[2023-09-27 08:36:25] AutomatedTester: @simonstewart since you're probably on it already, does bazel and everything work with MacOS Sonoma?
+[2023-09-27 09:51:44] simonstewart: It does for me
+[2023-09-27 09:51:52] simonstewart: I’ve been running the alphas and betas for a while now
+[2023-09-27 10:05:44] AutomatedTester: Cool
+[2023-09-27 10:07:02] simonstewart: The `rules_dotnet` update PR is ready for review: https://github.com/SeleniumHQ/selenium/pull/12784 #12784 [bazel] Update `rules_dotnet` to the latest version
+[2023-09-27 10:07:38] simonstewart: I’ve now run out of time to work on this until 9th October at the earliest (unless I can somehow magic up an evening), but I think we’re at feature parity with the existing rules
+[2023-09-27 10:09:04] simonstewart: Things that work:
+  | • Pinned browser tests for support and common directories work, and can run on EngFlow
+  | • We can build the regular and strong-named versions of each of `webdriver` and `support`
+  | • The RBE CI build will now also run the .Net tests too, and make sure we can build the release artifacts
+[2023-09-27 10:10:22] simonstewart: There’s some clean up work to do, because there are unused `.bzl` files left over from the previous incarnation of these rules, and I should document how to add and amend .Net dependencies (it’s not hard: run `./dotnet/update-deps.sh` and if you’ve got `paket` available, everything should Just Work)
+[2023-09-27 10:10:53] simonstewart: Thanks to @jimevans, @Daníel P. Purkhús, and @Nikolay Borisenko for helping me get this as far as it has gone :slightly_smiling_face:
+    [2023-09-27 10:12:23] Daníel P. Purkhús: Awesome, I'll take a look at your patches when I have time and see if we could upstream them.
+    [2023-09-27 10:12:56] simonstewart: Thank you
+    [2023-09-27 10:13:13] simonstewart: I suspect that some of them are selenium-specific (particularly the packing bits)
+[2023-09-27 10:13:48] simonstewart: The other thing that I need to do is to write a rule to push the `nupkg` files to wherever they need to go, but I understand that could be a manual process for a while if necessary
+[2023-09-27 10:14:30] simonstewart: Also, the `nupkg` files are not bit-for-bit reproducible, although they are hermetic, but I think we can live with that
+[2023-09-27 15:00:11] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2023-09-27 16:43:34] simonstewart: BTW, once the `rules_dotnet` update lands, we can drop the existing .Net CI workflow, as it’s duplicated by the RBE now
+[2023-09-27 16:43:54] simonstewart: That might speed up our CI runs a bit by making a worker available a little more frequently
+[2023-09-27 16:47:41] p0deje: @simonstewart Don’t we still want to run some .NET tests on Windows?
+[2023-09-27 17:05:47] simonstewart: The GHA workflow for .Net doesn’t seem to run on Windows….
+[2023-09-27 17:09:30] p0deje: @simonstewart It does https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/ci-dotnet.yml#L40 ci-dotnet.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/ci-dotnet.yml )
+[2023-09-27 17:21:04] simonstewart: I missed that bit :slightly_smiling_face:
+[2023-09-27 17:21:20] simonstewart: We can, at least, can reduce the amount of work we do there
+[2023-09-27 19:11:40] Nikolay Borisenko: I figured it out. Nuget tool thinks he is running under Windows, but it actually false. Then nuget tries to find out some global paths of environments, which are obviously missing in bazel+cgwin.
+  | To fix it we need to set up the following env vars:
+  | • APPDATA
+  | • PROGRAMFILES
+  | I did it like (just dummy):
+  | ```"export APPDATA=/c/users/nikol/_bazel_nikol/ezqrbtve/execroot/selenium && " + \
+  | "export PROGRAMFILES=/c/users/nikol/_bazel_nikol/ezqrbtve/execroot/selenium && " + \```
+  | and now nuget is happy.
+  | 
+  | ```Successfully created package 'C:\users\nikol\_bazel_nikol\ezqrbtve\execroot\selenium\webdriver-working-dir\bin\Release\Selenium.WebDriver.4.13.1.nupkg'```
+[2023-09-27 19:13:48] Nikolay Borisenko: Simon, may I ask you to include this workaround in your PR? I hope you will do. Thank you in advance.
+[2023-09-27 19:14:52] Nikolay Borisenko: oops, wrong chat, neverminded
+[2023-09-27 19:27:03] mmerrell: [file: file]
+  + :rolling_on_the_floor_laughing: titusfortner, dude-x, simonstewart, Oscar Devora, Puja Jagani, harsha509, Velo

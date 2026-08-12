@@ -1,0 +1,23 @@
+[2026-05-27 23:11:59] Tasos Papaioannou: Once we upgraded our dynamic grid from v4.43.0 to v4.44.0, both the browser container and the standalone video recorder container for a session are running ffmpeg. It looks like https://github.com/SeleniumHQ/docker-selenium/pull/3131 caused this. If I pin the browser container to the older version in config.toml, then only the recorder container tries to create the video file, as expected. What's the proper fix for this? Is there a way to disable/override the setting of `SE_VIDEO_FILE_NAME="auto"` for the browser containers in a dynamic grid?
+    [2026-05-27 23:16:44] Tasos Papaioannou: Example ps output showing both types of containers creating video files during a session:
+      | ```# browser
+      | 
+      | root       58606       1  0 70729  2340   4 16:01 ?        00:00:00 /usr/bin/conmon [...] -n browser-chrome-1779912103789-09589650 [...]
+      | 1200       58618   58606  0  1868  3928  36 16:01 ?        00:00:00 bash /opt/bin/entry_point.sh
+      | 1200       58633   58618  0  9775 27744  25 16:01 ?        00:00:00 /home/seluser/venv/bin/python3 /home/seluser/venv/bin/supervisord --configuration /etc/supervisord.conf
+      | 1200       58643   58633  0 86582 35608  44 16:01 ?        00:00:00 python3 /opt/bin/video_recorder.py
+      | 1200       59917   58643 39 243620 110644 67 16:01 ?       00:00:23 ffmpeg -hide_banner -loglevel warning -threads 1 -thread_queue_size 512 -probesize 32M -analyzeduration 0 -y -f x11grab -video_size 1920x1080 -r 15 -i localhost:99.0 -codec:v libx264 -preset ultrafast -tune zerolatency -crf 28 -maxrate 1000k -bufsize 2000k -pix_fmt yuv420p -movflags frag_keyframe+empty_moov+default_base_moof /videos/9dcf6077b210526ac880b795741f6c93.mp4
+      | 
+      | # recorder
+      | 
+      | root       60454       1  0 70729  2340  71 16:01 ?        00:00:00 /usr/bin/conmon [...] -n recorder-chrome-1779912107824-21447003 [...]
+      | 1200       60465   60454  0  1081  3524  57 16:01 ?        00:00:00 bash /opt/bin/entry_point.sh
+      | 1200       60484   60465  0  8857 27344  54 16:01 ?        00:00:00 /home/seluser/venv/bin/python3 /home/seluser/venv/bin/supervisord --configuration /etc/supervisord.conf
+      | 1200       60490   60484  0  4207 11256  12 16:01 ?        00:00:00 python3 /opt/bin/video_recorder.py
+      | 1200       60492   60490  0  1210  3788  70 16:01 ?        00:00:00 bash /opt/bin/video.sh
+      | 1200       60503   60492 50 243425 109504 61 16:01 ?       00:00:28 ffmpeg -hide_banner -loglevel warning -threads 1 -thread_queue_size 512 -probesize 32M -analyzeduration 0 -y -f x11grab -video_size 1920x1080 -r 15 -i 10.89.0.34:99.0 -codec:v libx264 -preset ultrafast -tune zerolatency -crf 28 -maxrate 1000k -bufsize 2000k -pix_fmt yuv420p -movflags frag_keyframe+empty_moov+default_base_moof /videos/video.mp4```
+    [2026-05-28 02:11:09] VietND96: SE_VIDEO_FILE_NAME can pass from dynamic container env var to video container spin up
+    [2026-05-28 02:12:24] VietND96: Config.toml also has option to disable video container spin up, and use the ffmpeg in standalone only
+    [2026-05-28 11:24:51] Tasos Papaioannou: So, is that the solution, to stop using video containers in dynamic grid? We were using the default `video.mp4` naming with separate video containers for a long time up until this issue.
+    [2026-05-28 11:26:18] Tasos Papaioannou: Can I set `SE_VIDEO_FILE_NAME` in the config.toml? I tried to set it in the node's quadlet file but that didn't work.
+    [2026-07-23 12:10:25] Tasos Papaioannou: Hi @VietND96 - following up on this, I'm trying to use the new `SE_VIDEO_SESSION_SUBFOLDER` variable with in-browser video recording, but running into new issues: github.com/SeleniumHQ/docker-selenium/issues/3153#… (https://github.com/SeleniumHQ/docker-selenium/issues/3153#issuecomment-5004124256) Should I put this in a new GH issue?

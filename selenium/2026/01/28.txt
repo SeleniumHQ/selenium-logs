@@ -1,0 +1,44 @@
+[2026-01-28 07:51:22] Andrei Solntsev: Seems I found a deadlock in Selenium Grid :)
+  | 
+  | https://github.com/SeleniumHQ/selenium/issues/17018 (https://github.com/SeleniumHQ/selenium/issues/17018)
+    [2026-01-29 11:27:11] VietND96: Hi Andrei, can it always be reproduced?
+    [2026-01-29 11:37:24] Andrei Solntsev: The thread dump shows that it's possible to reproduce.
+    [2026-01-29 11:37:54] Andrei Solntsev: But how easy it is - it don't know yet... I didn't try to reproduce it stably.
+[2026-01-28 10:11:47] Karol Więckowiak: Hey everyone. I'm a developer at some company, and we use your solutions there. Is there a specific workflow for asking questions that I couldn't find answers to in the documentation, or can I just ask here in the general channel?
+[2026-01-28 10:12:55] simonstewart: You can just ask questions here
+  + :thankyou: Karol Więckowiak
+[2026-01-28 10:37:41] Karol Więckowiak: I have two questions about Selenium Grid architecture:
+  | 1. Hub/Node Version Compatibility
+  | Are selenium/standalone-chrome and selenium/standalone-firefox versions strictly tied to specific Hub versions?
+  | We recently ran into an issue where we updated our nodes to:
+  |   `selenium/node-chrome:143.0-chromedriver-143.0-grid-4.39.0-20251212`
+  | while our Hubs were still running versions 4.34 and 4.36, and our entire infrastructure broke down.
+  | Should we ensure that the Grid version in the node tag (grid-4.39.0) matches the Hub version exactly?
+  | 
+  | 2. High Availability Architecture in Kubernetes
+  | Our current setup:
+  | • 3 Selenium Hubs (Hub-and-Node model)
+  | • ~150 Chrome nodes per Hub
+  | • Migrating to Kubernetes with Karpenter
+  | • Karpenter can evict pods during the day, causing Grid restarts
+  | 
+  | Our company's standard is to run 2+ pod replicas per service with a load balancer for HA. Our nodes are already configured this way in Kubernetes with KEDA autoscaling and working well. However, the Hub is a single pod, which becomes a single point of failure.
+  | 
+  | • I saw there's an open feature request for multi-pod Hub support  (https://github.com/SeleniumHQ/docker-selenium/issues/1849)- any updates on that?
+  | • What's the recommended architecture in Kubernetes to minimize downtime?
+  | • Would the distributed architecture (separate Router, Distributor, Session Map components) be better for scaling to multiple Hub pods?
+  | • Is it possible to use an external session store (Redis) with the Hub-and-Node model to preserve sessions during Hub restarts?
+  | 
+  | My idea:
+  | When Karpenter evicts the Hub pod:
+  | 1. Put the Hub into DRAIN mode via preStop hook
+  | 2. Kubernetes starts a new Hub pod (maxSurge: 1)
+  | 3. Load balancer switches traffic to the new Hub
+  | How do I quickly re-register the browser nodes to the new Hub?
+  | Any guidance on achieving High Availability for Selenium Grid (Hub + Node model) in Kubernetes with Karpenter would be greatly appreciated!
+  | Thanks!
+    [2026-01-29 14:58:22] VietND96: Hub is a complex stateful component. There is no implementation yet for stateful data is able to be stored in external data storage to make the component can run with multiple replicas or adapt K8s rollout update
+    [2026-01-29 14:59:19] VietND96: In full distributed mode, Router is a component can run with multiple replicas
+    [2026-01-29 15:06:01] VietND96: Due to Hub is a stateful component. So in deployment model with 3 Hubs (each Hub with 150 Nodes). For example, Hub 1 gets down
+      | Based on health checks implemented (or liveness probe), new request session can route to another Hub orchestration, but on-going sessions on Hub 1 will fail (since current sessions, nodes registered to Hub 1 could not allocate or attach to another Hub to recover or keep alive).
+    [2026-02-09 13:05:41] Giuseppe Donati: Hello, I follow up on this to ask something: what is a “healthy” limit of nodes per hub? I see 150, so that should be manageable?

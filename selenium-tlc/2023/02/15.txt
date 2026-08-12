@@ -1,0 +1,102 @@
+[2023-02-15 02:59:37] -> Krishnan replied in thread started 2023-02-14 16:50:50 (see 2023/02/14.txt)
+[2023-02-15 03:51:14] MichaelMintz: There was a nice shout-out to Selenium in Microsoft's GitHub ReadMe Project - https://github.com/readme/guides/improve-productivity-automation?mc_cid=a4f2471506&mc_eid=c03881a288
+  | > Website automation
+  | > If there isn’t an API available, there are still options for automation. Selenium (https://github.com/SeleniumHQ/selenium) allows you to automate any task where you access a website. For example, you could automate the task of reordering products when inventory gets low in your stock inventory system. You could also use Selenium to load Google Maps and calculate the distance between two locations and how long it would take to get there.
+  | > Selenium provides many options for automation where it would otherwise not be possible. Anywhere you can load a website, click some buttons, or enter some text, Selenium can help.
+[2023-02-15 05:02:44] -> Puja Jagani replied in thread started 2023-02-09 14:06:30 (see 2023/02/09.txt)
+[2023-02-15 06:04:10] diemol: Nice, might be worth tweeting about it
+[2023-02-15 06:05:36] diemol: Also, meeting minutes from the TLC meeting held almost two weeks ago https://www.selenium.dev/meetings/2023/tlc-02-02/ TLC Meeting - February 2, 2023
+[2023-02-15 08:20:33] diemol: I will be checking the CI failures to see if something blocks the release
+[2023-02-15 14:13:53] diemol: Many jobs failing, most of them Firefox :confused:
+    [2023-02-15 14:19:43] Puja Jagani: Most of them are DevTools related, right?
+    [2023-02-15 14:34:34] diemol: The ones in Ruby yes, and seems Java too
+    [2023-02-15 14:44:48] titusfortner: Have the tests been passing before we've been merging the new BiDi tests, or are these older tests that have started failing?
+    [2023-02-15 14:45:33] Puja Jagani: These are older ones as far as I understand
+    [2023-02-15 14:46:26] titusfortner: hmm, did Firefox change away from v85?
+    [2023-02-15 14:49:34] titusfortner: doesn't look like things started failing with new browser version, though...
+    [2023-02-15 14:52:36] titusfortner: things changed between run 302 & 304
+    [2023-02-15 14:55:19] titusfortner: hmm, we don't record the browser version in logs :confused:
+    [2023-02-15 14:56:19] titusfortner: at least in Ruby
+    [2023-02-15 14:57:08] titusfortner: but no new releases of Firefox on 2/9
+    [2023-02-15 14:57:34] titusfortner: except that might coincide with new geckodriver
+    [2023-02-15 14:57:42] titusfortner: https://github.com/mozilla/geckodriver/releases
+    [2023-02-15 15:01:22] diemol: Makes sense.
+[2023-02-15 14:43:33] -> titusfortner replied in thread started 2023-02-14 16:50:50 (see 2023/02/14.txt)
+[2023-02-15 15:14:08] titusfortner: @diemol with the change in atoms, we'll want to rerun those for next IE Driver release as well
+  + :+1: diemol
+    [2023-02-15 16:22:58] diemol: How do you do this?
+    [2023-02-15 16:26:37] titusfortner: It's in the release docs I think
+[2023-02-15 15:16:07] titusfortner: @simonstewart if and when you're around and have time, can you help us figure out the circular dependency in Bazel in this PR? https://github.com/SeleniumHQ/selenium/pull/11491 #11491 [java] implement DriverFinder completely independent of Service classes
+    [2023-02-16 16:04:39] simonstewart: Missed this. I can have a look.
+      + :heart: titusfortner
+    [2023-02-17 11:24:17] simonstewart: I can see why introducing a cycle between the maven `org.seleniumhq.selenium:selenium-remote-driver` and `org.seleniumhq.selenium:selenium-manager` might make this a challenge to compile
+    [2023-02-17 11:26:41] simonstewart: ```diff --git a/java/src/org/openqa/selenium/manager/SeleniumManager.java b/java/src/org/openqa/selenium/manager/SeleniumManager.java
+      | index 1f3ab8b033..c247573fb8 100644
+      | --- a/java/src/org/openqa/selenium/manager/SeleniumManager.java
+      | +++ b/java/src/org/openqa/selenium/manager/SeleniumManager.java
+      | @@ -22,7 +22,6 @@
+      |  import org.openqa.selenium.Capabilities;
+      |  import org.openqa.selenium.Platform;
+      |  import org.openqa.selenium.WebDriverException;
+      | -import org.openqa.selenium.remote.service.DriverServiceInfo;
+      |  
+      |  import java.io.File;
+      |  import java.io.IOException;
+      | @@ -166,12 +165,12 @@ public String getDriverPath(Capabilities options) {
+      |          return runCommand(commandList.toArray(new String[0]));
+      |      }
+      |  
+      | -    public String getDriverPath(DriverServiceInfo service) {
+      | +    public String getDriverPath(String driverName) {
+      |        File binaryFile = getBinary();
+      |        if(binaryFile == null) {
+      |          return null;
+      |        }
+      | -      ImmutableList<String> commandList = ImmutableList.of(binaryFile.getAbsolutePath(), "--driver", service.getDriverName());
+      | +      ImmutableList<String> commandList = ImmutableList.of(binaryFile.getAbsolutePath(), "--driver", driverName);
+      |        return runCommand(commandList.toArray(new String[0]));
+      |      }
+      |  }
+      | diff --git a/java/src/org/openqa/selenium/remote/service/DriverFinder.java b/java/src/org/openqa/selenium/remote/service/DriverFinder.java
+      | index 318f70872e..169ccb6814 100644
+      | --- a/java/src/org/openqa/selenium/remote/service/DriverFinder.java
+      | +++ b/java/src/org/openqa/selenium/remote/service/DriverFinder.java
+      | @@ -27,7 +27,7 @@ public static String getPath(DriverServiceInfo serviceInfo, Capabilities options
+      |      if (exePath == null) {
+      |        try {
+      |          if (options == null) {
+      | -          exePath = SeleniumManager.getInstance().getDriverPath(serviceInfo);
+      | +          exePath = SeleniumManager.getInstance().getDriverPath(serviceInfo.getDriverName());
+      |          } else {
+      |            exePath = SeleniumManager.getInstance().getDriverPath(options);
+      |          }```
+    [2023-02-17 11:27:17] simonstewart: `SeleniumManager` being a dep of `remote` means that it can’t rely on anything in that package.
+    [2023-02-17 11:27:30] simonstewart: Inverting the relationship likely isn’t what you want to do
+    [2023-02-17 11:27:46] simonstewart: So we just break the cycle by passing in the information you need as a primitive type
+    [2023-02-17 11:51:04] simonstewart: When working on the java code, I always like to keep in mind the graph of dependencies between the Maven coordinates
+    [2023-02-17 14:42:25] titusfortner: I don't know what you mean by passing it as a primitive.
+    [2023-02-17 15:30:29] simonstewart: I passed in a `String`, rather than a more complicated type
+    [2023-02-17 15:42:28] titusfortner: So... We're saying we can't pass in an Options class instance to the Selenium Manager since that makes DriverFinder rely on SeleniumManager which then relies on Remote for browser Options classes?
+    [2023-02-17 15:43:06] titusfortner: Essentially we need to figure out the right command line to send to the binary before we call the SeleniumManager class, not after?
+    [2023-02-17 16:55:10] simonstewart: You need to be a little more picky about what you send, yes
+    [2023-02-17 16:55:52] simonstewart: Selenium Manager is in one of the foundational jars, and it can’t rely on stuff from `remote`, because `remote` depends on SM
+    [2023-02-17 16:56:23] titusfortner: Right, if Remote calls SM, SM can't then use code from Remote
+    [2023-02-17 16:56:29] simonstewart: Exactly
+    [2023-02-17 16:56:44] titusfortner: sigh
+    [2023-02-17 16:56:52] titusfortner: It's so easy in Ruby :stuck_out_tongue_winking_eye:
+    [2023-02-17 16:57:31] simonstewart: If we mashed everything into a single jar in Java it’d be easy too, but then the code would be rife with circular dependencies and build time would be shit
+    [2023-02-17 16:57:42] titusfortner: right
+    [2023-02-17 16:57:57] simonstewart: And circular deps are normally a sign that there’s something missing in a design
+    [2023-02-17 17:05:21] titusfortner: Hmm, ok, it actually looks not that hard to move the options/service parsing from SeleniumManager here - https://github.com/SeleniumHQ/selenium/pull/11491/files#diff-bc018f8fe13b0ca29c19df281b697583c7ab6ff28e052677871ad22c300464d2R162-R164
+      | to the Driver Finder here -
+      | https://github.com/SeleniumHQ/selenium/pull/11491/files#diff-c9e7b1e932fcdfafa7fd1c615d09d8b411f2eabdff0fd1410c397b9aa5ed88f7R29-R33
+      | DriverFinder can pass in the String array of commands to Selenium Manager which just needs to append it to the run command
+    [2023-02-17 17:15:32] simonstewart: I’ve not looked at the build files in your PR, but the diff I pasted above will compile `//java/src/...` cleanly
+    [2023-02-17 17:19:02] titusfortner: Oh! I somehow missed that diff on my phone and it was hidden in previous replies when I got back to my computer
+    [2023-02-17 17:19:04] titusfortner: weird slack
+    [2023-02-17 17:20:05] titusfortner: Interesting, so I *can use Options classes in Selenium Manager, just not that interface I created
+    [2023-02-17 17:20:46] titusfortner: because I shoved that down in service under remote
+    [2023-02-17 17:20:50] titusfortner: this makes more sense
+    [2023-02-17 17:21:15] titusfortner: ok, thanks for the code fix, sorry I missed seeing it;
+[2023-02-15 15:16:40] titusfortner: I think 3 of us have tried without success at this point. :smile:
+[2023-02-15 16:00:10] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!

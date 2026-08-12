@@ -1,0 +1,135 @@
+[2021-10-15 13:53:48] * AutomatedTester mutters
+[2021-10-15 13:54:37] AutomatedTester: bazel, imho rightly, doesn't care about linux distros
+[2021-10-15 13:54:53] simonstewart: What’s it done this time?
+[2021-10-15 13:55:13] AutomatedTester: `rules_python` doesn't know what `sdist` is
+[2021-10-15 13:55:25] AutomatedTester: it builds `whl` files instead
+[2021-10-15 13:55:34] simonstewart: And did you know that we have a `Dockerfile` in the repo that’s designed for creating an image you can use to hack on Selenium with? https://github.com/SeleniumHQ/selenium/tree/trunk/scripts/dev-image
+[2021-10-15 13:55:52] simonstewart: Ah yes. `sdist`
+[2021-10-15 13:56:01] simonstewart: I remember that coming up the other day
+[2021-10-15 13:56:02] AutomatedTester: someone recommended I use `pkg_tar` which will build an archive
+[2021-10-15 13:56:07] AutomatedTester: but the meta data...
+[2021-10-15 13:56:15] simonstewart: What metadata do you need?
+[2021-10-15 13:56:36] AutomatedTester: I am figuring that out since `setuptools` always did that for me
+[2021-10-15 13:57:18] AutomatedTester: but sdists are, afaict, are for linux distro folks and their archaic rules around source
+[2021-10-15 13:59:14] simonstewart: Doesn’t sound too awful: https://docs.python.org/3/distutils/sourcedist.html#specifying-the-files-to-distribute
+[2021-10-15 14:00:08] simonstewart: The manifest itself sounds like the tricky thing to get right
+[2021-10-15 14:00:08] Luis Correia: @AutomatedTester I'm using Fedora right now, let me know hat's neede for me to test and report back to you
+[2021-10-15 14:00:35] Luis Correia: *what's needed
+[2021-10-15 14:02:23] AutomatedTester: its making sure the following work
+  | 
+  | ```davidburns in ~/development/selenium/py/dist on trunk ● λ ls selenium-4.0.0/selenium.egg-info 
+  | dependency_links.txt  not-zip-safe  PKG-INFO  requires.txt  SOURCES.txt  top_level.txt```
+[2021-10-15 14:02:54] AutomatedTester: @Luis Correia folk can still use pypi for installing things
+[2021-10-15 14:03:11] AutomatedTester: so it's not the end of the world but... *sigh*
+[2021-10-15 14:03:18] Luis Correia: cloning selenium to my laptop right now, will build it next
+[2021-10-15 14:03:27] Luis Correia: is it doesn't die on me
+[2021-10-15 14:03:51] AutomatedTester: I broke the python build by including a file by accident
+[2021-10-15 14:04:02] AutomatedTester: so I am working to fail forward rather than revert
+[2021-10-15 14:04:57] MichaelMintz: @AutomatedTester Does that mean a selenium 4.0.1 is coming for Python soon?
+[2021-10-15 14:05:01] simonstewart: Rolling back history on `trunk` is a no-no
+[2021-10-15 14:05:28] AutomatedTester: I mean I could fail forward by removing the "extra" code
+[2021-10-15 14:05:40] AutomatedTester: @MichaelMintz maybe... I have a lot going on
+[2021-10-15 14:07:14] AutomatedTester: and since sdist is, unless people can show me otherwise, is only for linux distros. people using pypi will be fine
+[2021-10-15 14:07:21] MichaelMintz: Having it work in Linux is kinda important...
+[2021-10-15 14:07:35] AutomatedTester: it works on Linux
+[2021-10-15 14:07:45] AutomatedTester: it's not being able to be shipped by the linux distro
+[2021-10-15 14:07:59] AutomatedTester: pypi is fine
+[2021-10-15 14:08:05] AutomatedTester: pip install will work
+[2021-10-15 14:08:36] MichaelMintz: You said the Python build is broken? I'm happy to wait for a 4.0.1 before upgrading SeleniumBase if it's relatively soon.
+[2021-10-15 14:08:47] AutomatedTester: in trunk
+[2021-10-15 14:08:57] AutomatedTester: do you ship from trunk? that's brave
+[2021-10-15 14:09:06] MichaelMintz: :slightly_smiling_face:
+[2021-10-15 14:09:13] simonstewart: The 4.0.0 release is good
+[2021-10-15 14:09:41] simonstewart: The released python artifacts don’t include an `sdist`, but that only matters if you’re a linux distro, since `pip` will happily use the wheel
+[2021-10-15 14:09:48] simonstewart: No need to wait
+[2021-10-15 14:10:14] MichaelMintz: OK, sounds good. I'm shipping SeleniumBase 2.0.0 later today then.
+[2021-10-15 14:10:24] simonstewart: That’s good to hear :slightly_smiling_face:
+  + :white_check_mark: MichaelMintz
+[2021-10-15 14:13:00] AutomatedTester: @simonstewart thoughts on a top level `version.bzl` and then each of the language bindings derive off that?
+[2021-10-15 14:14:19] simonstewart: Probably not worth it if we want to be able to release independent versions
+[2021-10-15 14:14:54] simonstewart: What I might do, though, is move some logic from the `Rakefile` into scripts that we can `bazel run`
+[2021-10-15 14:15:04] simonstewart: Which will reduce the duplication
+[2021-10-15 14:15:14] AutomatedTester: ok fair
+[2021-10-15 14:16:02] simonstewart: We should also automate uploading the artifacts to GitHub
+[2021-10-15 14:17:50] AutomatedTester: totes
+[2021-10-15 14:27:19] MichaelMintz: ```INFO: pip is looking at multiple versions of seleniumbase to determine which version is compatible with other requirements. This could take a while.
+  | ERROR: Cannot install msedge-selenium-tools==3.141.3 and seleniumbase==1.67.0 because these package versions have conflicting dependencies.
+  | 
+  | The conflict is caused by:
+  |     seleniumbase 1.67.0 depends on selenium==4.0.0
+  |     msedge-selenium-tools 3.141.3 depends on selenium==3.141
+  | 
+  | To fix this you could try to:
+  | 1. loosen the range of package versions you've specified
+  | 2. remove package versions to allow pip attempt to solve the dependency conflict
+  | 
+  | ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/user_guide/#fixing-conflicting-dependencies```
+  | This happens when I try switching SeleniumBase to Selenium 4.0.0 - Won't let me upgrade directly if ``msedge-selenium-tools`` is already installed.
+[2021-10-15 14:27:51] AutomatedTester: No idea what `msedge-selenium-tools`
+[2021-10-15 14:28:16] MichaelMintz: It's what lets you run on Edge on Selenium3
+[2021-10-15 14:28:57] simonstewart: I thought we’d discussed you yanking `msedge-selenium-tools` from your requirements
+[2021-10-15 14:29:09] simonstewart: If you do that, life gets better
+[2021-10-15 14:29:14] MichaelMintz: ah, right, let me fix that
+[2021-10-15 14:29:22] MichaelMintz: almost forgot...
+[2021-10-15 14:29:46] simonstewart: You even tweeted about it :slightly_smiling_face:
+[2021-10-15 14:30:00] AutomatedTester: Se3 is the past man...
+[2021-10-15 14:30:33] MichaelMintz: It's better now:
+  | ```ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+  | msedge-selenium-tools 3.141.3 requires selenium==3.141, but you have selenium 4.0.0 which is incompatible.
+  | Successfully installed pyOpenSSL-21.0.0 selenium-4.0.0 seleniumbase-1.67.0 trio-0.19.0 trio-websocket-0.9.2```
+[2021-10-15 14:30:55] MichaelMintz: If I remove it, the install works successfully, but it shows the message if it was already there.
+[2021-10-15 14:30:56] simonstewart: Progress!
+[2021-10-15 14:30:59] MichaelMintz: Yes!
+[2021-10-15 14:31:43] MichaelMintz: So I can make the install work, it'll just print a bit extra that hopefully won't scare anybody.
+[2021-10-15 14:32:33] MichaelMintz: When people see the
+  | ```This behaviour is the source of the following dependency conflicts.
+  | msedge-selenium-tools 3.141.3 requires selenium==3.141, but you have selenium 4.0.0 which is incompatible.```
+  | they'll just need to uninstall `msedge-selenium-tools` manually.
+[2021-10-15 14:32:41] simonstewart: Right.
+[2021-10-15 14:32:58] simonstewart: You can document it in your install instructions if you’re really worried about it
+[2021-10-15 14:33:04] simonstewart: But in 6 months time, it’ll be a no-op
+[2021-10-15 14:33:12] MichaelMintz: I'll do that. Yep, exactly.
+[2021-10-15 14:33:40] MichaelMintz: Ideally I could find a way to prevent that message or have msedge-selenium-tools uninstalled automatically...
+[2021-10-15 14:33:56] MichaelMintz: Maybe a pip expert could tell me...
+[2021-10-15 14:35:11] MichaelMintz: @AutomatedTester Are you a pip expert that may know a simple way to prevent that message or uninstall a package automatically while installing a different package?
+[2021-10-15 14:36:22] MichaelMintz: Or is anyone here close to someone at Microsoft who works on https://github.com/microsoft/edge-selenium-tools ? microsoft/edge-selenium-tools
+[2021-10-15 14:37:30] MichaelMintz: If I can reach them to put out a blank release of `msedge-selenium-tools` that does not complain on Selenium4, I can avoid the problem entirely.
+[2021-10-15 14:37:48] AutomatedTester: I don't know a way but maybe submit a PR to them to upgrade?
+[2021-10-15 14:39:09] MichaelMintz: I would, but it doesn't look like anyone there has been responding to tickets lately: https://github.com/microsoft/edge-selenium-tools/issues
+[2021-10-15 14:39:27] AutomatedTester: looking at that repo I don't understand why it exists
+[2021-10-15 14:39:42] AutomatedTester: the Edge team submitted similar patches to us for that stuff
+[2021-10-15 14:39:56] simonstewart: Because it took us ages to ship Se4?
+[2021-10-15 14:41:14] AutomatedTester: @MichaelMintz I will raise an issue asking them to archive the repo
+[2021-10-15 14:41:30] MichaelMintz: Thanks, @AutomatedTester!
+[2021-10-15 14:42:05] MichaelMintz: And if possible, have them ship one more release that doesn't complain about Selenium4
+[2021-10-15 14:42:32] MichaelMintz: Unless there's a way to tell pip to uninstall a package from a setup.py file
+[2021-10-15 14:43:06] MichaelMintz: That way I could install selenium4 while simultaneously uninstalling msedge-selenium-tools
+[2021-10-15 14:45:22] AutomatedTester: https://github.com/microsoft/edge-selenium-tools/issues/55 #55 Repo still required? (https://github.com/microsoft/edge-selenium-tools/issues/55)
+  + :white_check_mark: MichaelMintz
+[2021-10-15 14:53:07] MichaelMintz: I added a comment: https://github.com/microsoft/edge-selenium-tools/issues/55#issuecomment-944365262 Comment on #55 Repo still required? (https://github.com/microsoft/edge-selenium-tools/issues/55#issuecomment-944365262)
+[2021-10-15 15:00:50] MichaelMintz: Sunset is at 6PM US-East, today, and I said that's when SeleniumBase 2.0.0 is shipping to people. (11PM London Time)
+[2021-10-15 15:03:23] MichaelMintz: If Microsoft responds to that ticket, I might be able to improve the pip output before shipping.
+[2021-10-15 15:12:02] MichaelMintz: Also, everyone here is invited to the Release Party.
+[2021-10-15 15:14:04] simonstewart: Exciting times :slightly_smiling_face:
+  + :tada: MichaelMintz
+[2021-10-15 15:14:19] simonstewart: I may miss the party: 11pm is a little late for me to be sitting in front of a screen
+[2021-10-15 15:14:36] MichaelMintz: Understandable
+[2021-10-15 15:17:18] MichaelMintz: I may ship earlier if Microsoft responds to that ticket with a solution.
+[2021-10-15 16:07:38] AutomatedTester: Guess I am going to have to teach bazel how to do `sdist`
+[2021-10-15 16:09:52] MichaelMintz: @AutomatedTester Was that a real issue that needs a selenium 4.0.1 ?
+[2021-10-15 16:10:48] MichaelMintz: (Referring to https://github.com/SeleniumHQ/selenium/issues/9917)
+[2021-10-15 16:11:07] simonstewart: I can’t help but feel we discussed this earlier today….
+[2021-10-15 16:12:17] MichaelMintz: I'm just taking all precautions before tonight's release
+[2021-10-15 16:34:13] AutomatedTester: we are not doing a 4.0.1 about this
+[2021-10-15 16:34:42] AutomatedTester: and if I were you I would set the version to `~4.0`
+[2021-10-15 16:34:52] AutomatedTester: and then if I do a 4.0.1 it will be handled
+[2021-10-15 17:36:01] dude-x: @AutomatedTester Now that 4.0 is official what's the story about throwing Python 2.x peeps a bone
+[2021-10-15 17:38:16] @automatedtester:matrix.org: Are you still on a python2 project?
+[2021-10-15 17:39:58] @automatedtester:matrix.org: The code base is going to move towards a more async one which will make it harder and harder for python2 folks, who should upgrade, to follow along
+[2021-10-15 17:40:15] @automatedtester:matrix.org: By harder I mean impossible
+[2021-10-15 17:48:15] dude-x: No but I do know a few folks on 2.x
+[2021-10-15 17:48:45] @automatedtester:matrix.org: Python 2 was sunsetted 18 months ago
+[2021-10-15 17:49:32] @automatedtester:matrix.org: I feel for those folks, I truly do
+[2021-10-15 17:50:08] @automatedtester:matrix.org: But even all the major companies I know that used 2.4 passed it use by date have already updated
+[2021-10-15 17:52:06] @automatedtester:matrix.org: Older versions of selenium aren’t going away
+[2021-10-15 18:56:19] dude-x: But I'm ok with just drawing a line and saying that the 3.x series is the last Python 2 code.

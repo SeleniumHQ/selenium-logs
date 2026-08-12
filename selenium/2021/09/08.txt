@@ -1,0 +1,62 @@
+[2021-09-08 07:57:22] Wenting Zhu: Hi, all, I have a question regarding the selenium locator strategy. Currently, inside java package "By.java" has two Locators: "BaseW3CLocator" and "PreW3CLocator". After updating the selenium to a newer version, I found my web test used to use "driver.findElement(By.className(...))" is not working and throw errors "Unsupported locator strategy: class".  I saw a similar case online: https://github.com/SeleniumHQ/selenium-ide/issues/580. So, my question is: 1. Is that "By.className/By.id/By.name" which extends "PreW3CLocator" will be deprecated in the future? 2. What is the recommended way to fix this, by changing the "By.className" to "By.cssSelector"? What if I don't want to change the test code, is there any workaround? #580 New Selenium IDE for chrome is throwing error Unsupported locator strategy: class (https://github.com/SeleniumHQ/selenium-ide/issues/580)
+[2021-09-08 08:07:34] simonstewart: That should work as expected
+[2021-09-08 08:07:53] simonstewart: `findElements(By.className("foo"))` is pretty well tested
+[2021-09-08 08:08:46] simonstewart: Ah! This is IDE?
+[2021-09-08 08:09:28] simonstewart: I’d have to dig, but `className` isn’t one of the locator strategies that the w3c supports (since it mirrors what you can find with `By.css`)
+[2021-09-08 08:13:47] Wenting Zhu: By errorMessageLocator = By.className("className");
+  | webDriverWait.until(ExpectedConditions.visibilityOfElementLocated(errorMessageLocator));
+[2021-09-08 08:13:56] Wenting Zhu: This is the code which throws error.
+[2021-09-08 08:17:38] Wenting Zhu: No, my test is not in IDE, the link I shared is in IDE, but the error is the same.
+[2021-09-08 08:22:24] simonstewart: Ah! OK. That’s java code, right?
+[2021-09-08 08:22:30] simonstewart: That should definitely be working
+[2021-09-08 08:22:48] Wenting Zhu: If I change the first line to be "By errorMessageLocator = By.cssSelector(".className");" then it works
+[2021-09-08 08:22:49] Wenting Zhu: yes
+[2021-09-08 08:22:55] simonstewart: Hmmm….
+[2021-09-08 08:23:01] Wenting Zhu: not sure why that fix the problem...
+[2021-09-08 08:23:15] simonstewart: You should be able to use `By.className`
+[2021-09-08 08:23:30] simonstewart: Are you using `4.0.0-rc1` for everything?
+[2021-09-08 08:24:48] Wenting Zhu: yes, I use the head repository, but I patched some local changes.....
+[2021-09-08 08:25:22] simonstewart: We’ve reworked element location quite a lot, so if you’re relying on the internals of that there may be problems
+[2021-09-08 08:25:50] simonstewart: What do your local changes fix or change?
+[2021-09-08 08:27:09] Wenting Zhu: I reverted the "FindsByClassName.java".... in the internal package, does that matter?
+[2021-09-08 08:28:12] Wenting Zhu: since my web test has many references to those, so I kept them instead of deleting them.
+[2021-09-08 08:28:48] simonstewart: Yes, that matters :slightly_smiling_face:
+[2021-09-08 08:28:59] simonstewart: We removed that class entirely
+[2021-09-08 08:30:16] simonstewart: The fix we’d recommend is to replace `((FindsByClassName) driver).findElementByClassName("foo"))` to be replaced with `driver.findElement(By.className("foo"))`
+[2021-09-08 08:30:42] simonstewart: That is, replace the cast and the explicit call to the locator method by using a `By`
+[2021-09-08 08:31:12] Wenting Zhu: If I don't want to change the current code, is there any workaround?
+[2021-09-08 08:31:30] simonstewart: Not really.
+[2021-09-08 08:31:38] Wenting Zhu: public WebElement findElementByLinkText(String using) {  return findElement(By.linkText(using)); }
+[2021-09-08 08:31:59] simonstewart: Right
+[2021-09-08 08:32:02] Wenting Zhu: I kept the functions in RemoteWebdriver by changing them to this
+[2021-09-08 08:32:32] simonstewart: So your `findElementByClassName` is literally `return findElement(By.className(using))`?
+[2021-09-08 08:32:37] simonstewart: _That_ should work
+[2021-09-08 08:32:38] Wenting Zhu: So I could keep the current references work, so, why keeping them interfere with my this web test?
+[2021-09-08 08:33:29] Wenting Zhu: right, the references to "findElementByClassName" works, but the web test code I posted earlier doesn't work :disappointed:
+[2021-09-08 08:33:57] simonstewart: The reason to rework the tests is so that you don’t need a patched version of selenium
+[2021-09-08 08:34:11] simonstewart: And we tidied up the internals to make it easier to implement some features
+[2021-09-08 08:34:35] simonstewart: Those were internal interfaces that should never have leaked out
+[2021-09-08 08:34:50] simonstewart: But when I wrote the code in 2007 I wasn’t smart enough to think how to avoid using them :slightly_smiling_face:
+  + :star-struck: Raptor GH
+[2021-09-08 08:35:49] Wenting Zhu: haha, agree, my case is a little bit special, so to summarize, if I want to make `By errorMessageLocator = By.className("className"); webDriverWait.until(ExpectedConditions.visibilityOfElementLocated(errorMessageLocator));` work, I have to use By.cssSelector(".className"), right?
+[2021-09-08 08:36:27] simonstewart: No.
+[2021-09-08 08:36:32] simonstewart: `By.className` should work
+[2021-09-08 08:36:39] simonstewart: And if it doesn’t, then I’ve a bug to fix
+[2021-09-08 08:37:08] Wenting Zhu: but it doesn't, note: I have local change as I said before.
+[2021-09-08 08:37:16] Wenting Zhu: not sure if that interfere
+[2021-09-08 08:37:18] simonstewart: Lemme do a quick check
+[2021-09-08 08:37:27] Wenting Zhu: sure, thanks!
+[2021-09-08 08:39:19] simonstewart: I just ran one of our own tests (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/ElementFindingTest.java#L264-L269) and `By.className` looks like it’s working in Chrome and Firefox ElementFindingTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/ElementFindingTest.java )
+[2021-09-08 08:39:40] simonstewart: Are you using the Selenium server, or something like chromedriver or geckodriver directly?
+[2021-09-08 08:41:19] Wenting Zhu: no, I am using a remote webdriver, let me do the debug first! It is useful to know it should be working.
+[2021-09-08 08:41:37] Wenting Zhu: Also, it is too late haha, really appreciate your quick reply
+[2021-09-08 08:41:57] Wenting Zhu: I will post an update here once I found new clues.
+[2021-09-08 08:42:40] simonstewart: OK
+[2021-09-08 08:43:01] simonstewart: I’ll be around on Thursday too
+[2021-09-08 08:43:09] simonstewart: Have a lovely evening
+[2021-09-08 11:28:56] simonstewart: What’s the problem?
+[2021-09-08 11:30:46] simonstewart: Bah! Wrong channel :slightly_smiling_face:
+  + :eyes: Bojte Tamas
+[2021-09-08 13:01:21] -> Himanshu Manchanda replied in thread started 2021-09-07 12:11:43 (see 2021/09/07.txt)
+[2021-09-08 13:01:40] -> Himanshu Manchanda replied in thread started 2021-09-07 12:11:43 (see 2021/09/07.txt)
+[2021-09-08 18:29:43] Kishor Munot: https://medium.com/nonstopio/api-testing-discuss-in-detail-with-rest-assured-1d7c14b5e40e (https://medium.com/nonstopio/api-testing-discuss-in-detail-with-rest-assured-1d7c14b5e40e) API Testing- Discuss in Detail with Rest-assured

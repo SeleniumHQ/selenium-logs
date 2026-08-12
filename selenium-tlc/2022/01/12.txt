@@ -1,0 +1,162 @@
+[2022-01-12 09:37:56] diemol: Thanks for checking this, @Puja Jagani!
+  | https://github.com/SeleniumHQ/selenium/issues/10242
+  | I am also having a look at the way we create sessions, seems we consume the whole queue and then put back the session requests that were not created. This makes the GraphQL numbers look strange. #10242 [:bug: Bug]: Performance of Selenium 4 is significantly slower than 3.141.59 (https://github.com/SeleniumHQ/selenium/issues/10242)
+  + :+1: Puja Jagani
+    [2022-01-13 04:59:13] Puja Jagani: The problem  seems to be https://github.com/SeleniumHQ/selenium/blob/a6d74f9569b29b5358f13747947f155db93a64[…]rg/openqa/selenium/grid/distributor/local/LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/a6d74f9569b29b5358f13747947f155db93a64b4/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L188). Configuring a smaller retry interval does help but to an extent and since it is tied to retrying there is only so much that can be changed. LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/a6d74f9569b29b5358f13747947f155db93a64b4/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java )
+    [2022-01-13 05:01:08] Puja Jagani: I was thinking ideally session creation polling should not be tied to how often we want to retry. I am thinking about separating it. How exactly is what I will figure out today.
+    [2022-01-13 05:01:11] Puja Jagani: What do you think?
+    [2022-01-13 05:01:42] Puja Jagani: Yes, there are other areas to be optimized as well as you mentioned about reading the whole queue.
+    [2022-01-13 09:12:43] diemol: I think we need to adjust the default for that retry, in Grid 3 it was 1 second and not configurable.
+      + :+1: Puja Jagani
+    [2022-01-13 09:13:31] diemol: Aside from that, I will work on adjusting how we consume the queue. I think that is where we could improve more.
+      + :+1: Puja Jagani
+    [2022-01-13 10:54:33] Puja Jagani: Thank you for looking into it. I adjusted the retry interval locally to 1 and I still see the time difference in creating sessions between version 3.x and 4. https://github.com/SeleniumHQ/selenium/issues/10242#issuecomment-1010956082. I do think the retry should be configurable since some user might have long running session and having a small period might not be the best in that case.
+    [2022-01-13 10:54:56] Puja Jagani: I see the following time differences when using the code from the gist https://gist.github.com/pujagani/68dafe17de71b1dfb4cd97b432d6a779
+    [2022-01-13 10:55:07] Puja Jagani: ```Starting runs for chrome 3.141.59 against http://localhost:5444/wd/hub
+      | ====================================================================================================
+      |         Completed run for chrome 3.141.59 against http://localhost:5444/wd/hub
+      |         Average run time for 100 runs: 616.1598866498842
+      | Starting runs for chrome 4.1.1 against http://localhost:4444/
+      | ====================================================================================================
+      |         Completed run for chrome 4.1.1 against http://localhost:4444/
+      |         Average run time for 100 runs: 627.4228529598191
+      | Starting runs for firefox 3.141.59 against http://localhost:5444/wd/hub
+      | ====================================================================================================
+      |         Completed run for firefox 3.141.59 against http://localhost:5444/wd/hub
+      |         Average run time for 100 runs: 1901.2223412000387
+      | Starting runs for firefox 4.1.1 against http://localhost:4444/
+      | ====================================================================================================
+      |         Completed run for firefox 4.1.1 against http://localhost:4444/
+      |         Average run time for 100 runs: 1762.8772534699738```
+    [2022-01-13 10:56:04] Puja Jagani: Essentially, updated  the createSession runnable to run every millisecond and it does not account for retry currently. Hence I was suggesting to move the retry-interval out of this code block.
+    [2022-01-13 10:56:24] Puja Jagani: There might be a better way to go about, but was just trying to find the issue.
+    [2022-01-13 11:17:49] diemol: I will have a look.
+      | I meant to reduce the default to 1 second, but still leave it configurable.
+    [2022-01-13 11:18:36] Puja Jagani: I see similar results even if the retry-interval is changed to 1 ms and no other code change :
+      | ```createNewSession
+      |   .submit(newSessionRunnable, Duration.ofMillis(1), Duration.ofSeconds(5));```
+      | The average time is as follows:
+    [2022-01-13 11:18:39] Puja Jagani: ```Starting runs for chrome 3.141.59 against http://localhost:5444/wd/hub
+      | ====================================================================================================
+      |         Completed run for chrome 3.141.59 against http://localhost:5444/wd/hub
+      |         Average run time for 100 runs: 545.6073451806604
+      | Starting runs for chrome 4.1.1 against http://localhost:4444/
+      | ====================================================================================================
+      |         Completed run for chrome 4.1.1 against http://localhost:4444/
+      |         Average run time for 100 runs: 575.7412799200415
+      | Starting runs for firefox 3.141.59 against http://localhost:5444/wd/hub
+      | ====================================================================================================
+      |         Completed run for firefox 3.141.59 against http://localhost:5444/wd/hub
+      |         Average run time for 100 runs: 1621.591283570528
+      | Starting runs for firefox 4.1.1 against http://localhost:4444/
+      | ====================================================================================================
+      |         Completed run for firefox 4.1.1 against http://localhost:4444/
+      |         Average run time for 100 runs: 1583.9404721795022```
+    [2022-01-13 11:19:05] diemol: I believe it is due to the way we consume the queue
+    [2022-01-13 11:19:53] Puja Jagani: Here it is running only one session at a time
+    [2022-01-13 11:21:07] Puja Jagani: A new session request is done only after the previous one is complete
+    [2022-01-13 11:22:34] diemol: That is a good point. Need to dig into it
+    [2022-01-13 11:23:41] Puja Jagani: :slightly_smiling_face: Thank you! I am going to keep looking into it. Let me know if you have any findings as well.
+    [2022-01-17 10:18:33] diemol: I have been checking this, and reducing the `DEFAULT_RETRY_INTERVAL` to zero (which was the value in Grid 3) makes a difference. Times get low but still higher than Grid 3.  I will make this change, check that all tests are fine and pass, and then move to analyse how we consume the queue.
+    [2022-01-17 10:36:53] Puja Jagani: I agree. Thank you for looking into it and providing feedback. Hence, my earlier recommendation to move the retry logic to the queue was due to this reason. The polling of the queue and the retry mechanism ideally should not be tied to be the same interval. I am locally working on moving the retry logic to the LocalNewSessionQueue. I have something in place but I also broke something so working in it before I can push it out and get tests to pass.
+    [2022-01-17 10:38:11] diemol: What do you mean by moving the retry logic to the queue?
+    [2022-01-17 10:40:45] diemol: Right now, the Distributor queries que SessionQueue for new requests, right?
+    [2022-01-17 11:11:56] Puja Jagani: Yes, distributor queries the sessionqueue. But the reason we run https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70[…]rg/openqa/selenium/grid/distributor/local/LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L188) in a time interval is so that we can retry after that amount of time interval. That time interval is causing the slowness. So I was thinking we change that value to zero as you suggested. But if someone configures it to a higher value the problem will still persists. LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java )
+    [2022-01-17 11:12:31] Puja Jagani: So to allow proper retries to occur as per configured value without effecting the session creation loop, I was thinking of moving the retry logic to the queue.
+    [2022-01-17 11:13:22] Puja Jagani: By adding a field retryTime to the request data https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70[…]enqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L423), that will indicate the time after which a request is eligible to be retried. LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java )
+    [2022-01-17 11:13:46] Puja Jagani: It will be set here https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70[…]enqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L264) LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java )
+    [2022-01-17 11:14:09] Puja Jagani: and we can check if a request is eligible for retry here https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70[…]enqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L319) LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java )
+    [2022-01-17 11:15:23] Puja Jagani: That way https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70[…]rg/openqa/selenium/grid/distributor/local/LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L188) this remains free from the sessionretry interval time and we can set a fixed non-configurable value. Instead we use the retry time interval value to set the retryTime in the queue as explained earlier. LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/fa87376c17b77a1ea1bbcb2d21453724aa4c70e1/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java )
+    [2022-01-17 11:15:46] Puja Jagani: Apologies, if it is not clear. It might be clear once I have the code out.
+    [2022-01-17 11:36:46] diemol: I understand the reasoning, but I do not think we should make more major changes until we have the performance issue solved.
+    [2022-01-17 11:37:11] diemol: > But if someone configures it to a higher value the problem will still persists.
+      | Right, but that will be mostly the user changing the behaviour.
+    [2022-01-17 11:38:10] diemol: I agree that the original purpose of the parameter is not really being honoured. Currently it is being used as a value to queue the SessionQueue instead of really trying to process a session again.
+    [2022-01-17 11:39:44] diemol: When I think about it, I am not sure what is the real value of having a retry interval in the real world. Ideally, Grid should process session requests as fast as possible.
+    [2022-01-17 11:40:51] diemol: I can see scenarios where a sophisticated Grid might want to retry requests at different intervals, maybe because some nodes need time to recover. But a Grid like that would need more changes than only changing the retry value.
+    [2022-01-17 11:42:36] diemol: I propose we fix the current performance issue and then wait for feedback. After that, we can find ways to change the retry interval logic, what do you think?
+    [2022-01-17 11:49:53] Puja Jagani: I am worried that a short retry interval in the current Grid implementation might overload the Grid and not give it enough breathing room. I think a proper retry helps in such cases. But you make a fair point as well. I think getting the feedback is the key. I will keep my changes aside in a branch for future. We can iterate based on the feedback. Thank you!
+    [2022-01-17 11:53:09] diemol: I believe it should be fine, but definitely let’s see what users say. Thanks for being open to talk about it!
+      + :slightly_smiling_face: Puja Jagani
+    [2022-01-17 18:33:48] diemol: Processing times look much better, but now we have another problem :laughing:
+      + :see_no_evil: Puja Jagani
+    [2022-01-17 18:34:27] diemol: since the `NewSessionRunnable` is running all the time, `getAvailableNodes()` is executed very often, and this seems to be CPU expensive
+    [2022-01-17 18:34:33] diemol: I will have a look at that
+    [2022-01-17 18:34:59] diemol: (this was just an update)
+    [2022-01-18 06:45:55] Puja Jagani: Thank you for looking into it. Ahh did not think of that. Good catch! Let me know if I can help in anyway.
+    [2022-01-19 15:53:11] diemol: Interestingly, I am trying to use `Failsafe` instead of `Regularly` and the CPU issues seem to be gone
+    [2022-01-19 19:24:46] diemol: Even more interesting, just using `newSingleThreadScheduledExecutor` in the same way we have it at the `LocalNewSessionQueue` makes things work much better.
+    [2022-01-19 19:25:12] diemol: I suspect `Regularly` has some issues. But I prefer to replace it with `newSingleThreadScheduledExecutor` wherever possible.
+      + :heavy_plus_sign: Puja Jagani
+    [2022-01-20 04:26:47] Puja Jagani: Thank you digging deeply into this and fixing it:raised_hands::smiley:
+    [2022-01-20 09:04:42] Puja Jagani: Ahh good finding. I think I have bumped into earlier when figuring out Node heartbeat problems. But every time I look at the Regularly class nothing seemed glaringly wrong on the face of it. Good idea to replace it for now since we use it often in our codebase.
+    [2022-01-20 12:58:33] diemol: I think I will replace it and get rid of it, if possible
+      + :+1: Puja Jagani
+[2022-01-12 09:44:39] Puja Jagani: I am looking into that area of code as well. I remember David mentioning that internally at BrowserStack, some slowness is observed in completing sessions which might be potentially similar to https://github.com/SeleniumHQ/docker-selenium/issues/1444#issuecomment-1009571255. Reaching out to our internal team to get more details.
+[2022-01-12 09:45:41] Puja Jagani: But I have also observed when I was run some Selenium commands in loop, initially it is pretty fast then it slows down over time
+[2022-01-12 09:45:42] diemol: What do you mean by “completing sessions”?
+    [2022-01-12 09:46:48] Puja Jagani: Honestly, I am unsure. I am going to go get the details and understand this better so I can explain accurately.
+[2022-01-12 09:46:00] Puja Jagani: ```package com.company;
+  | 
+  | import org.openqa.selenium.WebDriver;
+  | import org.openqa.selenium.chrome.ChromeOptions;
+  | import org.openqa.selenium.firefox.FirefoxOptions;
+  | import org.openqa.selenium.remote.RemoteWebDriver;
+  | 
+  | import java.net.MalformedURLException;
+  | import java.net.URL;
+  | import java.time.Instant;
+  | 
+  | public class MainHttpTimeout2 {
+  | 
+  |   public static void main(String[] args) throws MalformedURLException, InterruptedException {
+  | 
+  |    //ChromeOptions options = new ChromeOptions();
+  |     FirefoxOptions options = new FirefoxOptions();
+  |     //options.addArguments("--headless");
+  | 
+  |     WebDriver remoteWebDriver = new RemoteWebDriver(new URL("http://localhost:4444"), options);
+  |     int pass = 0;
+  |     int fail = 0;
+  | 
+  |     for (int i = 0; i < 20000; i++)
+  |     {
+  |       System.out.println(i);
+  | 
+  |       try {
+  |         remoteWebDriver.get("http://www.google.com");
+  |         remoteWebDriver.navigate().refresh();
+  |         remoteWebDriver.navigate().to("about:blank");
+  |         pass++;
+  |       } catch (Exception e){
+  |         System.out.println(Instant.now());
+  |         System.out.println("Error error" + e.getMessage());
+  |         fail++;
+  |       }
+  |     }
+  | 
+  |     remoteWebDriver.quit();
+  | 
+  |     System.out.println("Pass -> " + pass);
+  |     System.out.println("Fail -> " + fail);
+  |   }
+  | 
+  | }```
+[2022-01-12 15:08:55] Todd Tarsi: Hey guys, can I get a quick review on this PR?
+[2022-01-12 15:08:56] Todd Tarsi: https://github.com/SeleniumHQ/selenium-ide/pull/1308
+[2022-01-12 15:34:44] Todd Tarsi: Thanks @harsha509 for reviewing!
+[2022-01-12 16:00:19] Todd Tarsi: Hey all, did we add License Compliance stuff? I'm getting blocked on a PR from some FOSSA thingy?
+  | 
+  | https://github.com/SeleniumHQ/selenium-ide/pull/1310 #1310 version increment and language change (https://github.com/SeleniumHQ/selenium-ide/pull/1310)
+[2022-01-12 16:04:08] Todd Tarsi: Just noting as well, this isn't a high-pressure thing. I deployed firefox around the github stuff so its just getting things back in line.
+[2022-01-12 16:23:37] titusfortner: So, I've created code projects in example directory for storing code that gets referenced in our documentation.
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/tree/dev/examples/
+  | @AutomatedTester any input on how I've set up the Python?
+  | @jimevans how about the .NET?
+  | I don't know how to set up a basic JS or Kotlin project, can anyone help with that?
+[2022-01-12 16:24:00] titusfortner: You can see examples of how I'm using it in the links in the newly revamped Getting started section: https://www.selenium.dev/documentation/webdriver/getting_started/ Getting started
+[2022-01-12 17:51:29] manoj9788: @titusfortner Harsha @harsha509 has been doing JS stuff for a while. He could help
+  + :+1: harsha509, Todd Tarsi
+[2022-01-12 17:53:34] harsha509: i will work on setting up js code samples
+[2022-01-12 17:55:45] titusfortner: Yes, thanks!
+  + :+1: harsha509, Todd Tarsi

@@ -1,0 +1,66 @@
+[2022-01-13 03:21:18] Zack: Is anyone able to use Selenium to get to the password page at this site? When attempting manually, I get the password prompt after entering a username. However, when using Selenium I just get taken back to the username page.
+  | > https://login.xfinity.com/login
+[2022-01-13 03:46:17] titusfortner: It's linked right underneath the email field
+  | >  You specifically agree not to::
+  | > access (or attempt to access) the Comcast Web Services through any automated means (including use of scripts or web crawlers), except through APIs or other interfaces specifically provided for this purpose, or violate the instructions set out in any robots.txt or similar file present within the Comcast Web Services;
+[2022-01-13 08:06:57] boris: I took a look on docker hub for the correct tag for a selenium image... I'm wondering that there are thousands of tags, many have the same hash. As they are pushed by selbot, I'm asking if this is known and is that the way it's supposed to be? [file: file]
+    [2022-01-13 09:36:21] diemol: The different tags are meant to help users identify better what browser version and what browser driver version is included in those images.
+      | 
+      | This was a feature request that we implemented a while ago.
+      | 
+      | Why are you asking?
+    [2022-01-13 12:23:08] boris: As I see there is one and the same image tagged 14 times with different labels, my personal opinion is that is way to much, there should be a clear logic tagging the images. Or is there a difference between for example this four images? [file: file]
+    [2022-01-13 12:48:12] diemol: It is the same image.
+    [2022-01-13 12:49:06] diemol: here is the reasoning https://github.com/SeleniumHQ/docker-selenium/issues/992 #992 Docker Images tag for browser versioning (https://github.com/SeleniumHQ/docker-selenium/issues/992)
+    [2022-01-13 12:50:04] diemol: where do you see an image with 14 different tags?
+    [2022-01-13 12:50:20] diemol: ah yes, it might make sense
+    [2022-01-13 12:50:42] diemol: also, they are all mentioned in the releases, which is the place you could look at
+    [2022-01-13 15:15:10] boris: thanks for sharing the link I took a look at the PR.  Maybe there a to much tags which are linked to the same image (my personal opinion)
+[2022-01-13 08:26:38] Ben eriksson: hey guys in Selenium 4 for python is the function
+  | 
+  | ```until(expected_conditions.element_to_be_clickable((by, locator)))```
+  | suppost to be throwing StaleElementReferenceException?
+  | 
+  | it seems a bit weird if while i’m waiting for the element to be clickable it throws a StaleElementReferenceException
+[2022-01-13 08:43:20] grant3: @Ben eriksson that can happen.  If it's stale, it will never be clickable
+[2022-01-13 08:44:55] Ben eriksson: maybe i’m dumb. but if we’re waiting for the element to be clickable can’t the element be in a “stale phase” before it becomes clickable? so if we waited say 2 seconds more than everything would have been fine
+[2022-01-13 08:45:51] Ben eriksson: or does this happen when the element was found in the dom and then it was removed from the dom before the wait completes?
+[2022-01-13 08:46:14] grant3: stale is a terminal state.  It means the element has been removed from the DOM.  A new element with a matching locator may appear later, but it would not be the *same* element
+[2022-01-13 08:47:29] grant3: I think the issue here is:  "until" doesn't actually know you're looking for any element matching (by, locator).  All it knows is that something else found an element for it to try to click, and if that element is stale, it's gotta let you know so you understand why the click never happened.
+[2022-01-13 08:50:06] grant3: "is_clickable" and by extension "element_to_be_clickable" are absolute trash in my opinion.  as I recall, all they really do is check (is_visible & is_enabled).   So everyone constantly gets errors when a non-clickable element is indicated as clickable
+[2022-01-13 08:50:07] Ben eriksson: makes sense. the issue comes from a Toast message i’m trying to wait for. sometimes the message seems to quickly disappear causing the wait to throw StaleElemenet. Because I assume what happens is, the wait finds the element, then the element disappears and the StaleElement is thrown
+[2022-01-13 08:50:35] Ben eriksson: What would you suggest be the appropriate wait in this case?
+[2022-01-13 08:51:31] grant3: michaelmintz is constantly pimping his "seleniumbase" library, I have not used it, but he might have provided some more robust methods to get clickable elements
+[2022-01-13 08:52:59] Ben eriksson: yeah i had a glance at that and most common seems to be try catch the exceptions and just try again
+[2022-01-13 08:53:04] grant3: in the past I have written my own ExpectedCondition which, in addition to checking "is_clickable", also makes sure the element is not occluded by another layer, and that the element is  really in the viewable window, and that the element is not moving around.
+[2022-01-13 08:54:05] grant3: the try-catch method is very popular and very inelegant but i can't argue with something that works.
+[2022-01-13 08:56:50] grant3: THEORETICALLY a good test automation combined with a good front end should never get unexpected stale elements.    If you do, it either means the FE engineers are pulling the rug out from under you, or, you shouldn't be holding onto references as long as you are
+[2022-01-13 08:57:41] grant3: but in reality, we write complex sites with a lot of javascript packages where details like this can get lost because to human observation there's nothing wrong.
+[2022-01-13 08:59:00] Ben eriksson: yeah and it gets worse when our have interactions with other sides that we do not control :smile:
+[2022-01-13 08:59:07] Ben eriksson: our site*
+[2022-01-13 08:59:48] grant3: ANYWAYS:  to your particular issue... my best suggestion is you write or copy-pasta a superior element_to_be_clickable ExpectedCondition which is a little more robust.   most people would not complain if it was a brute force try-catch-wait-100ms-try-again
+[2022-01-13 09:01:05] grant3: actually... not that I think about it and the gears whirrr in my head....  i *suspect* you can pass optional exception to the "Until" method which will it ignore.
+[2022-01-13 09:02:09] grant3: like normally Until ignores "ElementNotFound" exception.  You could possibly add "StaleElement" and then it will keep polling even when it happens
+[2022-01-13 09:07:03] grant3: A HA!~   when you initialize your "wait" object, you can use the optional argument "ignored_exceptions" which contains an "iterable structure of exception classes".  "by default, it contains NoSuchElementException only"
+[2022-01-13 09:08:26] grant3: so i'd just try that first- construct your wait object with both of those exceptions ignored and that might be the most pythonic solution
+[2022-01-13 09:44:22] Ben eriksson: indeed
+  | 
+  | ```class WebDriverWait(object):
+  |     def __init__(self, driver, timeout, poll_frequency=POLL_FREQUENCY, ignored_exceptions=None):```
+  | looking at the definition that sounds great :slightly_smiling_face:
+[2022-01-13 11:41:47] Dor Blayzer: Hi Guys.
+  | I'm trying to modify my current code to support the ShadowRoot new Feature in Selenium 4.1.0 C# with chrome >95.0
+  | 
+  | when using : var shadowRootElem = Element.GetShadowRoot();  i'm having troubles casting the returned object to IWebElement, I assume it's by Design.
+  | right?
+[2022-01-13 12:11:54] jimevans: @Dor Blayzer that's right, it's completely by design. The shadow root cannot be cast to `IWebElement` because a shadow root is _not_ a web element. It's a shadow root. Now, what you _can_ do, is find child elements from the object returned by the `GetShadowRoot()` method, because it implements `ISearchContext`. It makes sense to find child elements from a shadow root, but it is meaningless to attempt to do other typical element things like click, clear, get attribute, and so on.
+  + :+1: Dor Blayzer
+[2022-01-13 14:12:14] AutomatedTester: Hey folks I'm twitching if you wanna hang out https://twitter.com/automatedtester/status/1481628791449473028?s=21 (https://twitter.com/automatedtester/status/1481628791449473028?s=21) Working on NightwatchJS. Going to upgrade Selenium in Nightwatch and make sure I haven't broken anything! Office Hours as well discussing Open Source, Development, Testing and anything else. Come hangout!  https://twitch.tv/automatedtester
+[2022-01-13 20:04:36] granta: @Ben eriksson let me know if & when you get it working!  i'm curious to confirm if it solves your use case
+[2022-01-13 21:48:13] newbie: HI
+[2022-01-13 21:49:21] newbie: i am learning sel with C# on my own.. need some help
+[2022-01-13 21:59:11] jimevans: newbie: what are you having trouble with?
+[2022-01-13 22:02:54] titusfortner: We just updated the getting started guide, and there is example code in C# for everything
+  | https://www.selenium.dev/documentation/webdriver/getting_started/ (https://www.selenium.dev/documentation/webdriver/getting_started/) Getting started
+  + :clap: karlo, SIkebe, Ish
+[2022-01-13 22:37:32] Josh Denault: Does anyone know why a basic selenium test would behave differently on 2 different machines?  I have a test where I am logging into an internal work application and performing some actions.  Step 1-4 are basically clicking log-in btn, doing Microsoft authentication, entering username password etc....and then after you are logged in,  Step 5 you click a sub-menu and continue on with Step 6 - 20.   It works fine on my machine, in Chrome.    There is someone else who is running the exact same code in Visual Studio on their machine, but when they execute the test it begins on step 5  (it basically bypasses the entire log-in piece) and just clicks the sub-menu and ultimately fails.  Any idea why this would be happening?  Both Windows 10 machines, both running Chrome.

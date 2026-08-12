@@ -1,0 +1,30 @@
+[2023-01-01 21:35:28] titusfortner: @Tamsil Amani and/or @p0deje, we're getting Ruby CI errors on: `Selenium::WebDriver::BiDi can navigate and listen to errors`
+  | and for some reason I have a bunch of BiDi related specs failing for me locally (chrome/mac), and I'm not sure why it's happening for me and not for the CI.
+    [2023-01-02 05:10:12] Tamsil Amani: I’ll check the CI issue first. Will ping you later for the local failures.
+    [2023-01-02 05:18:03] Puja Jagani: If it is just Chrome, then there could be a chance things are not implemented from Chrome's end for logging related APIs. So those tests will need disabling.
+    [2023-01-02 07:47:20] Tamsil Amani: @p0deje Is it because of the `before` hook? Based on your suggestion I modified the before hook and added `quit_driver` but what happens after the last test is executed? Does the driver quit?
+      | I think that’s the problem, the websocket connection is not closing. Am I right?
+      | 
+      | https://github.com/SeleniumHQ/selenium/blob/trunk/rb/spec/integration/selenium/webdriver/bidi_spec.rb#L25-L28 bidi_spec.rb (https://github.com/SeleniumHQ/selenium/blob/trunk/rb/spec/integration/selenium/webdriver/bidi_spec.rb )
+    [2023-01-02 15:49:15] titusfortner: Do we need to restart the browser between examples? (can state from one test affect the results of another test?)
+    [2023-01-02 16:01:00] titusfortner: Probably we either want:
+      | ```  before { reset_driver!(web_socket_url: true) }
+      |   after { reset_driver! }```
+      | or
+      | ```  before(:all) { reset_driver!(web_socket_url: true) }
+      |   after(:all) { reset_driver! }```
+    [2023-01-02 16:01:30] titusfortner: `reset_driver!` closes the current session and opens a new one (default or with provided parameters)
+    [2023-01-02 16:04:12] titusfortner: when either `reset_driver!` or `create_driver!` are used in a block, it will close at the end, but the created driver is only available within that block, which means it can't be used that way in before/after hooks
+    [2023-01-04 16:06:20] p0deje: I’ll try running the tests and see what’s wrong there
+    [2023-01-04 16:06:29] p0deje: Sorry for late reply, was on holidays
+    [2023-01-05 10:00:03] Tamsil Amani: @titusfortner The error is coming in DevTools test in every CI run, https://github.com/SeleniumHQ/selenium/actions/runs/3845177253/jobs/6549025705#step:10:127
+      | 
+      | The test uses
+      | ```after { reset_driver! }```
+      | I think we must replace it by
+      | ```before { reset_driver!(web_socket_url: true) }
+      | after { quit_driver }```
+    [2023-01-05 10:20:52] Tamsil Amani: ** without `(web_socket_url: true)`
+    [2023-01-05 15:34:31] titusfortner: yeah, the guards got nested wrong when I did all the style updates
+    [2023-01-05 15:34:33] titusfortner: should be fixed now
+    [2023-01-05 15:59:21] Tamsil Amani: Thanks!

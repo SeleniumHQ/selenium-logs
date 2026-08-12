@@ -1,0 +1,96 @@
+[2026-06-19 04:09:34] Pallavi: from yesterday tlc meeting, trying to understand browsing context as playwright mentions... browser -> browing context -> page [a browsing context will allow sharing of information across pages open in same context. how do we achieve this with current selenium 4 api, as was being discussed? the driver session opens the main browser session, a browser allows opening of a window or a tab. that window or a tab if openened with same session can they share information like context allows?
+  | coming to the method of close and quit, close will close the individual window or tab open, and quit will close the entire browser session.
+  | whereas with browsing context, for selenium, if i say quit, ideally the browser should close all browing context, and within browsing context all pages[windows and tabs]
+  | how does option class of selenium works in here? is there any relation or option class of selenium in this context? i am trying to understand so asking.
+    [2026-06-19 09:31:08] AutomatedTester: In this case, options make no difference. When I was talking about `UserContext` you should invisage it more like how profiles in Chrome and Firefox work. So if you have a single `UserContext`  with multiple `BrowserContext` (which are windows, tabs, frames) if you call `close` it should do the BrowserContext with focus and if that is the last one then call `quit` automatically. The last part is due to the way processes work on MacOS
+      + :+1::skin-tone-2: Pallavi
+    [2026-06-19 12:47:12] Pallavi: ok, so usercontext is at browser context level? or available at both?
+    [2026-06-19 13:02:57] Pallavi: would we need a method to close all open for a browser context?
+      | like Quit will close all browser contexts for a browser, because it will kill the session.
+      | how would end user understand the close and quit method?
+      | do i close individual pages within a browser context? would end user want to close entire browser context?
+    [2026-06-20 12:40:58] AutomatedTester: so we already have this covered by `close` which closes the browsing context if thats allowed. Frames might not allow it. `quit` already closes everything
+    [2026-06-22 04:26:17] Pallavi: if close will close the browsingcontext, what closes the page or tab within the browsing context? what if i want to close all browsing contexts but keep the browser session?
+    [2026-06-22 10:53:54] AutomatedTester: You can't. last browsing context closed will then close the session. The use case you mentioned has been deemed not a useful one for the real world
+    [2026-06-23 04:01:34] Pallavi: ok, so - when driver opens - a browser opens - a browsing context also opens - on which one opens page.
+      | when last browsing context closes - means browser also closes.
+      | when browser closes means, session is killed.
+      | ok, thanks David, its somewhat clear.. thanks for the answers.
+[2026-06-19 04:33:21] Pallavi: in selenium if for the same driver, we open tabs, will it share information? like i have logged in with user A in tab 1, in tab 2 can i login with another user?
+  | in playwright using browsing context i can do, is what i have understood from reading, i asked gemini to give me an analogy to understand..
+  | seems like in selenium any window/tab opened for same driver[browser] will share state.
+  | whereas in playwright - a browser is launching the engine, which then allows to launch context, within a context, any page opens shares a state, thus allowing different contexts within same browser instance.
+  | 
+  | i asked gemini to give me analogy wrt to baking to help me understand. this what it said, is this correct thought...?
+  | Imagine you are a baker, and your goal is to bake a rich chocolate cake, a vegan lemon cake, and a delicate vanilla sponge.
+  | Because of allergies and flavor profiles, *the ingredients cannot mix under any circumstances*. In testing terms, this means isolating your state (cookies, cache, logged-in users).
+  | Here is how the two tools handle your baking process.
+  | *1. Selenium Opening a New Tab (The Shared Baking Pan)*
+  | In Selenium, your `WebDriver` is your *Oven*.
+  | Opening a new tab or window in the same Selenium session is like pouring your chocolate batter, lemon batter, and vanilla batter into the *exact same baking pan*, side-by-side, and putting it in the oven.
+  | • *Shared State:* As the cakes bake, the batters bleed into each other. The chocolate swirls into the vanilla.
+  | • *The Problem:* If you try to pull the vanilla cake out early (Test A logs out), you rip the chocolate cake apart too (Test B crashes). Because they share the same pan, they share the exact same cookies, session data, and cache.
+  | _(Note: To fix this in Selenium, you historically had to buy and preheat a brand-new Oven—a new `WebDriver` instance—for every single cake. Total isolation, but incredibly slow and expensive.)_
+  | *2. Playwright Opening a New `BrowserContext` (The Sealed Tins)*
+  | In Playwright, the `Browser` is a massive, industrial *Oven*. You turn it on and preheat it exactly once at the beginning of your test suite.
+  | Opening a new `BrowserContext` is like taking your batters and pouring them into *completely separate, lidded baking tins*. You place all three tins into the exact same oven at the same time.
+  | • *Isolated State:* The cakes share the heat and energy of the same oven (your computer's CPU/RAM), but they are hermetically sealed from one another.
+  | • *The Benefit:* The chocolate has absolutely no idea the lemon is baking next to it. They have separate cookies, separate local storage, and separate caches. You can take the vanilla out, change its temperature, or throw it in the trash, and the other two cakes remain perfectly intact.
+  | *The Baking Glossary*
+  | • *The Browser (The Oven):* The heavy machinery. It takes time and energy to preheat, so you only do it once.
+  | • *Selenium Tab (The Same Pan):* Slices sharing the same space. If one logs out, they all log out.
+  | • *Playwright `BrowserContext` (The Sealed Tins):* Perfectly isolated containers. They bake simultaneously in the same oven but share absolutely zero ingredients.
+  | • *Playwright `Page` (Slices in the Tin):* If you actually _want_ two tabs to share cookies in Playwright, you open a new `Page` inside a `BrowserContext`. This is like cutting two slices from the same chocolate cake inside its specific tin.
+    [2026-06-19 09:32:55] AutomatedTester: The analogy is correct and now I want cake
+      + :rolling_on_the_floor_laughing: Krishnan
+      + :slightly_smiling_face: Pallavi
+    [2026-06-19 11:01:40] Puja Jagani: This sounds right and the analogy made spec technicality fun! Well, I just had ice-cream so my sweet-tooth is taken care of :stuck_out_tongue_closed_eyes:
+      + :slightly_smiling_face: Pallavi
+    [2026-06-19 12:48:24] Pallavi: ok, analogies help me understand things better... and somehow this baking thing always works. :slightly_smiling_face:
+    [2026-06-19 12:48:34] Pallavi: thanks for the answers.. David and Puja..
+      + :clap: AutomatedTester
+[2026-06-19 04:45:55] Pallavi: so let us say i am a tester, and i have to test an application which has roles, let us say it is an mcommerce application [taking an old project example i did]
+  | and i had to set a geo location, based on that location some configuration changes or lets say i want to login as admin and another role lets say Customer.
+  | 
+  | in Selenium , i will launch a browser, and i will run all tests of admin profile in multiple tabs once i have logged in. for the same driver.
+  | but if i open a tab and login as Customer, that will cause failure.
+  | for that i will need to launch another driver - which means launch another browser - which means start another enginer..
+  | [time and resource taking process]
+  | 
+  | in playwright, i launch a browser, open a context Admin, and context Customer, run tests of admin in admin contexts and run tests of Customer in customer context.
+  | 
+  | in both i am able to achieve , but in playwright i save time? how much time is being saved? is spinning a new browser a resource intensive task? and with context do we save [good enough time and resources- how does this helps end user - does it really makes the test suite execution fast enough - achieve parallel execution because of this? ]
+[2026-06-19 04:48:11] Pallavi: i can do this in selenium - taking java example and testng, i launch two test suites, one for admin, one for customer. i can achieve the same, one driver - for admin, another driver for customer, the tabs for each driver running tests, two browser instances are launched.
+  | in playwright, single browser instance, two Contexts, and each context having tabs for each user type tests.
+  | 
+  | is this correct understanding? of browser and browser context?
+    [2026-06-19 09:34:54] AutomatedTester: This is correct understanding. The real value is not having to spin up as many browsers, which is an expensive process. I put https://seleniumhq.slack.com/archives/CBH302726/p1781776847021879 which has a table of the improvements once can do here @Nikolay Borisenko https://github.com/SeleniumHQ/selenium/pull/17681/changes has the first parts to it
+    [2026-06-19 12:49:40] Pallavi: ok, so browser creation is an expensive process, compared to having been able to achieve something less expensive with browsercontext is place then makes sense
+    [2026-06-20 12:41:07] AutomatedTester: yep
+      + :+1::skin-tone-2: Pallavi
+[2026-06-19 08:19:03] -> bonigarcia replied in thread started 2026-06-16 10:05:24 (see 2026/06/16.txt)
+[2026-06-19 09:25:24] -> Swastik Baranwal replied in thread started 2026-06-16 10:05:24 (see 2026/06/16.txt)
+[2026-06-19 09:44:14] -> AutomatedTester replied in thread started 2026-06-18 20:28:51 (see 2026/06/18.txt)
+[2026-06-19 11:35:24] Puja Jagani: I have build a plan for Java CDDL generator. https://gist.github.com/pujagani/0a62197fd7c9b6d120e3a658fd7381d0. Will be glad if folks want to leave comments on it! Meanwhile, I will be working on implementing it.
+    [2026-06-19 12:20:44] diemol: Would this be a good candidate for an ADR?
+    [2026-06-19 12:21:33] Puja Jagani: I am not sure actually but I am happy to make it into an ADR if required.
+    [2026-06-19 12:22:03] Puja Jagani: @AutomatedTester @titusfortner @p0deje What do you folks think?
+    [2026-06-19 12:23:43] AutomatedTester: It won't hurt to add an ADR...
+    [2026-06-19 12:23:50] AutomatedTester: I will review this later
+    [2026-06-19 12:26:46] Puja Jagani: So then should I halt the implementation bit till everyone aligns and make this into an ADR?
+    [2026-06-19 12:28:02] AutomatedTester: no, you can still work on it, we won't merge until we have alignment
+    [2026-06-19 12:29:48] Puja Jagani: Makes sense. Thank you!
+    [2026-06-19 13:01:29] diemol: Thank you both!
+    [2026-06-19 13:06:20] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/17692 - Please help review the ADR.
+    [2026-06-21 23:15:56] titusfortner: I took what your ADR was doing, made the assumption that we agree on [adr] BiDi is an implementation mechanism, not a public API (https://github.com/SeleniumHQ/selenium/pull/17670); made it bindings-agnostic to define the layers, and proposed an alternative ADR: [adr] BiDi low-level definitions are generated from a shared spec model without orchestration (https://github.com/SeleniumHQ/selenium/pull/17701)
+      | It is in conflict with your ADR in several places, but should be a good discussion #17670 [adr] BiDi is an implementation mechanism, not a public API #17701 [adr] BiDi low-level definitions are generated from a shared spec model without orchestration
+    [2026-06-25 06:13:37] Puja Jagani: Thank you! I will try to take a look before our meeting. I just came back from few days off and I am catching up things. Also, I am having a hard time with tall the ADRs, so please bare with me :see_no_evil:  Do your proposed ADRs impact how we did things for JS?
+    [2026-06-25 08:46:12] Puja Jagani: The ADR I proposed was using JS and Python generator as reference. Even I think, manifest.json is something not required for Java.
+    [2026-06-25 09:14:52] Puja Jagani: I went through your comments and ADRs, I think it makes sense what you proposed. Once we decide on the ADRs you proposed, I can build the Java CDDL generator design on top of it.
+    [2026-06-25 11:26:35] titusfortner: yeah, we need to figure out a better way to do ADRs it's kind of a nightmare right now
+[2026-06-19 12:55:04] Pallavi: i have a question about cddl, can we with the cddl approach as generating methods , and differentiating with what is existing, also make it that it adds the test methods as well? is it already being taken care of with this cddl approach? will this be helpful? can this be done?
+    [2026-06-20 12:06:50] AutomatedTester: The way I did it with python is that the original hand rolled code needed to pass and then I started adding more tests.
+    [2026-06-22 04:28:23] Pallavi: ok, this is because there already existed code? even if it exists, like being now done for java, those are marked with some annotation. with the cddl approach if the methods for dev are being generated, maybe tests can also be generated, was the thought.. behind i saying this.
+[2026-06-19 16:02:48] AutomatedTester: @titusfortner I've updated the browsing context ADR to include user context... which has a "fun" roll over for how we apply capabilities
+[2026-06-19 16:03:31] AutomatedTester: and also how "storage" is handled...
+[2026-06-19 16:04:20] AutomatedTester: i've updated all my ADRs accordingly

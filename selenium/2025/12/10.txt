@@ -1,0 +1,72 @@
+[2025-12-10 02:45:28] Ed Manlove: In the current (Python) implementation, what is the difference between the bidi.browsing_context and bidi.network. To me browsing context looks like the webdriver driver.get and the network looks like low level requests. Am I correct in assuming one can listen to network events while doing high level browser navigation using the browser context?
+  | 
+  | I do see in the unit tests the "test_handler_with_classic_navigation" test. I also note the check for browser that are supported using the classic driver,get method. But I am assuming I could use the new browsing context and add network listeners to it. One thing I am looking at answer is whether one can create a HAR file using Bidi.
+    [2025-12-10 02:58:42] jimevans: @Ed Manlove One of the explicit intents of the `network` module in the BiDi spec is to support the creation of HAR files. I'm not sure if we're entirely there yet; I'm not fully familiar with the HAR spec, so I don't know what, if anything, is missing from the BiDi spec to capture one (let alone what browser vendors still need to implement). But yes, you'd use the `browsingContext` module to perform your navigations, and the events from the `network` module to capture the data for the HAR.
+      | 
+      | I have a demo written in C# using raw BiDi calls (it uses WebDriverBiDi.NET (https://webdriverbidi-net.github.io/webdriverbidi-net/), not Selenium; follow the link in the docs to the GitHub repo) to capture network traffic. It doesn't create a HAR, but it demos the capability pretty well.
+    [2025-12-10 03:42:45] Ed Manlove: Thanks Jim, I will take a look.
+    [2025-12-10 15:36:02] Corey Goldberg: @Ed Manlove we don't have the BiDi network response handlers in Python yet (there is open PR for that). Once that lands, I am planning on writing the HAR generation functionality.
+    [2025-12-10 15:38:40] Corey Goldberg: once this lands: https://github.com/SeleniumHQ/selenium/pull/16438 I *think* we will have everything we need to generate HARs
+    [2025-12-10 15:38:48] Corey Goldberg: (in Python)
+    [2025-12-10 16:12:50] Ed Manlove: Thanks for the update. I'll take a look at this PR. I have been looking at the state of bidi in Python, wanting to both bring it into SeleniumLibrary as well as talk to it in more detail during our upcoming workshop at RoboCon 2026 (robocon.io (http://robocon.io) Feb 10). I also have been talking with some of our users and this was a topic of high interest. So trying to helkp them also understand the state of bidi.
+      | 
+      | Thanks again for this update Corey!
+    [2025-12-10 16:16:42] Corey Goldberg: There is still a lot of work to be done, but we are slowly getting there... if you have any questions about what is or isn't yet implemented in Python, let me know, or ask @Navin Chandra... he has done most of the BiDi work in Python
+      + :+1: Ed Manlove
+    [2025-12-11 06:32:43] Navin Chandra: Regarding https://github.com/SeleniumHQ/selenium/pull/16438, I am looking for feedback on how users perceive the implementation and ease of usage, @Ed Manlove could you take a look at the tests, specifically `test_data_collection_with_response_handler` in the PR and give some suggestions.
+      | 
+      | As per the current state of the PR, the flow for event handlers and data collection looks something like this:
+      | 1. Register a data collector - done via `driver.network.add_data_collector`
+      | 2. Create a callback that captures the data via `driver.network.get_data` 
+      | 3. Add an event handler that uses the above callback
+      | And now you will receive the data for whatever handler (request, response) you created. Then remove the handler and data collection.
+      | 
+      | This is good for low level API, but feels too verbose for high level API, @titusfortner suggested this in https://github.com/SeleniumHQ/selenium/pull/16438#issuecomment-3411592926.
+      | So, I am confused whether we should merge the PR (as a low level implementation) or do something else.
+    [2025-12-11 11:40:37] Ed Manlove: Wil try to take a look over next few days and get back to you
+    [2025-12-14 01:00:15] Ed Manlove: I am thinking of events as a common entity; independent of the W3C modules and commands. As with the webdriver selenium I expect the majority of the bidi selenium to be commands that provide similar functionality as with webdriver selenium. Connected to those commands may be events. There also may be some other events independent of any specific command. But I am thinking of events as a single component.
+      | 
+      | With those events I expect to register a list of events I am interested in. Have the ability to add and remove events. I expect to tell it what to do when a certain event happens under certain conditions. If the event provides some information or data, I would like to feed that somewhere or take it in. At a high level I don’t want to have to do a lot of steps to set up an event or its handler.
+      | 
+      | Trying to answer whether or not to rework this pull request I would ask some questions for the group. With the development plan leading to a Selenium 5 how much do you want to have an API in place now versus what is happening under webdriver.common.bidi is considered to be a work in progress? If it is the later I would lean more towards merging that in sooner than later. I know there is the story, and if I may say legend, of Simon saying build a really strong API with poor code behind it allowing a great team to form and fix (my retelling). But I suspect there was still some figuring it out as he did that. I bring this up because I just don’t want to hold back on getting things perfect as the whole bidi comes together.
+      | 
+      | So I agree with Titus on the need to separate out both level code and settle on a high level api but I would see it worth merging this in so there is more functionality to work with as those gel together.
+    [2025-12-17 14:03:03] Ed Manlove: @Navin Chandra just checking back to see if this is useful. I know it is a bit vague. I feel I am still trying to understand myself the overall design and usage of BiDi. I am free to talk about this more and can make time scheduling whatever is best for others.
+    [2025-12-17 14:04:22] Navin Chandra: Oh, I think I missed your last msg, I will go through this
+      + :+1: Ed Manlove
+    [2025-12-18 07:13:22] Navin Chandra: Agree on what you said, the main concern here is to separate both the APIs.
+      | 
+      | @titusfortner what do you think of this? Should we merge it at its current state and handle the registration of data collectors within event handlers later when we implement the high level API?
+      | 
+      | BiDi is beta, so we can iterate and improve as we go towards Selenium 5
+    [2025-12-18 12:48:59] Ed Manlove: @MichaelMintz  Michael, have you started to explore bringing in Bidi into SeleniumBase? And do you have a model for which it will be implemented?
+    [2025-12-18 12:51:51] MichaelMintz: SeleniumBase uses `chrome_options.enable_bidi = True` in order to allow web extensions in Chrome. :slightly_smiling_face:
+    [2025-12-18 14:30:31] Ed Manlove: Michael, are you planning anything more with Bidi or moving more towards waiting till Selenium 5 is released? I am trying to see how others are using Bidi within Python space and to grow my own knowledge of it as well.
+    [2025-12-18 14:37:03] MichaelMintz: @Ed Manlove I'm pretty much waiting until Selenium 5.
+      + :+1: Ed Manlove
+    [2025-12-18 15:18:05] Corey Goldberg: @Ed Manlove the API might change slightly, and we will be adding higher level API's and eventually converting core functionality to use BiDi... but if there is something useful in what currently exists, you can use it now... or use it as soon as it's avalaible. We test everything and know which browsers it works in, so it's not some experimental thing. The plan is to incrementally iterate towards Selenium 5... So when it's finally released, it won't really be much different than the last 4.xxx... not a milestone event you have to wait for.
+    [2025-12-18 15:24:11] titusfortner: I'm currently working on a "Selenium 5 Plan" document that lays out the principles for us to work with. It's probably a couple years later than it should be. :slightly_smiling_face:
+      | 
+      | We do not want to create a "new" Selenium API.
+      | We want to implement the existing API with BiDi.
+      | If there are new features we work them into the existing API.
+      | No one should need to type "bidi" anywhere in their code, and no one should need to know the bidi domains to get all the functionality they need from Selenium.
+    [2025-12-18 15:26:42] titusfortner: I created an examples repo to show off what I think the high level API looks like in the different languages:
+      | e.g., https://github.com/titusfortner/bidi_examples/blob/main/python/selenium/requests/test_multiple_handlers.py#L6-L8 test_multiple_handlers.py (https://github.com/titusfortner/bidi_examples/blob/main/python/selenium/requests/test_multiple_handlers.py)
+    [2025-12-18 15:33:59] Corey Goldberg: I agree.. but some of the API will be new though, because we are adding features that are only available via BiDi. My point is that you can use those features as soon as the high level API changes land... you don't have to wait for the 5 release. Selenium 5 will be the completion, not the time when you can start using anything BiDi, right?
+    [2025-12-18 15:50:57] titusfortner: Yeah, sorry, I was having trouble parsing this conversation for some reason.
+      | The High Level API is all new features, and will be part of Selenium 5
+    [2025-12-18 15:52:30] titusfortner: But we want these new features to be "Selenium" API not just BiDi domain wrappers
+    [2025-12-18 15:53:14] titusfortner: So the problem is yes, I think what we have now in all the languages is going to change between now and 5, so I'm reluctant to encourage direct usage
+    [2025-12-18 15:57:03] Corey Goldberg: yea, that's fair.. but as soon as the API's are more stable and we add higher level API's, I'd like to encourage people to use it as soon as possible
+      + :100: titusfortner
+    [2025-12-18 15:59:30] titusfortner: I'm sad that we've taken so long that people are diving into the implementation details
+[2025-12-10 10:39:22] elgatov: hi, i am using selenium manager to automatically download CfT to run the tests but now it's failing with: `OpenQA.Selenium.WebDriverException: DevTools version is not in the supported range. Desired version=143, range=5. Supported versions: 138, 137, 136`, as far as I am aware it is also automatically downloading the corresponding driver so I am not sure why the version mismatch
+[2025-12-10 10:59:44] diemol: That is because you have a version of Selenium that does not support the 143 CDP version
+[2025-12-10 10:59:49] diemol: You should upgrade
+[2025-12-10 11:19:32] elgatov: i did not think of that
+[2025-12-10 11:20:18] elgatov: but shouldn't selenium manager take that into account?
+[2025-12-10 15:31:29] Nikolay Borisenko: I proposed improvement: https://github.com/SeleniumHQ/selenium/issues/15932. In your situation better way is pinning browser version via options class.
+[2025-12-10 15:40:30] Corey Goldberg: @elgatov Selenium Manager downloads the latest version (unless you specify a specific version), even if it's not compatible with the version of Selenium you are using
+[2025-12-10 15:43:10] elgatov: i see
+[2025-12-10 15:43:15] elgatov: thank you

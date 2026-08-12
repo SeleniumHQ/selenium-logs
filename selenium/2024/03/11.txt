@@ -1,0 +1,100 @@
+[2024-03-11 03:55:02] Scott Babcock: I'm trying to execute a JavaScript that interacts with an input field within a *ShadowRoot* context. I get this exception:
+  | ```java.lang.IllegalArgumentException: Argument is of an illegal type: org.openqa.selenium.remote.ShadowRoot```
+  | The Java code and the script it runs are very simple:
+  | ```            ExamplePage page = getPage();
+  |             ShadowRootComponent shadowRoot = page.getShadowRootByLocator();
+  |             String script = "arguments[0].querySelector(arguments[1]).value = arguments[2];";
+  |             JsUtility.run(
+  |                     page.getWrappedDriver(), script, shadowRoot.getWrappedContext(), shadowRoot.getInputLocator(), "test");
+  |             assertEquals(shadowRoot.getInputValue(), "test");```
+  | *ShadowRootComponent* is a page component whose context is a *ShadowRoot*, which is what the `getWrappedContext()` method returns. This is the argument that provides the search context for the `querySelector()` function call, and `executeScript()` doesn't know how to deal with it.
+    [2024-03-11 03:56:34] Scott Babcock: Is this a known issue? How are we supposed to interact with ShadowRoot contexts in JavaScript snippets?
+    [2024-03-11 09:19:08] simonstewart: Does find element from the shadow root work?
+    [2024-03-11 15:48:19] Scott Babcock: Yes, I have a whole set of functions in the *ShadowRootComponent* class that interact with elements in the *ShadowRoot* without issue.
+    [2024-03-11 15:53:29] Scott Babcock: The issue is that the `executeScript` function apparently doesn't know how to communicate the reference to JavaScript.
+    [2024-03-11 15:57:21] Scott Babcock: I need to grab the host element instead, then have the JavaScript interact through the `shadowRoot` property?
+    [2024-03-11 16:25:51] Scott Babcock: I'm using JavaScript to acquire the *ShadowRoot* instead of the `getShadowRoot()` function, but I definitely get a *ShadowRoot* object from this process.
+    [2024-03-11 17:13:11] Scott Babcock: Clearly we have a way to transmit these from JavaScript to Java... We just need to enable transmission from Java to JavaScript.
+    [2024-03-11 18:47:33] Scott Babcock: Here's the entire stack trace of the failure:
+      | ```java.lang.IllegalArgumentException: Argument is of an illegal type: org.openqa.selenium.remote.ShadowRoot
+      | 	at org.openqa.selenium.remote.internal.WebElementToJsonConverter.apply(WebElementToJsonConverter.java:81)
+      | 	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:195)
+      | 	at java.base/java.util.Spliterators$ArraySpliterator.forEachRemaining(Spliterators.java:948)
+      | 	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:484)
+      | 	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:474)
+      | 	at java.base/java.util.stream.ReduceOps$ReduceOp.evaluateSequential(ReduceOps.java:913)
+      | 	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:234)
+      | 	at java.base/java.util.stream.ReferencePipeline.collect(ReferencePipeline.java:578)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.executeScript(RemoteWebDriver.java:462)
+      | 	at com.nordstrom.automation.selenium.model.RobustJavascriptExecutor.executeScript(RobustJavascriptExecutor.java:69)
+      | 	at com.nordstrom.automation.selenium.core.JsUtility.run(JsUtility.java:114)
+      | 	at com.nordstrom.automation.selenium.core.JsUtilityTest.testShadowRun(JsUtilityTest.java:100)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)
+      | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 	at java.base/java.lang.reflect.Method.invoke(Method.java:566)
+      | 	at org.testng.internal.invokers.MethodInvocationHelper.invokeMethod(MethodInvocationHelper.java:135)
+      | 	at org.testng.internal.invokers.TestInvoker.invokeMethod(TestInvoker.java:673)
+      | 	at org.testng.internal.invokers.TestInvoker.invokeTestMethod(TestInvoker.java:220)
+      | 	at org.testng.internal.invokers.MethodRunner.runInSequence(MethodRunner.java:50)
+      | 	at org.testng.internal.invokers.TestInvoker$MethodInvocationAgent.invoke(TestInvoker.java:945)
+      | 	at org.testng.internal.invokers.TestInvoker.invokeTestMethods(TestInvoker.java:193)
+      | 	at org.testng.internal.invokers.TestMethodWorker.invokeTestMethods(TestMethodWorker.java:146)
+      | 	at org.testng.internal.invokers.TestMethodWorker.run(TestMethodWorker.java:128)
+      | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1541)
+      | 	at org.testng.TestRunner.privateRun(TestRunner.java:808)
+      | 	at org.testng.TestRunner.run(TestRunner.java:603)
+      | 	at org.testng.SuiteRunner.runTest(SuiteRunner.java:429)
+      | 	at org.testng.SuiteRunner.runSequentially(SuiteRunner.java:423)
+      | 	at org.testng.SuiteRunner.privateRun(SuiteRunner.java:383)
+      | 	at org.testng.SuiteRunner.run(SuiteRunner.java:326)
+      | 	at org.testng.SuiteRunnerWorker.runSuite(SuiteRunnerWorker.java:52)
+      | 	at org.testng.SuiteRunnerWorker.run(SuiteRunnerWorker.java:95)
+      | 	at org.testng.TestNG.runSuitesSequentially(TestNG.java:1249)
+      | 	at org.testng.TestNG.runSuitesLocally(TestNG.java:1169)
+      | 	at org.testng.TestNG.runSuites(TestNG.java:1092)
+      | 	at org.testng.TestNG.run(TestNG.java:1060)
+      | 	at org.testng.remote.AbstractRemoteTestNG.run(AbstractRemoteTestNG.java:115)
+      | 	at org.testng.remote.RemoteTestNG.initAndRun(RemoteTestNG.java:251)
+      | 	at org.testng.remote.RemoteTestNG.main(RemoteTestNG.java:77)```
+    [2024-03-11 18:54:10] Scott Babcock: So the issue here is that *WebElementToJsonConverter* doesn't currently support *ShadowRoot* objects.
+    [2024-03-11 19:00:23] Scott Babcock: Perhaps we just need to reverse the procedure implemented in *JsonToWebElementConverter*, emitting a JSON map for the *ShadowRoot* object.
+    [2024-03-11 19:01:32] Scott Babcock: I'll take a stab at this tonight to see if I can make this work.
+    [2024-03-11 19:12:07] Scott Babcock: Oh... the *ShadowRoot* class is package-private, and *WebElementToJsonConverter* isn't in the same package.
+    [2024-03-11 19:22:10] Scott Babcock: *WebElementToJsonConverter* is the only class in the "internal" package that contains it. The companion *JsonToWebElementConverter* is not in this package, but is instead in the same package as *ShadowRoot*. Given that *WebElementToJsonConverter* is a public class, its location in an "internal" package is entirely academic. Does anyone object to eliminating this "internal" package?
+    [2024-03-11 19:25:07] Scott Babcock: With this minor refactoring, support for serialization of *ShadowRoot* would seem to look like:
+      | ```    if (arg instanceof ShadowRoot) {
+      |       return Map.of(Dialect.W3C.getShadowRootElementKey(), ((ShadowRoot) arg).getId());
+      |     }```
+    [2024-03-11 19:32:08] Scott Babcock: I'll create a deprecated leaf subclass of *WebElementToJsonConverter* in place of the original "internal" class to avoid breaking anyone who might currently be using this class.
+    [2024-03-11 21:36:26] Scott Babcock: Here's the PR: https://github.com/SeleniumHQ/selenium/pull/13680
+      | This still needs a unit test, and Bazel is giving me fits after I moved *WebElementToJsonConverterTest*. I don't know how to fix that. Can someone give me a hand? #13680 Add JSON serialization for ShadowRoot
+[2024-03-11 06:18:41] -> Sidharth Chandrasekar replied in thread started 2024-03-08 08:38:02 (see 2024/03/08.txt)
+[2024-03-11 08:36:57] -> VietND96 replied in thread started 2024-03-08 08:38:02 (see 2024/03/08.txt)
+[2024-03-11 08:48:34] -> Sidharth Chandrasekar replied in thread started 2024-03-08 08:38:02 (see 2024/03/08.txt)
+[2024-03-11 09:27:48] -> VietND96 replied in thread started 2024-03-08 08:38:02 (see 2024/03/08.txt)
+[2024-03-11 14:55:58] Thomas Edwinprabu: Hi Everyone, I have setup a selenium grid on AKS cluster using helm charts available in seleniumHQ/docker-selenium. when i trigger my tests in the grid , the webpage under test always routed to http:// url instead og HTTPS://
+  | 
+  | Can you please help me to understand the issue. I have tried setting up the tls to true in the helm value
+    [2024-03-11 15:03:15] VietND96: you mean access Grid UI e.g https://your.domain.com/selenium but it redirect to http://your.domain.com/selenium ?
+    [2024-03-11 15:05:21] Thomas Edwinprabu: nope..it is by default  HTTP .but when accessing application that i am  testing for example, if i access , https://google.com ,  it routes to http://google.com
+    [2024-03-11 15:51:26] VietND96: is there option set?
+      | ```chromeOptions.setAcceptInsecureCerts(true);```
+      | but looks like due to Chrome driver, since a similar issue was raised for http enforced to https (chrome v121) - https://github.com/SeleniumHQ/selenium/issues/13664
+      | and could be chrome 122 it changed to https enforced to http
+[2024-03-11 17:10:25] Ish: Hi All, was going through the WebDriver BiDi support in selenium 4. Wanted to know in case of WebDriver BiDi APIs, what is the way forward for waiting of an event like WebElement visibility, etc?
+[2024-03-11 17:44:31] Beard Barbe: Hi everyone, 
+  | I am software apprentice, I am working on selenium and I have to log in to a gmail account but google anti-bot is blocking me. 
+  | 
+  | Does anyone know any alternatives apart from undetected_chromedriver as my company does not allow me to use it. 
+  | 
+  | Thanks 
+  | Emmanuel
+    [2024-03-11 17:49:40] Philip Becker: What are you trying to do? Get an otp?
+    [2024-03-11 17:58:14] titusfortner: One option is to create a dev account that allows you to programmatically work with emails sent to it. Or you can use a service like https://mailosaur.com/ Email & SMS Testing and QA for Precision and Efficiency
+      + :heart: Philip Becker, Beard Barbe
+    [2024-03-11 18:35:07] Beard Barbe: I will have a go at it, thank you
+    [2024-03-11 20:26:27] Beard Barbe: Mimic a user flow from a home page to a google sign in page
+    [2024-03-12 06:35:56] Arquillos: Hi @Beard Barbe, this could help you: Undetectable automation with SeleniumBase UC Mode and undetected-chromedriver. https://www.youtube.com/watch?v=5dMFI3e85ig Undetectable automation with SeleniumBase UC Mode and undetected-chromedriver. (Python)
+      + :saluting_face: Beard Barbe
+    [2024-03-12 09:18:48] Beard Barbe: Thank you

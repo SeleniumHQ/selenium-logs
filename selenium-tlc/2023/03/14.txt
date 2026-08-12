@@ -1,0 +1,117 @@
+[2023-03-14 07:39:04] whimboo: good morning. I just tweeted about the removal of the `moz:useNonSpecCompliantPointerOrigin` capability in geckodriver. Given that we do not know if Selenium users still have to use it, it would be fantastic if you could retweet. Thanks! https://twitter.com/FirefoxDevTools/status/1635543072028196864 :wave: Hey #webdev community! Are you currently using the vendor specific capability 'moz:useNonSpecCompliantPointerOrigin' with geckodriver? If so, please note that this capability is non-standard and we're working towards removing it. Let us know your thoughts #geckodriver #Mozilla
+[2023-03-14 08:39:59] diemol: Sure whimboo, we can do that as well.
+  + :+1: Element Bridge
+[2023-03-14 12:44:40] simonstewart: Oh hey! whimboo is here :slightly_smiling_face:
+    [2023-03-14 12:45:11] whimboo: I'm always present here >:)
+    [2023-03-14 12:45:35] simonstewart: I tried to use the Slack convention for mentioning you, and that failed miserably
+[2023-03-14 12:45:14] simonstewart: I could do with a hand figuring out how to get this remote test (https://gypsum.cluster.engflow.com/invocation/6eacb98d-83f9-4b6c-90a7-0d723db49a4d#console) passing, whimboo.
+    [2023-03-14 12:46:42] whimboo: does it work when you run in headful mode?
+    [2023-03-14 12:47:48] simonstewart: This is a on a remote host without X, which is why we’re using headless
+    [2023-03-14 12:50:37] whimboo: remote via ssh?
+    [2023-03-14 12:51:28] simonstewart: Remote via a Bazel remote build
+    [2023-03-14 12:52:34] simonstewart: At the far end is a docker image that’s built using this Dockerfile (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile)
+    [2023-03-14 12:53:12] whimboo: I assume you are not setting `MOZ_WEBRENDER=0`?
+    [2023-03-14 12:53:23] simonstewart: No I’m not
+    [2023-03-14 12:53:25] simonstewart: Should I?
+    [2023-03-14 12:53:43] whimboo: it reminds me on https://bugzilla.mozilla.org/show_bug.cgi?id=1693011 1693011 - Firefox hangs during startup when both headless and Software Rendering are enabled (RenderCompositorSWGL failed mapping default framebuffer)
+    [2023-03-14 12:53:57] whimboo: when headless in combination with the software renderer was used
+    [2023-03-14 12:54:17] simonstewart: I’m wondering how serious those warnings are about not being able to write to the home directory are
+    [2023-03-14 12:54:23] whimboo: Could you try to run with `MOZ_WEBRENDER=1`? Maybe you need to force if possible
+    [2023-03-14 12:54:31] simonstewart: I can try that
+    [2023-03-14 12:55:11] whimboo: otherwise also please set `MOZ_LOG="process:5". Maybe that indicates something as well
+    [2023-03-14 12:55:21] simonstewart: Anything else I should do to try and get better logging out of this?
+    [2023-03-14 12:55:45] simonstewart: `Message: Failed to read marionette port` is probably not the right thing to be investigating, right?
+    [2023-03-14 12:56:00] whimboo: it fails because Firefox doens't startup
+    [2023-03-14 12:56:17] simonstewart: Right.
+    [2023-03-14 12:56:44] simonstewart: I’ll continue poking things
+    [2023-03-14 12:57:04] whimboo: maybe we have to reopen the above mentioned bug
+    [2023-03-14 12:57:26] simonstewart: Let me do some digging first. If setting the flag helps, then maybe.
+    [2023-03-14 12:57:34] simonstewart: But if it continues to break, probably not. Right?
+    [2023-03-14 12:57:46] simonstewart: (Need to step away from the keyboard. BIAB)
+    [2023-03-14 12:58:39] whimboo: sure
+    [2023-03-14 13:40:09] simonstewart: That env var doesn’t make a difference. We get the same problem
+    [2023-03-14 13:40:21] simonstewart: I bumped up the logging to `DEBUG` and got these lines:
+    [2023-03-14 13:40:24] simonstewart: ```1678801136159	mozrunner::runner	DEBUG	Killing process 1286
+      | 1678801136165	geckodriver::browser	DEBUG	Browser process stopped: signal: 9 (SIGKILL)
+      | 1678801136166	webdriver::server	DEBUG	<- 500 Internal Server Error {"value":{"error":"timeout","message":"Failed to read marionette port","stacktrace":""}}```
+    [2023-03-14 13:42:01] simonstewart: And this at the top of the stack
+    [2023-03-14 13:42:03] simonstewart: ```1678801005706	geckodriver	INFO	Listening on 127.0.0.1:30431
+      | 1678801006140	mozrunner::runner	INFO	Running command: "external/linux_firefox/firefox/firefox" "--marionette" "-headless" "-headless" "--remote-debugging-port" "5 ... gins" "http://127.0.0.1:5492/,http://localhost:5492/,http://[::1]:5492/" "-no-remote" "-profile" "/tmp/rust_mozprofilenjJkqC"
+      | 1678801006152	geckodriver::marionette	DEBUG	Waiting 60s to connect to browser on 127.0.0.1```
+    [2023-03-14 13:42:24] simonstewart: The remote debugging port being set to `5 ... gins` seems odd
+    [2023-03-14 13:43:05] whimboo: could you maybe do trace as well?
+    [2023-03-14 13:43:45] whimboo: the log is just truncated
+    [2023-03-14 13:43:55] simonstewart: Trying it now
+    [2023-03-14 13:46:35] simonstewart: https://gypsum.cluster.engflow.com/invocation/37309a40-3403-4c6d-96f0-41169d7fb034#console
+    [2023-03-14 13:46:37] simonstewart: That’s the output
+    [2023-03-14 14:18:14] AutomatedTester: could this be the problem?
+      | 
+      | ```[GFX1-]: glxtest: Unable to open a connection to the X server```
+    [2023-03-14 14:21:43] simonstewart: It’s headless. Why would it need an X server?
+    [2023-03-14 14:21:56] AutomatedTester: back in the day X was still needed for headless
+    [2023-03-14 14:22:48] simonstewart: The Dockerfile for the remote build image is here (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile) Dockerfile (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile )
+    [2023-03-14 14:23:52] simonstewart: We install Firefox and Chrome (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile#L31) and then remove the actual browser binaries (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile#L32), leaving their deps on the disk
+    [2023-03-14 14:25:17] simonstewart: So I think if we needed X, the bits we’d need would be present, right?
+    [2023-03-14 14:31:56] AutomatedTester: Obviously I haven't looked carefully at Firefox code in 3+ years but the way headless worked was to have the window invisible to make sure it used all the same code paths in the display code (unlike Chrome did). Once you have X working, even if it's XVFB, then it should all magically work
+    [2023-03-14 14:40:55] simonstewart: Hmmm… this will be tricky
+    [2023-03-14 15:21:25] whimboo: @simonstewart: do you have any further details from trace logs?
+    [2023-03-14 15:21:52] whimboo: ah just saw it
+    [2023-03-14 15:22:23] simonstewart: I’m currently with setting up an image that has a working X server on it
+    [2023-03-14 15:22:58] whimboo: let me ask the gfx team if one of those errors could cause firefox not to startup
+    [2023-03-14 15:23:13] simonstewart: @AutomatedTester has a theory that I need a running X server.
+    [2023-03-14 15:23:24] simonstewart: I’ve no idea how true that is for a headless test
+    [2023-03-14 15:27:07] whimboo: I don't know. your issue might be related to this generic bug we have for headless and Marionette
+    [2023-03-14 15:27:08] whimboo: https://bugzilla.mozilla.org/show_bug.cgi?id=1816409 1816409 - Firefox does not create MarionetteActivePort file in headless mode on Debian 10
+    [2023-03-14 15:27:44] whimboo: I haven't gotten any further reply yet so I'm fairly sure that you are seeing the same
+    [2023-03-14 15:27:55] whimboo: It would be great if you could help us here
+    [2023-03-14 15:28:29] simonstewart: I can help. What would you like me to do?
+    [2023-03-14 15:29:24] whimboo: could you get a backtrace of the hanging Firefox via gdb?
+    [2023-03-14 15:30:08] whimboo: if you have a nightly/beta/release you should have one with symbols
+    [2023-03-14 15:36:39] simonstewart: I’ve no access to the machine. It’s running in a build grid I don’t own
+    [2023-03-14 15:36:51] simonstewart: I can give you anything from stdout and stderr
+    [2023-03-14 20:10:07] whimboo: @simonstewart: nothing that jumps out by devs. so if you could try with an x server installed in teh docker, that would be great
+    [2023-03-14 20:10:34] whimboo: that would give us the possibility to request more details
+    [2023-03-14 21:42:32] simonstewart: I’ll try when I get a chance.
+    [2023-03-15 08:49:51] whimboo: @simonstewart: actually we just got this comment. Does that maybe even help or don't you run with user permissions? https://github.com/mozilla/geckodriver/issues/2082#issuecomment-1469589027 Firefox fails to start-up on Debian 10 in headless mode (Failed to open MarionetteActivePort) · Issue #2082 · mozilla/geckodriver
+    [2023-03-15 09:21:15] simonstewart: I can try running the container as root
+      + :+1: Element Bridge
+    [2023-03-15 10:02:18] simonstewart: That did not work.
+    [2023-03-15 11:14:55] whimboo: @simonstewart: hm, which Linux distribution is that?
+    [2023-03-15 11:28:16] simonstewart: Ubuntu focal (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile#L2) Dockerfile (https://github.com/shs96c/selenium/blob/engflow/scripts/remote-image/Dockerfile )
+    [2023-03-15 13:59:40] whimboo: @simonstewart: is the default firefox used? If yes is it the one from the snap package?
+    [2023-03-15 14:01:23] simonstewart: It’s the pinned firefox: https://github.com/shs96c/selenium/blob/engflow/common/repositories.bzl#L13 repositories.bzl (https://github.com/shs96c/selenium/blob/engflow/common/repositories.bzl )
+    [2023-03-15 14:01:36] simonstewart: Currently the download of 109.0.1
+    [2023-03-15 14:02:29] whimboo: hm why such an old release?
+    [2023-03-15 14:03:12] whimboo: btw. yesterday we released 111
+    [2023-03-15 14:03:24] whimboo: but i doubt this makes a change
+    [2023-03-15 14:03:41] whimboo: at least you don't use the snap packages
+    [2023-03-15 14:05:25] whimboo: @simonstewart: I just noticed that I did a mistake yesterday. the env variable you should have used should be set to: `MOZ_LOG="Process:5"
+    [2023-03-15 14:06:48] simonstewart: OK. I’m currently doing the day job, but when I get a chance, I’ll pick this up again.
+    [2023-03-15 14:08:17] whimboo: thanks. I will also mention the env in the geckodriver issue
+    [2023-03-15 14:15:58] simonstewart: Thank you
+    [2023-03-15 14:16:26] whimboo: i wish i could repo myself in some way
+    [2023-03-15 14:53:51] simonstewart: Come and join us on the Bazel slack, and I can introduce you to people who can set you up
+    [2023-03-15 16:48:48] whimboo: maybe we can do once I have seen the Process:5 output without further details, and when you checked the x server bit.
+[2023-03-14 13:37:25] simonstewart: I bet the reason there’s no pinned linux Edge is because it didn’t exist when I did the pinning work
+[2023-03-14 17:18:37] simonstewart: I wonder if there’s a tarball containing MS Edge for Linux
+[2023-03-14 17:55:01] titusfortner: I had a lot of trouble running Edge on Linux when I was playing with Github Actions for Ruby
+[2023-03-14 17:55:45] titusfortner: I ended up removing it from the matrix I created
+[2023-03-14 19:03:24] titusfortner: If any Java people want to give feedback or tell me when this won't work... :slightly_smiling_face:
+  | https://twitter.com/titusfortner/status/1635717486279524386 Hey #java @SeleniumHQ (https://twitter.com/SeleniumHQ) users, have you wanted to see more of what Selenium is doing under the hood, but didn't know how to navigate the logs?
+  | 
+  | I wrote a thing (my first jar!)— https://github.com/titusfortner/selenium-logger/
+  | 
+  | This works, but I'm not a logging expert, so any feedback welcomed/appreciated.
+[2023-03-14 19:05:18] titusfortner: hmm, it shows up here but not mvnrepository; I have no idea how this is supposed to work properly, lol
+  | https://mavenlibs.com/maven/dependency/com.titusfortner/selenium-logger selenium-logger for Maven & Gradle - @com.titusfortner
+[2023-03-14 21:00:01] AutomatedTester: Hey friends…
+  | 
+  | Over in Nightwatch land we’ve just dropped our first alpha for NightwatchJS v3!
+  | 
+  | We’re going to be doing incremental alphas as features finish with hopefully doing full version by Selenium Conf
+  | 
+  | Some of what we did is on LinkedIn (https://www.linkedin.com/posts/theautomatedtester_nightwatchjs-selenium-nightwatch-activity-7041490256889602048-_viv?utm_source=share&utm_medium=member_ios) and will be doing other socials over the next couple of days. Would love a like/share if you don’t mind! TIA David Burns on LinkedIn: #nightwatchjs #selenium #nightwatch #testing #browserautomation…
+    [2023-03-14 21:04:24] MichaelMintz: Which SeleniumConf Workshop is that? I couldn't find it in the Agenda.
+    [2023-03-14 21:06:37] AutomatedTester: It will be out by selenium conf
+    [2023-03-14 21:07:33] MichaelMintz: "hopefully doing full version by Selenium Conf" - I figured that meant it was being presented there in some form.
+    [2023-03-15 04:38:02] christian-bromann: Nifty idea to inject an extension into the browser session, looking forward to see it in action!

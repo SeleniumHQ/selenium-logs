@@ -1,0 +1,44 @@
+[2022-05-15 13:35:53] symonk: @titusfortner python builds are broken for `flake8` violations again (types on `scroll(...)` and also a test is failing: `test_can_scroll_mouse_wheel[remote]` because:
+  | 
+  | ```{'status': 400, 'value': '{"value":{"error":"invalid argument","message":"unknown variant `wheel`, expected one of `none`, `key`, `pointer` at line 1 column 227","stacktrace":""}}'}```
+  | is there any value in CI of also `catting` the bazel `test_name.log` files? as accessing the underlying OS is not possible there?
+  | 
+  | unrelated: I notice alot of xfail because things didn't run on  travis - do those problems persist on gh-actions?
+[2022-05-15 13:39:45] titusfortner: @symonk what should I be running to verify?
+  | This?
+  | ```tox -c py/tox.ini```
+[2022-05-15 13:40:08] titusfortner: and I know what's happening with that method, I'll fix
+[2022-05-15 13:44:21] titusfortner: oh, no, it just doesn't work on Firefox
+[2022-05-15 13:56:42] symonk: exactly that yep^ cheers
+[2022-05-15 13:56:55] titusfortner: I'm getting a ton of failures when I run flake8 locally
+[2022-05-15 13:57:08] symonk: do you have a virtualenv by any chance?
+[2022-05-15 13:57:23] titusfortner: ¯\_(ツ)_/¯
+[2022-05-15 13:57:38] titusfortner: I don't think so for Selenium
+[2022-05-15 13:57:49] MichaelMintz: Always use a virtualenv locally
+[2022-05-15 13:57:57] symonk: its probably recursing into non excluded dirs in `setup.cfg`
+[2022-05-15 13:58:20] symonk: wonder if bazel can invoke tox, then we wouldn't have a dependency on installing it (which should be done in a venv)
+[2022-05-15 13:58:47] symonk: I manually change this when I have the same issue:
+  | 
+  | ```[flake8]
+  | exclude = .tox,docs/source/conf.py,.venv <--```
+[2022-05-15 13:59:24] titusfortner: manually change it where?
+[2022-05-15 13:59:34] symonk: inside `setup.cfg` if its picking up files it shouldn't be
+[2022-05-15 14:01:14] titusfortner: This is what's in there now:
+  | ```[flake8]
+  | exclude = .tox,docs/source/conf.py```
+[2022-05-15 14:01:26] symonk: yeh, are your flake8 output files a bunch of virtualenv paths?
+[2022-05-15 14:01:46] symonk: e.g `cd /py && tox -e flake8 | awk '{print $1}'`
+[2022-05-15 14:02:28] symonk: rebasing `trunk` i have a single flake8 fail in `action_chains.py:326` (i suspect yours is picking up recursive files that aren't hitting the exclude= definition)
+[2022-05-15 14:03:17] symonk: I work in a virtualenv for tox etc which is typically the root cause of my issues anyway, I suspect its similar on your end
+[2022-05-15 14:05:54] titusfortner: yes, indeed, bunch of /.venv path files
+[2022-05-15 14:06:12] symonk: Yep, one of my PRs I added `,*venv` into `setup.cfg` as this would be very common
+[2022-05-15 14:06:18] symonk: not merged yet ofc
+[2022-05-15 14:06:52] titusfortner: so that means I *am running with a virutalenv? :smile:
+[2022-05-15 14:06:57] symonk: Yep :smile:
+[2022-05-15 14:07:19] symonk: you can run `python -c "import sys; print(sys.prefix)"` to verify that
+[2022-05-15 14:11:18] symonk: perhaps a whitelist of directories/files would be good; rather than a block list, i'll look to tweak that
+[2022-05-15 14:11:25] titusfortner: well, flake is passing now on trunk at least
+  | https://github.com/SeleniumHQ/selenium/actions/runs/2327440330
+  + :+1: symonk
+[2022-05-15 14:11:54] symonk: Thanks for fixing, apologies to ping you on a weekend!
+[2022-05-15 14:12:44] titusfortner: no, I'm trying to get all the Selenium done I can this weekend, because I'm traveling during the week

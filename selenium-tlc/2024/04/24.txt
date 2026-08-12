@@ -1,0 +1,226 @@
+[2024-04-24 04:17:44] simonstewart: PR to bump our java deps: https://github.com/SeleniumHQ/selenium/pull/13866 #13866 Bump java deps
+  + :heart: diemol
+    [2024-04-24 04:18:52] simonstewart: Using this to get the RBE to run all the tests because I’m too lazy to do that locally
+[2024-04-24 04:18:07] simonstewart: I also found a bug in `rules_jvm_external` where the artifacts in the root project’s maven_install aren’t forced as the primary choice. Will fix that!
+[2024-04-24 11:19:53] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:22:52] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:24:07] -> simonstewart replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:25:39] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:26:22] -> simonstewart replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:27:13] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:27:24] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 11:28:46] -> simonstewart replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-24 12:56:39] diemol: @titusfortner in the release prepare flow, where are the Ruby deps being updated?
+[2024-04-24 13:50:18] titusfortner: Bundle update command somewhere
+[2024-04-24 13:50:44] titusfortner: Haven't looked at the code in a while
+[2024-04-24 13:51:02] titusfortner: Not near a computer for a while I don't think
+[2024-04-24 14:03:54] diemol: Found it
+[2024-04-24 14:42:58] diemol: @p0deje, how can we bump dependencies in Ruby now? I see we have `MODULE.bazel`, `Gemfile`, `Gemfile.lock` , `selenium-devtools.gemspec`, and `selenium-webdriver.gemspec`
+  | What steps do you follow?
+[2024-04-24 14:44:36] titusfortner: Gemfile loads the gemspec
+  | Calling bundle update uses those to create the lock file
+[2024-04-24 14:44:36] titusfortner: I don't know how the bazel file fits in
+[2024-04-24 14:45:47] diemol: Me neither, but it seems that they need to be in sync
+[2024-04-24 14:46:45] diemol: `MODULE.bazel` has the gem checksums, so there has to be a way to update that
+[2024-04-24 15:00:08] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2024-04-24 15:10:11] p0deje: @diemol Gemfile.lock is the source of truth for Bazel
+[2024-04-24 15:10:38] p0deje: For each gem from Gemfile.lock, Bazel would calculate the checksum and suggest to add it to MODULE.bazel
+[2024-04-24 15:11:20] p0deje: So you can run `bazel build @bundle` and it should print the `gem_checksums` attribute to copy-paste to MODULE.bazel
+[2024-04-24 15:13:48] diemol: Thanks!
+[2024-04-24 15:14:32] diemol: Oh, it did not print anything
+    [2024-04-24 15:14:50] diemol: ```bazel build @bundle
+      | INFO: Analyzed target @@rules_ruby~~ruby~bundle//:bundle (0 packages loaded, 0 targets configured).
+      | INFO: Found 1 target...
+      | Target @@rules_ruby~~ruby~bundle//:bundle up-to-date:
+      |   bazel-bin/external/rules_ruby~~ruby~bundle/bin/private
+      |   bazel-bin/external/rules_ruby~~ruby~bundle/vendor/bundle
+      | INFO: Elapsed time: 0.390s, Critical Path: 0.07s
+      | INFO: 1 process: 1 internal.
+      | INFO: Build completed successfully, 1 total action```
+    [2024-04-24 15:16:52] p0deje: It would only print on the first run
+    [2024-04-24 15:17:42] diemol: I only executed the command once
+    [2024-04-24 15:18:26] p0deje: Can you double-check with `bazel clean && bazel build @bundle`?
+    [2024-04-24 15:18:55] p0deje: It’s a dependency of all Ruby targets so it might have run implicitly before
+    [2024-04-24 15:19:15] diemol: Sure.
+      | The branch I am using has the gems already updated. I am trying to figure out a simple way to update `MODULE.bazel`
+    [2024-04-24 15:21:07] diemol: ```bazel clean && bazel build @bundle
+      | INFO: Starting clean (this may take a while). Consider using --async if the clean takes more than several minutes.
+      | INFO: Multiplexer process for Javac has closed its output stream
+      | INFO: Analyzed target @@rules_ruby~~ruby~bundle//:bundle (157 packages loaded, 15283 targets configured).
+      | INFO: From Installing external/rules_ruby~~ruby~bundle/rb/vendor/cache/bundler-2.4.19.gem (@@rules_ruby~~ruby~bundle//:bundler-2.4.19):
+      | Successfully installed bundler-2.4.19
+      | 1 gem installed
+      | INFO: From Running bundle install (@@rules_ruby~~ruby~bundle//:bundle):
+      | `/Users/diegomolina` is not writable.
+      | Bundler will use `/var/folders/85/m0jdxw2j3yn9mrn_2dpnbsmm0000gn/T/bundler20240424-96109-3tkl96109' as your home directory temporarily.
+      | Installing rake 13.2.1
+      | Installing bigdecimal 3.1.7 with native extensions
+      | Installing base64 0.2.0
+      | Installing minitest 5.22.3
+      | Installing connection_pool 2.4.1
+      | Installing abbrev 0.1.2
+      | Installing drb 2.2.1
+      | Installing concurrent-ruby 1.2.3
+      | Installing mutex_m 0.2.0
+      | Installing public_suffix 5.0.5
+      | Installing ast 2.4.2
+      | Installing rexml 3.2.6
+      | Installing csv 3.3.0
+      | Installing stringio 3.1.0 with native extensions
+      | Installing io-console 0.7.2 with native extensions
+      | Installing diff-lcs 1.5.1
+      | Installing ffi 1.16.3 with native extensions
+      | Installing fileutils 1.7.2
+      | Installing rchardet 1.8.0
+      | Installing hashdiff 1.1.0
+      | Installing json 2.7.2 with native extensions
+      | Installing language_server-protocol 3.17.0.3
+      | Installing rb-fsevent 0.11.2
+      | Installing logger 1.6.0
+      | Installing parallel 1.24.0
+      | Installing racc 1.7.3 with native extensions
+      | Installing rack 2.2.9
+      | Installing rainbow 3.1.1
+      | Installing regexp_parser 2.9.0
+      | Installing rspec-support 3.13.1
+      | Installing ruby-progressbar 1.13.0
+      | Installing unicode-display_width 2.5.0
+      | Installing rubyzip 2.3.2
+      | Installing securerandom 0.3.1
+      | Installing websocket 1.2.10
+      | Installing strscan 3.1.0 with native extensions
+      | Installing webrick 1.8.1
+      | Installing yard 0.9.36
+      | Installing rbs 3.4.4 with native extensions
+      | Installing addressable 2.8.6
+      | Installing i18n 1.14.4
+      | Installing tzinfo 2.0.6
+      | Installing rspec-core 3.13.0
+      | Installing rspec-expectations 3.13.0
+      | Installing rspec-mocks 3.13.0
+      | Installing terminal-table 3.0.2
+      | Installing psych 5.1.2 with native extensions
+      | Installing parser 3.3.0.5
+      | Installing git 1.19.1
+      | Installing rspec 3.13.0
+      | Installing rubocop-ast 1.31.2
+      | Installing rubocop 1.63.3
+      | Installing reline 0.5.3
+      | Installing rubocop-performance 1.21.0
+      | Installing rubocop-capybara 2.20.0
+      | Installing rubocop-factory_bot 2.25.1
+      | Installing rubocop-rspec_rails 2.28.3
+      | Installing rdoc 6.6.3.1
+      | Installing rubocop-rspec 2.29.1
+      | Installing irb 1.12.0
+      | Installing debug 1.9.2 with native extensions
+      | Installing rb-inotify 0.10.1
+      | Installing listen 3.9.0
+      | Installing activesupport 7.1.3.2
+      | Installing crack 1.0.0
+      | Installing webmock 3.23.0
+      | Installing steep 1.5.3
+      | Bundle complete! 14 Gemfile dependencies, 70 gems now installed.
+      | Bundled gems are installed into `./bazel-out/darwin_arm64-fastbuild/bin/external/rules_ruby~~ruby~bundle/vendor/bundle`
+      | Post-install message from rubyzip:
+      | RubyZip 3.0 is coming!
+      | **********************
+      | 
+      | The public API of some Rubyzip classes has been modernized to use named
+      | parameters for optional arguments. Please check your usage of the
+      | following classes:
+      |   * `Zip::File`
+      |   * `Zip::Entry`
+      |   * `Zip::InputStream`
+      |   * `Zip::OutputStream`
+      | 
+      | Please ensure that your Gemfiles and .gemspecs are suitably restrictive
+      | to avoid an unexpected breakage when 3.0 is released (e.g. ~> 2.3.0).
+      | See https://github.com/rubyzip/rubyzip for details. The Changelog also
+      | lists other enhancements and bugfixes that have been implemented since
+      | version 2.3.0.
+      | INFO: Found 1 target...
+      | Target @@rules_ruby~~ruby~bundle//:bundle up-to-date:
+      |   bazel-bin/external/rules_ruby~~ruby~bundle/bin/private
+      |   bazel-bin/external/rules_ruby~~ruby~bundle/vendor/bundle
+      | INFO: Elapsed time: 22.947s, Critical Path: 13.27s
+      | INFO: 5 processes: 3 internal, 2 darwin-sandbox.
+      | INFO: Build completed successfully, 5 total actions```
+    [2024-04-24 15:21:40] p0deje: Hm, it should have printed something, which branch is that?
+    [2024-04-24 15:22:04] diemol: https://github.com/SeleniumHQ/selenium/tree/create-pull-request/patch
+    [2024-04-24 15:23:40] p0deje: You should have seen smth like this:
+      | ```bazel build @bundle
+      | INFO: Invocation ID: 803b571f-b0ff-4a99-9fab-4c1d50b6fbb3
+      | DEBUG: Rule 'rules_ruby~~ruby~bundle' indicated that a canonical reproducible form can be obtained by modifying arguments gem_checksums = {"abbrev-0.1.2": "ad1b4eaaaed4cb722d5684d63949e4bde1d34f2a95e20db93aecfe7cbac74242", "activesupport-7.1.3.2": "ad8445b7ae4a6d3acc5f88c8c5f437eb0b54062032aaf44856c7b6d3855b8b2e", "addressable-2.8.6": "798f6af3556641a7619bad1dce04cdb6eb44b0216a991b0396ea7339276f2b47", "ast-2.4.2": "1e280232e6a33754cde542bc5ef85520b74db2aac73ec14acef453784447cc12", "base64-0.2.0": "0f25e9b21a02a0cc0cea8ef92b2041035d39350946e8789c562b2d1a3da01507", "bigdecimal-3.1.7": "e799b369a0005fc6d62eed7ef19139ac9bc319cc51470c637b9dcdf593600133", "bigdecimal-3.1.7-java": "955f5c7aa90136874b494655e42ed70d81382abb0f49f1b42f374a1660e33c63", "concurrent-ruby-1.2.3": "82fdd3f8a0816e28d513e637bb2b90a45d7b982bdf4f3a0511722d2e495801e2", "connection_pool-2.4.1": "0f40cf997091f1f04ff66da67eabd61a9fe0d4928b9a3645228532512fab62f4", "crack-1.0.0": "c83aefdb428cdc7b66c7f287e488c796f055c0839e6e545fec2c7047743c4a49", "csv-3.3.0": "0bbd1defdc31134abefed027a639b3723c2753862150f4c3ee61cab71b20d67d", "debug-1.9.2": "48e026c0852c7a10c60263e2e527968308958e266231e36d64e3efcabec7e7fc", "diff-lcs-1.5.1": "273223dfb40685548436d32b4733aa67351769c7dea621da7d9dd4813e63ddfe", "drb-2.2.1": "e9d472bf785f558b96b25358bae115646da0dbfd45107ad858b0bc0d935cb340", "ffi-1.16.3": "6d3242ff10c87271b0675c58d68d3f10148fabc2ad6da52a18123f06078871fb", "fileutils-1.7.2": "36a0fb324218263e52b486ad7408e9a295378fe8edc9fd343709e523c0980631", "git-1.19.1": "b0a422d9f6517353c48a330d6114de4db9e0c82dbe7202964a1d9f1fbc827d70", "hashdiff-1.1.0": "b5465f0e7375f1ee883f53a766ece4dbc764b7674a7c5ffd76e79b2f5f6fc9c9", "i18n-1.14.4": "c7deedead0866ea9102975a4eab7968f53de50793a0c211a37808f75dd187551", "io-console-0.7.2": "f0dccff252f877a4f60d04a4dc6b442b185ebffb4b320ab69212a92b48a7a221", "io-console-0.7.2-java": "73aa382f8832b116613ceaf57b8ff5bf73dfedcaf39f0aa5420e10f63a4543ed", "irb-1.12.0": "07634937fbb7d28d07e46da50d0aa43b4d2f7258174d08de4e32dfb57c10539d", "jar-dependencies-0.4.1": "b2df2f1ecbff15334ce20ea7fdd5b8d8161faab67761ff72c7647d728e40d387", "json-2.7.2": "1898b5cbc81cd36c0fd4d0b7ad2682c39fb07c5ff682fc6265f678f550d4982c", "json-2.7.2-java": "138e3038b5361b3d06ee2e8aa2be00bed0d0de4ef5f1553fc5935e5b93aca7ee", "language_server-protocol-3.17.0.3": "3d5c58c02f44a20d972957a9febe386d7e7468ab3900ce6bd2b563dd910c6b3f", "listen-3.9.0": "db9e4424e0e5834480385197c139cb6b0ae0ef28cc13310cfd1ca78377d59c67", "logger-1.6.0": "0ab7c120262dd8de2a18cb8d377f1f318cbe98535160a508af9e7710ff43ef3e", "minitest-5.22.3": "ea84676290cb5e2b4f31f25751af6050aa90d3e43e4337141c3e3e839611981e", "mutex_m-0.2.0": "b6ef0c6c842ede846f2ec0ade9e266b1a9dac0bc151682b04835e8ebd54840d5", "parallel-1.24.0": "5bf38efb9b37865f8e93d7a762727f8c5fc5deb19949f4040c76481d5eee9397", "parser-3.3.0.5": "7748313e505ca87045dc0465c776c802043f777581796eb79b1654c5d19d2687", "psych-5.1.2": "337322f58fc2bf24827d2b9bd5ab595f6a72971867d151bb39980060ea40a368", "psych-5.1.2-java": "1dd68dc609eddbc884e6892e11da942e16f7256bd30ebde9d35449d43043a6fe", "public_suffix-5.0.5": "72c340218bb384610536919988705cc29e09749c0021fd7005f715c7e5dfc493", "racc-1.7.3": "b785ab8a30ec43bce073c51dbbe791fd27000f68d1c996c95da98bf685316905", "racc-1.7.3-java": "b2ad737e788cfa083263ce7c9290644bb0f2c691908249eb4f6eb48ed2815dbf", "rack-2.2.9": "fd6301a97a1c1e955e68f85c861fcb1cde6145a32c532e1ea321a72ff8cc4042", "rainbow-3.1.1": "039491aa3a89f42efa1d6dec2fc4e62ede96eb6acd95e52f1ad581182b79bc6a", "rake-13.2.1": "46cb38dae65d7d74b6020a4ac9d48afed8eb8149c040eccf0523bec91907059d", "rb-fsevent-0.11.2": "43900b972e7301d6570f64b850a5aa67833ee7d87b458ee92805d56b7318aefe", "rb-inotify-0.10.1": "050062d4f31d307cca52c3f6a7f4b946df8de25fc4bd373e1a5142e41034a7ca", "rbs-3.4.4": "1376d2604a00832641bb47521595e63a1c0d1cc241ded383ba48ddb4396de5a8", "rchardet-1.8.0": "693acd5253d5ade81a51940697955f6dd4bb2f0d245bda76a8e23deec70a52c7", "rdoc-6.6.3.1": "39f7b749229ab5ad9d21c81586151c1dd7a549fa8be4070ee09b524f9c656345", "regexp_parser-2.9.0": "81a00ba141cec0d4b4bf58cb80cd9193e5180836d3fa6ef623f7886d3ba8bdd9", "reline-0.5.3": "2c46747a1dfd03e100f0666d8a374cf2930c3e734298af9b39e5fe8d35b42035", "rexml-3.2.6": "e0669a2d4e9f109951cb1fde723d8acd285425d81594a2ea929304af50282816", "rspec-3.13.0": "d490914ac1d5a5a64a0e1400c1d54ddd2a501324d703b8cfe83f458337bab993", "rspec-core-3.13.0": "557792b4e88da883d580342b263d9652b6a10a12d5bda9ef967b01a48f15454c", "rspec-expectations-3.13.0": "621d48c62262f955421eaa418130744760802cad47e781df70dba4d9f897102e", "rspec-mocks-3.13.0": "735a891215758d77cdb5f4721fffc21078793959d1f0ee4a961874311d9b7f66", "rspec-support-3.13.1": "48877d4f15b772b7538f3693c22225f2eda490ba65a0515c4e7cf6f2f17de70f", "rubocop-1.63.3": "17a31f16658f2fbb20bc7bcb4a841a06f7368da4f3be8a50365ad61e658d5f44", "rubocop-ast-1.31.2": "7c206fb094553779923eca862aceece3913ce384f1bf85730208228e884578ec", "rubocop-capybara-2.20.0": "2a6844b942921f230ee3ab8c94fe77f41a9406096a140245270c0e11624bb938", "rubocop-factory_bot-2.25.1": "62751bde7af789878b8a31cbd2a82e69515ce7b23a2ad1820cb0fcc3e0150134", "rubocop-performance-1.21.0": "ec54fa8991c2d538af7bc958361d63bdb3df2e53032da393e9903ea5e4f74a9a", "rubocop-rspec-2.29.1": "534ee81a3006e7379ec6203687ef7c06ca1d137b7d6d67c2777b680b1ce82e13", "rubocop-rspec_rails-2.28.3": "9769f2077cca8af2269193ba0450e0317ae1827a132c19149fdbeecaaca32818", "ruby-progressbar-1.13.0": "80fc9c47a9b640d6834e0dc7b3c94c9df37f08cb072b7761e4a71e22cff29b33", "rubyzip-2.3.2": "3f57e3935dc2255c414484fbf8d673b4909d8a6a57007ed754dde39342d2373f", "securerandom-0.3.1": "98f0450c0ea46d2f9a4b6db4f391dbd83dc08049592eada155739f40e0341bde", "steep-1.5.3": "7c6302a4d5932d0a46176ebc79766e52b853c223a85525aa2f8911e345123b85", "stringio-3.1.0": "c1f6263ae03a15025e51194ab19b06b15e06adcaaedb7f5f6c06ab60f5d67718", "strscan-3.1.0": "01b8a81d214fbf7b5308c6fb51b5972bbfc4a6aa1f166fd3618ba97e0fcd5555", "strscan-3.1.0-java": "8645aa76e017e21764c6df572d2d79fcc1672284014f5bdbd806278cdbcd11b0", "terminal-table-3.0.2": "f951b6af5f3e00203fb290a669e0a85c5dd5b051b3b023392ccfd67ba5abae91", "tzinfo-2.0.6": "8daf828cc77bcf7d63b0e3bdb6caa47e2272dcfaf4fbfe46f8c3a9df087a829b", "unicode-display_width-2.5.0": "7e7681dcade1add70cb9fda20dd77f300b8587c81ebbd165d14fd93144ff0ab4", "webmock-3.23.0": "100787435c1f556129a238c11cc7cbee38cb9c2864709c6a0dcdcf822545f31f", "webrick-1.8.1": "19411ec6912911fd3df13559110127ea2badd0c035f7762873f58afc803e158f", "websocket-1.2.10": "2cc1a4a79b6e63637b326b4273e46adcddf7871caa5dc5711f2ca4061a629fa8", "yard-0.9.36": "5505736c1b00c926f71053a606ab75f02070c5960d0778b901fe9d8b0a470be4"}```
+    [2024-04-24 15:23:44] p0deje: I’ll update and push
+    [2024-04-24 15:27:59] diemol: I didn’t see that, strange
+    [2024-04-24 15:36:15] diemol: Do you have a flag set to see the DEBUG output?
+    [2024-04-24 15:39:14] p0deje: No, it should not be needed
+[2024-04-24 15:26:06] p0deje: The problem with `bundle update` is that when it runs on Linux, it removes dependencies for other platforms. You can see here it removed `ffi` for java/windows: https://github.com/SeleniumHQ/selenium/commit/83174cd6049c4c30739df599c5dff84fef5c67a3#diff-88cb762ba6a47355914b7300[…]07d2bc8e0a0674530c3d0e9098L44 (https://github.com/SeleniumHQ/selenium/commit/83174cd6049c4c30739df599c5dff84fef5c67a3#diff-88cb762ba6a47355914b73004aaef00cd8d56e07d2bc8e0a0674530c3d0e9098L44)
+    [2024-04-24 15:28:22] diemol: Should we remove `bundle update` from the script?
+    [2024-04-24 15:28:41] diemol: Or is there a different way to do this while keeping deps for other platforms?
+    [2024-04-24 15:39:28] p0deje: I’m trying to figure it out
+    [2024-04-24 15:45:32] p0deje: This might be a bug in old bundler
+    [2024-04-24 15:45:58] p0deje: When I run `bundle update` it behaves correctly on my machine and doesn’t remove other platform deps
+    [2024-04-24 15:52:34] diemol: Where can we update the bundler version?
+    [2024-04-24 15:54:39] p0deje: I’ve pushed a couple of things
+    [2024-04-24 15:54:55] p0deje: https://github.com/SeleniumHQ/selenium/commit/9f4d995c8cb108a868852aa5c9ab03714322df1f should fix bundler version
+    [2024-04-24 15:55:09] p0deje: https://github.com/SeleniumHQ/selenium/commit/2ceda2499fc21b20d3689f717d381e98dd5f49d2 fixes dependencies
+    [2024-04-24 15:55:41] p0deje: Hopefully next release won’t be removing gems
+    [2024-04-24 15:55:45] diemol: Thank you
+    [2024-04-24 15:56:02] diemol: Still need to figure out how to update `MODULE.bazel` automatically
+    [2024-04-24 15:56:14] p0deje: It doesn’t have to to be honest
+    [2024-04-24 15:56:21] p0deje: It will complain, but still work
+    [2024-04-24 15:56:40] p0deje: Though I’ll try to find a way to automate it
+    [2024-04-24 16:18:07] diemol: Thanks
+[2024-04-24 16:54:26] diemol: @p0deje @titusfortner any idea why this fails on the RBE build?
+  | https://gypsum.cluster.engflow.com/invocations/default/168c6414-1eff-415a-ace4-f5d314069a9d
+    [2024-04-24 17:01:58] p0deje: This is from CI or from local?
+    [2024-04-24 17:02:08] diemol: local
+    [2024-04-24 17:02:18] p0deje: You have use JRuby
+    [2024-04-24 17:02:20] diemol: I posted the one from CI below
+    [2024-04-24 17:02:38] p0deje: ```echo "jruby-9.4.6.0" > rb/.ruby-version```
+    [2024-04-24 17:02:47] p0deje: if you want to run Ruby tests locally
+    [2024-04-24 17:02:59] p0deje: Or rather remotely from local machine :smile:
+    [2024-04-24 17:03:04] p0deje: It’s confusing :confused:
+    [2024-04-24 17:03:15] diemol: :smile:
+    [2024-04-24 17:03:37] diemol: So, when I run the test locally `bazel test //rb/spec/integration/selenium/webdriver:element-chrome`
+    [2024-04-24 17:03:51] diemol: it works and passes
+    [2024-04-24 17:04:22] diemol: but, running it remotely in RBE, it fails
+    [2024-04-24 17:04:24] diemol: ```bazel test --config=remote-ci --build_tests_only --test_tag_filters=-exclusive-if-local,-skip-remote --keep_going //rb/spec/integration/selenium/webdriver:element-chrome -- $(cat .skipped-tests | tr '\n' ' ')```
+    [2024-04-24 17:04:30] p0deje: ```Selenium::WebDriver::Error::UnknownError:
+      |        unknown error: session deleted because of page crash
+      |        from unknown error: cannot determine loading status
+      |        from tab crashed```
+    [2024-04-24 17:04:39] p0deje: That seems flaky, doesn’t it?
+    [2024-04-24 17:04:48] diemol: It always fails
+    [2024-04-24 17:04:55] p0deje: Hmm
+    [2024-04-24 17:05:19] p0deje: Can you switch to JRuby and run on RBE from local?
+    [2024-04-24 17:05:23] p0deje: Does it still fail?
+    [2024-04-24 17:05:24] diemol: When do I need to use `echo "jruby-9.4.6.0" > rb/.ruby-version`
+    [2024-04-24 17:05:29] diemol: One moment
+    [2024-04-24 17:05:39] p0deje: If you want to use `--config remote` or `--config remote-ci`
+    [2024-04-24 17:06:04] diemol: Trying out now
+    [2024-04-24 17:07:33] diemol: OK, with `echo "jruby-9.4.6.0" > rb/.ruby-version` I now get the same error we see in CI
+    [2024-04-24 17:08:58] p0deje: Something is wrong then, but no clue what it could be, I’d need to debug
+    [2024-04-24 17:09:03] p0deje: Anything else failing?
+    [2024-04-24 17:11:18] diemol: That is the only one
+    [2024-04-24 17:11:41] diemol: Aside the tab crashed error, everything else fails with `invalid session id`
+    [2024-04-24 17:18:18] diemol: but the stacktrace for all errors looks similar, as if Chrome is crashing
+    [2024-04-24 17:22:23] diemol: I meant, everything else passes in the RBE build
+    [2024-04-24 17:22:58] diemol: `Ruby / Remote Tests (edge, windows) / Remote Tests (edge, windows)` this one fails but it has been failing for a while
+    [2024-04-24 17:27:15] p0deje: Yeah, this one is long to fix
+    [2024-04-24 17:27:29] p0deje: I had several attempts but no success
+    [2024-04-24 17:33:40] diemol: Well, `//rb/spec/integration/selenium/webdriver:element-chrome` is passing locally, so I am going to move forward with the release.
+    [2024-04-24 17:34:03] diemol: If it keeps failing, I will remove it from RBE and add it to the other build
+    [2024-04-24 18:22:18] diemol: @p0deje are we running all Ruby tests both in GitHub Actions CI and in the RBE build?
+    [2024-04-24 18:22:51] p0deje: There is some overlap, yes
+    [2024-04-24 18:23:52] diemol: I think all other bindings are running almost all in RBE, and the ones that error we run the in GitHub Actions
+    [2024-04-24 18:24:01] diemol: Should we do the same?
+    [2024-04-24 18:24:15] p0deje: I think so, but Ruby also runs some macos/windows
+    [2024-04-24 18:25:40] diemol: Yes, same in the others
+    [2024-04-24 18:25:59] diemol: Most of them in RBE, and the ones that fail, in GitHub Actions in macos and windows
+[2024-04-24 16:55:03] diemol: `bazel test --config=remote-ci --build_tests_only --test_tag_filters=-exclusive-if-local,-skip-remote --keep_going //rb/spec/integration/selenium/webdriver:element-chrome -- $(cat .skipped-tests | tr '\n' ' ')`
+[2024-04-24 16:55:29] diemol: This branch https://github.com/SeleniumHQ/selenium/tree/create-pull-request/patch
+[2024-04-24 16:58:01] diemol: The same test does not fail on `trunk`.
+[2024-04-24 17:02:02] diemol: This is the GitHub actions execution https://gypsum.cluster.engflow.com/invocations/default/fe745952-56da-4e61-843a-f61b0cea763f

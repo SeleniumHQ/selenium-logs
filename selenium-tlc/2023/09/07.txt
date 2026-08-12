@@ -1,0 +1,131 @@
+[2023-09-07 09:36:56] Esther S: Hi all. First of all kudos on fixing the .NET Framework 4.8 WebSocket communication bugs in 4.12! Really appreciate it.
+  | So I updated my version to 4.12.4, and while the basic implementation of HTTP Basic Auth in a sample project works for me, Im having some problems with its usage in my test code(using SpecFlow and Nunit).
+  | In my tests I need to handle a stack of various commands to execute via Selenium in the browser, and some of them are navigation with HTTP Basic Auth.
+  | Those commands are sent to the function below to be executed.
+  | Strangely, if I dont put a Thread.Sleep(2000) at the beginning of my function, the credentials are not passed to the request, and the popup just hangs in the browser tab.
+  | This is not consistent, in some tests I need a bigger value than 2000, and in some tests a rerun will be enough for it to succeed.
+  | I know that my question is hard to answer as it is a bit general, but maybe someone can offer insights/advice/tips  as to why is this happening? The same code in a sample project(without SpecFlow) works without problems.
+  | This is my code -
+  | ``` public void NavigateWithBasicAuth(string url, string username, string password)
+  |         {
+  | 	       //Thread.Sleep(2000); solves some of the tests problems
+  |             InnerLogger.Instance.MethodStart();
+  |             string domain = GetDomainFromUrl(url);
+  | 
+  |          
+  |             NetworkInterceptor = webBrowser.driver.Manage().Network;
+  |             NetworkInterceptor.StartMonitoring().Wait();
+  | 
+  |              NetworkAuthenticationHandler handler = new NetworkAuthenticationHandler()
+  |              {
+  |                  UriMatcher = (d) => d.Host.Equals(domain),
+  |                  Credentials = new PasswordCredentials(username, password)
+  |              };
+  | 
+  |              NetworkInterceptor.AddAuthenticationHandler(handler);
+  | 
+  |             webBrowser.driver.Navigate().GoToUrl(url);
+  |             NetworkInterceptor.StopMonitoring().Wait();
+  | 
+  |             InnerLogger.Instance.Write(string.Format(LogMessages.NavigatingURLWithBasicAuth, url));
+  |             InnerLogger.Instance.MethodEnd();
+  |         }```
+    [2023-09-07 10:03:25] Nikolay Borisenko: Instead of
+    [2023-09-07 10:03:51] Nikolay Borisenko: ```NetworkInterceptor.StartMonitoring().Wait();```
+      | try
+      | ```Task.Run( async () => await NetworkInterceptor.StartMonitoring()).Wait();```
+    [2023-09-07 10:24:40] Esther S: Hey @Nikolay Borisenko :slightly_smiling_face: sadly doesn't help.. same issue, credentials not transferred to request.
+    [2023-09-07 10:27:53] Nikolay Borisenko: try
+      | ```Task.Run(....).GetAwaiter().GetResult();```
+    [2023-09-07 11:34:56] Nikolay Borisenko: @Esther S success?
+    [2023-09-07 11:43:28] Esther S: Hi @Nikolay Borisenko so I tried the second suggestion too, didn't help. I decided to add a Thread.Sleep() like this -
+      | NetworkInterceptor = webBrowser.driver.Manage().Network;
+      |             Thread.Sleep(3000);
+      |             Task.Run(async () => await NetworkInterceptor.StartMonitoring()).GetAwaiter().GetResult();
+      | But I'm still getting inconsistent results, sometimes the requests are sent with the authorization header and sometimes they arent.:pensive:
+    [2023-09-07 12:00:55] Esther S: Oh, and I've noticed now that sometimes i get this exception when running 2 navigation commands one after the other - Got exception: System.AggregateException: One or more errors occurred. ---> System.Net (http://System.Net).WebSockets.WebSocketException: The 'System.Net (http://System.Net).WebSockets.InternalClientWebSocket' instance cannot be used for communication because it has been transitioned into the 'Aborted' state. ---> System.Net (http://System.Net).WebSockets.WebSocketException: The 'System.Net (http://System.Net).WebSockets.InternalClientWebSocket' instance cannot be used for communication because it has been transitioned into the 'Aborted' state.
+      |    at System.Net (http://System.Net).WebSockets.WebSocketProtocolComponent.ThrowIfSessionHandleClosed(WebSocketBase webSocket)
+      |    at System.Net (http://System.Net).WebSockets.WebSocketProtocolComponent.WebSocketGetAction(WebSocketBase webSocket, ActionQueue actionQueue, Buffer[] dataBuffers, UInt32& dataBufferCount, Action& action, BufferType& bufferType, IntPtr& actionContext)
+      |    at System.Net (http://System.Net).WebSockets.WebSocketBase.WebSocketOperation.<Process>d__19.MoveNext()
+    [2023-09-07 12:39:54] Nikolay Borisenko: underlying websocket connection became aborted. I cannot reproduce the issue
+      | even executed test, which navigates to auth page 100 times
+    [2023-09-07 13:02:46] Nikolay Borisenko: @Esther S are you executing tests in parallel?
+    [2023-09-07 15:02:11] Esther S: Hey @Nikolay Borisenko Ive been debugging this for a few hours, so it seems that locally a few of the tests fail, but on the build server only one or two fail with the exception i provided above. The tests do not execute in parallel, not locally and not on the build server. Any ideas why this randomly happens? I thappens in 1-2 out of 30 tests..
+    [2023-09-07 15:24:36] Nikolay Borisenko: Yes, I have idea: before `StartMonitoring` please try:
+      | ```driver.GetDevToolsSession().CommandTimeout = TimeSpan.FromSeconds(30);```
+    [2023-09-07 19:29:45] Nikolay Borisenko: I reproduced your issue making my network slower. I think this PR: https://github.com/SeleniumHQ/selenium/pull/12701 will help you @Esther S #12701 [dotnet] Stabilize cdp network monitoring via increasing default timeout
+    [2023-09-07 21:15:18] Esther S: Hi @Nikolay Borisenko thanks for investigating this issue. I changed my cod to look like this
+      | ``` NetworkInterceptor = webBrowser.driver.Manage().Network;
+      | 
+      |             if (webBrowser.driver is ChromeDriver)
+      |             {
+      |                 (webBrowser.driver as ChromeDriver).GetDevToolsSession().CommandTimeout = TimeSpan.FromSeconds(30);
+      |             }
+      |             else if (webBrowser.driver is EdgeDriver)
+      |             {
+      |                 (webBrowser.driver as EdgeDriver).GetDevToolsSession().CommandTimeout = TimeSpan.FromSeconds(30);
+      |             }
+      | 
+      |             Task.Run(async () => await NetworkInterceptor.StartMonitoring()).Wait();```
+      | However, I am still getting that exception for one of my tests. Really strange. As I said its random, and each time it could be any one of the tests that fails. Although I have noticed that its usually the tests that have more than one navigation with basic auth command to execute.
+    [2023-09-07 21:16:10] Esther S: Would you suggest I change something in my code?
+    [2023-09-07 21:17:25] Nikolay Borisenko: ideally it would be helpful if you can provide a reproducible steps
+    [2023-09-07 21:17:44] Nikolay Borisenko: otherwise we cannot easilly determine what is wrong
+    [2023-09-07 21:38:37] Esther S: Ok, I will try to provide reproducible steps, it might have to wait till later on in the weekend. Thanks for your willingness to help :slightly_smiling_face:
+    [2023-09-07 21:42:39] Nikolay Borisenko: if you have predictable steps to reproduce, you get more chance the issue to be fixed, thx
+      + :pray: Esther S
+[2023-09-07 18:57:45] Nikolay Borisenko: I am new here, do we expect next round of patches in .net?
+[2023-09-07 19:02:01] titusfortner: well...
+[2023-09-07 19:02:13] titusfortner: Early Stable Release for Chrome was yesterday.
+[2023-09-07 19:02:44] titusfortner: Theoretically, we should be adding the devtools code and then releasing Selenium with v117 support on 9/12
+[2023-09-07 19:02:58] titusfortner: but it always takes us a lot longer, especially when we want to keep adding features
+[2023-09-07 19:03:10] titusfortner: If there is .NET only stuff, we can technically do that whenever we want :smile:
+[2023-09-07 19:11:12] Nikolay Borisenko: I would like to see:
+  | • https://github.com/SeleniumHQ/selenium/pull/12664
+  | • https://github.com/SeleniumHQ/selenium/pull/12701
+  | • and one PR from Boni related to SM which resolves https://github.com/SeleniumHQ/selenium/issues/12675
+  | And then we can "forget" about CDP stuff, take a pause, and collect feedback.
+  | 
+  | But from another point of view, releasing "patches" may bring new issues, so this is infinitive loop. Leaving the decision to you guys.
+[2023-09-07 19:28:03] Nikolay Borisenko: (why I vote for release/patch: we have users helping us identify issues, testing fix. I think while we are safe for release/patch, we can make those users happy)
+[2023-09-07 20:27:37] MichaelMintz: https://github.com/SeleniumHQ/selenium/pull/12557/files may be the culprit of the `_` bug.
+[2023-09-07 20:28:04] MichaelMintz: (https://github.com/SeleniumHQ/selenium/pull/12557) #12557 [JS] [atoms] update fragment wrapper to apply window object to fragments
+[2023-09-07 20:30:54] Nikolay Borisenko: I am online, I can check
+[2023-09-07 20:53:05] Nikolay Borisenko: checked, that's exactly a root cause
+[2023-09-07 21:01:41] MichaelMintz: @jlipps Are you around to fix your PR, or just revert it?
+[2023-09-07 21:04:04] titusfortner: would be good to know why it is causing this problem
+[2023-09-07 21:06:53] MichaelMintz: That part is easy. In https://github.com/SeleniumHQ/selenium/pull/12557/files it uses `this._.apply`, which is changing the value of `_` which is used by various frameworks and websites. Vue uses `_`.
+[2023-09-07 21:07:31] titusfortner: we were using that before as well
+[2023-09-07 21:08:16] titusfortner: but yeah, looks like we changed what scope it is acting in
+[2023-09-07 21:09:09] jimevans: @Nikolay Borisenko, I've merged both of the .NET PRs you authored. I'm still not convinced  https://github.com/SeleniumHQ/selenium/pull/12664 is correct, but I merged it anyway. There seems little value in calling `ConfigureAwait()` on every single awaited method call, especially when there is usually no UI thread to deadlock in testing situations. #12664 [dotnet] Configure await false to all awaitable invocations
+    [2023-09-07 21:12:10] Nikolay Borisenko: thank you Jim. This topic is not trivial.
+    [2023-09-07 21:12:39] Nikolay Borisenko: at least for me
+    [2023-09-07 21:13:42] Nikolay Borisenko: but we have users on WPF/WinForms
+    [2023-09-07 21:14:11] jimevans: Well, I guess that _would_ introduce a UI thread, then.
+    [2023-09-07 21:15:20] Nikolay Borisenko: yes, UI thread. But that's exactly we wanted to be friendly.
+    [2023-09-07 21:15:46] Nikolay Borisenko: I have tested )
+    [2023-09-07 21:16:02] jimevans: I think we're still doing something wrong there, but I don't have time to figure it out.
+    [2023-09-07 21:18:34] Nikolay Borisenko: then believe me, I ate a dog
+    [2023-09-07 21:19:04] Nikolay Borisenko: (not sure whether "ate dog" means for your culture)
+    [2023-09-07 21:19:47] jimevans: It has no semantic meaning for me, sorry.
+    [2023-09-07 21:20:43] Nikolay Borisenko: (for us it means I repeated wrong something many times, and then learnt to make this something in correct way)
+    [2023-09-07 21:29:23] Nikolay Borisenko: Jim, I accept any point of view https://github.com/SeleniumHQ/selenium/pull/12667
+      | Can you decide? I believe you guys already decided it (reading atoms again and again). I have no strong arguments. #12667 [dotnet] Cache atoms
+    [2023-09-07 21:34:48] jimevans: I think it's something of a micro-optimization, but if you want to implement a cache, I'm fine with it. I'd do it in `ResourceUtilities` though, instead of `WebElement`. Create a new public method `GetResource` that checks the cache and pulls from there, and calls `GetResourceStream` if it's not in the cache. (In other words, take your `GetAtom` method, move it to `ResourceUtilities`, make it static, and change its name to `GetResource`,
+    [2023-09-07 21:35:38] jimevans: Maybe call it `GetStringResource` instead, in case we ever decide to put other resources in the assembly.
+    [2023-09-07 21:38:33] Nikolay Borisenko: exactly, micro-optimization which eat memory. I think we can close PR, I don't mind. Please share your opinion there, really, to be more transparent (honestly).
+    [2023-09-07 21:41:23] Nikolay Borisenko: One more point about CDP (while you are here): all events are happening in background. We are not "awaiting" users handlers, like "fire and forget". We don't see impacted users, but it could be also a problem.
+    [2023-09-07 21:46:14] jimevans: Well, we actually don't _want_ to wait a user's event handler. Because there is a chance that they may issue blocking commands that would block other event processing, and we can't have that. The events will continue to come in through the event channel and should be handled by the user. Fortunately, "events" in CDP are one-way communication, from the browser to the client code. Changing anything in the values sent across by the event will have not be seen by the browser (it takes an outgoing command to have the browser recognize anything the user's code is wanting to do).
+      + :+1: Nikolay Borisenko
+[2023-09-07 21:09:56] titusfortner: looks like Appium wants that for its find-element action, but probably not good for everything else, so probably best to revert
+[2023-09-07 21:18:58] MichaelMintz: I'm creating a PR
+[2023-09-07 21:25:13] MichaelMintz: https://github.com/SeleniumHQ/selenium/pull/12704 #12704 Update fragment.bzl to fix a bug where "_" was overwritten
+[2023-09-07 21:51:53] jlipps: i guess it’s ok to revert this. it was fixing a bug though so now the other bug will reappear
+[2023-09-07 21:52:12] jlipps: i don’t know enough about the contexts where this wrapper is used to know how to fix the original bug without introducing this new one
+[2023-09-07 21:52:29] jlipps: all i know is that some atoms/fragments were expecting `this` to be the `window` object, not this mongrel map
+[2023-09-07 21:52:58] titusfortner: Someone should rewrite them all in typescript. :smile:
+[2023-09-07 21:53:00] jlipps: theoretically a test should also be written so that future attempts to fix the original bug don’t pass the CI
+[2023-09-07 22:36:10] MichaelMintz: I'll add a test as a separate PR. Test should fail now with 4.12.0, but should pass once the above PR is merged.
+[2023-09-07 22:51:20] MichaelMintz: https://github.com/SeleniumHQ/selenium/pull/12705 is the PR for the TDD-style test. (It should fail now due to the bug, but pass once the other PR is merged.) #12705 Update visibility_tests.py to verify that "_" is not overwritten when calling "is_displayed()"
+[2023-09-07 22:53:16] MichaelMintz: CC @titusfortner @jlipps ^^^
+[2023-09-07 23:16:57] jlipps: :+1:

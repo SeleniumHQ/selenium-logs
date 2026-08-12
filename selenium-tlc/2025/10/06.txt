@@ -1,0 +1,28 @@
+[2025-10-06 05:13:38] -> Augustin Gottlieb Pequeno replied in thread started 2025-10-05 23:01:20 (see 2025/10/05.txt)
+[2025-10-06 13:13:32] -> Corey Goldberg replied in thread started 2025-10-05 23:01:20 (see 2025/10/05.txt)
+[2025-10-06 19:31:51] Corey Goldberg: @p0deje Any idea how to get around this?: https://github.com/SeleniumHQ/selenium/issues/16390
+    [2025-10-06 19:33:18] p0deje: Fails because of long path, not much can be done expect to shorten the path to the file. It’s a long standing Bazel issue https://github.com/bazelbuild/bazel/pull/22532
+    [2025-10-06 19:37:56] Corey Goldberg: hmmm... do you think we could do something with the `--output_user_root` like they mention in "Avoid long path issues":
+      | https://bazel.build/configure/windows#best-practices
+    [2025-10-06 19:39:50] p0deje: Hmm, let me check how we use setup-bazel
+    [2025-10-06 19:40:39] Corey Goldberg: I recently enabled tests on Windows for Python in CI... and from the amount of errors I've fixed and run into, I can safely say nobody has ever run our Python tests with Bazel on Windows before :laughing:
+    [2025-10-06 19:41:10] Corey Goldberg: but I think this path issue is the only blocker left
+    [2025-10-06 19:41:19] p0deje: Can you try adding a similar thinkg to our `bazel.yml` https://github.com/bazel-contrib/rules_ruby/blob/85c9415ec8331c0903d1eb4d6d87b72af377bcb0/.github/workflows/ci.yml#L69
+    [2025-10-06 19:41:40] p0deje: Should be somewhere here https://github.com/SeleniumHQ/selenium/blob/3b61afeedabd6cb0c85539617ea440e37217b69a/.github/workflows/bazel.yml#L127-L136
+    [2025-10-06 19:42:10] p0deje: ```output-base: ${{ inputs.os == 'windows' && '<D://b> || '' }}```
+    [2025-10-06 19:44:45] Corey Goldberg: sure.. I don't have Windows with Bazel to test on, so I'll have to do it in CI.. I'll know if it works in an hour or so
+      + :thankyou: p0deje
+    [2025-10-06 22:01:02] Corey Goldberg: Unfortunately, that didn't work... still getting the same error. I'll just guard those tests on Windows and I guess we'll revisit this whenever bazel fixes the issue.
+    [2025-10-06 22:12:34] p0deje: There is some progress on the issue, hopefully it’s going to be resolved
+    [2025-10-06 22:14:40] Corey Goldberg: actually, I don't think I can skip the tests just on windows... I think the error occurs when it tries to collect the tests, not when executing them,. so I can't add any kind of marker to the tests specifically for windows.
+    [2025-10-06 22:15:54] Corey Goldberg: If I can't figure out something, I'll just remove windows from CI like it was before
+    [2025-10-06 22:53:32] p0deje: IIRC Bazel Python on Windows had quite a lot of issues
+[2025-10-06 20:08:18] Corey Goldberg: @p0deje I also have another issue. I have CI jobs on Windows with test failures that show up in GitHub Actions as green (passed). Any idea what I might be doing wrong? We have identical jobs that run on Ubuntu and fail as expected if a test fails.
+  | Here's an example:
+  | https://github.com/SeleniumHQ/selenium/actions/runs/18259275488/job/51985315103#step:18:2243
+    [2025-10-06 20:51:42] p0deje: Strange, can you share a PR?
+    [2025-10-06 20:56:16] Corey Goldberg: https://github.com/SeleniumHQ/selenium/pull/16362 (https://github.com/SeleniumHQ/selenium/pull/16362)
+    [2025-10-06 21:03:46] p0deje: this is because you run multiple bazel commands and I think it ignores all failures until the last
+    [2025-10-06 21:04:04] p0deje: you can just run in one command
+      | ```bazel test --local_test_jobs 1 --flaky_test_attempts 3 --pin_browsers=true //py:common-${{ matrix.browser }} //py:test-${{ matrix.browser }}```
+    [2025-10-06 21:05:26] Corey Goldberg: Ok cool.. I'll try that. That's how the existing jobs were setup, so we've probably been missing failures

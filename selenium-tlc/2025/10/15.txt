@@ -1,0 +1,210 @@
+[2025-10-15 14:39:23] Corey Goldberg: @Navin Chandra there's a test that keeps failing in trunk in RBE on Chrome beta:
+  | 
+  | `py/test/selenium/webdriver/common/executing_javascript_tests.py::test_should_be_able_to_create_apersistent_value`
+  | 
+  | The error is just:
+  | `tab crashed\\n  (Session info: chrome=142.0.7444.23)`
+  | 
+  | It runs fine for me locally on Windows with Chrome beta.  Any idea what's going on?
+    [2025-10-15 17:37:35] Navin Chandra: @Corey Goldberg It works fine locally but I see the error on RBE only, so a CI only issue.
+      | Adding `--disable-dev-shm-usage` flag does fixes it, I have added it in https://github.com/SeleniumHQ/selenium/pull/16443, let's see if it affects anything else.
+      | 
+      | Let me know if there's a better place to add the flag
+    [2025-10-15 17:40:12] Corey Goldberg: Thanks.. that looks good
+    [2025-10-23 14:57:06] titusfortner: Is there a way to target this to apply to just the RBE?
+      | Not sure by how much, but I'm guessing it slows down local execution with it; probably negligible
+    [2025-10-23 14:58:40] Corey Goldberg: Yea, I think we have access to the flag that tells us it's running on RBE
+[2025-10-15 16:16:49] diemol: Can someone please approve this one? https://github.com/SeleniumHQ/selenium/pull/16440
+  | Then we can try the release process and hopefully release 4.37 this week. #16440 Adapting the browser_protocol file fetching to the file structure change.
+[2025-10-15 16:37:20] titusfortner: So, here's the basic logic in Ruby for managing multiple handlers:
+  | https://gist.github.com/titusfortner/23414b62401a704a758bef2897bbac85
+[2025-10-15 16:38:55] titusfortner: The biggest thing is not sending the subscription on each call but adding them to a list and have one subscription that iterates over that list
+    [2025-10-15 20:17:30] Nikolay Borisenko: potentially risky, it introduces a state on client side
+    [2025-10-15 20:18:58] Nikolay Borisenko: each subscription has `id` on remote end, meaning you should keep a knowledge about all associated handlers
+    [2025-10-15 20:20:38] Nikolay Borisenko: and what if one handler might unsubscribe... then you need to "deprecate" all others
+      | managing state on client side is tricky
+    [2025-10-15 20:22:42] Nikolay Borisenko: it is better to allow each handler to be associated with `remote id` . Performance? I don't see problems to make 1 more call to remote end to get this `id` (1ms)
+    [2025-10-15 20:28:36] titusfortner: I'm not sure how much of a performance hit it is to have those 3 subscriptions always on (without interceptions)
+    [2025-10-15 20:28:52] titusfortner: I'm assuming it's low and we don't need to track/remove
+    [2025-10-15 20:28:55] titusfortner: but we could
+    [2025-10-15 20:29:14] titusfortner: but also, that's a performance thing not a functional thing
+    [2025-10-15 20:30:00] titusfortner: That code doesn't have any unsubscriptions and swallows the subscription id entirely :slightly_smiling_face:
+    [2025-10-15 20:30:24] titusfortner: I'm not sure which id you mean for remote_id
+    [2025-10-15 20:32:31] Nikolay Borisenko: https://w3c.github.io/webdriver-bidi/#type-session-Subscription
+      | minor for me right now
+    [2025-10-15 20:32:58] titusfortner: Right, i was collecting them and using that instead of the uuid
+    [2025-10-15 20:33:31] titusfortner: We can do that, at best it's a performance improvement
+    [2025-10-15 20:34:04] titusfortner: I'm guessing you can subscribe 10 times to an event and have to remove all 10 of them to actually unsubscribe the event
+    [2025-10-15 20:34:15] titusfortner: but I have no idea, so skipping it for now
+      + :white_check_mark: Nikolay Borisenko
+    [2025-10-15 20:34:32] Nikolay Borisenko: discussable.. but not at this time as minor thing
+      + :+1: titusfortner
+    [2025-10-15 20:34:47] titusfortner: Where did you make comments?
+    [2025-10-15 20:35:01] titusfortner: oh, in the doc
+    [2025-10-15 20:35:02] Nikolay Borisenko: in Alex's doc
+    [2025-10-15 20:35:03] titusfortner: haven't looked there
+    [2025-10-15 20:36:09] titusfortner: I hate Google Doc comments
+    [2025-10-15 20:37:07] Nikolay Borisenko: the same to me
+    [2025-10-15 20:37:17] titusfortner: it isn't letting me reply to the comments for some reason
+    [2025-10-15 20:37:46] Nikolay Borisenko: click
+    [2025-10-15 20:41:02] titusfortner: yeah, it kept dismissing them . I think I was in a review unread mode of something
+    [2025-10-15 20:41:16] titusfortner: "But we need strongly separate interception and observers firstly."
+    [2025-10-15 20:41:21] titusfortner: This is straightforward
+    [2025-10-15 20:44:16] titusfortner: addHandler...
+      | subscribe to the event
+      | ~add interception to the event only it's an interception~
+    [2025-10-15 20:45:56] Nikolay Borisenko: interceptRequest(...)
+      | interceptResponse(...)
+      | onRequest(...)
+    [2025-10-15 20:46:37] Nikolay Borisenko: ideally I would see `interceptRequest("**/*.png", req => req.abort())`
+    [2025-10-15 20:46:59] titusfortner: ```2025-10-15 20:54:24 DEBUG Selenium [:bidi] WebSocket -> {method: "network.addIntercept", params: {phases: ["beforeRequestSent"]}, id: 1} 
+      | 2025-10-15 20:54:24 DEBUG Selenium [:bidi] WebSocket <- {"type" => "success", "id" => 1, "result" => {"intercept" => "10513c99-7ee2-4912-8f6a-a3392ae960c6"}} 
+      | 2025-10-15 20:54:24 DEBUG Selenium [:bidi] WebSocket -> {method: "session.subscribe", params: {events: ["network.beforeRequestSent"]}, id: 2} 
+      | 2025-10-15 20:54:24 DEBUG Selenium [:bidi] WebSocket <- {"type" => "success", "id" => 2, "result" => {"subscription" => "38062447-11d0-43e1-9dd8-41ec11f35f5c"}} ```
+    [2025-10-15 20:47:18] titusfortner: This is what it looks like over the wire to subscribe & to intercept
+    [2025-10-15 20:48:39] Nikolay Borisenko: What is the issue?
+    [2025-10-15 20:50:25] Nikolay Borisenko: intercept + subscribe (it is mandatory)
+    [2025-10-15 20:50:42] titusfortner: It's a "global" setting (though intercept has urlPatterns as discussed)
+      | So if you are calling onBeforeRequestSent or whatever, that function needs to make sure the request is continued
+    [2025-10-15 20:51:41] titusfortner: My "solution" was to
+      | always subscribe, addIntercept if it's not an observer.
+      | Then in the main function
+      | Process Interceptions
+      | continue request if not failed
+      | Process Observations
+    [2025-10-15 20:52:26] Nikolay Borisenko: no, you are missing hint, let me quickly up dev env
+    [2025-10-15 20:53:33] titusfortner: oh, I think I understand what you meant in the doc
+    [2025-10-15 20:53:34] Nikolay Borisenko: https://w3c.github.io/webdriver-bidi/#cddl-type-networkbaseparameters
+    [2025-10-15 20:53:34] titusfortner: one sec
+    [2025-10-15 20:53:51] titusfortner: right, I just linked that in the doc :slightly_smiling_face:
+    [2025-10-15 20:54:01] Nikolay Borisenko: [file: file]
+    [2025-10-15 20:54:49] Nikolay Borisenko: this is how we can distinguish between "intercepted/blocked" request and "normal observers"
+    [2025-10-15 20:56:36] Nikolay Borisenko: (btw normal observers always will listen all events despite flags on the image)
+    [2025-10-15 21:00:03] titusfortner: Hmm, maybe I'm not taking into account how urlpatterns affect this
+    [2025-10-15 21:01:25] titusfortner: let me look at that intercepts in a request
+    [2025-10-15 21:03:02] titusfortner: oh yeah, that's even easier
+    [2025-10-15 21:03:35] titusfortner: We can get the list of intercepts that matched and call the function associated with it
+      + :white_check_mark: Nikolay Borisenko
+    [2025-10-15 21:04:08] titusfortner: yeah, what I have in Ruby there would execute all intercepts on all  requests regardless of match
+    [2025-10-15 21:04:13] titusfortner: that's definitely not right
+    [2025-10-15 21:04:50] titusfortner: Curious what order they store the intercepts in :slightly_smiling_face:
+    [2025-10-15 21:04:56] Nikolay Borisenko: thus less client state
+      + :100: titusfortner
+    [2025-10-15 21:04:58] titusfortner: Would be nice if LIFO :joy:
+    [2025-10-15 21:05:53] titusfortner: We still need to do some before/after processing around each of the handlers if we need to interrogate the side-effects
+    [2025-10-15 21:06:27] Nikolay Borisenko: for intersection is not clear (
+    [2025-10-15 21:07:23] Nikolay Borisenko: but there an issue on github, somebody was aware about events ordering. But you are asking even deeper.
+    [2025-10-15 21:09:01] titusfortner: if you have a subscription and an interception registered, though, it only comes through once with "isBlocked" so need to still do observation things
+    [2025-10-15 21:10:20] Nikolay Borisenko: pair
+      + :question: titusfortner
+    [2025-10-15 21:13:27] titusfortner: spec essentially says to iterate over the map, and a map doesn't inherently have order, so we may need to manage that client side
+    [2025-10-15 21:13:34] Nikolay Borisenko: When I `intereceptRequest(...)` - it adds interception (id), and subscribes (id). Then when we catch event we see "subscription id" and "interception id", so we can easily match
+    [2025-10-15 21:16:14] titusfortner: I don't understand how you would use subscription id
+    [2025-10-15 21:18:16] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/blob/b308fbfa274cbe2a25efb3c862356a06879de7[…]70/dotnet/src/webdriver/BiDi/Network/NetworkModule.HighLevel.cs (https://github.com/SeleniumHQ/selenium/blob/b308fbfa274cbe2a25efb3c862356a06879de770/dotnet/src/webdriver/BiDi/Network/NetworkModule.HighLevel.cs#L27)
+    [2025-10-15 21:21:23] Nikolay Borisenko: I am reading it:
+      | • add intercept (get id)
+      | • subscribe (and associate)
+    [2025-10-15 21:22:37] Nikolay Borisenko: and then it is not clear how to associate, you are right
+    [2025-10-15 21:23:31] Nikolay Borisenko: ah no, because of `intercepts` [file: file]
+    [2025-10-15 21:23:55] titusfortner: So, I think isBlocked is only going to be true when interceptors parameter is present
+    [2025-10-15 21:24:39] Nikolay Borisenko: I am event handler, I am associated with interceptor, and now I see whether I should react
+    [2025-10-15 21:25:14] titusfortner: the event handler will see which interceptor functions should be called on that event
+    [2025-10-15 21:26:48] titusfortner: The idea is instead of having a different event handler for each interceptor/observer, you have one event handler that sees which interceptors/observers need to be run on that event
+    [2025-10-15 21:28:35] Nikolay Borisenko: not sure I got it, I want to `interceptRequest("**/*.png", req => req.abort())` - and seems it is possible
+    [2025-10-15 21:29:40] titusfortner: I'm not sure what you mean.
+    [2025-10-15 21:29:52] titusfortner: I don't want to deal with globs at all until it's in the spec
+    [2025-10-15 21:31:02] titusfortner: https://github.com/titusfortner/bidi_examples/blob/main/dotnet/Selenium/Request/AbortTest.cs#L24-L32 AbortTest.cs (https://github.com/titusfortner/bidi_examples/blob/main/dotnet/Selenium/Request/AbortTest.cs)
+    [2025-10-15 21:31:34] Nikolay Borisenko: ok, let's rewrite: `interceptRequest("https://selenium.dev/cat.png", req => req.abort())` - it is possible
+    [2025-10-15 21:33:13] titusfortner: I'm still not sure what you're asking.
+      | You already have functionality like that working in Selenium now
+    [2025-10-15 21:33:26] titusfortner: Oh, you don't have the urlPattern setup
+    [2025-10-15 21:33:32] titusfortner: that's what you're asking about?
+    [2025-10-15 21:33:44] titusfortner: https://gist.github.com/titusfortner/9fd24afd4520bd290b0777c5ab2803c5
+    [2025-10-15 21:34:56] titusfortner: yes, you absolutely can pass in:
+      | `[{ 'type': 'pattern', 'protocol': 'https' }]` right now and it will work with Firefox, havne't tested Chrome
+    [2025-10-15 21:35:31] Nikolay Borisenko: let's strongly separate interception and observers, then it will be easier
+    [2025-10-15 21:36:08] titusfortner: or `[{'type': 'string', 'pattern': 'https://selenium.dev/cat.png'}]`
+    [2025-10-15 21:36:16] titusfortner: I don't know what you mean by strongly
+    [2025-10-15 21:37:08] titusfortner: If something is observed and intercepted/mutated, what gets observed? before or after mutation?
+    [2025-10-15 21:37:22] Nikolay Borisenko: you propose `await using var registration = await driver.Network.AddRequestHandlerAsync()` - is it enables interception?
+    [2025-10-15 21:38:28] titusfortner: When you specify `RequestInterceptOptions` it enables interception, when you specify `ObserverOptions` it does not
+    [2025-10-15 21:38:34] titusfortner: https://github.com/titusfortner/bidi_examples/blob/main/dotnet/Selenium/Request/LogTest.cs#L18-L23 LogTest.cs (https://github.com/titusfortner/bidi_examples/blob/main/dotnet/Selenium/Request/LogTest.cs)
+    [2025-10-15 21:38:51] titusfortner: so it is strongly separated for the user facing API based on which options class you are using
+    [2025-10-15 21:39:32] titusfortner: I started to try a bunch of overloads on Java and decided I would just go with those 2 signatures always. :slightly_smiling_face:
+    [2025-10-15 21:40:09] titusfortner: then we can add things like auditing or priorities or timeouts later without breaking the API
+    [2025-10-15 21:40:36] Nikolay Borisenko: it is ugly.
+    [2025-10-15 21:41:08] Nikolay Borisenko: API is ugly.
+    [2025-10-15 21:42:35] titusfortner: you would prefer the overloaded methods?
+    [2025-10-15 21:42:42] Nikolay Borisenko: Titus, we have good men here to propose, just subscribe functionaly, we will make it good.
+    [2025-10-15 21:43:04] titusfortner: I'm not sure what you are proposing
+    [2025-10-15 21:43:44] titusfortner: are we talking interface or implementation?
+    [2025-10-15 21:44:15] Nikolay Borisenko: routing and events should be 2 different methods, IMHO
+    [2025-10-15 21:44:33] titusfortner: If you only want to observe you use ObserverOptions, if you need to mutate something, use RequestInterceptOptions
+    [2025-10-15 21:44:58] Nikolay Borisenko: if I pass "null"?
+    [2025-10-15 21:45:11] titusfortner: don't pass null?
+    [2025-10-15 21:45:13] titusfortner: :slightly_smiling_face:
+    [2025-10-15 21:45:27] titusfortner: C# can get away with picking one
+    [2025-10-15 21:45:37] titusfortner: Java can't
+    [2025-10-15 21:46:53] Nikolay Borisenko: I don't want to hear about Java, let's describe what we want to achieve and our team will propose good syntax (adopted to C#)
+    [2025-10-15 21:47:22] titusfortner: Right, you asked if you passed null, that's not possible in Java
+    [2025-10-15 21:47:39] titusfortner: my proposal is don't allow passing null
+    [2025-10-15 21:49:18] Nikolay Borisenko: my proposal is don't passing optional `Options` class as the 1st argument
+    [2025-10-15 21:50:18] Nikolay Borisenko: stop here please.
+    [2025-10-15 21:50:20] titusfortner: So instead 2 methods with optional options
+      | AddRequestHandler()
+      | AddRequestObserver
+      + :raised_hands: Nikolay Borisenko
+    [2025-10-15 21:50:42] Nikolay Borisenko: much better
+    [2025-10-15 21:50:48] titusfortner: I was more bothered by that idea when I thought we were going to have multiple overloads on it
+    [2025-10-15 21:51:02] titusfortner: but if everything is in an options class I'm less bothered by it
+    [2025-10-15 21:51:41] Nikolay Borisenko: otherwise I will propose `driver.network.OnRequest += e => Console.WriteLine`
+    [2025-10-15 21:52:22] Nikolay Borisenko: away from keyboard
+    [2025-10-15 21:56:22] titusfortner: Really the only thing for RequestObserver is whether or not to collectBody
+    [2025-10-15 21:57:57] titusfortner: So maybe we don't even need an options class for that
+      + :white_check_mark: Nikolay Borisenko
+    [2025-10-15 22:02:07] Nikolay Borisenko: separate methods: interception and observers (doen't matter names)
+    [2025-10-15 22:03:18] titusfortner: ```public Task<RequestHandlerRegistration> AddRequestHandlerAsync(
+      |     Func<InterceptedRequest, Task> handler,
+      |     RequestInterceptOptions? options = null)```
+    [2025-10-15 22:03:36] titusfortner: ```public Task<RequestHandlerRegistration> AddRequestObserverAsync(
+      |     Func<RequestObservedEventArgs, Task> handler,
+      |     ObserverOptions? options = null);```
+    [2025-10-15 22:03:53] Nikolay Borisenko: ugly
+    [2025-10-15 22:04:16] Nikolay Borisenko: your llm has no context?
+    [2025-10-15 22:04:54] titusfortner: I'm using instant answer right now which always gives weird answers to things like this
+    [2025-10-15 22:05:57] Nikolay Borisenko: ah stop, `AddRequestHandler` and `AddRequestObserver` , this is game changer, sorry Titus
+    [2025-10-15 22:07:29] titusfortner: What is the method signature for this:
+      | ```        // await using var registration = await driver.Network.AddRequestHandlerAsync(
+      |         //     new RequestInterceptOptions(),
+      |         //     req =>
+      |         //     {
+      |         //         requests.Add(req.Url)```
+    [2025-10-15 22:08:14] Nikolay Borisenko: options should optional and at last position
+      + :+1: titusfortner
+    [2025-10-15 22:09:22] titusfortner: That makes more sense in .NET with the constructor pattern you have. most other languages want their lambdas on the end I think
+    [2025-10-15 22:09:56] titusfortner: Or maybe that's just ruby because we don't put our lambdas in the method signature directly :joy:
+    [2025-10-15 22:12:03] titusfortner: Can we still remove it with a generic `RemoveHandler()` at least? :slightly_smiling_face:
+    [2025-10-15 22:12:37] titusfortner: I don't love RemoveXHandler, RemoveYHandler, ClearXHandlers, ClearYHandlers idea
+    [2025-10-15 22:13:29] Nikolay Borisenko: yes, if we call it something like generic.
+    [2025-10-15 22:14:53] titusfortner: So this?
+      | ```public async Task<Registration> AddRequestHandlerAsync(
+      |     Func<InterceptedRequest, Task> handler,
+      |     RequestInterceptOptions? options = null)```
+    [2025-10-15 22:16:00] Nikolay Borisenko: much better technically.
+      + :+1: titusfortner
+    [2025-10-15 22:16:09] titusfortner: `Network.Unregister(registration1.Id)` and `Network.ClearSubscriptions()` ?
+    [2025-10-15 22:16:26] titusfortner: `ClearRegistrations()`?
+    [2025-10-15 22:16:46] titusfortner: Actually, I kind of want to punt on clear for v1
+    [2025-10-15 22:17:02] titusfortner: but I think people will want it to completely reset state between tests or something
+    [2025-10-15 22:18:24] Nikolay Borisenko: no opinion at this moment, it depends on
+    [2025-10-15 22:19:26] Nikolay Borisenko: do you know in .net nobody unsubscribes? now you know
+    [2025-10-15 22:20:39] titusfortner: I mean if you just need to wait for a specific network call, you don't need to keep intercepting the request to check for it. Lots of good reasons to want to dispose a handler
+    [2025-10-15 22:22:51] Nikolay Borisenko: PW uses traditional events, and do you know what happens... my application crashes.
+    [2025-10-15 22:24:18] Nikolay Borisenko: OK, to sum up, what we have? we want to separate "interception" and "observers"? Is it true? or we want to listen another opinions?
+    [2025-10-15 22:32:39] titusfortner: I'm on board with it, we'll get feedback from the others. I'll try to update my examples :joy:
+    [2025-10-15 22:32:48] titusfortner: bed time now
+    [2025-10-15 23:09:15] Nikolay Borisenko: `interceptRequest(what to intercept, how to intercept)` ; good night
+    [2025-10-17 19:21:27] Nikolay Borisenko: Interesting observation: we can implicitly "addDataCollector" as soon as user registers handler, and immediately "disown" specific data on remote end. It looks like a balance between usability and performance, really straightforward. I mean `driver.network.add_request_handler(opts.withBodyCollector())` - might be not required from user. Need to consider and verify.
+    [2025-10-17 20:09:06] titusfortner: yeah, no, it should be completely implementation detail
+    [2025-10-17 20:09:18] titusfortner: register the handler with body collect, we turn it on. Remove the handler we turn it off
+[2025-10-15 20:15:56] Nikolay Borisenko: I left many comments on top of your @titusfortner. I feel understanding is coming. I propose to agree conceptually on some of our observations, and make the 2nd round somehow.

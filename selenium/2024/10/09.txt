@@ -1,0 +1,58 @@
+[2024-10-09 04:48:50] -> VAISHNAVI KOTHUR replied in thread started 2024-10-08 10:30:24 (see 2024/10/08.txt)
+[2024-10-09 05:29:12] -> VietND96 replied in thread started 2024-10-08 14:28:46 (see 2024/10/08.txt)
+[2024-10-09 10:27:39] Karanjeet Ahluwalia: Hi All, Is there a way to POST a saved file from node to hub. I have a widget that we save from the ui, since jvm is running on the hub we can only work with the widget on the hub. Is there a way that I save it on any node and then send it to the hub, something similar to downloads?
+    [2024-10-09 12:20:31] Karanjeet Ahluwalia: seems to be possible only if we allow the user to set the default download file path. Then we could set the download path where our file is saved and make a POST request to the hub. Currently we are creating temp directory where files get downloaded which looks like this
+      | ```/var/folders/pc/z1zypc1x06qc55hvdwxb8q900000gp/T/uuid2218956901745267903a5317318-9dca-41c5-b1a6-2486ba60d19a/download14466779438164275606 ```
+      | @diemol @Krishnan can we allow the user to set default download path? I was referring to this https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/node/local/LocalNode.java#L607C1-L618C4
+    [2024-10-09 12:27:38] diemol: Check the docs and look for remote downloads.
+    [2024-10-09 12:31:50] Karanjeet Ahluwalia: Thank you for the response, so far I could only find "Enabling Managed downloads by the Node". https://www.selenium.dev/documentation/grid/configuration/cli_options/
+    [2024-10-09 12:59:31] diemol: Correct. Now you can download those files from the Grid.
+    [2024-10-09 12:59:56] diemol: https://www.selenium.dev/documentation/webdriver/drivers/remote_webdriver/#downloads Remote WebDriver
+    [2024-10-09 13:05:23] Karanjeet Ahluwalia: Right, but what I'm saying is, without downloading a file, if i need to send the file from node the hub. There are cases where we save files (in my case, .html files) and read them. For those cases also we need to send it to the hub, but it is not supported as of now since it is not a download.
+    [2024-10-09 13:05:54] diemol: Why do you want them in the hub?
+    [2024-10-09 13:07:40] diemol: If you need to manipulate the files in your test, now you can download them from the Grid. Any other use case is not supported.
+    [2024-10-09 13:11:45] Karanjeet Ahluwalia: I mean i would like to download it in the hub, since jvm is running on the hub machine. Just like downloads. One way to do this is to pass a download path for files like i mentioned above, do you think we can support that?
+    [2024-10-09 13:12:22] diemol: why the hub?
+    [2024-10-09 13:13:58] Krishnan: Can you take a step back and explain your use case? Feel free to list the manual steps that you would need to do to accomplish your use case. That would be a bit more helpful for us to get the context @Karanjeet Ahluwalia
+    [2024-10-09 13:25:28] Karanjeet Ahluwalia: sure let me rephrase it.
+      | Why do we have se:downloadsEnabled functionality? - Because when a file is downloaded in the node machine we cannot read it directly, for reading the file we need to download it in the hub machine. Which is why "se:downloadsEnabled" was developed so that we could download the file in the hub machine where JVM is running and read it.
+      | 
+      | Now, there are some scenarios where we have a script on the webpage which we need to save first, open it and perform some validations. As you can see in the screenshot attached there is a piece of html code that i will save on the machine in one of my tests (it could by any node machine). Then I need to open it and perform some operations on it, but since this is a file handling scenario it can be only done on the hub machine where JVM is running. Which is why I would like to download the created file in the hub machine.
+      | 
+      | please feel free to ask for more info if i'm still not able to explain [file: file]
+    [2024-10-09 13:28:50] diemol: But the web app you are automating has no access to the hub. Why is it different to download it to the machine where the test is running?
+    [2024-10-09 13:31:33] Karanjeet Ahluwalia: The script when i open it after saving, it will open as "C:\Users\mydir\myscript.html" in the browser
+    [2024-10-09 13:33:10] Karanjeet Ahluwalia: Like this [file: file]
+    [2024-10-09 13:34:51] Krishnan: Are you trying to simulate clicking on a buy now button or something like that which usually involves a standalone html snippet which needs to be available as a web page or part of a web page. The test begins by clicking on this button. 
+      | 
+      | This used to be one of the automation scenarios during my time at PayPal. Is that what you are doing ?
+    [2024-10-09 13:36:25] Karanjeet Ahluwalia: yes exactly
+    [2024-10-09 13:36:59] Krishnan: So you want your html page to be literally copied over to the node and then you want to open it there via the browser and do something on this hand crafted html page to start your test. 
+      | 
+      | So you are looking for an scp capability from the machine which runs your test to the selenium node upon which your browser will open up. 
+      | 
+      | Is this a fair understanding ?
+    [2024-10-09 13:38:09] Krishnan: Well you need to be building the html page dynamically using javascript. 
+      | 
+      | By adding elements. It’s a lot more easier that way. 
+      | 
+      | I don’t think there exists any capability with the selenium grid which lets you scp files to a node. That can be looked at as a security threat as well.
+    [2024-10-09 13:38:24] Karanjeet Ahluwalia: yes exactly - currently I save the html code and open it in the browser.
+    [2024-10-09 13:40:09] Karanjeet Ahluwalia: i was thinking if we let the user decide the path in se:enabledDownloads, i could set this html file in the "names" list in "/se/files" and then send it to the hub. Currently we can't do it because the default path contains a UUID
+      | ```/var/folders/pc/z1zypc1x06qc55hvdwxb8q900000gp/T/uuid2218956901745267903a5317318-9dca-41c5-b1a6-2486ba60d19a/download14466779438164275606 ```
+    [2024-10-09 13:40:51] Krishnan: We support download. But we don’t support upload. You are trying to find ways to upload.
+    [2024-10-09 13:40:58] Krishnan: You have two options.
+    [2024-10-09 13:41:14] Krishnan: 1. Weave the html page dynamically using javascript
+    [2024-10-09 13:43:08] Krishnan: 2. Create a standalone application which exposes http post endpoints to upload files, run it as another process along with the selenium node, use the session id to figure out to which node your test got routed to. Use the IP and the port on which ur standalone http app is listening to form the post and send the file to the supporting app which would save the file in a pre defined place which your test can later open up via the browser.
+    [2024-10-09 13:43:29] Krishnan: Option 1 is simple. Option 2 is convoluted and involves an additional process to maintain.
+    [2024-10-09 13:44:10] Krishnan: Hope that helps!
+    [2024-10-09 13:45:28] Karanjeet Ahluwalia: Thanks a lot.
+    [2024-10-09 15:09:34] Karanjeet Ahluwalia: well the easiest way out I found as of now is to set nodename:applicationName to that of the hub machine and always run the test there. But this capability doesn't work with dockerized grid :confused:
+[2024-10-09 12:05:00] -> VietND96 replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 15:07:26] -> John Bartels replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 15:08:18] -> John Bartels replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 15:13:07] -> VietND96 replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 15:14:20] -> John Bartels replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 15:15:50] -> VietND96 replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 15:16:00] -> VietND96 replied in thread started 2024-10-08 16:58:46 (see 2024/10/08.txt)
+[2024-10-09 19:28:35] J.D.: Does `NetworkAuthenticationHandler`  have issues if the browser reports the cert as invalid? Locally it works but inside a grid it fails. Only difference I can see right now if that the container does not reconize the internal cert.

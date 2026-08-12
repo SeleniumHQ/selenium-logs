@@ -1,0 +1,118 @@
+[2026-07-14 14:03:32] baflQA: hey - I use selenium 4.46 with docker selenium grid with 4.45 version. After the upgrade, I'm no longer able to create a BiDi session. There were some changes done by @Puja Jagani in this release. What is the correct way of creating a bidi session after these changes?
+    [2026-07-14 14:05:51] titusfortner: can you provide logs? selenium.dev/documentation/webdriver/troubleshooting/logging (https://www.selenium.dev/documentation/webdriver/troubleshooting/logging/) Logging Selenium commands
+    [2026-07-14 14:06:19] Puja Jagani: What are you looking to do? What were doing before that is no longer happening?
+    [2026-07-14 14:06:22] baflQA: it's more like a java exception - seems like the old maybeGetBidi returns simply an empty optional?
+    [2026-07-14 14:07:48] baflQA: ok, give me some time, I need to urgently downgrade the selenium version and unblock my tests, I will try to investigate right after that
+    [2026-07-14 14:14:40] baflQA: ok, what I want to do is to create a new instance of the org.openqa.selenium.bidi.module.Script.
+    [2026-07-14 14:18:30] baflQA: in this line,github.com/SeleniumHQ/selenium/blob/…/RemoteWebDriver.java#… (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L295)
+      | capabilities are {}
+      | However, this.capabilities, contains all capabilities
+    [2026-07-14 14:18:47] Puja Jagani: Its end of day for me here and also got a wisdom tooth extracted today, please downgrade meanwhile. I will help you out tomorrow.
+    [2026-07-14 14:19:21] baflQA: I think that I'm getting closer, feel free to unsubscribe from this thread for today :slightly_smiling_face: I will share a few more thoughts
+    [2026-07-14 14:21:51] baflQA: ok, capabilities is {} only for the remote driver, for chrome driver it is not empty. But this.capabilities contains websocketurl in both cases
+    [2026-07-14 14:26:36] baflQA: github.com/SeleniumHQ/selenium/blob/…/RemoteWebDriverBuilder.java#… (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java#L430) because empty capabilities are being passed to the constructor
+    [2026-07-14 14:34:44] baflQA: I think that this is the fix github.com/SeleniumHQ/selenium/pull/17778 (https://github.com/SeleniumHQ/selenium/pull/17778)
+    [2026-07-14 14:36:21] baflQA: or not, the resposne is the URL, not boolean
+    [2026-07-14 14:52:05] baflQA: actually, the fix is even simpler: github.com/SeleniumHQ/selenium/pull/17778 (https://github.com/SeleniumHQ/selenium/pull/17778)
+      | createBiDi guards the creation, and checks this.capabilities. the websocket url won't be returned if webSocketUrl is not set to true in the new session request
+    [2026-07-14 15:04:53] baflQA: @diemol regarding You comment
+    [2026-07-14 15:42:37] titusfortner: bidi it's supposed to be opt in. Are you explicitly passing it in the options?
+    [2026-07-14 15:43:13] baflQA: yes i am
+      + :+1: titusfortner
+    [2026-07-14 15:43:45] baflQA: it's a regression, 4.45 works fine, 4.46 breaks stuff
+    [2026-07-14 15:44:14] baflQA: read my previous messages :slightly_smiling_face: it's about the remote driver, the local driver works fine
+    [2026-07-14 15:44:16] titusfortner: that capability is weird because it is boolean outbound, and string inbound
+      + :100: baflQA
+    [2026-07-15 04:41:30] Puja Jagani: Ahh this is specific to the RemoteWebDriverBuilder. Let me take a look.
+    [2026-07-15 05:16:02] Puja Jagani: Can you share a code snippet of how you were building the RemoteWebDriver that worked? It will help me triage properly.
+    [2026-07-15 06:58:56] baflQA: it's simply something like that:
+      | ``` RemoteWebDriver.builder()
+      |                     .address(setup.remoteDriverUrl)
+      |                     .oneOf(options)
+      |                     .build();```
+    [2026-07-15 06:59:42] baflQA: and then, the remoteDriverBuilder at line 430 calls
+      | ```return new RemoteWebDriver(executor, new ImmutableCapabilities(), clientConfig);```
+      | with empty capabilities
+    [2026-07-15 07:03:04] Puja Jagani: How do you pass the options? Like Firefox options with bidi enabled?
+    [2026-07-15 07:17:03] baflQA: ``` .oneOf(options)```
+    [2026-07-15 07:17:43] baflQA: pass e.g. new ChromeOptions()
+    [2026-07-15 07:39:19] baflQA: please help me understand - if I do not pass the webSocketUrl in requested capabilities, or I pass it with false - will the ws url be present in the returned capabilities?
+    [2026-07-15 07:50:38] Puja Jagani: The ws url should not be present in returned capabilities, if bidi is not enabled from what i understand. If you pass it false, ideally it should not be present or some browsers will just return back webSocketUrl as false.
+    [2026-07-15 07:52:24] baflQA: ok, then in both cases the createBiDi method validations won't create the bidi session
+    [2026-07-15 07:52:42] Puja Jagani: Yes
+    [2026-07-15 07:53:22] baflQA: so, either let's move these conditions to the upper if, and check the returned capabilities, or just try to create the bidi session as I suggested in my PR
+    [2026-07-15 07:54:15] Puja Jagani: If we move it to upper if, will that solve the builder problem you faced?
+    [2026-07-15 07:54:29] baflQA: if we will check the returned capabilities, then yes
+    [2026-07-15 07:55:20] Puja Jagani: I am curious, if you are not enabling BiDi in ChromeOptions, how is it returning the websocketurl in the returned capabilities?
+    [2026-07-15 07:59:37] baflQA: checking
+      + :+1: Puja Jagani
+    [2026-07-15 08:02:45] baflQA: if the webSocketUrl capability is missing in the request, then the returned capabilities do not contain it neither, and se:bidiEnabled: false
+      | Basically the same if webSocketUrl is set to false in the request
+    [2026-07-15 08:02:53] baflQA: and that's for Chrome
+    [2026-07-15 08:04:05] Puja Jagani: So based on the code that exists, when the user enables bidi and if the browser supports it, then the code creates a bidi session. So I am not sure if that should be removed. And I wonder why the regression happened then.
+    [2026-07-15 08:06:47] baflQA: anyway - my take is that we should not check the user's intent - at the time of this check github.com/SeleniumHQ/selenium/blob/…/RemoteWebDriver.java#… (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L295) the bidi was already enabled or not. If there is a WS url exposed - we should connect to it.
+    [2026-07-15 08:07:30] Puja Jagani: Why should we not check if the user wanted a BiDi session or not?
+    [2026-07-15 08:07:50] Puja Jagani: BiDi is not supported implicitly in Selenium until enabled. Not all browser support it either.
+    [2026-07-15 08:07:50] baflQA: because the driver session was already created at this point
+    [2026-07-15 08:08:03] Puja Jagani: That is the WebDriver Classic session
+    [2026-07-15 08:08:30] Puja Jagani: BiDi session can be only be created once the WebDriver classic session is created
+    [2026-07-15 08:08:47] baflQA: yes, which has the websocketurl capability with a valid ws url, or not, or does not have this capability at all
+    [2026-07-15 08:10:27] baflQA: once again - getting back to this very initial question - if the classic session has the webSocketUrl with a valid ws url, is the assumption correct, that a user requested the bidi creation?
+    [2026-07-15 08:10:57] baflQA: or is there any scenraio that a user did not want to have the bidi enabled, and the wsUrl was created anyway?
+    [2026-07-15 08:12:40] Puja Jagani: Ideally, this should not happen "user did not want to have the bidi enabled, wsUrl was created anyway" but we do not know how browsers behave. Let me go read the spec. I was trying to guard against this in my code, but if the spec says that it will not return wsUrl then we are good with your changes.
+    [2026-07-15 08:16:02] Puja Jagani: I think from what I understand from the spec, its an opt-in, only if the user requested it, the browser will return websocketurl with an url value. So your changes look good.
+    [2026-07-15 08:16:20] Puja Jagani: Thank you for that! Appreciate your contribution. I will update my comment.
+      + :+1: baflQA
+    [2026-07-15 08:17:13] baflQA: maybe You could add some tests? :stuck_out_tongue: It will take me days to set up this project.... especially, that my Intellij version does not support the Bazel plugin...
+    [2026-07-15 08:18:13] Puja Jagani: Sure! I can help with that.
+      + :thankyou: baflQA
+    [2026-07-15 12:28:34] titusfortner: this is all because Builder is special and doesnt have to follow the rules :slightly_smiling_face:
+    [2026-07-15 12:54:36] Puja Jagani: Yep
+[2026-07-14 15:06:33] Max Bradley: Hi All, I'm trying to use custom capabilities for the first time but am not having any success. Is anyone able to see where I am going wrong? I create some DriverOptions like this and then a web driver instance:
+  | 
+  | ```var driverOptions = new ChromeOptions() { UseWebSocketUrl = true };
+  | if (someCondition)
+  | {
+  |     driverOptions.AddAdditionalOption("myprefix:myCapability", true);
+  | }
+  | 
+  | var seleniumRemoteWebDriver = new RemoteWebDriver(
+  |         remoteAddress: _driverConfiguration.Url,
+  |         capabilities: driverOptions.ToCapabilities(),
+  |         commandTimeout: TimeSpan.FromSeconds(_driverConfiguration.CommandTimeout));```
+  | I can see the sterotypes for a node with this capability are:
+  | ```"stereotype": {
+  |               "browserName": "chrome",
+  |               "browserVersion": "148.0",
+  |               "container:hostname": "e1cd9abca0cb",
+  |               "goog:chromeOptions": {
+  |                 "binary": "\u002fusr\u002fbin\u002fgoogle-chrome"
+  |               },
+  |               "platformName": "linux",
+  |               "se:containerName": "chrome-node-1",
+  |               "se:deleteSessionOnUi": true,
+  |               "se:downloadsEnabled": true,
+  |               "se:noVncPort": 7900,
+  |               "se:vncEnabled": true,
+  |               "myprefix:myCapability": true
+  |             }```
+  | Nodes that do not have this capability are missing "myprefix:myCapability" entirely
+  | 
+  | But when someCondition is true its not giving me a node with the requested capability. Its just giving me any old node.
+    [2026-07-14 15:19:48] Nikolay Borisenko: github.com/SeleniumHQ/selenium/pull/16120#… (https://github.com/SeleniumHQ/selenium/pull/16120#issuecomment-3148482013)
+    [2026-07-14 15:29:24] Max Bradley: Sorry I don't follow? I think that is talking about having prefixes for your options. I do have a prefix. When I did not have one I got an exception so assumed I needed one:
+      | 
+      | System.InvalidOperationException
+      |   HResult=0x80131509
+      |   Message=Could not start a new session. Could not start a new session. Error while creating session with the driver service. Stopping driver service: Illegal key values seen in w3c capabilities: [myCapability]
+    [2026-07-14 15:42:52] Nikolay Borisenko: you are right, prefixed custom capabilities are sent to the remote end
+    [2026-07-14 15:50:51] Max Bradley: Yeah I can see in the logs for the Hub that it is there:
+      | 
+      | ```14:48:52.214 INFO [LocalDistributor.newSession] - Session request received by the Distributor:
+      |  [Capabilities {browserName: chrome, goog:chromeOptions: {args: [--disable-features=Insecure..., --user-data-dir=/home/selus..., --profile-directory=Default]}, myprefix:myCapability: true, webSocketUrl: true}]```
+      | But somehow it gives me a node without this capability? Its like its ignoring this
+    [2026-07-28 03:28:35] Scott Babcock: The default capabilities matcher doesn't really support vendor-specific capabilities. I opened an RFC a while ago to propose revisions to this matcher, but was unable to get any traction.
+      | github.com/SeleniumHQ/selenium/issues/15481 (https://github.com/SeleniumHQ/selenium/issues/15481)
+    [2026-07-28 03:42:36] Scott Babcock: There's also a related RFC here:
+      | github.com/SeleniumHQ/selenium/pull/14485 (https://github.com/SeleniumHQ/selenium/pull/14485)
+    [2026-08-01 19:55:14] Scott Babcock: I opened a new DefaultSlotMatcher issue: https://github.com/SeleniumHQ/selenium/issues/17845 (https://github.com/SeleniumHQ/selenium/issues/17845)

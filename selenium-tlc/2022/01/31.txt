@@ -1,0 +1,205 @@
+[2022-01-31 06:19:47] diemol: @Puja Jagani have you seen https://github.com/SeleniumHQ/selenium/issues/9528#issuecomment-1025303642?
+  | I did not expect they needed to update the client as well, do you know why? Comment on #9528 java.util.concurrent.TimeoutException thrown at random netty read timeouts with RemoteWebDriver (https://github.com/SeleniumHQ/selenium/issues/9528#issuecomment-1025303642)
+[2022-01-31 06:23:08] Puja Jagani: Hey! I am thinking they need to update the client because the RetryFilter (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/http/RetryRequest.java)  is used in the client as well. It might help resolve any client side timeouts as well. RetryRequest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/http/RetryRequest.java )
+  + :wave: diemol
+[2022-01-31 06:54:21] diemol: yeah, but I thought the retry was going to happen inside the Grid.
+  | because other clients (Python, C#) are having the issue as well.
+[2022-01-31 07:52:32] Puja Jagani: It happens inside the Grid too. The filter is attached to default ClientConfig (https://github.com/SeleniumHQ/selenium/blob/7dcd8faca312c3e0401c75a38b8ea5b682bec4fa/java/src/org/openqa/selenium/remote/http/ClientConfig.java#L33) and that is used in the AsyncHttpClient used by Grid and the client.
+[2022-01-31 07:53:21] Puja Jagani: If the issue still persists with other bindings after fixing retries then something else is wrong. I will try to reproduce it locally and see what is going on.
+    [2022-02-14 08:57:34] Puja Jagani: I attempted to reproduce this locally and my findings are as follows:
+    [2022-02-14 08:57:51] Puja Jagani: ```Java , version 4.0.0 - 19997 pass, 3 fail with TimeoutException 
+      |                                        9998 pass, 2 fail with TimeoutException
+      | 
+      | Node Js, version 4.0.0 - 9999 pass, 1 fail with network error
+      |                                          10000 pass, 1 error WebDriverError: Reached error page: about:neterror?e=networkProtocolError&u=https%3A//www.google.com/&c=UTF-8&d=Firefox%20has%20experienced%20a%20network%20protocol%20violation%20that%20cannot%20be%20repaired
+      | 
+      | Java, version 4.1.2 - 15000 pass, 1 fail with Error errorReached error page: about:neterror?e=connectionFailure&u=https%3A//mail.google.com/mail/u/0/&c=UTF-8&d=Firefox%20can%E2%80%99t%20establish%20a%20connection%20to%20the%20server%20at%20mail.google.com (http://Firefox%20can%E2%80%99t%20establish%20a%20connection%20to%20the%20server%20at%20mail.google.com).
+      | (This error is related to Firefox cache and not Selenium)
+      | 
+      |  2nd run for Java version 4.1.2 - 15000 pass, no error```
+    [2022-02-14 08:58:40] Puja Jagani: Conclusion: JS bindings work without updating, Java client need update to eliminate timeout exception.
+    [2022-02-14 09:00:13] Puja Jagani: However, I am not sure why C# bindings is facing the issue with the earlier version.
+    [2022-02-14 09:00:38] Puja Jagani: Going back to investigating what was the issue before retry was fix.
+    [2022-02-14 09:00:51] Puja Jagani: @diemol Just updates to keep you in the loop ^
+    [2022-02-14 09:02:43] Puja Jagani: This the code snippet that was used https://github.com/SeleniumHQ/selenium/issues/9528#issuecomment-868360126 Comment on #9528 java.util.concurrent.TimeoutException thrown at random netty read timeouts with RemoteWebDriver (https://github.com/SeleniumHQ/selenium/issues/9528#issuecomment-868360126)
+    [2022-02-14 09:04:35] diemol: Thank you :pray:
+[2022-01-31 09:05:12] diemol: right, that is what I was trying to say, that the retry should be inside the Grid and the client side should not care much about it
+  + :heavy_plus_sign: Puja Jagani
+[2022-01-31 12:41:08] diemol: https://github.com/SeleniumHQ/selenium/pull/10304#issuecomment-1025125123
+  | but then how can we validate that?
+  | Does anyone know if this is an actual but in .NET?
+  | @jimevans @titusfortner Comment on #10304 [dotnet] Fix toReturn["type"] (https://github.com/SeleniumHQ/selenium/pull/10304#issuecomment-1025125123)
+[2022-01-31 13:30:50] titusfortner: Well, it's a "bug" in that what is there right now isn't correct, but that fix is not the right fix
+[2022-01-31 13:31:19] titusfortner: wheel doesn't have a "type" subtype like pointer does
+[2022-01-31 13:32:31] titusfortner: oh wait, I'm probably wrong
+[2022-01-31 13:35:30] diemol: I am not well versed in that area, but I think that there should be a test for that, at least.
+[2022-01-31 13:36:41] titusfortner: fwiw, I don't know how to run .NET tests, either
+  + :confused: diemol
+[2022-01-31 13:40:29] titusfortner: No, that PR is correct
+[2022-01-31 13:40:56] titusfortner: A wheel input type can have an action with a type of "pause" or "scroll"
+[2022-01-31 13:42:32] titusfortner: the pointer reference there now is a copy/paste error
+[2022-01-31 13:56:20] diemol: thanks for reviewing
+[2022-01-31 13:57:34] diemol: Folks, how is 4.2.0 looking?
+  | We have not chatted much about it and we wanted to have the actions stuff implemented
+  | https://www.selenium.dev/meetings/2022/tlc-01-19/#what-do-we-want-in-42-topic-coming-from-previous-meeting
+[2022-01-31 14:14:13] AutomatedTester: I haven't had much selenium time recently, hoping that will change
+[2022-01-31 14:23:39] jimevans: Sigh. .NET tests can be run from inside Visual Studio. If someone wants to make the rule to run .NET tests work with Bazel, please be my guest. I fucking give up on it. I've been trying off and on to do it for a year. It might be possible with the latest nunit console runner, but it's beyond my Bazel capabilities at the moment. I apologize to the community for my failure and inadequacies.
+[2022-01-31 14:24:22] titusfortner: @jimevans does it have to be run from Visual Studio on Windows?
+[2022-01-31 14:24:47] titusfortner: I finally got a Windows VM set up, I can try it again
+[2022-01-31 14:27:18] jimevans: Yes. I have only had limited success running them with VS for Mac. It might be better since I added the bash-compatible prebuild scripts to the .csproj file, but damned if I know for sure.
+[2022-01-31 14:28:06] titusfortner: I got an error I didn't understand the last time I tried
+[2022-01-31 14:28:06] jimevans: AFAIK, Bazel still doesn't support VS 2022. Though that may have changed recently.
+[2022-01-31 14:32:00] jimevans: If you're setting up a windows environment with .NET, that will be important data.
+[2022-01-31 14:34:21] titusfortner: I set up an environment to see if .NET OperaService worked by default, but haven't tried to build Selenium with it, yet
+[2022-01-31 14:36:00] jimevans: note to self: don’t look at slack first thing in the morning before coffee. especially if someone is likely to have pointed out the poor .NET experience for developers in selenium.
+[2022-01-31 14:37:19] titusfortner: I think the experience is pretty damned good. :slightly_smiling_face:
+[2022-01-31 14:37:50] titusfortner: (now that I'm actually working with it as an end user periodically)
+[2022-01-31 14:38:36] titusfortner: and the code is *much more organized than the Java code
+[2022-01-31 14:39:36] titusfortner: @diemol 4.2 things:
+  | 1. Pointer Events — implemented in Python & Ruby; PRs 10198 & 10199 for Java & .NET
+  | 2. Scroll Wheel — Ruby, Python & .NET have support for user to create actions; only Ruby has the convenience wrappers that I think we should provide
+  | 3. Touch Actions — we probably should discuss this more. The old wrapper methods no longer work for w3c. Ruby deleted them a while ago, I recently deleted them for Python, I have a PR for deleting them in Java, but... Maybe we should be looking at re-implementing the old methods with pointers rather than just deleting everything. This is also an issue where it might make sense to work with Appium team to see how they are doing touch actions right now and either implement what they are doing, or make what they are doing better. But that's more work
+[2022-01-31 14:39:48] jimevans: yes, but the experience to actually work on the selenium bindings themselves is utter shite, especially to a newcomer. and that’s entirely my responsibility. and moreover, i don’t know there’s anything i can actually do about it because bazel.
+[2022-01-31 14:41:09] titusfortner: :disappointed:
+[2022-01-31 14:42:42] jimevans: running tests in bazel are an absolute PITA, requiring a custom rule to do so. used to be the NUnit Console Runner didn’t support .NET Core. that’s changed, if i recall aright, but integrating it will require creating a new bazel “toolchain” so the build process can understand how to access it, and i’m utter rubbish at creating bazel customizations.
+[2022-01-31 14:43:32] titusfortner: Is there someone who knows how to do that, who we can pay to do it?
+[2022-01-31 14:43:44] titusfortner: I feel like we should be more willing to spend money on things we aren't experts on
+[2022-01-31 14:45:16] titusfortner: I mean, I know we pride ourselves on figuring out how to be experts on everything, but... At some point that wears on a person. :smile:
+[2022-01-31 14:50:47] * AutomatedTester gives @jimevans a great big hug
+[2022-01-31 14:51:04] jimevans: thanks, @AutomatedTester
+[2022-01-31 14:51:32] AutomatedTester: @jimevans you haven't done anything wrong so less of the "I'm rubbish"
+  + :this: titusfortner, diemol
+[2022-01-31 14:52:32] jimevans: hard to internalize that first thing in the morning, especially when i know that bazel rules/macros are not something i’m actually competent at.
+[2022-01-31 14:52:40] AutomatedTester: now, back to .NET, there is an issue with not windows builds because the templating is windows only (but haven't looked to see how we fix)
+[2022-01-31 14:52:41] jimevans: just don’t have that skillset down.
+[2022-01-31 14:53:06] jimevans: the templating for the CDP code?
+[2022-01-31 14:53:42] AutomatedTester: yea, it tries to call down so `<i forgot the name>.exe` which won't work outside of windows
+[2022-01-31 14:55:08] AutomatedTester: I have 2 webinars next week and few other things due this week but I will look at the .NET bazel stuff while I look at the bazel 5 work
+[2022-01-31 15:02:29] AutomatedTester: re: Bazel 5. The Grid UI bazel targets run without error but there are Java issues due to our bespoke bazel work. The `rules_nodejs` can package the JS code but the tests fail as it can't start the JS webserver up. I haven't had chance to look into why
+[2022-01-31 15:37:07] mmerrell: what would the TLC think about some kind of IRL get-together... possibly sometime in Q2?
+[2022-01-31 15:37:30] mmerrell: feels like there's a lot of stuff we want to get going on, and some proposed ideas... really feels like we'd gain a lot from an F2F meeting
+  + :heavy_plus_sign: manoj9788
+    [2022-01-31 17:33:57] AutomatedTester: It depends where. TBH, I'm not ready to travel
+[2022-01-31 16:07:05] jimevans: i have fixed the .NET CDP generation on non-windows platforms. will commit shortly.
+  + :tada: titusfortner, diemol
+[2022-01-31 16:07:30] jimevans: i’d like to make it more efficient, so i’m iterating atm.
+[2022-01-31 16:21:07] jimevans: screw efficiency. commit 328d56d should let the .NET bindings build fully (including CDP code generation) on all platforms.
+[2022-01-31 16:21:48] jimevans: it works on my mac. if someone wants to check my work, please do.
+[2022-01-31 16:25:29] diemol: this is what I have from your blog post, `bazel build //dotnet/test/common:chrome`
+  | I will try it on my mac
+    [2022-01-31 18:54:16] titusfortner: which blog post?
+    [2022-01-31 18:56:42] diemol: http://jimevansmusic.blogspot.com/2020/04/setting-up-windows-development.html Setting Up a Windows Development Environment for the Selenium .NET Language Bindings
+[2022-01-31 16:29:38] diemol: strange, the file is there
+  | ```Starting local Bazel server and connecting to it...
+  | INFO: Analyzed target //dotnet/test/common:chrome (345 packages loaded, 12509 targets configured).
+  | INFO: Found 1 target...
+  | ERROR: /Users/diegomolina/Projects/github.com/seleniumhq/selenium/dotnet/src/webdriver/BUILD.bazel:80:16: Compiling netstandard2.1 failed: missing input file '//dotnet/src/webdriver:Html5/AppCacheStatus.cs'
+  | Target //dotnet/test/common:chrome failed to build
+  | ERROR: /Users/diegomolina/Projects/github.com/seleniumhq/selenium/dotnet/src/webdriver/BUILD.bazel:80:16 Compiling netstandard2.1 failed: 15 input file(s) do not exist
+  | INFO: Elapsed time: 106.512s, Critical Path: 26.44s
+  | INFO: 70 processes: 25 internal, 43 darwin-sandbox, 2 worker.
+  | FAILED: Build did NOT complete successfully```
+[2022-01-31 16:30:03] diemol: ah, but the directory is called `HTML5` instead of `Html5`
+[2022-01-31 16:30:10] diemol: could that be the issue?
+[2022-01-31 16:30:12] jimevans: and if you re-execute the build command immediately after that?
+[2022-01-31 16:30:19] diemol: let me try
+[2022-01-31 16:30:36] jimevans: but sure. that could be it.
+[2022-01-31 16:30:42] diemol: now it worked :tada:
+[2022-01-31 16:31:02] diemol: ```bazel build //dotnet/test/common:chrome                                                                                                                                                  1 ↵  17:27:52
+  | INFO: Analyzed target //dotnet/test/common:chrome (1 packages loaded, 269 targets configured).
+  | INFO: Found 1 target...
+  | Target //dotnet/test/common:chrome up-to-date:
+  |   bazel-bin/dotnet/test/common/bazelout/netcoreapp3.1/WebDriver.Common.Tests.dll.exe
+  |   bazel-bin/dotnet/test/common/bazelout/netcoreapp3.1/WebDriver.Common.Tests.dll.ref.exe
+  |   bazel-bin/dotnet/test/common/bazelout/netcoreapp3.1/WebDriver.Common.Tests.dll.pdb
+  |   bazel-bin/dotnet/test/common/bazelout/netcoreapp3.1/WebDriver.Common.Tests.dll.exe.sh
+  | INFO: Elapsed time: 8.669s, Critical Path: 8.12s
+  | INFO: 6 processes: 2 internal, 4 darwin-sandbox.
+  | INFO: Build completed successfully, 6 total actions```
+[2022-01-31 16:31:35] jimevans: give me a moment.
+  + :+1: diemol
+[2022-01-31 16:36:21] diemol: I’ll come back in a while, I need to do some cooking
+[2022-01-31 16:36:48] jimevans: fixed. should be buildable from a clean directory now.
+[2022-01-31 16:37:21] jimevans: now, if someone could get the test rule to work via bazel, life would be good enough.
+[2022-01-31 16:38:51] jimevans: i need to fully research whether the latest console runner allows both .NET Framework and .NET Core test execution (that was the blocker for years).
+[2022-01-31 16:44:59] diemol: Should I be able to run tests with visual studio on Mac?
+[2022-01-31 17:15:34] jimevans: Tests? No idea. Might work. I’ve run into trouble in the past using the VS for Mac test runner. Ideally, I want to get the command line suite running from Bazel, but as I've said before, I'm rubbish with Bazel rules.
+    [2022-01-31 18:34:29] diemol: Oh, I am even worse, I have been trying to understand what has been done and copy from there. My bazel knowledge is very limited.
+    [2022-01-31 18:35:48] titusfortner: that's about where I am. Copy/paste things until something works :smile:
+    [2022-01-31 18:36:54] diemol: I usually spend time reading commits to understand what happened and see if I can do something similar to make things work for me.
+[2022-01-31 18:18:01] mmerrell: any thoughts on my IRL meeting suggestion from above? Maybe Amsterdam? Maybe April/May? Assuming COVID is more under control (like it was last summer?)
+[2022-01-31 18:22:56] titusfortner: It'll be interesting to see what "steady state" looks like post-Omicron. It could be pretty safe to travel in March if cases drop enough (obviously assuming another variant doesn't pop up)
+    [2022-01-31 19:37:32] AutomatedTester: There is now “stealth omicron” in Europe taking over…
+    [2022-01-31 19:43:20] titusfortner: https://twitter.com/sailorrooscout/status/1484507422513319941 Guys, BA.2 isn’t new. It’s been around since last year. It’s a sub-lineage to BA.1. They’re both still Omicron. It isn’t expected to be any more severe or expected to cause another wave. It might just eventually replace BA.1. End of the day, still Omicron. Let’s not lose focus.
+    [2022-01-31 19:43:24] titusfortner: it's omicron
+    [2022-01-31 19:43:32] titusfortner: whatever media wants to hype about it :slightly_smiling_face:
+    [2022-02-01 17:52:18] diemol: I have found this channel very informative https://www.youtube.com/channel/UCF9IOB2TExg3QIBupFtBDxg Dr. John Campbell
+[2022-01-31 18:38:27] Luis Correia: no plans to travel outside Portugal this year :slightly_smiling_face:
+  | (as much as I wanted to)
+[2022-01-31 18:45:20] titusfortner: @jimevans I want .NET v5? Does it matter what version of Visual Studio?
+[2022-01-31 18:45:52] titusfortner: and Community Edition sufficient?
+[2022-01-31 18:50:17] jimevans: you’ll need VS 2019 and community edition is fine.
+[2022-01-31 18:51:16] titusfortner: VS 2022 ok?
+[2022-01-31 18:51:34] titusfortner: I just installed that one
+[2022-01-31 18:56:01] jimevans: Unless something’s changed, bazel doesn’t support VS 2022.
+[2022-01-31 18:56:45] jimevans: (and bazel uses the C++ compiler from VS if it’s configured, so yes, you do need to have a VS that bazel supports)
+[2022-01-31 18:56:56] titusfortner: perfect, thanks
+[2022-01-31 18:57:18] titusfortner: aha, hadn't seen this... http://jimevansmusic.blogspot.com/2020/04/setting-up-windows-development.html
+[2022-01-31 18:57:29] titusfortner: :eyes:
+[2022-01-31 19:35:32] titusfortner: @jimevans ooc what relies on .NET 2.1? As of a couple months ago it is technically no longer supported (no idea if this matters or not for what we're doing).
+[2022-01-31 20:09:13] titusfortner: ```C:\Users\titusfortner\git\selenium>bazel build //dotnet/test/common:chrome
+  | ERROR: C:/users/titusfortner/git/selenium/java/src/org/openqa/selenium/BUILD.bazel:11:12: in java_module rule //java/src/org/openqa/selenium:core-module:
+  | Traceback (most recent call last):
+  |         File "C:/users/titusfortner/git/selenium/java/private/module.bzl", line 100, column 67, in _java_module_impl
+  |                 included_jars = depset([ctx.file.target], transitive = [depset(info.jars) for info in all_infos])
+  | Error in depset: in call to depset(), parameter 'direct' got value of type 'depset', want 'sequence or NoneType'
+  | ERROR: C:/users/titusfortner/git/selenium/java/src/org/openqa/selenium/BUILD.bazel:11:12: Analysis of target '//java/src/org/openqa/selenium:core-module' failed
+  | ERROR: Analysis of target '//dotnet/test/common:chrome' failed; build aborted:
+  | INFO: Elapsed time: 65.528s
+  | INFO: 0 processes.
+  | FAILED: Build did NOT complete successfully (359 packages loaded, 11834 targets configured)```
+[2022-01-31 20:26:09] AutomatedTester: that looks like it's using Bazel 5
+[2022-01-31 20:26:34] titusfortner: ah, that's possible
+[2022-01-31 20:26:47] titusfortner: let me find bazel 4 :slightly_smiling_face:
+[2022-01-31 20:27:19] titusfortner: `choco install bazel` would certainly install the latest :smile:
+[2022-01-31 20:40:05] titusfortner: would it be surprising if I can't build grid from windows?
+[2022-01-31 20:45:05] diemol: I was able to do that, couldn't debug from IntelliJ 
+  | But building the grid worked
+    [2022-01-31 23:02:09] titusfortner: Ok, you'll have to help me figure out what you have set up that I don't. :slightly_smiling_face:
+    [2022-01-31 23:17:51] titusfortner: ```/usr/bin/bash: line 1: cp: command not found
+      | Target //java/src/org/openqa/selenium/grid:executable-grid failed to build```
+      | ...
+      | ``` cd C:/users/titusfortner/_bazel_titusfortner/ezqrbtve/execroot/selenium
+      | SET PATH=<snip>
+      | SET RUNFILES_MANIFEST_ONLY=1
+      |   C:/tools/msys64/usr/bin/bash.exe -c source external/bazel_tools/tools/genrule/genrule-setup.sh; cp external/io_opentelemetry_opentelemetry_api_1_10_1/file/downloaded bazel-out/x64_windows-fastbuild/bin/external/maven/v1/https/repo1.maven.org/maven2/io/opentelemetry/opentelemetry-api/1.10.1/opentelemetry-api-1.10.1.jar```
+    [2022-01-31 23:18:10] titusfortner: Like, I can execute this manually, but not as part of bazel build
+    [2022-02-01 18:44:55] diemol: Let me turn on my windows machine an try
+      + :+1: titusfortner
+    [2022-02-01 18:44:59] diemol: and try*
+[2022-01-31 20:48:49] titusfortner: :confused:
+[2022-01-31 20:49:02] titusfortner: are you using baselisk or bazel directly?
+[2022-01-31 20:51:09] titusfortner: and... I'm using Windows 11 right now, so that could be a separate bag of horror
+[2022-01-31 20:51:58] jimevans: my two myths I’m perpetuating today: (1) open source communities don’t care about Windows or .NET, or, at most, regard them as an afterthought; and (2) i’m a bad developer who writes bad/poor quality code.
+[2022-01-31 20:52:40] jimevans: (neither of those is universally true)
+[2022-01-31 20:53:20] titusfortner: well #1 would definitely negatively affect perceptions of #2? :slightly_smiling_face:
+[2022-01-31 20:54:35] jimevans: :stuck_out_tongue:
+[2022-01-31 20:55:22] jimevans: @titusfortner i would think my C++ bona fides would more directly qualify me for #2 than just OSS stuff… :slightly_smiling_face:
+[2022-01-31 20:59:23] titusfortner: Like I said, it's all perceptions. If anything can't be done obviously it's just Jim's fault :stuck_out_tongue:
+[2022-01-31 20:59:26] titusfortner: ```Execution platform: @local_config_platform//:host
+  | /usr/bin/bash: line 2: mkdir: command not found
+  | Target //dotnet/test/common:chrome failed to build
+  | ERROR: C:/users/titusfortner/git/selenium/java/test/org/openqa/selenium/build/BUILD.bazel:4:13 Building java/test/org/openqa/selenium/build/libbuild.jar (4 source files) failed: (Exit 127): bash.exe failed: error executing command```
+[2022-01-31 20:59:40] titusfortner: this is what I'm getting running inside Dev Command Prompt for VS 2019
+[2022-01-31 20:59:52] titusfortner: `bazel build //dotnet/test/common:chrome`
+[2022-01-31 21:00:49] titusfortner: when I try to `bazel build grid` I get:
+  | ```/usr/bin/bash: line 1: cp: command not found
+  | Target //java/src/org/openqa/selenium/grid:executable-grid failed to build
+  | INFO: Elapsed time: 1.585s, Critical Path: 0.14s
+  | INFO: 5 processes: 4 internal, 1 worker.
+  | FAILED: Build did NOT complete successfully```
+[2022-01-31 21:01:04] titusfortner: so for some reason it doesn't like the bash commands?
+[2022-01-31 21:01:55] titusfortner: I set `BAZEL_SH` to the `msys64\usr\bin\bash.exe`
+[2022-01-31 21:05:59] titusfortner: I guess I should just try it all from a fresh Win 10 installation :smile:
+[2022-01-31 21:18:32] jimevans: :whobrokeit needs to be updated, i guess… :slightly_smiling_face:
+[2022-01-31 21:53:37] titusfortner: I mean, it was working for Diego, so something weird on my system :slightly_smiling_face:

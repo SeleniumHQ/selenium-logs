@@ -1,0 +1,73 @@
+[2024-05-01 05:23:22] simonstewart: @AutomatedTester, do you have java properly installed on your local machine? We’ve never quite managed to make the repo rules properly hermetic, so it’ll be looking for `java` on `$PATH` or in `$JAVA_HOME`
+[2024-05-01 06:58:25] AutomatedTester: I had done something with `$PATH` in `.bazelrc.local` :face_palm:  all sorted again
+[2024-05-01 07:10:09] simonstewart: That’ll be it, then :slightly_smiling_face:
+[2024-05-01 07:10:11] simonstewart: Glad it’s working
+[2024-05-01 07:10:45] simonstewart: I’m settling down into getting `bazel build javascript/...` to work without complaining about duplicate files.
+[2024-05-01 07:11:50] simonstewart: Oh! I’ve not seen Bazel do that properly before: it’s interleaving building, testing, and fetching of repos. In earlier releases, it’d do all the fetching first before starting the build.
+[2024-05-01 08:22:04] AutomatedTester: @simonstewart do atoms test work remotely?
+    [2024-05-01 09:13:29] simonstewart: They should do, as they end up being a `java_test` under the covers
+[2024-05-01 08:22:20] AutomatedTester: I am getting weird Java errors when I do that build
+[2024-05-01 08:22:41] AutomatedTester: ```davidburns in ~/development/selenium on rm_closure λ bazel test //javascript/atoms:test --config=remote
+  | INFO: Invocation ID: e508149b-de05-4712-8486-ae4e5f8a431b
+  | INFO: Streaming build results to: https://gypsum.cluster.engflow.com/invocation/e508149b-de05-4712-8486-ae4e5f8a431b
+  | WARNING: Build option --test_env has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).
+  | INFO: Repository rules_jvm_external~~maven~contrib_rules_jvm_deps instantiated at:
+  |   <builtin>: in <toplevel>
+  | Repository rule coursier_fetch defined at:
+  |   /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_jvm_external~/coursier.bzl:1375:33: in <toplevel>
+  | INFO: repository @@rules_jvm_external~~maven~contrib_rules_jvm_deps' used the following cache hits instead of downloading the corresponding file.
+  |  * Hash '2b78bfdd3ef13fd1f42f158de0f029d7cbb1f4f652d51773445cf2b6f7918a87' for https://github.com/coursier/coursier/releases/download/v2.1.8/coursier.jar
+  | If the definition of 'repository @@rules_jvm_external~~maven~contrib_rules_jvm_deps' was updated, verify that the hashes were also updated.
+  | ERROR: An error occurred during the fetch of repository 'rules_jvm_external~~maven~contrib_rules_jvm_deps':
+  |    Traceback (most recent call last):
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_jvm_external~/coursier.bzl", line 971, column 13, in _coursier_fetch_impl
+  | 		fail("Unable to run coursier: " + hasher_exec_result.stderr)
+  | Error in fail: Unable to run coursier: The operation couldn't be completed. Unable to locate a Java Runtime.
+  | Please visit http://www.java.com for information on installing Java.
+  | 
+  | ERROR: <builtin>: fetching coursier_fetch rule //:rules_jvm_external~~maven~contrib_rules_jvm_deps: Traceback (most recent call last):
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_jvm_external~/coursier.bzl", line 971, column 13, in _coursier_fetch_impl
+  | 		fail("Unable to run coursier: " + hasher_exec_result.stderr)
+  | Error in fail: Unable to run coursier: The operation couldn't be completed. Unable to locate a Java Runtime.
+  | Please visit http://www.java.com for information on installing Java.
+  | 
+  | ERROR: no such package '@@rules_jvm_external~~maven~contrib_rules_jvm_deps//': Unable to run coursier: The operation couldn't be completed. Unable to locate a Java Runtime.
+  | Please visit http://www.java.com for information on installing Java.
+  | 
+  | ERROR: /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/contrib_rules_jvm~/java/src/com/github/bazel_contrib/contrib_rules_jvm/junit5/BUILD.bazel:44:13: @@contrib_rules_jvm~//java/src/com/github/bazel_contrib/contrib_rules_jvm/junit5:junit5-compile depends on @@rules_jvm_external~~maven~contrib_rules_jvm_deps//:org_opentest4j_opentest4j in repository @@rules_jvm_external~~maven~contrib_rules_jvm_deps which failed to fetch. no such package '@@rules_jvm_external~~maven~contrib_rules_jvm_deps//': Unable to run coursier: The operation couldn't be completed. Unable to locate a Java Runtime.
+  | Please visit http://www.java.com for information on installing Java.
+  | 
+  | ERROR: Analysis of target '//javascript/atoms:test' failed; build aborted: Analysis failed
+  | INFO: Elapsed time: 0.441s, Critical Path: 0.12s
+  | INFO: 1 process: 1 internal.
+  | ERROR: Build did NOT complete successfully
+  | ERROR: No test targets were found, yet testing was requested
+  | INFO: Streaming build results to: https://gypsum.cluster.engflow.com/invocation/e508149b-de05-4712-8486-ae4e5f8a431b
+  | FAILED:
+  |     Fetching ...ository @@_main~pin_browsers_extension~linux_firefox; starting```
+[2024-05-01 08:23:46] AutomatedTester: I can build atoms and I can build grid happily
+  | 
+  | with
+  | ```bazel build javascript/atoms/fragments:click --config=remote
+  | bazel build grid --config=remote```
+[2024-05-01 09:14:35] simonstewart: There are two issues here:
+  | 1. `contrib_rules_jvm` needs to be updated in the BCR because it should be using pinned deps, not doing a dynamic resolve
+  | 2. Something, something, your `$PATH` doesn’t have `java` on it, or your `$JAVA_HOME` is not set properly
+[2024-05-01 10:44:24] simonstewart: @AutomatedTester, I’m working on getting a fresh release of `contrib_rules_jvm` out which will fix the pinning issue for you. Until then, fancy pairing on fixing the problem?
+    [2024-05-01 10:44:46] simonstewart: I’ve terrible Net access at the place I’m staying, so it’ll need to be chat-based, but I think we can figure it out
+    [2024-05-01 10:45:00] simonstewart: Heading to DMs!
+[2024-05-01 10:44:48] AutomatedTester: let's do it then
+[2024-05-01 13:38:42] simonstewart: I think I’ve a better understanding about why the tests under `//javascript/node/selenium-webdriver` aren’t running in the RBE. Will try and fix that tomorrow
+[2024-05-01 14:02:42] p0deje: We do have some atoms tests skipped in RBE:
+  | ```cat .skipped-tests | grep atoms
+  | -//javascript/atoms:test-chrome
+  | -//javascript/atoms:test-edge
+  | -//javascript/atoms:test-firefox-beta```
+[2024-05-01 18:13:51] p0deje: Anyone with a Windows machine could help me debug remote Edge tests failures? :thread:
+    [2024-05-01 18:14:49] p0deje: Basically, I see timeouts on CI and got to a point that sending a session delete command to Grid times out (along with any other subsequent calls):
+    [2024-05-01 18:15:12] p0deje: [file: Untitled]
+    [2024-05-01 18:16:27] p0deje: You can see how DELETE session/* hangs for 13 minutes and then the next request too
+    [2024-05-01 18:16:58] p0deje: This reproduces with
+      | ```bazel test --test_output=streamed --test_arg="-fdoc" --test_env=DEBUG=1 //rb/spec/integration/selenium/webdriver:driver-edge-remote```
+    [2024-05-01 18:17:57] p0deje: Actually, it reproduces without Grid as well
+    [2024-05-02 04:03:05] p0deje: Ok, it was the problem with zombie Chrome processes and solved by removing `no-sandbox` arg

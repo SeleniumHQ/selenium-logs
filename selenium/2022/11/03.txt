@@ -1,0 +1,136 @@
+[2022-11-03 03:18:39] -> Srini replied in thread started 2022-11-01 14:46:46 (see 2022/11/01.txt)
+[2022-11-03 03:20:18] -> Srini replied in thread started 2022-11-01 14:46:46 (see 2022/11/01.txt)
+[2022-11-03 03:30:32] Hemanth Raja: Hi,
+  | I am observing an issue when executing my tests in CI with the thread count as 50
+  | Let me give an example of testcase and how it bothers, if we have a test case like
+  | 1. Invoke chrome browser.
+  | 2. Navigate to some app url
+  | 3. Click on Sign in button
+  | 4. Reach sign in page
+  | I literally see execution hang at step 3 (not clicking the button though page loads completely) for more than an hour.
+  | 
+  | In the screenshot of the grid Ui you can see many tests running for more than 90mins, those hang at random steps like at step 2, 3, 4 etc., (gave an example instance above.)
+  | 
+  | 1. mean while I checked the grid setup (used docker containers) using Live VNC viewer and I see the session created was absolutely good and I don't see browser crashed/hanging as I am able to access the links, button, go forward and backward pages within the browser invoked by automation manually using Live VNC. So, feeling I am not having any issues with the machines where grid hub and nodes are running, actually hub is waiting for the commands I feel.
+  | 2. Coming to agent where the project is build, I mean java code compilation and execution happens. I saw the performance monitor tab which we have in teamcity where we can see the resources used by the build running, even there everything is fine like CPU usage and memory usage are very minimally used by the build than the machine have. [Screenshot 2 is regarding teamcity agent]
+  | I am wondering what would be the cause for the testcases to hang like that when both the setup, agent running the build and machines with hub and node are with abundant resources
+  | 
+  | Expecting inputs, may anyone faced such kind of issues in your journey with selenium!
+  | 
+  | @diemol @Puja Jagani @titusfortner @Krishnan [file: file] [file: file]
+    [2022-11-03 03:35:54] Hemanth Raja: Just an addition regarding above issue,
+      | If I use the thread count as 20 instead of 50 execution was fine, but still I see delay for the steps in being executed like 6mins duration of testcase execution takes 15mins but not hours like above.
+      | 
+      | When I use 16 as thread count, execution was absolutely smooth, no issues at all.
+      | 
+      | My point is though I have enough resources where CPU usage is not going beyond 50% though 50 thread count is used then why the thread count matters here? for smooth execution
+    [2022-11-03 03:43:27] Krishnan: @Hemanth Raja - Can you please share some additional context in terms of the issue that you are facing:
+      | 
+      | • Selenium version that you are using
+      | • How are you starting the Hub and node (the details of the command etc.,)
+      | • How many nodes are you running with and what is your Max session value
+      | • When you run the tests, are you seeing any of your new session queue building up ?
+      | • What is the average time for which a test runs
+      | These could help figure out what may be going wrong.
+    [2022-11-03 04:05:34] Hemanth Raja: • Selenium version that you are using
+      | *Using 4.1.2 and also using 4.1.2 docker images to up the grid setup.*
+      | 
+      | • How are you starting the Hub and node (the details of the command etc.,)
+      | *Using docker swarm for starting the grid as mentioned here https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-full-grid-swarm.yml using 60 as replicas, so 60 chrome browser containers are up and running.*
+      | *FYI- The docker swarm I have has 8 nodes (mean 8VM's) each VM has 12 processors and each processor has 12 CPU cores, coming to memory each node/VM has 8gb reserved and 2gb swap memory*
+      | 
+      | • How many nodes are you running with and what is your Max session value
+      | *As mentioned above 60 chrome nodes are available and each node max session value is 1, means only session is created in each node at an instance.*
+      | 
+      | • When you run the tests, are you seeing any of your new session queue building up ?
+      | *Sessions are not getting in queue as I have 60 chrome instances up and running but using 50 as thread count.*
+      | 
+      | • What is the average time for which a test runs
+      | *I have 230 testcases in my suite and each testcase has different execution time, out of 230 few have a max execution time of 15mins, else all should complete under 5 to 8mins* docker-compose-v3-full-grid-swarm.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-full-grid-swarm.yml )
+    [2022-11-03 04:05:57] Hemanth Raja: @Krishnan Please feel free to ask if you need any additional info and thanks for your reply
+    [2022-11-03 04:08:19] Krishnan: Can you bump up to the latest selenium version and try again ?
+      | I think the latest version is `4.5.3`  There's a good chance that majority of the issues that you are experiencing may have gotten fixed in the latest release
+    [2022-11-03 04:15:08] Hemanth Raja: yeah I was frequently trying the latest versions but I definitely face some issues with the latest versions, with 4.5.3 I am facing two exceptions `org.openqa.selenium.InvalidArgumentException: Failed to decode request as JSON:` and `org.openqa.selenium.WebDriverException: Unable to parse:`
+      | 
+      | FYI- I tried using java11+http client instead of async http client as mentioned here (https://www.selenium.dev/blog/2022/using-java11-httpclient/) Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond [file: file] [file: file]
+    [2022-11-03 04:16:54] Hemanth Raja: Above happens at random points of testcases, like about 5 to 10 testcases are failing by throwing this exception out of 230. I don't want false negatives getting reported, so still sticking to 4.1.2 (where I don't get any  false negatives or any exceptions like this)
+    [2022-11-03 04:24:49] Krishnan: When you say you are using the JDK provided http client, I believe you are referring to the Selenium Grid and not at your test case end.
+      | 
+      | Last I checked, I think the docker images by default now use JDK http client
+      | 
+      | https://github.com/SeleniumHQ/docker-selenium/blob/trunk/NodeBase/start-selenium-node.sh#L54
+      | 
+      | As per @diemol the upcoming version of selenium release (`4.6.0`) will be fixing one of the issues that you faced viz., JSON Exception ( Check here https://github.com/SeleniumHQ/docker-selenium/issues/1507#issuecomment-1297155995)
+      | 
+      | For the other two exceptions, it would be good if you could please share the following:
+      | 1. The Node logs when the problem occurs
+      | 2. The logs at the test case so that we can try to tie these things together to the operation.
+      | 3. It would also be good if you could create issues on the GitHub issue tracker page so that we dont lose track of this problem
+      | I am still trying to get speed with the Grid components codebase, so I may be a bit off or rusty with my responses that can be helpful.. Hopefully I should become more conversant over time :slightly_smiling_face: start-selenium-node.sh (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/NodeBase/start-selenium-node.sh ) Comment on #1507 [:bug: Bug]: org.openqa.selenium.json.JsonException: Expected to read a START_MAP but instead have: END. Last 0 characters read: (https://github.com/SeleniumHQ/docker-selenium/issues/1507#issuecomment-1297155995)
+    [2022-11-03 04:30:12] Hemanth Raja: yeah FYI- I am making use of my automation scripts as well to use java 11 http client by setting system properties before driver instantiation as mentioned in the blog
+      | And for 4.5.3 grid setup as you told we doesn't need to do anything with grid as by default it uses jdk http client
+    [2022-11-03 04:30:42] Hemanth Raja: Will try to get the node logs and tescase execution logs for that particular exception
+    [2022-11-03 05:01:27] Puja Jagani: Thank you for the details! Unfortunately the setup is not enough to understand why this could be happening. It could be something very specific to the command called. The only way to triage is to have an github issue with a reproducible project to recreate this and see.
+    [2022-11-03 05:02:21] Puja Jagani: 4.6.0 will have the fix for https://github.com/SeleniumHQ/docker-selenium/issues/1507. We plan to release in a day or so. #1507 [:bug: Bug]: org.openqa.selenium.json.JsonException: Expected to read a START_MAP but instead have: END. Last 0 characters read: (https://github.com/SeleniumHQ/docker-selenium/issues/1507)
+[2022-11-03 08:17:27] foobar59: I'm hearing some exciting news about python 3.11. Speed improvements and better traceback, for example. What might the timeframe be for a Selenium release that supports Python 3.11?
+[2022-11-03 08:18:02] Artur Signell: Hey, would it be possible to publish all releases as "releases" on GitHub? Maybe automatically by some build?
+  | 
+  |  It is quite handy to be able to follow just "releases" in the GItHub repository but there are no releases done e.g. for 4.5.1, 4.5.2 and 4.5.3
+[2022-11-03 10:13:39] y: Hi ,is there a way to remotely copy /send file that was saved in chrome during the test to the remote host that run the test.
+  | like the upload method copy from host to remote/endpoint where test run
+  | ?
+[2022-11-03 11:52:12] paul_n: Just updated to Selenium 4.5 from 4.1 but there appears to be failures
+  | ```@browser.manage.logs.get(:browser).each { |element| f.puts(element) }```
+  | `undefined method logs`
+  | Has there been a deprecation?
+    [2022-11-03 15:50:14] paul_n: Fixed this now. The manage method was indeed deprecated
+[2022-11-03 15:44:18] Srini: Is there a way to tell ChromeDriver or Selenium to open Chrome browser from a particular location?
+[2022-11-03 15:55:46] titusfortner: yes, use `ChromeOptions` and `setBinary()`
+    [2022-11-03 16:06:46] Srini: i’ve seen instances where `setBinary` was used to set ChromeDriver binary. Just to confirm, this is used for setting Chrome binary right?
+    [2022-11-03 16:09:01] titusfortner: what language?
+    [2022-11-03 16:09:26] Srini: Selenium with Java. I use a framework called Serenity
+    [2022-11-03 16:10:40] titusfortner: "binary" has always been chrome
+      | The driver is usually set with a System Property if it is hard coded
+    [2022-11-03 16:11:16] titusfortner: The Options class is the info that gets sent to the driver, not what starts the driver
+    [2022-11-03 16:36:44] Srini: Thanks Titus. Will try them out..
+    [2022-11-09 15:57:32] Srini: HI @titusfortner - i’ve added verbose flag and also pointed chrome binary as well.. but still getting the same error  i.e. “*bind() failed: Cannot assign requested address (99)*” … any pointers what could be going wrong? not able to find any workaround..
+      | Just to add, the scripts run fine in local windows environment. But throwing below error, when running as part of AWS CodeBuild. Appreciate any inputs if anyone here ran into similar issue.
+      | Full stack trace:
+      | `05:07:03.335 [main] INFO n.s.c.w.d.ChromeDriverProvider - Using automatically driver download`
+      | `05:07:04.*04 [main] INFO i.g.bonigarcia.wdm.WebDriverManager - Using chromedriver *07.0.5304.62 (resolved driver for Chrome *07)`
+      | `05:07:04.**8 [main] INFO i.g.bonigarcia.wdm.WebDriverManager - Reading https://chromedriver.storage.googleapis.com/ to seek chromedriver`
+      | `05:07:04.435 [main] INFO i.g.bonigarcia.wdm.online.Downloader - Downloading https://chromedriver.storage.googleapis.com/*07.0.5304.62/chromedriver_linux64.zip`
+      | `05:07:04.624 [main] INFO i.g.bonigarcia.wdm.online.Downloader - Extracting driver from compressed file chromedriver_linux64.zip`
+      | `05:07:04.7*3 [main] INFO i.g.bonigarcia.wdm.WebDriverManager - Exporting webdriver.chrome.driver as /root/.cache/selenium/chromedriver/linux64/*07.0.5304.62/chromedriver`
+      | `Starting ChromeDriver *07.0.5304.62 (*eec40d3a576488*c92085aaee66d25075c*59aa-refs/branch-heads/5304@{#942}) on port 5*370`
+      | `Only local connections are allowed.`
+      | `Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.`
+      | `Chr[*om6eD6r7i9ve7r0 4wa2s5 s.ta*r5te6d] [suScEcVesEsRfEu]ll:y .`
+      | `bind() failed: Cannot assign requested address (99)`
+      | `net.thucydides.core.webdriver.DriverConfigurationError: Could not instantiate class org.openqa.selenium.chrome.ChromeDriver`
+      | `at net.thucydides.core.webdriver.WebDriverFacade.newDriverInstance(WebDriverFacade.java:*44)`
+      | `at net.thucydides.core.webdriver.WebDriverFacade.newProxyDriver(WebDriverFacade.java:*32)`
+      | `at net.thucydides.core.webdriver.WebDriverFacade.getProxiedDriver(WebDriverFacade.java:*02)`
+      | `at net.thucydides.core.webdriver.WebDriverFacade.get(WebDriverFacade.java:*72)`
+      | `at net.serenitybdd.core.pages.PageObject.openPageAtUrl(PageObject.java:98*)`
+      | `at net.serenitybdd.core.pages.PageObject.open(PageObject.java:879)`
+      | `at net.serenitybdd.core.pages.PageObject.open(PageObject.java:867)`
+      | `at D2.ORBIS@*.0.0-SNAPSHOT/pageObjects.CommonPage.singleSignOn(CommonPage.java:6*)`
+      | `at D2.ORBIS@*.0.0-SNAPSHOT/pageObjects.CommonPage$ByteBuddy$*Gxj6X2r.singleSignOn$accessor$ixxmIiLo(Unknown Source)`
+      | `at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)`
+      | `at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)`
+      | `at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)`
+      | `at java.base/java.lang.reflect.Method.invoke(Method.java:566)`
+      | `at net.thucydides.core.steps.BaseMethodRunner.invokeMethod(BaseMethodRunner.java:*8)`
+      | `at net.thucydides.core.steps.NormalMethodRunner.invokeMethodAndNotifyFailures(NormalMethodRunner.java:*8)`
+      | `at net.thucydides.core.steps.StepInterceptor.runNormalMethod(StepInterceptor.java:407)`
+      | `at net.thucydides.core.steps.StepInterceptor.testStepResult(StepInterceptor.java:*92)`
+      | `at net.thucydides.core.steps.StepInterceptor.intercept(StepInterceptor.java:85)`
+      | `at net.thucydides.core.steps.ProxyConfiguration$InterceptorDispatcher.intercept(ProxyConfiguration.java:5*)`
+      | `at D2.ORBIS@*.0.0-SNAPSHOT/pageObjects.CommonPage$ByteBuddy$*Gxj6X2r.singleSignOn(Unknown Source)`
+      | `at D2.ORBIS@*.0.0-SNAPSHOT/starter.stepdefinitions.CommonStepDefinition.user_has_to_launch_the_browser_hit_the_url_and_able_to_login_using_single_sign_on(CommonStepDefinition.java:53)`
+      | `at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)`
+      | `at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)`
+      | `at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)`
+      | `at java.base/java.lang.reflect.Method.invoke(Metho`
+[2022-11-03 19:18:35] -> Srini replied in thread started 2022-11-01 14:38:25 (see 2022/11/01.txt)

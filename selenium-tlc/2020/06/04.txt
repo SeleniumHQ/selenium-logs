@@ -1,0 +1,302 @@
+[2020-06-04 02:01:15] -> Pratish replied in thread started 2020-06-01 08:51:00 (see 2020/06/01.txt)
+[2020-06-04 02:01:37] -> Pratish replied in thread started 2020-06-01 08:51:00 (see 2020/06/01.txt)
+[2020-06-04 04:44:21] -> diemol replied in thread started 2020-06-01 08:51:00 (see 2020/06/01.txt)
+[2020-06-04 05:45:00] rajendra: This call, who all are allowed to attend ?
+[2020-06-04 06:36:54] diemol: It is a public call, everyone can be present
+[2020-06-04 06:37:41] diemol: It is more like a written conversation here in this channel, not literally a call :)
+[2020-06-04 06:38:52] rajendra: Ah. Alright!
+[2020-06-04 06:39:31] rajendra: What time is it scheduled ?
+[2020-06-04 07:09:59] rajendra: @simonstewart Thanks for the second round of review.
+  | Some points from me:
+  | 1. https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r434611175 ( How do you know that `tableName` is not, itself, an SQL injection attack? ) - If we don’t make `tableName` configurable and pass our own, will this still be a problem? I found this SO Post (https://stackoverflow.com/questions/11312155/how-to-use-a-tablename-variable-for-a-java-prepared-statement-insert) where it says we can’t set table name in `PrepareStatment`, and I found the same, it threw exception when I ran the tests.
+  | 2. https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r434610102 ( Those can’t happen. If `rawUri` was null, then `new URI` would have thrown. ) - Now that we use limit of 1 in result set, `rawUri` would still be null, since the inside of `while loop` didn’t execute because `ResultSet.next()` returned false for when there is no session in DB. So I think we need this check after the while loop. WDYT?
+[2020-06-04 07:11:17] rajendra: Question in point 1 applies for https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r434612515 ( And `sessionIdCol` )
+[2020-06-04 07:14:38] rajendra: For https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r434614026 (The session id should be a UUID (it will be unique, even if it’s not formatted correctly)) and https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r434614377 (A session id is unique and complete. You don’t need to wildcard it.)
+  | 
+  | I storing the below string in db for session_id column
+  | `<session_id>@<session_uri>`
+  | Why because we need `uri` when we do a `get` which is needed to create `Session` Object. This was inspired from the `RedisBackedSessionMap`
+[2020-06-04 07:16:23] rajendra: And for `get` and `delete` we receive `id` , yes on thing that we can do it have 3 columns, `session_id`, `session_uri` and `session_caps`
+    [2020-06-04 10:09:48] rajendra: @simonstewart WDYT on this?
+      | Should I go with 3 cols?
+    [2020-06-04 10:11:03] simonstewart: IIRC the redis server keeps all three too
+    [2020-06-04 10:11:19] simonstewart: The ID should have a unique constraint
+    [2020-06-04 10:11:56] rajendra: Yes in redis this is what we do
+      | ```List<KeyValue<String, String>> rawValues = commands.mget(uriKey(id), capabilitiesKey(id));
+      | 
+      |     String rawUri = rawValues.get(0).getValueOrElse(null);```
+[2020-06-04 07:16:42] rajendra: Then we can get rid of wild card altogether. WDYT?
+[2020-06-04 07:18:17] rajendra: We wont need this function too if we add on the third column
+  | `private String sessionUri(SessionId sessionId)`
+[2020-06-04 08:24:57] rajendra: For point 2 I fixed it this way, initialized uri outside of the resultSet loop. and caught a NPE if rawUri was still null due to no sessions
+[2020-06-04 08:31:04] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 08:31:33] AutomatedTester: yea, that makes sense
+[2020-06-04 08:31:55] AutomatedTester: @diemol and @manoj9788  happy with that^
+[2020-06-04 09:03:23] AutomatedTester: @diemol @simonstewart is https://github.com/SeleniumHQ/selenium/issues/8173 a good follow on for @rajendra ? #8173 [Grid] Distributor should store state
+[2020-06-04 09:03:45] AutomatedTester: if not, we can go do the JS CDP stuff and come back to this
+[2020-06-04 09:51:45] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 09:52:08] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 09:52:40] -> diemol replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 09:56:21] simonstewart: Storing Distributor state would be good. To either or both of Redis and JDBC
+  + :+1: rajendra
+    [2020-06-04 10:06:01] rajendra: >  To either or both of Redis and JDBC
+      | I can start with Redis, complete it end to end and start with jdbc.
+    [2020-06-04 10:06:52] simonstewart: Super
+    [2020-06-04 10:06:54] simonstewart: Thank you
+[2020-06-04 09:56:34] simonstewart: I think we’re going to end up offering a database schema for use with selenium
+[2020-06-04 09:56:42] simonstewart: So it’s legit to hard code table names
+[2020-06-04 09:57:50] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 09:58:08] simonstewart: Question: do we want the `info` command to be pluggable? So folks can add new capabilities and documentation as they need to?
+[2020-06-04 09:58:18] simonstewart: Or should we just hard code things, and let people use websites?
+[2020-06-04 09:58:55] -> diemol replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:00:24] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:00:41] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:00:49] -> diemol replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:01:27] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:02:01] -> diemol replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:03:46] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:04:06] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:04:12] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:04:20] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:04:27] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:05:17] -> diemol replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:05:34] -> simonstewart replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:06:02] -> diemol replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:07:27] -> rajendra replied in thread started 2020-06-02 11:25:13 (see 2020/06/02.txt)
+[2020-06-04 10:11:33] AutomatedTester: That face when you keep adding failing tests
+[2020-06-04 10:11:42] simonstewart: Is it a happy face?
+[2020-06-04 10:11:56] AutomatedTester: It's a laughing with tears face
+[2020-06-04 10:12:27] AutomatedTester: :laughing|cry: face
+[2020-06-04 10:12:49] AutomatedTester: so... I figured out unix domain sockets and reactor are not friends...
+[2020-06-04 10:13:00] AutomatedTester: well.. in it's current form
+[2020-06-04 10:13:01] rajendra: laughing cry face
+[2020-06-04 10:13:39] AutomatedTester: let me add another failing test
+[2020-06-04 10:13:45] rajendra: THat escalated quickly :stuck_out_tongue:
+  | I thought I would have a preview :joy:
+[2020-06-04 10:14:04] AutomatedTester: I believe /gifs gives you the preview
+[2020-06-04 10:14:18] rajendra: I used `/giphy`
+[2020-06-04 10:14:49] AutomatedTester: I don't know... I use IRC Cloud for here #IRC4Eva :P
+[2020-06-04 10:18:38] simonstewart: I go to giphy, find my image, get the link, and paste it in
+[2020-06-04 10:19:30] simonstewart: @AutomatedTester https://github.com/reactor/reactor-netty/issues/403 #403 Add UnixDomain support
+[2020-06-04 10:20:43] AutomatedTester: @simonstewart I was meaning in our usage
+[2020-06-04 10:20:45] simonstewart: Looks like it’ll be in the next release if it’s not in this one: https://repo1.maven.org/maven2/io/projectreactor/netty/reactor-netty/0.9.7.RELEASE/
+[2020-06-04 10:20:54] simonstewart: Oh.
+[2020-06-04 10:21:03] AutomatedTester: sorry, I should have been clearer
+[2020-06-04 10:21:10] simonstewart: You’re going to run into why I’m switching the codebase to use `URI` instead of `URL` where possible
+[2020-06-04 10:21:13] AutomatedTester: That was the failing tes tI added
+[2020-06-04 10:21:30] simonstewart: In Java, the `URL` class looks for a scheme handler for any scheme you pass it.
+[2020-06-04 10:21:38] simonstewart: There’s one for `http` but not one for `unix`
+[2020-06-04 10:21:44] simonstewart: You can add new handlers, but only once per jvm
+[2020-06-04 10:21:52] simonstewart: `URI` avoids all that nonsense
+[2020-06-04 10:22:01] AutomatedTester: good to know
+[2020-06-04 10:22:31] simonstewart: Which is why there’s a config object you can pass to `HttpClient.Factory` to get your `HttpClient`. _That_ config object allows you to use a URI
+[2020-06-04 10:22:56] AutomatedTester: I have followed that pattern in what I am doing
+[2020-06-04 10:23:07] simonstewart: kk
+[2020-06-04 10:23:27] AutomatedTester: I can make you cry with my Java if you would like to see it
+[2020-06-04 10:27:21] simonstewart: As long as the classes and methods are package protected as much as possible, how bad can it be?
+[2020-06-04 10:27:31] simonstewart: We can always rewrite any API that the public can’t rely on :slightly_smiling_face:
+[2020-06-04 10:27:36] simonstewart: And working code wins arguments
+[2020-06-04 10:27:48] AutomatedTester: well... it's compiling...
+[2020-06-04 10:27:56] AutomatedTester: and most of the tests pass
+[2020-06-04 10:28:19] AutomatedTester: I could just merge and then wait for @barancev to come along and clean it up. He is great
+[2020-06-04 10:30:51] simonstewart: If you’d like a review, stick a PR up
+[2020-06-04 10:41:14] rajendra: Added changes as per Simon’s review yesterday - https://github.com/SeleniumHQ/selenium/pull/8378/files
+  | Ready for a review.
+    [2020-06-04 12:05:46] rajendra: @simonstewart Thanks for the review again!.
+      | Made those changes. PTAL :bow:
+[2020-06-04 11:54:31] rajendra: Sorry for the noise, those previous messages were for the intern :sweat_smile:
+[2020-06-04 12:43:49] rajendra: Okay, so I was able to change the name `Grid` to `Grid 3` and check it locally, How can I add a new section on left side? :thinking_face:
+[2020-06-04 12:44:24] rajendra: @diemol
+[2020-06-04 12:46:15] rajendra: I am checking the `hugo` docs
+[2020-06-04 12:53:05] rajendra: Never mind ^. Found it :+1:
+[2020-06-04 14:07:03] AutomatedTester: @barancev why did you start the reactor code without message and did it like https://github.com/SeleniumHQ/selenium/blob/master/java/client/src/org/openqa/selenium/remote/http/reactor/ReactorClient.java#L73-L88 java/client/src/org/openqa/selenium/remote/http/reactor/ReactorClient.java:73-88
+[2020-06-04 14:15:25] barancev: @AutomatedTester sorry I can't get to the point. what does "without message" mean here?
+[2020-06-04 14:20:33] barancev: do you mean "without a class that provides an abstraction for messages"?
+[2020-06-04 14:21:12] barancev: yes, having such a class would help, at least it would make testing much easier
+[2020-06-04 14:21:37] barancev: because... because I had no time to refactor the code properly :disappointed:
+[2020-06-04 14:23:11] AutomatedTester: yea, why didn't you use a `ReactorMessages`
+[2020-06-04 14:23:18] AutomatedTester: and that makes perfect sense
+[2020-06-04 14:23:42] AutomatedTester: I have created one so will now move things over to it and then pray it compiles
+[2020-06-04 14:24:05] barancev: thank you!
+[2020-06-04 14:30:59] diemol: Oh so many messages I've missed
+[2020-06-04 14:31:12] diemol: Should we do the bi weekly meeting? Who is in?
+[2020-06-04 14:33:59] simonstewart: I’m in
+[2020-06-04 14:34:23] AutomatedTester: I'm here
+[2020-06-04 14:34:37] simonstewart: Do we have an agenda?
+[2020-06-04 14:34:38] diemol: ok, I will try to facilitate :slightly_smiling_face:
+[2020-06-04 14:34:47] simonstewart: Thank you :)_
+[2020-06-04 14:35:11] diemol: the agenda will be:
+  | • anything people want to add in the next 2 minutes
+  | • me looking to previous agendas and adding those items here
+[2020-06-04 14:36:29] simonstewart: Hahaha
+[2020-06-04 14:36:42] simonstewart: Agenda item: path to betas
+[2020-06-04 14:37:05] simonstewart: I’d like to hear about the work that @AutomatedTester has in mind for his interns, and how (as a project) we’ll support them
+[2020-06-04 14:38:23] diemol: Agenda:
+  | • general project statistics
+  | • any overall announcements? new people on committees, have the commit bit, etc?
+  | • so do we want/need to wait for that work to be done before doing Alpha 7?
+  | • Work to be done before beta? (Path to betas)
+  | • when is the next SFC call? (if its happened in the last two weeks, anything to report) 
+  | • Did anyone pick up the ball to talk to Miki about the go bindings? 
+  | • SeConf India SeConf Chicago
+  | • Selenium Conf website in GitHub org?
+  | • IDE to main repo?
+  | • CoC
+[2020-06-04 14:38:45] diemol: Let's start
+[2020-06-04 14:39:37] diemol: general project statistics:
+  | two weeks ago: 391 open issues, open pull request: 68
+  | now: 343 open issues, open pull request: 72
+[2020-06-04 14:40:07] diemol: looking better, let's keep the pace!
+  + :tada: simonstewart
+[2020-06-04 14:40:44] diemol: next item:;
+  | any overall announcements? new people on committees, have the commit bit, etc?
+[2020-06-04 14:41:20] simonstewart: Just a quick note that @Bongosway has landed a few patches recently. I’m hoping that we find a way to help him into the fold a little more
+[2020-06-04 14:41:37] simonstewart: And a high five to @rajendra for his work on the JDBC stuff
+    [2020-06-04 15:14:53] rajendra: Thanks @simonstewart. :smile::smile:. It wouldn't have been complete without your help. :bow::bow:
+      + :pray: simonstewart
+[2020-06-04 14:42:18] diemol: absolutely, thanks for contributing!
+[2020-06-04 14:42:32] diemol: anything else or should we move to the next item in the agenda?
+[2020-06-04 14:43:36] diemol: ok, next item:
+  | what do we need to be done before doing Alpha 7?
+[2020-06-04 14:45:06] simonstewart: Things I’d like to see:
+[2020-06-04 14:45:46] simonstewart: 1. Switch to the reactor client for http
+  | 2. Land a basic replacement for the UI
+  | 3. Straw-man proposals for the functionality that might rely on CDP
+[2020-06-04 14:45:57] simonstewart: Of which that last is in my court
+[2020-06-04 14:46:35] AutomatedTester: 1) I am working on
+[2020-06-04 14:46:53] AutomatedTester: as for my interns, one of which in here so say hi to @Saksham Gupta
+[2020-06-04 14:47:20] * simonstewart waves to @Saksham Gupta!
+  + :wave: Saksham Gupta
+[2020-06-04 14:47:29] AutomatedTester: They will be extending the GraphQL system with in grid (@Saksham Gupta )
+[2020-06-04 14:47:52] AutomatedTester: and Phani, when he joins, will be building out the Grid UI and modernising it
+[2020-06-04 14:48:10] diemol: that sounds great!
+[2020-06-04 14:48:37] mmerrell: welcome, @Saksham Gupta!
+  + :wave: Saksham Gupta
+[2020-06-04 14:48:40] AutomatedTester: The goal of the work is to add most, if not all, the features we want in this area
+[2020-06-04 14:49:05] AutomatedTester: both @Saksham Gupta and Phani will be supported by me and @rajendra
+[2020-06-04 14:50:03] AutomatedTester: and next week we have another member joining our team who we can get to support both interns to make sure we don't have any performance hits with the work they add and guide them through perf profiling. etc
+[2020-06-04 14:50:04] simonstewart: @Saksham Gupta you might find this useful: https://docs.google.com/document/d/1aFMmmMhBg1PgfTPmyaXaEJAhsh0lf3p0VpV7kfHIstI/edit
+[2020-06-04 14:50:28] diemol: anything else pending from the non-Java stuff?
+[2020-06-04 14:50:47] diemol: I know CDP is not working with JS yet, not sure about Python
+[2020-06-04 14:50:58] AutomatedTester: Non-java we need to add CDP to python and JS which my team will be doing
+[2020-06-04 14:51:22] simonstewart: One thing i’m keen on is steering users away from raw CDP
+[2020-06-04 14:51:36] AutomatedTester: agreed
+[2020-06-04 14:51:40] simonstewart: When we get WebDriver BiDi in place, we’d like to use that where possible
+[2020-06-04 14:51:46] simonstewart: CDP is ugly, hard to use, and deeply fragile
+[2020-06-04 14:52:36] diemol: that is a good point, because we don't want GitHub issues reporting bugs merely due to something failing in CDP
+[2020-06-04 14:53:02] simonstewart: Something _will_ fail with the CDP stuff
+[2020-06-04 14:53:16] simonstewart: I may have to version it independently of the rest of the java pieces.
+[2020-06-04 14:53:20] diemol: is the idea to have CDP in JS and Python for Alpha 7?
+[2020-06-04 14:53:20] mmerrell: has the chromium team talked at all about CDP becoming a standard, or publishing a roadmap? (I'm off to put this exact question into google)
+[2020-06-04 14:54:00] simonstewart: They’re involved with the webdriver bidi stuff
+[2020-06-04 14:54:23] simonstewart: I think there’s a lot of value separating “automation” from “debugging APIs”
+[2020-06-04 14:54:29] mmerrell: yeah
+[2020-06-04 14:54:30] AutomatedTester: the spec is being worked on right now
+[2020-06-04 14:54:40] AutomatedTester: I have been reviewing it this week
+[2020-06-04 14:54:46] mmerrell: I saw the transcript from last week, good stuff
+[2020-06-04 14:55:04] AutomatedTester: CDP is not going to be the standard
+[2020-06-04 14:55:30] diemol: asking again to stay in the topic, is the idea to have CDP in JS and Python for Alpha 7?
+[2020-06-04 14:55:42] simonstewart: Yes
+[2020-06-04 14:55:46] AutomatedTester: @diemol maybe.. hopefully
+[2020-06-04 14:55:52] simonstewart: We need all languages to have that in place before we can move to betas
+[2020-06-04 14:57:34] diemol: I have seen a few PRs from https://github.com/seanpoulter, he seems keen to help in JS
+  | he already asked how he can implement relative locators in JS
+  | we should try to give him quick feedback Sean Poulter
+[2020-06-04 14:58:08] simonstewart: @harsha509 would you like to help with that? Or @corevo?
+[2020-06-04 14:58:12] simonstewart: And
+[2020-06-04 14:58:14] simonstewart: :slightly_smiling_face:
+[2020-06-04 14:58:28] AutomatedTester: JS relative locators is in there, might need some TLC
+[2020-06-04 14:58:44] harsha509: i need a week to hack into js things. currently busy in paid work :confused:
+[2020-06-04 14:58:54] simonstewart: NP.
+[2020-06-04 14:59:21] simonstewart: These paid jobs are what allow us to have the luxury of working on OSS. Focusing on them makes a lot of sense :slightly_smiling_face:
+[2020-06-04 14:59:39] diemol: in any case, let's try to give feedback, we are in the look for JS maintainers and who knows if he could be "the one" :slightly_smiling_face:
+[2020-06-04 14:59:54] diemol: ok, next item?
+[2020-06-04 15:00:21] simonstewart: Have we finished the beta discussion?
+[2020-06-04 15:00:32] simonstewart: I don’t think we’ve got more items to add to it
+[2020-06-04 15:01:06] diemol: no, that is next
+[2020-06-04 15:01:10] diemol: Work to be done before beta? (Path to betas)
+[2020-06-04 15:01:48] simonstewart: The things for alpha-7 are the blockers for beta
+[2020-06-04 15:02:52] simonstewart: After that, I think the changes are incremental rather than entirely new features
+[2020-06-04 15:03:01] simonstewart: (other than (maybe) pluggable locators0
+[2020-06-04 15:03:18] mmerrell: also my "drain" feature
+[2020-06-04 15:03:28] mmerrell: I'm negotiating a couple days with my paid work to get back on that
+[2020-06-04 15:03:32] simonstewart: That’d be nice to get into a7 :slightly_smiling_face:
+[2020-06-04 15:03:46] simonstewart: I suspect that the graphql stuff will cause some changes to have to happen
+[2020-06-04 15:03:48] mmerrell: can we set up a time to pair for an hour or so?
+[2020-06-04 15:03:54] harsha509: I will take over maintaining JS bindings for sure in future :grin:
+[2020-06-04 15:03:58] simonstewart: @mmerrell sure
+[2020-06-04 15:04:06] simonstewart: I’m around monday and tuesday next week
+[2020-06-04 15:04:12] simonstewart: @harsha509 WOOHOO!
+[2020-06-04 15:04:13] simonstewart: :slightly_smiling_face:
+[2020-06-04 15:04:17] simonstewart: That’d be awesome
+[2020-06-04 15:04:24] mmerrell: perfect--I've just blocked out most of the day for it
+[2020-06-04 15:04:52] mmerrell: I know what I need to do, but would like a bit of validation on the approach, and then I need to test it
+[2020-06-04 15:06:03] diemol: ok, seems the betas part has been mostly discussed in the Alpha 7 part and these previous lines
+[2020-06-04 15:06:16] diemol: if everyone is ok with it, next topic
+  + :+1: simonstewart, mmerrell
+[2020-06-04 15:06:34] diemol: when is the next SFC call? (if its happened in the last two weeks, anything to report)
+[2020-06-04 15:06:49] mmerrell: it happened Tuesday, and I believe we primarily discussed the conference
+[2020-06-04 15:08:09] diemol: ah perfect, there is an item in the agenda for "SeConf India SeConf Chicago"
+[2020-06-04 15:08:33] simonstewart: @manoj9788 will know the most about that
+[2020-06-04 15:10:07] mmerrell: yep
+[2020-06-04 15:10:17] diemol: is there something else to comment from SFC or conferences? or should we move to the next item?
+[2020-06-04 15:10:19] mmerrell: I can speak for Chicago
+[2020-06-04 15:10:31] mmerrell: I don't think we talked about anything else... the SFC wasn't present on the call
+[2020-06-04 15:11:26] diemol: would you like to say something about the Chicago conference?'
+[2020-06-04 15:11:50] mmerrell: yeah--we're negotiating with the hotel to take our contract and move it to 2021, around the same time of year
+[2020-06-04 15:12:07] mmerrell: we're waiting to hear back from them with a selection of dates in the Sep-Oct-Nov range
+[2020-06-04 15:12:20] mmerrell: hoping not to have it the week before Thanksgiving, but also hoping to keep the room rates low
+[2020-06-04 15:13:01] mmerrell: as to this year, we're *talking* about holding a very sane, relatively small virtual conference, or a series of webinars spread over a couple months
+[2020-06-04 15:13:49] mmerrell: we're also discussing having another group help us out with planning and execution, someone with experience at promoting and running virtual conferences
+[2020-06-04 15:14:15] mmerrell: the first discussion will happen today, and if we decide to explore further, I will probably feel more comfortable talking about who we're considering :slightly_smiling_face:
+[2020-06-04 15:14:48] mmerrell: there is a lot to consider for a virtual conference, and we want to make sure we are thoughtful and careful
+[2020-06-04 15:14:57] diemol: all that is already a lot of info, thanks for sharing!
+[2020-06-04 15:15:37] mmerrell: for SeConf India, I don't know if @manoj9788 is on and would like to share. If not, I can at least say a little about what they're considering, I just don't want it to be incomplete
+[2020-06-04 15:16:09] diemol: up to you I would say :slightly_smiling_face:
+[2020-06-04 15:18:11] mmerrell: it appears that there's no way they're going to be able to put on a conference in September in Bangalore. The borders and COVID caseload aren't adequately under control, and much like the US conference, there are too many variables that would need to be under control right now for Naresh to feel confident about having an in-person conference a scant 3 months from now
+  + :cry: simonstewart
+[2020-06-04 15:18:39] mmerrell: (by "borders" I mean "international travel & quarantine procedures")
+[2020-06-04 15:18:47] diemol: that makes a lot of sense
+[2020-06-04 15:20:06] mmerrell: so we are discussing whether or not we can essentially combine the notion of a virtual conference. That troubles me because I know that all parties involved want to see revenue, but the Selenium project doesn't want to charge for admission. I'm concerned there would be too many hands in the pot for any one of them to receive enough $$ to make it worth their while
+[2020-06-04 15:20:43] mmerrell: but that's my own concern--not meant to represent the opinion of the planning committee. We're looking for data, not opinions--so we're reaching out to people who have been through this in recent weeks to find out what's possible
+[2020-06-04 15:21:13] mmerrell: we hope to report in a couple weeks on any progress, both with planning the virtual conference, and with whether or not we can expect to fund our coffers in the near future
+[2020-06-04 15:21:44] diemol: ok, then we can follow up in the next meeting, thanks!
+  + :+1: mmerrell
+[2020-06-04 15:22:04] diemol: next topic: Did anyone pick up the ball to talk to Miki about the go bindings?
+[2020-06-04 15:22:08] simonstewart: Not me
+[2020-06-04 15:22:54] diemol: I think no one did but we should keep the topic around, and try to get to it when we have Se 4 released or close to be released
+[2020-06-04 15:23:24] diemol: adding one more binding now would be too distracting
+  | which does not mean that we cannot reach out to him
+[2020-06-04 15:24:52] simonstewart: Agreed
+[2020-06-04 15:25:10] diemol: ok, let's move to the next one since we only have a few minutes left
+[2020-06-04 15:25:22] diemol: Selenium Conf website in GitHub org?
+[2020-06-04 15:25:35] diemol: I see the site was revamped, so great job @andrewmkrug
+[2020-06-04 15:26:02] diemol: but I am not sure if @andrewmkrug is having problems to push the code to the org
+  | I can reach out to him
+[2020-06-04 15:26:23] simonstewart: Thank you
+  + :+1: diemol
+[2020-06-04 15:26:51] diemol: next topic: IDE to main repo?
+[2020-06-04 15:27:27] diemol: I guess we should focus more on the bindings and the Grid for now?
+[2020-06-04 15:28:15] simonstewart: I think @AutomatedTester has already done a chunk of the heavy lifting
+[2020-06-04 15:30:11] simonstewart: Got to go. Meeting time
+[2020-06-04 15:30:37] diemol: last topic was CoC, but we can take it next time
+[2020-06-04 15:30:58] diemol: well, we covered everything (almost), thank you everyone!
+  + :+1: mmerrell
+[2020-06-04 15:31:24] mmerrell: thank YOU, @diemol
+  + :blush: diemol
+[2020-06-04 15:57:42] AutomatedTester: @diemol re: IDE to main repo, I have started the Bazel work for that to happen
+[2020-06-04 15:57:51] AutomatedTester: but it's dropped in Priority
+[2020-06-04 16:34:43] simonstewart: CoC: I’ve signed the paperwork for a contract with Sage Sharp and the SFC, and sent it back. I need to check whether that’s helped. It’s on me
+[2020-06-04 16:38:03] -> Pratish replied in thread started 2020-06-01 08:51:00 (see 2020/06/01.txt)
+[2020-06-04 17:12:42] simonstewart: @AutomatedTester `bazel test //py:unit-test/unit/selenium/webdriver/common/common_options_tests.py` is failing for me
+    [2020-06-04 17:12:51] simonstewart: `TypeError: Can't instantiate abstract class ArgOptions with abstract methods default_capabilities`
+    [2020-06-04 17:28:12] dude-x: I’ll see if I can fix it.
+    [2020-06-04 17:28:44] AutomatedTester: guessing that test isnt picked up on travis :(
+    [2020-06-04 17:29:08] dude-x: The old metaclass code only worked on py 2.
+    [2020-06-04 17:29:40] dude-x: So now that we have cross compatible metaclass code it’s going to expose these issues
+    [2020-06-04 17:40:43] dude-x: Should be easy to fix I think
+    [2020-06-04 17:41:00] simonstewart: Thank you
+    [2020-06-04 17:42:08] AutomatedTester: I've just run the other tests and didnt spot anything else...
+    [2020-06-04 18:11:23] dude-x: @AutomatedTester https://github.com/SeleniumHQ/selenium/pull/8389 (https://github.com/SeleniumHQ/selenium/pull/8389) #8389 [py] Fix abstract method in options class
+[2020-06-04 18:45:18] Saksham Gupta: Thanks @simonstewart for the resources. I'll definitely take a look at it. :slightly_smiling_face:
+[2020-06-04 19:52:18] -> diemol replied in thread started 2020-06-01 08:51:00 (see 2020/06/01.txt)

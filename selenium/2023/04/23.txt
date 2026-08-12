@@ -1,0 +1,381 @@
+[2023-04-23 05:25:06] Artur Signell: @titusfortner If it helps you check anything, this is the "data" from a request that fails `{status=13, sessionId=e2b5b778220348bb9a509b1fd7a3d627, value={message=Invalid message: ERROR Internal Server Error}}`
+    [2023-04-25 13:37:47] Artur Signell: Any luck with this? Is that sessionId a session created by Sauce Labs?
+    [2023-04-25 13:39:48] titusfortner: it's the sessionid created by the driver, but Sauce uses it to track tests
+    [2023-04-25 13:40:27] titusfortner: how often are you seeing it?
+    [2023-04-25 13:40:35] Artur Signell: Every test run for one particular test
+    [2023-04-25 13:40:42] Artur Signell: When running the whole test suite
+    [2023-04-25 13:41:41] Artur Signell: This is a PR that tries to upgrade Selenium https://github.com/vaadin/testbench/pull/1631 #1631 chore: Upgrade Selenium to 4.9.0
+    [2023-04-25 13:42:03] Artur Signell: seems like there is actually a lot more `Handshake response does not match any supported protocol` in the test results now..
+    [2023-04-25 13:46:05] titusfortner: I don't actually have access to the system I need to look at what's going on (good reminder that I need to request access again); let me talk to the team. Having a session id helps here.
+    [2023-04-25 13:47:08] Artur Signell: You should be able to see the build log for the PR even if you like, just use "login as guest"
+    [2023-04-25 13:49:54] Artur Signell: or should I take it through Sauce labs support?
+    [2023-04-25 13:58:20] titusfortner: I need to see what our service was doing with the request
+    [2023-04-25 13:59:10] Artur Signell: If it is about running many tests in parallel with a small parallel limit, it might even be a timeout somewhere... but I can't see how it is related to Selenium 4.9
+    [2023-04-25 14:02:12] titusfortner: Selenium 4.9 is more strict with capabilities
+    [2023-04-25 14:02:26] Artur Signell: Yes but those don't change between running the full suite and a single test
+    [2023-04-25 14:02:50] titusfortner: right.
+    [2023-04-25 14:02:56] titusfortner: Oh, hmm, you're sending `platformName:ANY`
+    [2023-04-25 14:03:21] titusfortner: You should send a String with the platform you want to use - https://app.saucelabs.com/platform-configurator
+    [2023-04-25 14:03:33] titusfortner: probably not the issue, but something I see right off
+    [2023-04-25 14:22:42] Artur Signell: Let's see if that changes anything
+    [2023-04-25 15:05:49] titusfortner: also, are you using the new Java 11 HTTP Client?
+    [2023-04-25 15:06:08] titusfortner: I'll take a look when I get access to the logs later this afternoon.
+    [2023-04-25 15:51:40] Artur Signell: Ok, a bit interesting. All tests passed after setting platform to Windows 10
+    [2023-04-25 15:52:16] titusfortner: Let me know if that changes
+    [2023-04-25 15:53:40] Artur Signell: > also, are you using the new Java 11 HTTP Client?
+      | Yes
+    [2023-04-25 16:04:33] Artur Signell: I wonder if using a platform name makes it fail less frequently
+    [2023-04-25 16:04:59] Artur Signell: In a re-run I now see
+      | ```    [pool-2-thread-16] ERROR com.vaadin.testbench.parallel.setup.RemoteDriver - Browser startup for Capabilities {browserName: chrome, goog:chromeOptions: {args: [--remote-allow-origins=*], extensions: []}, platformName: Windows 10, sauce:options: {access_key: eba9858a-7bc9-4dd4-95c6-4dc..., name: getSetElementsProperty[Wind..., screenResolution: 1600x1200, tunnelIdentifier: VaadinTestbench_TestbenchPr..., username: vaadin-testbench}} failed on attempt 1
+      | 19:02:22     org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Handshake response does not match any supported protocol```
+    [2023-04-25 16:05:14] Artur Signell: but the build itself retries creating a session a couple of times so it might not fail the whole build
+    [2023-04-25 16:19:43] titusfortner: yeah, the matching supported protocol issue is concerning
+    [2023-04-26 16:16:57] titusfortner: @Artur Signell does this match your issue? https://github.com/SeleniumHQ/selenium/issues/11946 #11946 [:bug: Bug]: SessionNotCreatedException with Chromium/Windows after upgrading from 4.8.3 to 4.9.0
+    [2023-04-26 17:05:01] Artur Signell: It says it fails when using platformName on a local Chrome. Sounds quite different from failing on Sauce when running many tests in parallel
+    [2023-04-26 17:05:49] Artur Signell: It also says ”no matching capabilities found” instead of the handshake error
+    [2023-04-26 17:07:49] titusfortner: but it went away when you changed the platform name?
+    [2023-04-26 17:10:23] Artur Signell: It did not in the end
+    [2023-04-26 17:13:01] Artur Signell: But I suspect it is a problem of launching 15 tests in parallel with a limit of 2 or so in Saucelabs. Then the tests which remain waiting for a long time throw the handshake error.
+      | 
+      | Still not clear why it does not happen in Selenium 4.8 though
+    [2023-04-26 17:13:56] titusfortner: oh shoot, I was hoping that fixed it
+    [2023-04-26 17:14:05] titusfortner: I still don't have access to the database I need. Hopefully soon
+    [2023-04-26 17:14:16] titusfortner: then I'll look at that session id and see what sauce might be doing
+    [2023-04-26 17:14:49] titusfortner: and yes trying to send Sauce 15 when you only have 2 available will result in a number of redirects getting sent and evetually the http client will stop and error
+    [2023-05-10 05:08:22] Artur Signell: Tried setting parallelism to 1 but the issue persists, so I am kind of out of ideas
+    [2023-05-10 12:09:31] titusfortner: Are you getting this error every time?
+    [2023-05-10 12:56:47] Artur Signell: yes
+    [2023-05-11 07:09:32] Artur Signell: I wonder if Sauce Labs is just broken..
+      | 
+      | In another build using the old Selenium, I see quite a few
+      | ```07:05:31.821 [ForkJoinPool-1-worker-1] ERROR com.vaadin.testbench.parallel.setup.RemoteDriver -- Browser startup for Capabilities {browserName: chrome, browserVersion: latest, goog:chromeOptions: {args: [--remote-allow-origins=*], extensions: []}, platformName: Windows 10, sauce:options: {access_key: ..., name: recordBrowserVersion[Window..., screenResolution: 1600x1200, username: ***************}} failed on attempt 1
+      | org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Unable to parse remote response:  
+      | Host info: host: 'dd580169e593', ip: '192.168.192.3'
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:134)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:106)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:67)
+      | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:165)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:543)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:229)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)
+      | 	at com.vaadin.testbench.parallel.setup.RemoteDriver.createDriver(RemoteDriver.java:50)
+      | 	at com.vaadin.testbench.parallel.setup.SetupDriver.setupRemoteDriver(SetupDriver.java:49)
+      | 	at com.vaadin.testbench.parallel.setup.SetupDriver.setupRemoteDriver(SetupDriver.java:63)
+      | 	at com.vaadin.testbench.browser.BrowserExtension.setupDriver(BrowserExtension.java:217)
+      | 	at com.vaadin.testbench.browser.BrowserExtension.beforeEach(BrowserExtension.java:199)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeBeforeEachCallbacks$2(TestMethodTestDescriptor.java:166)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeBeforeMethodsOrCallbacksUntilExceptionOccurs$6(TestMethodTestDescriptor.java:202)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeBeforeMethodsOrCallbacksUntilExceptionOccurs(TestMethodTestDescriptor.java:202)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeBeforeEachCallbacks(TestMethodTestDescriptor.java:165)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:132)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:68)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at org.junit.platform.engine.support.hierarchical.ForkJoinPoolHierarchicalTestExecutorService$ExclusiveTask.compute(ForkJoinPoolHierarchicalTestExecutorService.java:202)
+      | 	at java.base/java.util.concurrent.RecursiveAction.exec(RecursiveAction.java:194)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:373)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.awaitDone(ForkJoinTask.java:436)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.get(ForkJoinTask.java:979)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask$DefaultDynamicTestExecutor.awaitFinished(NodeTestTask.java:236)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:158)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at org.junit.platform.engine.support.hierarchical.ForkJoinPoolHierarchicalTestExecutorService$ExclusiveTask.compute(ForkJoinPoolHierarchicalTestExecutorService.java:202)
+      | 	at java.base/java.util.concurrent.RecursiveAction.exec(RecursiveAction.java:194)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:373)
+      | 	at java.base/java.util.concurrent.ForkJoinPool.helpJoin(ForkJoinPool.java:1883)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.awaitDone(ForkJoinTask.java:440)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.join(ForkJoinTask.java:670)
+      | 	at org.junit.platform.engine.support.hierarchical.ForkJoinPoolHierarchicalTestExecutorService.joinConcurrentTasksInReverseOrderToEnableWorkStealing(ForkJoinPoolHierarchicalTestExecutorService.java:179)
+      | 	at org.junit.platform.engine.support.hierarchical.ForkJoinPoolHierarchicalTestExecutorService.invokeAll(ForkJoinPoolHierarchicalTestExecutorService.java:153)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at org.junit.platform.engine.support.hierarchical.ForkJoinPoolHierarchicalTestExecutorService$ExclusiveTask.compute(ForkJoinPoolHierarchicalTestExecutorService.java:202)
+      | 	at java.base/java.util.concurrent.RecursiveAction.exec(RecursiveAction.java:194)
+      | 	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:373)
+      | 	at java.base/java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinPool.java:1182)
+      | 	at java.base/java.util.concurrent.ForkJoinPool.scan(ForkJoinPool.java:1655)
+      | 	at java.base/java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:1622)
+      | 	at java.base/java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:165)
+      | Caused by: org.openqa.selenium.json.JsonException: Unable to parse: 
+      | 	at org.openqa.selenium.json.Json.toType(Json.java:57)
+      | 	at org.openqa.selenium.json.Json.toType(Json.java:50)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:131)
+      | 	... 64 common frames omitted
+      | Caused by: org.openqa.selenium.json.JsonException: Expected to read a START_MAP but instead have: END. Last 0 characters read: 
+      | Build info: version: '4.8.3', revision: 'e5e76298c3'```
+    [2023-05-11 15:51:47] Artur Signell: ... and now a test that used to work:
+      | ```driver.get(testUrl);
+      | WebElement e = findElement(By.id("ball"));```
+      | breaks constantly on the `findElement` call with
+      | 
+      | ```org.openqa.selenium.NoSuchSessionException: session id not found
+      | Build info: version: '4.9.1', revision: 'eb2032df7f'
+      | System info: os.name: 'Mac OS X', os.arch: 'aarch64', os.version: '13.3.1', java.version: '17.0.1'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [19764fa8adc34b80ba3b8d70c471c921, findElement {using=id, value=ball}]
+      | Capabilities {acceptInsecureCerts: false, browserName: chrome, browserVersion: 113.0.5672.64, chrome: {chromedriverVersion: 113.0.5672.24 (65f30d4e8051..., userDataDir: C:\Program Files (x86)\scop...}, goog:chromeOptions: {debuggerAddress: localhost:49780}, networkConnectionEnabled: false, pageLoadStrategy: normal, platformName: windows, proxy: Proxy(pac: http://127.0.0.1..., setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}```
+      | This also happens with 4.9.0 so something Saucelabs has broken today..
+    [2023-05-11 16:06:01] titusfortner: you get that error when you try to use a session that has already gotten a quit command
+    [2023-05-11 16:07:24] titusfortner: I see 2 execute script commands ~90 seconds apart, then a screenshot & delete command
+    [2023-05-11 16:08:35] Artur Signell: Yes the UI does not show the failed find command
+    [2023-05-11 16:08:46] titusfortner: you sent it after the DELETE command
+    [2023-05-11 16:08:49] Artur Signell: And it is not a quit before use problem
+    [2023-05-11 16:09:17] Artur Signell: It fails before the screenshot, which is a screenshot-on-failure rule
+    [2023-05-11 16:09:23] titusfortner: the time between execute script & screenshot is 0.5 seconds
+    [2023-05-11 16:09:49] titusfortner: you are sending a find element, getting a failure, then sending screenshot request?
+    [2023-05-11 16:09:49] Artur Signell: The test is those two commands above. Nothing else
+    [2023-05-11 16:10:39] Artur Signell: Yes, find -> exception -> rule tries to get a screenshot to see the failure state of the browsrr
+    [2023-05-11 16:11:06] titusfortner: are you running in parallel? Is this a consistent failure?
+    [2023-05-11 16:11:09] Artur Signell: The test has worked for years until today..
+    [2023-05-11 16:11:16] Artur Signell: Single test on my own machine
+    [2023-05-11 16:11:34] titusfortner: where are the 2 execute_script commands coming from if your test is just:
+      | ```driver.get(testUrl);
+      | WebElement e = findElement(By.id("ball"));```
+    [2023-05-11 16:12:01] Artur Signell: It uses Vaadin TestBench that wraps the find with some extra waiting
+    [2023-05-11 16:12:31] Artur Signell: So written out there would be the exec js statements in between
+    [2023-05-11 16:13:55] titusfortner: why is the 90 seconds between the commands?
+    [2023-05-11 16:16:36] titusfortner: `START_MAP` is something when the JSON isn't well formatted. Is that a consistent failure, or a one-off issue?
+    [2023-05-11 16:17:23] titusfortner: I see it when chromedriver versions are off, which wouldn't be the case on Sauce. Could be an issue where the full payload wasn't received for some reason
+    [2023-05-11 16:17:26] titusfortner: but that's not common
+    [2023-05-11 16:23:46] Artur Signell: This is a plain Selenium test, gives the same session problem
+      | ```    public static void main(String[] args) throws Exception {
+      |         ChromeOptions options = new ChromeOptions();
+      |         options.setPlatformName("Windows 10");
+      |         options.setBrowserVersion("latest");
+      | 
+      |         Map<String, Object> sauceOptions = new HashMap<>();
+      |         sauceOptions.put("username", System.getenv("SAUCE_USERNAME"));
+      |         sauceOptions.put("accessKey", System.getenv("SAUCE_ACCESS_KEY"));
+      |         sauceOptions.put("tunnelIdentifier",
+      |                 System.getenv("SAUCE_TUNNEL_IDENTIFIER"));
+      | 
+      |         options.setCapability("sauce:options", sauceOptions);
+      | 
+      |         WebDriver driver = new RemoteWebDriver(
+      |                 new URL("https://ondemand.us-west-1.saucelabs.com/wd/hub"),
+      |                 options);
+      |         try {
+      |             driver.get("http://localhost:8080/SVGView");
+      |             WebElement e = driver.findElement(By.id("ball"));
+      |             System.out.println(e);
+      |         } finally {
+      |             driver.quit();
+      |         }
+      |     }```
+      | ```Exception in thread "main" org.openqa.selenium.NoSuchSessionException: session id not found
+      | Build info: version: '4.9.0', revision: 'd7057100a6'
+      | System info: os.name: 'Mac OS X', os.arch: 'aarch64', os.version: '13.3.1', java.version: '17.0.1'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [4146b9cacc8944148fe3f341f68dd7e1, findElement {using=id, value=ball}]
+      | Capabilities {acceptInsecureCerts: false, browserName: chrome, browserVersion: 113.0.5672.64, chrome: {chromedriverVersion: 113.0.5672.24 (65f30d4e8051..., userDataDir: C:\Program Files (x86)\scop...}, goog:chromeOptions: {debuggerAddress: localhost:49769}, networkConnectionEnabled: false, pageLoadStrategy: normal, platformName: WINDOWS, proxy: Proxy(pac: http://127.0.0.1..., setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | Session ID: 4146b9cacc8944148fe3f341f68dd7e1```
+    [2023-05-11 16:46:01] titusfortner: Turn on logging and show me what all is getting sent/received. Might need 4.9.1:
+      | ```        Logger logger = Logger.getLogger("");
+      |         logger.setLevel(Level.FINE);
+      |         Arrays.stream(logger.getHandlers()).forEach(handler -> {handler.setLevel(Level.FINE);});```
+    [2023-05-11 16:47:39] titusfortner: If I see a DELETE command on Sauce, then that means we had the session id and stopped it, and any responses we send that say no session id are from commands that came after the DELETE. Lets match up the logs.
+    [2023-05-11 16:50:19] Artur Signell: https://gist.github.com/Artur-/aedb3050ab6d637881996a8aeadf71cd
+    [2023-05-11 16:50:31] Artur Signell: `DELETE` probably comes from `} finally { driver.quit()` ?
+    [2023-05-11 18:22:59] titusfortner: hmm interesting. I'll ask if anyone else is having the problem
+    [2023-05-11 18:23:05] titusfortner: thanks for sharing the log
+    [2023-05-11 18:36:55] Artur Signell: It worked 14:00 today and failed 15:14 onwards. Time is now 21:36 so started about 7 hours ago
+      + :+1: titusfortner
+    [2023-05-12 06:36:57] Artur Signell: Now that I put that test on the ignore list for all builds, Selenium 4.9.1 is back to
+      | ```Caused by: org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Handshake response does not match any supported protocol```
+    [2023-05-12 07:22:31] Artur Signell: Maybe I mentioned before but adding logging to the `ProtocolHandshake.createSession`  method shows
+      | ```INFO: ProtocolHandshake response: {"value": {"sessionId": "2a7d9e70ed544ac08027b70d6e3f0777", "webdriver.remote.sessionid": "2a7d9e70ed...```
+      | for a working test and
+      | ```    INFO: ProtocolHandshake response: {"status": 13, "sessionId": "219c163879ff442dafd5025ada821752", "value": {"message": "Invalid message: ERROR Internal Server Error"}}```
+      | for the failing one.. so it sounds like this also is a Saucelabs problem
+    [2023-05-12 12:50:03] titusfortner: Heard back last night that they fixed the previous issue.
+      | >  This was fixed a second ago as part of #im-590. There appears to be some upstream issue that impacts only customers on the new stack except invoiced, poc, subaccount
+    [2023-05-12 12:50:27] titusfortner: so makes sense that an open source account would have seen it
+    [2023-05-12 12:54:07] titusfortner: Hmm, how frequently are you seeing the Internal Server Error?
+    [2023-05-12 13:36:01] Artur Signell: Every build
+    [2023-05-12 14:07:33] Artur Signell: Tried 4.8.0 -> 4.9.1 now in another project that also uses Sauce. Same error
+      | 
+      | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Handshake response does not match any supported protocol ```
+    [2023-05-12 14:08:09] titusfortner: Can you turn on logging and show what is sent/received there?
+    [2023-05-12 14:08:58] Artur Signell: Can I limit it to one test somehow? This one only reproduces as part of a suite
+    [2023-05-12 14:09:29] titusfortner: https://github.com/SeleniumHQ/selenium/issues/11927 #11927 [:bug: Bug]: Handshake response Exception either incorrect or hiding the real issue.
+    [2023-05-12 14:09:53] titusfortner: Selenium is hiding the real problem here.
+    [2023-05-12 14:09:57] Artur Signell: Yes, I know
+    [2023-05-12 14:10:07] Artur Signell: Internal error is the real problem
+    [2023-05-12 14:10:39] titusfortner: internal error from Sauce shouldn't result in that error for Selenium
+    [2023-05-12 14:10:42] titusfortner: I don't think
+    [2023-05-12 14:10:52] Artur Signell: It does because of the above mentioned issue
+    [2023-05-12 14:11:12] titusfortner: 4.9.1 evaluates the System properties when the service is created not at compile time, so you can set/unset the logging in just the test you want to see
+    [2023-05-12 14:12:06] Artur Signell: This is the code in `ProtocolHandshake`
+      | ```
+      |         return Stream.of(new W3CHandshakeResponse().getResponseFunction())
+      |                 .map(func -> func.apply(initialResponse))
+      |                 .filter(Objects::nonNull).findFirst()
+      |                 .<Either<SessionNotCreatedException, Result>> map(Either::right)
+      |                 .orElseGet(() -> Either.left(new SessionNotCreatedException(
+      |                         "Handshake response does not match any supported protocol")));```
+      | It goes to the `orElseGet` for the internal error response
+    [2023-05-19 11:59:31] Artur Signell: So I bit the bullet and ran a bisect to see which commit causes the problem. Turns out it is this one (https://github.com/SeleniumHQ/selenium/commit/ca503605fe56406732cbc30976d5c869c4d69132)
+      | 
+      | ```ca503605fe56406732cbc30976d5c869c4d69132 is the first bad commit
+      | commit ca503605fe56406732cbc30976d5c869c4d69132
+      | Author: joerg1985 <16140691+joerg1985@users.noreply.github.com>
+      | Date:   Tue Apr 4 12:53:47 2023 +0200
+      | 
+      |     [java] Handle redirects inside the JdkHttpClient (#11816)
+      |     
+      |     Handle redirects inside the JdkHttpClient
+      |     
+      |     Co-authored-by: Diego Molina <diemol@users.noreply.github.com>```
+      | 
+      | Reverting that from 4.9.0 and magically all our tests work again
+    [2023-05-19 12:28:52] titusfortner: That makes a lot of sense since sauce manages concurrency with retries
+    [2023-05-19 12:29:09] titusfortner: Definitely a Selenium problem
+    [2023-05-19 12:33:05] titusfortner: Can you file an issue on github with this?
+    [2023-05-19 12:33:14] titusfortner: Thanks for doing the bisect
+    [2023-05-19 12:42:42] Artur Signell: https://github.com/SeleniumHQ/selenium/issues/12069 (https://github.com/SeleniumHQ/selenium/issues/12069) #12069 [:bug: Bug]: Timeout when running Saucelabs tests on Selenium 4.9.0+ using JdkHttpClient
+    [2023-05-19 13:37:26] titusfortner: @diemol FYI additional context on the issue
+    [2023-05-19 13:40:26] diemol: :+1:
+    [2023-05-19 15:36:55] Artur Signell: Finally I managed to reproduce the problem locally also...
+      + :tada: titusfortner
+    [2023-05-19 15:37:17] Artur Signell: But the reason for this 303 behavior remains unclear https://github.com/SeleniumHQ/selenium/issues/12069#issuecomment-1554755523 Comment on #12069 [:bug: Bug]: Timeout when running Saucelabs tests on Selenium 4.9.0+ using JdkHttpClient
+    [2023-05-19 16:25:04] Artur Signell: Still no access to view what the problem is on Saucelabs' side @titusfortner? Headers look like they are the same, body is the same..
+    [2023-05-19 16:27:49] Artur Signell: but... is a 303 for a POST really supposed to re-post the request to the other URL?
+    [2023-05-19 16:31:00] Artur Signell: [file: file]
+    [2023-05-19 16:32:43] titusfortner: It's how Sauce tells the code it isn't ready yet
+    [2023-05-19 16:33:00] titusfortner: You should only see it when there is no session available for the session request
+    [2023-05-19 16:33:22] Artur Signell: Yes, but as I understand it after getting 303 for POST /session, then a GET /session/<id> (i.e. the location) should be performed
+    [2023-05-19 16:34:20] titusfortner: there is no id
+    [2023-05-19 16:34:49] Artur Signell: sure there is, the 303 response is
+      | ```response headers: {content-length=[0], content-type=[text/html], date=[Fri, 19 May 2023 15:40:49 GMT], location=[/wd/hub/session/593eb83b24624f739c5d27d24b898416], server=[monocle/0.42], x-request-id=[459a196e-c2a3-4861-ad94-62d585f0da8a]}```
+    [2023-05-19 16:35:00] Artur Signell: So it should next do
+      | ```GET /wd/hub/session/593eb83b24624f739c5d27d24b898416```
+      | ?
+    [2023-05-19 16:35:08] Artur Signell: and it re-posts to `/wd/hub/session/593eb83b24624f739c5d27d24b898416` instead
+    [2023-05-19 16:35:38] titusfortner: the id comes from the driver, and if there is a driver there is no need to do a 303
+    [2023-05-19 16:36:55] Artur Signell: Not sure what you are saying... I am looking on network level and this happens
+      | -> POST /session
+      | <- 303, location: /wd/hub/session/593eb83b24624f739c5d27d24b898416
+      | 
+      | Next the retry code does
+      | POST /wd/hub/session/593eb83b24624f739c5d27d24b898416
+      | 
+      | but I am claiming it should do
+      | GET /wd/hub/session/593eb83b24624f739c5d27d24b898416
+    [2023-05-19 16:37:36] titusfortner: This is the retry code in the HTTP Client used by Selenium?
+    [2023-05-19 16:37:45] Artur Signell: This is `JdkHttpClient`
+    [2023-05-19 16:38:04] Artur Signell: The part that is changed in the PR that breaks this
+    [2023-05-19 16:38:38] Artur Signell: But I guess @joerg1985 would know better. Not sure if he hangs out here or I should continue in the issue
+    [2023-05-19 16:39:05] titusfortner: issue would be better. Might even be good to link to this slack thread
+    [2023-05-19 16:52:17] joerg1985: I assumed the method change for a redirect is a odd behavior of the Java HttpClient (see javadoc https://docs.oracle.com/en/java/javase/11/docs/api/java.net.http/java/net/http/HttpClient.Redirect.html) so this was changed. I had a look into the w3c spec and it looks like this is not covered by the spec. Or am i wrong and this redirection somewhere in the w3c spec?
+    [2023-05-19 16:55:08] titusfortner: Well, the use case for Sauce is as a workaround when it doesn't have a session immediately available so that the client doesn't get a read timeout error.
+      | I thought how to respond to redirects was a basic HTTP spec thing?
+    [2023-05-19 16:55:14] titusfortner: (I am not an expert in this)
+    [2023-05-19 17:02:48] titusfortner: Also :wave: @joerg1985 thanks for all your help this past year
+    [2023-05-19 17:07:04] Artur Signell: I think this is a basic HTTP thing and the current implementation is wrong as it does not follow the spec
+    [2023-05-19 17:07:22] Artur Signell: Because a redirect does not mean you should do the same request again to a different URL
+    [2023-05-19 17:07:27] joerg1985: Okay after reading the javadoc of the Redirect i think there is a odd behavior of the HttpClient (in downgrading 301 and 302) but the 303 should be downgraded following the rfc7231. I will create a PR to get this fixed. @titusfortner your are welcome, i am using selenium a lot at work and want to give something back in my free time.
+      + :heart: titusfortner, diemol
+      + :raised_hands: Artur Signell
+    [2023-05-19 17:08:05] Artur Signell: https://developer.mozilla.org/en-US/docs/Web/HTTP/Redirections#temporary_redirections makes a difference between temporary and permanent redirect, e.g. 308 works correctly now I think Redirections in HTTP - HTTP | MDN
+    [2023-05-19 17:08:53] Artur Signell: But POST + 303 is what you use on login so the POST logs the user in and 303 redirects to e.g. /
+    [2023-05-19 17:36:55] joerg1985: The PR is out https://github.com/SeleniumHQ/selenium/pull/12070 but i still think such things should somehow be part of the w3c spec. They invented a new endpoint GET `/wd/hub/session/{session-id}`  for this redirect / avoid timeout / what-ever mechanism. Is this done the same way by all selenium-as-a-service provider or does everybody handle it differently? Is it possible to recall this endpoint to continue (or steal) a existing session? What headers must be send to this endpoint when the redirect has occurred? I don't expect answers to this questions :smile: #12070 [java] JdkHttpClient - Downgrade the method for a 303 redirect
+    [2023-05-19 17:40:27] Artur Signell: A http redirect sends no headers, just a GET. So for that a strong guess is ”none”
+    [2023-05-19 17:41:20] titusfortner: it was discussed at a previous w3c meeting having a mechanism for getting a token and replying with the token rather than resending capabilities, but I think Sauce decided it wasn't the way we wanted to do things, so we didn't push it forward, and no one else prioritized it
+    [2023-05-24 08:05:39] Artur Signell: Do you have a timeline for a release with this fix?
+    [2023-05-24 08:06:05] diemol: End of May
+[2023-04-23 08:30:41] -> Juan-Fran Martín replied in thread started 2023-04-22 14:16:12 (see 2023/04/22.txt)
+[2023-04-23 09:02:28] Juan-Fran Martín: Hello, Im trying to scrape pdf files from a Page protected with cloudflare and its almost imposible.
+  | Im using undetected Chromedriver or Selenium profiles because if I use Selenium alone I cannot even enter in the website because it trigger the cloudflare detection.
+  | 
+  | There are more problems when I combine It with Scrapy,  with Selenium Profiles PDFs are not stored in the directory I set with `download.default_directory` and with Undetected Chromedriver PDFs are downloaded and sometimes dont...
+  | 
+  | I If I run the script without scrapy it works perfect (only with undetected chromedriver or Selenium profiles + Cloudscraper)
+  | I also used cloudscrape (because with this library I can access to the pdf content in the same way like requests library without the need of setting a download directory) in this way and download the PDF content but I cannot use it with scrapy because It throws an error of `cloudscraper.exceptions.CloudflareChallengeError: Detected a Cloudflare version 2 Captcha challenge, This feature is not available in the opensource (free) version.`
+  | 
+  | So I can access to all the PDF urls, the problem are when I try to download the content of these PDFs happens the thigns I described before.
+  | Any advice or alternative ways to download PDF content?
+[2023-04-23 10:34:17] y: @diemol
+  | Hi , tried to update dynamic grid version but got following error :
+  | Was passed main parameter '--downloads-path' but no main parameter was defined in your arg class
+  | what changed in --downloads-path args?
+[2023-04-23 12:34:18] titusfortner: See updated docs for file downloads
+  | https://www.selenium.dev/documentation/grid/configuration/cli_options/#enabling-managed-downloads-by-the-node (https://www.selenium.dev/documentation/grid/configuration/cli_options/#enabling-managed-downloads-by-the-node) CLI options in the Selenium Grid
+  + :pray: y
+  + :+1: Andrei Solntsev
+    [2023-04-23 15:25:20] Andrei Solntsev: In practice, we still need to know modification time for every downloaded file.
+    [2023-04-23 15:26:01] Andrei Solntsev: Or some other way to detect completion of the download process.
+    [2023-04-23 16:33:39] titusfortner: How can they be known?
+    [2023-04-23 16:33:58] titusfortner: And why do you need modification time?
+    [2023-04-23 16:34:26] titusfortner: The files are only available during the life of the session
+    [2023-04-23 16:57:58] Andrei Solntsev: I mean, a typical code for downloading a file looks like this:
+      | 1. Click the link
+      | 2. Wait until the file is fully downloaded
+      | 3. Return name and content of the file.
+      | On step 2, we need to know "last modification time" of the file.
+    [2023-04-23 16:58:32] Andrei Solntsev: Imagine a situation when the file is being downloaded _slowly_.
+    [2023-04-23 17:29:55] titusfortner: How is Selenium going to know that the file is downloaded?
+    [2023-04-23 17:30:02] titusfortner: How is your code going to know?
+    [2023-04-23 17:30:56] Andrei Solntsev: When the modification time hasn't been changed for N seconds.
+    [2023-04-23 17:31:39] Andrei Solntsev: This check is not perfect, but I don't know any better _generic_ way.
+    [2023-04-23 17:31:44] titusfortner: So the user doesn't need to know it, just the grid?
+    [2023-04-23 17:32:27] titusfortner: dunno, seems like a lot of additional work for minimal value; this isn't intended to be a file transfer mechanism
+    [2023-04-23 17:32:46] titusfortner: but... I'm not the one writing this code, so... :slightly_smiling_face:
+    [2023-04-23 17:33:59] Andrei Solntsev: Yes, if you mean that grid returns only _fully downloaded files_ then yes, no new fields needed.
+    [2023-04-23 17:34:27] Andrei Solntsev: But does grid really wait for download completion?
+    [2023-04-23 18:07:08] titusfortner: It's whatever the Java library says
+    [2023-04-23 20:25:17] diemol: It doesn’t know that the download is done. Adding workarounds is code that needs to be maintained. We recommend that the UI helps the test by showing that the file has been downloaded completely, which is mentioned in the docs. However, it is a valid comment, and I believe there is an issue about in WebDriver classic or BiDi
+    [2023-04-24 06:25:23] Andrei Solntsev: No, UI cannot know when the download is completed (at least i don't know how it's possible in any of web frameworks i have used). Server sends a response to the client (browser), and doesn't know when the client completes handling this response.
+      | 
+      | Only browser knows when the download is fully completed.
+      | 
+      | That's why in August I suggested to add this functionality to BiDi.
+    [2023-04-24 08:02:57] diemol: Usually the app can know if the full stream has been received. It is not ideal, but it should be good enough.
+      | But yes, there should be a more agnostic way to know if the file has been completely downloaded.
+    [2023-04-24 18:40:52] titusfortner: Chrome at least has the file as `*.CRDOWNLOAD` until it is finished, so it won't be the issue. I'm not sure how the other browsers manage it
+    [2023-04-24 18:41:09] titusfortner: I think what's there should be good enough for most people right now. :slightly_smiling_face:
+    [2023-04-24 18:44:50] Andrei Solntsev: Yes, chrome uses file ".crdownload". 
+      | Yes, in Selenide,  we do wait until this file disappears.
+      | But
+      | 1. It doesn't help in case of other browsers. 
+      | 2. All this "waiting" logic is quite complex, many people surely make lots of errors in it.
+    [2023-04-24 18:46:38] Andrei Solntsev: To get a feeling how non-trivial it may be: https://github.com/selenide/selenide/blob/main/src/main/java/com/codeborne/selenide/impl/DownloadFileToFolder.java (https://github.com/selenide/selenide/blob/main/src/main/java/com/codeborne/selenide/impl/DownloadFileToFolder.java) DownloadFileToFolder.java (https://github.com/selenide/selenide/blob/main/src/main/java/com/codeborne/selenide/impl/DownloadFileToFolder.java )
+    [2023-04-24 18:57:56] titusfortner: I think there will be a more elegant solution available with BiDi
+    [2023-04-24 18:58:07] titusfortner: So I'm kind of ok with "good enough for now" on this feature?
+    [2023-04-24 18:58:37] titusfortner: Could download it multiple times and see if size changes? :smile:
+    [2023-04-24 18:59:22] Andrei Solntsev: Yes, it's also possible,  but doesn't work well in case of big files.
+    [2023-04-24 19:01:51] titusfortner: yeah, but I guess I'm also ok with not focusing on large files
+    [2023-04-24 19:02:54] titusfortner: Like, I think as-is it's a 95% solution. Where maybe 5% of users want to immediately download large files in Firefox
+    [2023-04-24 19:03:14] titusfortner: well, I guess it doesn't work in Safari at all
+    [2023-04-24 19:03:41] titusfortner: So, a 90% solution :slightly_smiling_face:
+[2023-04-23 12:34:56] titusfortner: Now we just need to implement it in the bindings to make it easy
+[2023-04-23 15:39:59] ninozefix: can somebody help me with a selenium webdriver project in vs code in java?
+[2023-04-23 15:41:40] ninozefix: I have selenium and the webdriver in the folder opened in vs code. I've added all Jars to Java rpjects/Referenced Libraries.
+[2023-04-23 15:41:40] ninozefix: When i write import Webdriver, shows the appropiat correction up that i can hit enter. But then it says import org.openqa.selenium.WebDriver; package does not exist:(
+[2023-04-23 15:41:42] ninozefix: Any thoughts??
+[2023-04-23 15:52:37] ninozefix: Any selenium devs around.... boys?
+[2023-04-23 16:01:00] ninozefix: do any of you have experience with selenium in java?
+[2023-04-23 17:29:05] titusfortner: Here's an example project using Java - https://github.com/SeleniumHQ/seleniumhq.github.io/tree/trunk/examples/java
+[2023-04-23 17:29:27] titusfortner: (you don't need both Maven & Gradle, they are both there to show off in our documentation)
+[2023-04-23 18:32:32] HELP: hey guys i keep getting Error: Unable to initialize main class selenium.EX1
+[2023-04-23 18:32:32] HELP: Caused by: java.lang.NoClassDefFoundError: org/openqa/selenium/WebDriver
+[2023-04-23 18:33:06] HELP: my build path looks ok and still i get this error like its missing the webdriver

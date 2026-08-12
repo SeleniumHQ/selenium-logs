@@ -1,0 +1,134 @@
+[2020-10-15 12:59:31] rajendra: Do we need to specify `platformName` for nodes? I dont see it in `-h` under node :thinking_face:
+  | https://github.com/SeleniumHQ/selenium/issues/8787#issuecomment-709306003 Comment on #8787 A Node that doesn't send a registration secret will always connect to the Hub
+[2020-10-15 13:09:05] AutomatedTester: I think @diemol tried the TOML stuff out the other day
+[2020-10-15 13:10:09] * diemol reads link before writing here…
+[2020-10-15 13:10:34] AutomatedTester: and now I see that I have been ignore that thread in my email because I saw Diego and assumed @diemol
+[2020-10-15 13:10:49] AutomatedTester: Must not do that in the future
+[2020-10-15 13:10:59] diemol: it is all the same, all Diegos are the same :slightly_smiling_face:
+[2020-10-15 13:11:04] rajendra: :slightly_smiling_face:
+[2020-10-15 13:11:15] rajendra: All Diegos work with TOML?
+[2020-10-15 13:11:26] diemol: except Maradona, that one is a bit different
+[2020-10-15 13:12:30] AutomatedTester: Well... The same can be said for Davids
+[2020-10-15 13:13:31] diemol: well, that issue is mixing two things, registration secret and specifying caps for a node
+[2020-10-15 13:13:48] rajendra: Yes
+[2020-10-15 13:14:04] diemol: the registration secret, I think you are tackling that one @rajendra
+[2020-10-15 13:14:11] rajendra: Yes, its fixed
+[2020-10-15 13:14:13] diemol: for the caps issue, I think this raises the problem https://github.com/SeleniumHQ/selenium/issues/8745 #8745 Support Default Capabilities for Nodes on Selenium 4
+[2020-10-15 13:14:20] rajendra: PR ready to be merged.
+[2020-10-15 13:14:28] rajendra: Some tests have timedout though
+[2020-10-15 13:14:40] diemol: the thing is that we are not allowing users to specify caps for a node, in the same way we used to do for Grid 3
+[2020-10-15 13:15:15] rajendra: Ohh
+[2020-10-15 13:16:46] rajendra: @Diego Di Mauro - You can join here. :slightly_smiling_face:
+[2020-10-15 13:17:48] Diego Di Mauro: Hi :slightly_smiling_face:
+[2020-10-15 13:17:54] Diego Di Mauro: I posted my question in the other channel
+[2020-10-15 13:18:05] Diego Di Mauro: #selenium
+[2020-10-15 13:18:31] diemol: Do we remember why we have a port range when we are trying to get free port?
+  | I was looking at https://github.com/SeleniumHQ/selenium/pull/8795 #8795 findFreePort now lets operative system system assign an arbitrary port
+[2020-10-15 13:19:02] Diego Di Mauro: @rajendra should I ask here or was that the right channel where to ask? :slightly_smiling_face:
+[2020-10-15 13:19:31] simonstewart: @diemol the range? Probably because unprivileged users can’t assign every port
+[2020-10-15 13:19:37] simonstewart: Below 1024, it’s verboten
+[2020-10-15 13:20:02] rajendra: Members of tlc hangout here for issues from the community. Key people are already aware of your question @Diego Di Mauro
+[2020-10-15 13:20:05] simonstewart: And different OSs do it differently
+[2020-10-15 13:20:42] Diego Di Mauro: Thanks @rajendra
+[2020-10-15 13:21:05] AutomatedTester: @Diego Di Mauro We operate on a ask and and we will try respond ASAP :slightly_smiling_face:
+[2020-10-15 13:21:30] simonstewart: (I’m doing paid work today, and am up to my neck in deadlines)
+[2020-10-15 13:21:59] AutomatedTester: @diemol re: ports shouldn't we just ask for `0` and then wait for the OS to assign us one?
+[2020-10-15 13:22:03] AutomatedTester: a lot of the clients do that
+[2020-10-15 13:22:18] diemol: that is exactly what the PR for JS is doing
+[2020-10-15 13:22:45] AutomatedTester: what... I should read PRs ? :stuck_out_tongue:
+[2020-10-15 13:22:47] diemol: and it looks ok for me, but I see the code in JS and Java retrieve first the port range of the OS
+  | hence my question
+[2020-10-15 13:23:06] Diego Di Mauro: @AutomatedTester I already got a reply. Not the desired one, yet an answer. Thanks :slightly_smiling_face:
+[2020-10-15 13:24:40] AutomatedTester: @diemol that PR looks good to me
+[2020-10-15 13:25:02] AutomatedTester: Just need to check that the tests work but otherwise it's correct
+  + :+1: diemol
+[2020-10-15 13:27:14] simonstewart: We used to grab the OS-provided port, but we used to run into plenty of issues with the one that was provided
+[2020-10-15 13:27:19] simonstewart: Normally a race-condition
+[2020-10-15 13:27:39] simonstewart: When the OS returned the same port to more than one process since it hadn’t already been taken
+[2020-10-15 13:31:56] diemol: right, that is what I fear there, when running several tests in parallel
+[2020-10-15 13:33:06] AutomatedTester: In reality the race condition is quite low. It's there but the reality of it happening is low
+[2020-10-15 13:33:38] simonstewart: It happened _all the time_ on CI machines
+[2020-10-15 13:33:47] simonstewart: For a developer, it’s uncommon
+[2020-10-15 13:34:41] AutomatedTester: I can count the amount of times I have seen it on CIs on my hand. It all depends on the system.
+[2020-10-15 13:34:52] simonstewart: I saw it plenty
+[2020-10-15 13:35:05] AutomatedTester: There is the problem of ephemeral port overuse
+[2020-10-15 13:35:10] AutomatedTester: stupid OSes
+[2020-10-15 13:35:13] simonstewart: Indeed
+[2020-10-15 13:35:42] diemol: this is also true with the current code, we have a port range, and we check that the port is free
+  | but between the time the port gets used and a new check is done, there is also a chance of assigning a “free” port twice
+[2020-10-15 13:38:10] AutomatedTester: I've rarely seen it... obviously my systems werent being used extensively enough
+[2020-10-15 13:43:11] AutomatedTester: We may need to move some tasks out of the Java build
+[2020-10-15 13:43:25] AutomatedTester: we appear to be getting `kill -9` on our containers for the java tests
+[2020-10-15 13:46:18] simonstewart: Which tasks?
+[2020-10-15 13:47:43] AutomatedTester: Hmm... maybe travis is struggling
+[2020-10-15 13:48:10] AutomatedTester: I saw a number of different Java jobs erroring with 137 (which iirc is a kill exit code)
+[2020-10-15 13:48:46] AutomatedTester: but then latest push had more than just java....
+[2020-10-15 13:48:57] simonstewart: *sigh* I wish we had a proper build grid
+[2020-10-15 13:48:59] AutomatedTester: so maybe its the underlying sysytem
+[2020-10-15 13:50:02] rajendra: Seems like we ran out of memory - https://stackoverflow.com/questions/27564156/home-travis-build-sh-line-41-pid-killed-exit-code-137 :thinking_face:
+[2020-10-15 13:50:12] simonstewart: Booo!
+[2020-10-15 13:58:49] diemol: @rajendra so this is ready for review? Just double checking
+  | https://github.com/SeleniumHQ/selenium/pull/8793
+[2020-10-15 13:59:37] rajendra: @diemol - yes
+[2020-10-15 14:00:01] rajendra: I ran the tests locally, seems fine to me.
+  + :+1: diemol
+[2020-10-15 14:16:52] diemol: is there a scenario where the change from that PR makes sense for the Standalone mode too, @rajendra?
+[2020-10-15 14:39:23] rajendra: In Standalone mode, I am curious if we need to authenticate node connecting to Hub :thinking_face:
+  | Registration secret is mostly for when hub and node are on different machine…
+  | Correct me if I am wrong in any way :sweat_smile:
+[2020-10-15 14:40:34] AutomatedTester: So Travis gives us 3GB of memory...
+[2020-10-15 14:40:45] AutomatedTester: that's like 1 Chromium process isnt it?
+[2020-10-15 14:42:36] diemol: that is what I thought @rajendra, just thinking out loud
+[2020-10-15 14:42:48] simonstewart: @rajendra standalone is simply the entire grid in the same process. It’s a little weird to authenticate in there, but it should be possible
+[2020-10-15 14:44:11] rajendra: @simonstewart - okay. So should I check if we can do the same? I am not aware if its already been done (I guess not)
+[2020-10-15 14:44:17] rajendra: Sure @diemol
+[2020-10-15 14:44:53] simonstewart: We could just add a registration secret in the `EndToEndTest` and we’d have some comfort
+[2020-10-15 14:45:02] diemol: one of the issues we have with Grid 3 is the different behaviour between Hub/Nodes and Standalone
+  | sometimes bugs were happening in Standalone and not in Hub/Node
+  | to avoid that, I think we should have the same things on both modes
+  | 
+  | so even if it is weird, maybe let’s add it to Standalone too
+[2020-10-15 14:45:21] rajendra: Cool
+[2020-10-15 14:45:39] rajendra: I can make the standalone changes in separate PR, if thats fine..
+[2020-10-15 14:45:58] rajendra: We can close the raised issue with merging the open PR
+[2020-10-15 14:46:11] rajendra: if all looks good
+[2020-10-15 14:46:17] diemol: ok, I will review the PR then
+  | let me test it locally
+[2020-10-15 14:46:22] rajendra: :+1:
+[2020-10-15 15:20:07] Slackbot: Reminder: Public Project meeting happening in 10 minutes!
+[2020-10-15 15:20:41] diemol: What?
+[2020-10-15 15:20:53] simonstewart: The fortnightly video chat
+[2020-10-15 15:21:05] simonstewart: Not the one where we review progress
+[2020-10-15 15:21:09] diemol: Yeah, I think I set the wrong text in the reminder
+[2020-10-15 15:31:27] simonstewart: Well, I’m dialled in now
+[2020-10-15 15:34:16] diemol: Joining now, I was doing my hair to look “ok” :smile:
+[2020-10-15 15:37:02] simonstewart: Hahaha!
+[2020-10-15 15:39:51] AutomatedTester: Getting my youngest his tea before I take him to ballet
+[2020-10-15 15:40:00] AutomatedTester: sorry I can't join :slightly_smiling_face:
+[2020-10-15 15:41:29] simonstewart: Have fun with tea and ballet!
+[2020-10-15 15:42:10] diemol: you could do a live streaming from the ballet session :thinking_face:
+[2020-10-15 16:18:09] diemol: A request for feedback, Bill McGee had the idea here in Sauce to have a Selenium 4 logo, which we could use in the upcoming blog posts and other things
+  | what do you think about it? [file: file]
+[2020-10-15 16:28:32] lukeis: (peanut gallery here) I only am not a fan of those last icons… too close to what it should be on the actual periodic table :wink: [file: file]
+    [2020-10-15 16:29:03] lukeis: I don’t know what the font used was… why the 3 doesn’t match :smirk:
+[2020-10-15 16:29:15] diemol: that was the same feedback I had :slightly_smiling_face:
+  | I think we are not using those in the end, also because the check is missing
+[2020-10-15 16:35:11] simonstewart: It’d be neat if the version number was in the top-left-hand corner, with the check on the right hand side
+[2020-10-15 16:35:56] simonstewart: Keeping the check mark is a “must”: it’s what we’ve trademarked
+[2020-10-15 16:44:10] lukeis: googling images of Se periodic table…. why is the atomic weight either 78.971 or 78.96 … that… feels like rounding errors :zany_face:
+[2020-10-15 16:49:24] lukeis: huh… it was re-measured in 2013 to 78.971, the other number was the measurements from 1934 and 1969  :themoreyouknow:
+[2020-10-15 16:51:59] diemol: probably measurement tools evolved :slightly_smiling_face:
+[2020-10-15 16:52:37] lukeis: yep, mentioned the use of a mass spectrometer for 2013
+[2020-10-15 20:37:37] AutomatedTester: @jimevans this ones for you... https://twitter.com/AutomatedTester/status/1316840589057548288 Me: Ok, Git... Rebase my patch against this tag for me please
+  | Git: Sure... let's start... hang on! There is a conflict in a file you haven't touched, please fix the conflict
+  | Me: What? I didn't touch it... *sigh* I fixed it
+  | Git: Great... let's fast forward to the next sha...
+[2020-10-15 20:38:00] AutomatedTester: I just wanted to rebase my bazel patches against the tags I wanted to update to...
+[2020-10-15 20:38:38] jimevans: @AutomatedTester your pain is felt. :slightly_smiling_face:
+[2020-10-15 20:39:02] AutomatedTester: Let's move the project to mercurial...
+[2020-10-15 20:48:04] MichaelMintz: And then we'll need more Selenium to cure the Mercury poisoning.
+[2020-10-15 20:59:05] AutomatedTester: but then I wouldn't have to deal with a git
+[2020-10-15 20:59:09] AutomatedTester: I mean git
+[2020-10-15 21:12:35] simonstewart: I remember when we moved to git, but not github.
+[2020-10-15 21:16:19] lukeis: glad we did… since google killed googlecode :disappointed: where else would we be hosting svn these days? :wink:
+[2020-10-15 21:18:36] simonstewart: Poor old svn

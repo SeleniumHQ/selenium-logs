@@ -1,0 +1,160 @@
+[2022-10-10 05:54:20] -> Puja Jagani replied in thread started 2022-10-09 20:00:05 (see 2022/10/09.txt)
+[2022-10-10 09:17:50] -> p0deje replied in thread started 2022-10-07 06:41:59 (see 2022/10/07.txt)
+[2022-10-10 13:26:19] titusfortner: So, for "reasons," I'm looking at how Selenium is logging things in the different languages.
+  | Java we have this:
+  | ```      log(sessionId, command.getName(), command, When.BEFORE);
+  |       response = executor.execute(command);
+  |       log(sessionId, command.getName(), response, When.AFTER);```
+  | I'd be more interested in seeing the actual url & payload, but Java also converts the payload to a byte input stream
+  | What is the advantage of doing this, and how would I parse the data if I want to add another line of logging?
+[2022-10-10 13:32:05] simonstewart: Sooo… there’s history here :slightly_smiling_face:
+[2022-10-10 13:32:26] simonstewart: One thing is that some HTTP libraries will only allow a request to be read once.
+[2022-10-10 13:32:45] simonstewart: So if you read the stream to log the content, then your actual request will be empty. Which is suboptimal
+[2022-10-10 13:33:01] simonstewart: Of course, you could memoize the request, but then you’d have to store the data in memory
+[2022-10-10 13:33:20] simonstewart: And we don’t want to do that because the stack isn’t that huge, and sometimes the payload is gargantuan
+[2022-10-10 13:33:37] simonstewart: (even a simple `getText` will result in screenfuls of logs)
+[2022-10-10 13:33:51] simonstewart: Which leads us to the second reason we don’t log the content: it’s just too noisy
+[2022-10-10 13:34:14] simonstewart: The third reason is that the executor may decide to remap the command on the fly
+[2022-10-10 13:34:35] simonstewart: (eg. the W3C version does this for a pile of things that used to be in the JWP command executor)
+[2022-10-10 13:34:53] simonstewart: We want to capture the _intent_ of what’s being asked for, not the _how_
+[2022-10-10 13:35:11] simonstewart: For the _how,_ we assume that there’s logging further down the pile of things we’re depending on
+[2022-10-10 13:35:18] simonstewart: (Ideally in the HTTP client)
+[2022-10-10 13:36:35] titusfortner: except, Ruby and Python both allow logging it, and if we need to truncate things we can
+[2022-10-10 13:37:19] titusfortner: Java code is complicated and I sometimes want to see what a user is actually sending to the server without spinning up a server and logging on that end
+[2022-10-10 13:39:25] titusfortner: but... I'm back to wondering why we are passing it around in a stream in the first place instead of as JSON like the other languages
+[2022-10-10 13:39:26] simonstewart: Well, those are your constraints….
+[2022-10-10 13:39:39] simonstewart: Why we’re passing a stream is easy to answer
+[2022-10-10 13:40:11] simonstewart: Because the payload size we expect to see (especially when starting a driver session) exceeds the amount of memory we start up with
+[2022-10-10 13:40:37] simonstewart: eg. I’ve seen people start a Firefox session with a 300MB profile, and I typically start the server with 64MB of stack
+[2022-10-10 13:40:53] simonstewart: For the Hub, the memory constraint is particularly acute
+[2022-10-10 13:41:21] titusfortner: so this has to do with the fact that we are using the same code for both the Java bindings and the grid
+[2022-10-10 13:41:39] titusfortner: and things that wouldn't be necessary for the bindings are required because it is also used by grid
+[2022-10-10 13:41:40] simonstewart: Heap, not stack :man-facepalming:
+[2022-10-10 13:41:57] simonstewart: And because we don’t really want to hold data in memory if we don’t need to
+[2022-10-10 13:42:08] simonstewart: Even if we didn’t have the Grid, I’d still prefer a streaming API
+[2022-10-10 13:42:30] simonstewart: Since that moves the need for dealing with large amounts of data from my code to someone else’s
+[2022-10-10 13:44:31] simonstewart: Frankly, all HTTP libraries should support streaming as the default
+[2022-10-10 13:44:35] simonstewart: IMHO :slightly_smiling_face:
+[2022-10-10 13:46:48] titusfortner: does this affect how well processes can be run in parallel?
+[2022-10-10 13:47:20] titusfortner: Like, is this something we should be investigating doing for Ruby/Python?
+[2022-10-10 13:50:16] simonstewart: The more processes you run in parallel, the more concurrent requests and responses you have in flight, and the more memory you use
+[2022-10-10 13:50:35] simonstewart: So, maybe? But not if people haven’t complained
+[2022-10-10 13:52:44] titusfortner: people who try to run 100 ruby tests in parallel aren't likely to know what to complain about
+[2022-10-10 13:56:23] simonstewart: Have you seen this happening in the wild?
+[2022-10-10 13:57:35] titusfortner: I mean, I've done it before
+[2022-10-10 13:59:17] titusfortner: I have a 100 sauce sessions available so I will set parallel executions from my local machine to... 100
+[2022-10-10 13:59:58] titusfortner: but I'm often telling people to make sure their CI tool has sufficient resources to execute the number of tests that the user is attempting to run in parallel
+[2022-10-10 14:02:33] simonstewart: Then it sounds like for Ruby it’s a moot point :slightly_smiling_face:
+[2022-10-10 14:02:40] simonstewart: But that’s why things are the way that they are for Java
+[2022-10-10 14:02:47] titusfortner: well, I didn't say it worked well :slightly_smiling_face:
+[2022-10-10 14:02:55] simonstewart: Hahaha
+[2022-10-10 14:03:17] titusfortner: just that people hear the limit and turn the knob to that limit
+[2022-10-10 14:04:02] titusfortner: "it only goes to 10" is irrelevant when "but 100 is a valid integer!"
+[2022-10-10 14:06:12] titusfortner: So, Java logging. It looks like we have the standard Java logger doing things and then our own logging interface
+[2022-10-10 14:08:01] titusfortner: lots of these
+  | ```private static final Logger LOG = Logger.getLogger(<className>)```
+  | but the logs above are going through:
+  | ```  private LocalLogs logs = LocalLogs.getNullLogger();```
+    [2022-10-10 14:47:56] simonstewart: The `LocalLogs` thing was for when we implemented the `Logs` functionality so you could get session logs via a call to `driver.manage().logs()`
+    [2022-10-10 14:48:35] simonstewart: We use `java.util.logging` to avoid taking a dependency on a third party logging library, because java has approximately 8M of those, and we didn’t want to run into incompatiability
+    [2022-10-10 14:48:45] simonstewart: If it’s in the platform, we use it if we can
+    [2022-10-10 14:49:24] simonstewart: I don’t think we wire up everything the way we used to, so it’s possible `LocalLogs` is somewhat redundant nowadays
+    [2022-10-10 14:53:57] titusfortner: Yeah, I realized that it was going to log endpoint, which does need to be figured out - https://github.com/SeleniumHQ/selenium/issues/10949 #10949 [:bug: Bug]: Re-add logging endpoints to Grid (https://github.com/SeleniumHQ/selenium/issues/10949)
+[2022-10-10 14:12:12] titusfortner: specifically someone is asking if we can log less - https://github.com/SeleniumHQ/selenium/issues/11088
+  | I'd like to have an easy way to toggle on "log more"
+  | Too many users complain that their code isn't working and I can't easily help them without a debugger and some patience (or something stronger when it is over zoom) #11088 [:rocket: Feature]: Make it possible to prevent the spammy logging (https://github.com/SeleniumHQ/selenium/issues/11088)
+[2022-10-10 14:45:45] symonk: just on that, I don't _think_ we `stream` any of the responses atm on the python side, but just consume the entire thing (could be wrong tho, would need to check)! I agree on the sentiments tho, I've added a little more logging in places to `debug` but that's mostly with the aim that I can ask people on the tracker to capture `selenium.*` debug logs to aid with looking at the nitty gritty for things that arise, especially around HTTP traffic - I am all for capturing things if we can to help with that within reason, tho. i don't think running should write a `selenium.log` or anything like that, but instead just write rows into the python logging machinery and let the user control if they want to see them, filter them etc themselves
+[2022-10-10 14:47:26] titusfortner: Running should write a `selenium.log` if a user wants it to. :slightly_smiling_face:
+[2022-10-10 14:49:41] symonk: well I'd just add a handler myself to a file `selenium.log` that only captures `selenium.*` of debug level for example, I think we should leave logging configuration to the user, it's an application wide task
+  + :this: simonstewart
+[2022-10-10 14:49:43] simonstewart: @titusfortner we should be using log levels, and then you can filter by class for specific information
+[2022-10-10 14:52:53] titusfortner: We should have an easy way for people to specify what level they want logged and where that log should go (console/file name)
+[2022-10-10 14:55:05] titusfortner: This has existed in Ruby for a long time, and has always made it very easy to help users having issues.
+  | I always struggle more helping users in other languages because it's harder for me to see what they are actually doing
+[2022-10-10 14:55:51] simonstewart: @titusfortner people can just use the normal mechanisms for configuring `java.util.logging`. It’s well documented on the Web
+[2022-10-10 14:56:37] titusfortner: there is so much logging documented on the web
+[2022-10-10 14:57:41] titusfortner: We don't need to implement a wrapper, but we should have a way for someone to say:
+  | Do this and send me the results
+[2022-10-10 14:57:54] titusfortner: I still don't know what "do this" is for Java
+[2022-10-10 14:57:55] simonstewart: https://docs.oracle.com/javase/10/core/java-logging-overview.htm#JSCOR-GUID-B83B652C-17EA-48D9-93D2-563AE1FF8EDA are the official docs from Oracle. They’re a little wordy
+[2022-10-10 14:58:06] titusfortner: everything in Java is a little wordy
+  + :grinning: James Mortensen
+[2022-10-10 14:58:12] simonstewart: This is a little more readable: https://jenkov.com/tutorials/java-logging/configuration.html
+[2022-10-10 14:59:50] simonstewart: Basically “set up a properties file, then use `-Djava.util.logging.config.file` to point to that file”
+[2022-10-10 15:01:05] simonstewart: Because we’re using what ships with the JRE, it should be easy for people to find the information they need to configure this
+[2022-10-10 15:01:20] simonstewart: Though I suspect you’re keen to have a page in the docs :slightly_smiling_face:
+[2022-10-10 15:06:46] titusfortner: Yes, I would like to have a page in docs that is: "turn on logging so you can send me the results so I know what you did" with examples in each language.
+[2022-10-10 15:06:56] titusfortner: :smile:
+[2022-10-10 15:07:59] titusfortner: but that's also only part of it, if we aren't logging all the "right" things
+[2022-10-10 15:08:20] titusfortner: figuring that part out for each language will also be fun
+[2022-10-10 15:08:46] simonstewart: That’s going to be entertaining
+[2022-10-10 15:08:58] simonstewart: The native JDK HTTP client does minimal logging
+[2022-10-10 15:09:56] titusfortner: So, this is the funness that pulled me down this path yesterday - https://github.com/SeleniumHQ/selenium/pull/11101 #11101 Annotate JS (https://github.com/SeleniumHQ/selenium/pull/11101)
+[2022-10-10 15:11:14] titusfortner: @symonk you'll have to tell me if my logging fixture is dumb
+[2022-10-10 15:11:39] titusfortner: and I might remove those "tests" before merging it
+[2022-10-10 15:20:11] diemol: set up a reminder “:wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!” in this channel at 5PM every other Wednesday (next occurrence is October 12th), Central European Summer Time.
+[2022-10-10 15:20:26] titusfortner: tbh, it is the webdriver manager package that always gives me weird errors about not installing slf4j & presumably logback
+    [2022-10-10 15:22:10] Luis Correia: which is one of the proper ways to "not deal with logging" directly
+      | 
+      | add logback and everything aligns
+      | (at least with Java)
+    [2022-10-10 15:23:44] titusfortner: Right, I've just never sat down to figure out what knobs need to be turned in a project to turn on additional things and turn off other things on command
+    [2022-10-10 15:24:56] Luis Correia: yes, I too have this issue
+    [2022-10-10 15:26:40] titusfortner: The "it's all well documented" statement assumes a more extensive frame of reference than often realized
+    [2022-10-10 15:39:04] Luis Correia: I maintain an internal logback.xml for formatting logs for our tests, excluding a lot of verbose modules and stuff.
+      | 
+      | for example, I can't surpress Geckodriver verbosity (probably because that's a rust thing that does not use any logging facilities known to me)
+    [2022-10-10 15:39:19] Luis Correia: but then again, it's me we're talking about
+    [2022-10-10 15:41:40] titusfortner: no, but like, that's the kind of thing I think we should be able to address
+      | Ruby bindings manage stdout for subprocesses including geckodriver
+    [2022-10-10 15:45:19] titusfortner: and this is one of those things where "a smart Java dev knows to do all the smart Java dev things," and I'm like, a mediocre selenium user just wants to know what line of code to add to do the specific thing. Ideally we can support both without a ton of maintenance effort, but... Java, so ¯\_(ツ)_/¯
+[2022-10-10 15:20:45] titusfortner: so that's an additional complication for the projects I look at
+[2022-10-10 15:20:51] diemol: set up a reminder “:wave: Friendly reminder for our next TLC meeting later today at at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!" a” in this channel at noon every other Thursday (next occurrence is October 13th), Central European Summer Time.
+  + :tada: titusfortner
+[2022-10-10 15:22:10] diemol: set up a reminder “:wave: Friendly reminder for our next TLC meeting later today at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!” in this channel at noon every other Thursday (next occurrence is October 13th), Central European Summer Time.
+[2022-10-10 15:22:42] diemol: set up a reminder “:wave: Friendly reminder for our next TLC meeting later today at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!” in this channel at 3:30PM every other Thursday (next occurrence is October 13th), Central European Summer Time.
+[2022-10-10 15:23:24] -> diemol replied in thread started 2022-10-09 19:59:11 (see 2022/10/09.txt)
+[2022-10-10 15:23:33] -> diemol replied in thread started 2022-10-09 19:59:11 (see 2022/10/09.txt)
+[2022-10-10 15:24:00] -> titusfortner replied in thread started 2022-10-09 19:59:11 (see 2022/10/09.txt)
+[2022-10-10 15:39:17] simonstewart: There’s something about `WebDriverDecorator` that doesn’t gel with the way my brain works.
+[2022-10-10 15:39:20] simonstewart: I’ll get there
+[2022-10-10 15:40:07] titusfortner: didn't... you write it? :slightly_smiling_face:
+[2022-10-10 15:45:33] simonstewart: Alexei did
+[2022-10-10 15:45:46] titusfortner: aha
+[2022-10-10 15:45:47] simonstewart: I wrote the original version. He wrote something more sophisticated.
+[2022-10-10 15:45:57] simonstewart: Which is, by every measure, better than what we had before
+[2022-10-10 15:46:19] titusfortner: except it doesn't work the way your brain works?
+[2022-10-10 15:46:27] titusfortner: we can measure that, right? :slightly_smiling_face:
+[2022-10-10 15:47:31] simonstewart: I’m attempting to use it for on-demand element relocation
+[2022-10-10 15:51:00] titusfortner: right, I thought you would need to implement a `WebElementDecorator` for that
+[2022-10-10 15:54:24] simonstewart: There is no `WebElementDecorator` :slightly_smiling_face:
+[2022-10-10 15:56:27] titusfortner: ... yet
+[2022-10-10 15:57:45] titusfortner: Looking at @Puja Jagani’s comment here - https://github.com/SeleniumHQ/selenium/pull/11077#issuecomment-1273240614
+  | Is there a reason we shouldn't also support "rebase and merge" for our PRs?
+  | I know I put a lot of effort into trying to put separate thoughts into different commits Comment on #11077 [java] CDP related fixes (https://github.com/SeleniumHQ/selenium/pull/11077#issuecomment-1273240614)
+    [2022-10-10 16:18:41] simonstewart: It totally destroys linear history unless you break out the git-fu
+    [2022-10-10 16:19:09] simonstewart: And I agree with @Puja Jagani: if there are multiple concerns in a PR, there should be multiple PRs.
+    [2022-10-10 16:19:25] simonstewart: But, meh, not my call any more
+    [2022-10-10 16:30:01] simonstewart: (I have to practice saying that)
+    [2022-10-10 17:47:29] titusfortner: rebase moves commits to the top of the tree and then merges them without a merge commit, though?
+    [2022-10-10 17:50:39] titusfortner: the only difference would be whether there is one commit or multiple commits at the top
+    [2022-10-10 21:59:02] simonstewart: Rebase and squash is my normal choice. One commit at the head of the tree.
+      + :heavy_plus_sign: Puja Jagani
+    [2022-10-10 21:59:16] simonstewart: I don’t want to see intermediate workings out, just the answer.
+      + :+1: titusfortner
+    [2022-10-10 22:21:38] titusfortner: hmm, I guess my PRs are still usually multiple discrete commits after I rebase the intermediate workings
+      | Anyway, was thinking it would be nice to be able to rebase/merge that PR instead of asking them to make 2 PRs is all
+    [2022-10-11 05:18:42] Puja Jagani: I kinda of agree with you Titus. But I prefer separate PRs for different concerns, that is typically the feedback I have received and it is easier to review and test things locally as well. Else it find it more effort from reviewer end to look at things. I usually run some tests locally to see if things work or break. Often, I see people do not even build the project locally before sending out the changes :see_no_evil:
+    [2022-10-11 05:21:14] Puja Jagani: For this PR, the changes are addressing drastically two separate concerns. The JDK 11 change needs to be tested locally and that is not straightforward.
+      + :+1: titusfortner
+    [2022-10-11 05:24:47] Puja Jagani: We have also asked for separate PRs in the past if the changes involve mix of formatting changes and logical changes.
+[2022-10-10 15:58:04] titusfortner: Some contributors do as well (some don't)
+[2022-10-10 16:13:02] harsha509: :wave:
+  | when set `headless=chrome`
+  | 
+  | is tests for print page working fine in other bindings (java/py/ruby/.net)
+  | https://www.w3.org/TR/webdriver/#dfn-print-page WebDriver
+[2022-10-10 16:43:56] titusfortner: is Ruby actually testing it that way?
+[2022-10-10 16:44:04] titusfortner: haven't had a chance to look
+[2022-10-10 17:23:15] MichaelMintz: That was the highlight of our in-person meetup with @titusfortner last week: `--headless=chrome` ... That led to some progress on headless testing!
+[2022-10-10 17:26:01] MichaelMintz: More than just fun conversations over root beer and tea lattes... but also actionable items like that.

@@ -1,0 +1,261 @@
+[2023-09-12 04:20:22] titusfortner: I'm blocking https://github.com/captain-hoity-toity
+  | Kind of looks like random one sentence code reviews on a bunch of projects, literally on random lines of code in PRs Captain Hoity Toity
+  + :+1: harsha509
+[2023-09-12 04:20:35] titusfortner: Probably "AI"
+[2023-09-12 09:27:11] simonstewart: The RBE build is green. This is good news.
+[2023-09-12 09:27:33] simonstewart: I’m going to pick up the `rules_dotnet` work again. Wish me luck
+[2023-09-12 09:27:58] simonstewart: First thing is to rebase our fork of `rules_dotnet` on `HEAD` of that ruleset
+[2023-09-12 09:28:38] diemol: Thanks, @simonstewart!
+[2023-09-12 09:30:37] simonstewart: BTW, the `format.sh` script now formats the Rust code too.
+[2023-09-12 09:31:05] simonstewart: And I’ve added linting tests to the Rust stuff, so if you `bazel run rust/...` any linting errors should show up
+[2023-09-12 09:34:36] simonstewart: If anyone’s interested, I think I could get `black` working for the Python tree too
+[2023-09-12 09:35:12] Nikolay Borisenko: Thanks Simon, I am able to verify resulting artifacts
+[2023-09-12 09:37:48] simonstewart: Thank you
+[2023-09-12 09:38:06] simonstewart: It’s going to take a while to get back to where we were: there’s been so much change
+[2023-09-12 09:38:09] simonstewart: Furrfu
+[2023-09-12 09:38:19] simonstewart: I blame myself for not having pushed it through earlier
+[2023-09-12 10:02:18] simonstewart: First step: I think I’ve successfully rebased our `rules_dotnet` branch. About to do a sanity check build with the previous version and the new one
+[2023-09-12 10:06:19] simonstewart: This is why I do this. The current `HEAD` of the `dotnet-bazel` selenium branch doesn’t build locally
+[2023-09-12 10:15:26] simonstewart: OK `b1613145787d39a86d57bc44ac93511329ad1bf7` builds locally and remotely
+[2023-09-12 10:19:59] simonstewart: @Daníel P. Purkhús do we need to repin our dependencies with the current `HEAD` of `rules_dotnet`’s `master`?
+[2023-09-12 10:21:27] Daníel P. Purkhús: I'm not sure how old your fork is but I did changes to how the nuget_repo repo rule is structured in the last 2 weeks
+[2023-09-12 10:21:35] Daníel P. Purkhús: Breaking changes that is
+[2023-09-12 10:21:52] simonstewart: It’s way older than that :slightly_smiling_face:
+[2023-09-12 10:22:17] simonstewart: This is how I’m currently trying to update the deps: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/update-deps.sh
+[2023-09-12 10:22:40] simonstewart: What’s the new way to do this?
+[2023-09-12 10:22:57] Daníel P. Purkhús: It's the same way, the output is just different
+[2023-09-12 10:23:27] simonstewart: Hmmm…. I’m getting this error:
+    [2023-09-12 10:23:32] simonstewart: ```Tool 'paket' (version '7.2.1') was restored. Available commands: paket
+      | 
+      | Restore was successful.
+      | Paket version 7.2.1+8e4eb74b42fbd45f39f7afce9184c16ebb65f16c
+      | Skipping resolver for group dotnet_deps_net5.0 since it is already up-to-date
+      | Skipping resolver for group dotnet_deps_net6.0 since it is already up-to-date
+      | Skipping resolver for group Main since it is already up-to-date
+      | Installing into projects:
+      | Created dependency graph (67 packages in total)
+      | Total time taken: 6 milliseconds
+      | INFO: Invocation ID: 5acbc0a2-ee1e-4b71-8c5b-309bc15528f9
+      | ERROR: /private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/external/paket2bazel_dependencies/nuget.packagemanagement/6.2.0/BUILD.bazel:5:15: no such target '@nuget.nuget.packagemanagement.v6.2.0//:nuget.packagemanagement.6.2.0.nupkg': target 'nuget.packagemanagement.6.2.0.nupkg' not declared in package '' defined by /private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/external/nuget.nuget.packagemanagement.v6.2.0/BUILD.bazel (Tip: use `query "@nuget.nuget.packagemanagement.v6.2.0//:*"` to see all the targets in that package) and referenced by '@paket2bazel_dependencies//nuget.packagemanagement/6.2.0:6.2.0'
+      | ERROR: Analysis of target '@rules_dotnet//tools/paket2bazel:paket2bazel.exe' failed; build aborted: 
+      | INFO: Elapsed time: 0.100s
+      | INFO: 0 processes.
+      | FAILED: Build did NOT complete successfully (1 packages loaded, 0 targets configured)
+      | ERROR: Build failed. Not running target```
+[2023-09-12 10:23:53] simonstewart: The key bit is `no such target '@nuget.nuget.packagemanagement.v6.2.0//:nuget.packagemanagement.6.2.0.nupkg'`
+[2023-09-12 10:24:38] Daníel P. Purkhús: Do you have
+  | ```load("@rules_dotnet//dotnet:paket2bazel_dependencies.bzl", "paket2bazel_dependencies")
+  | 
+  | paket2bazel_dependencies()```
+  | In your WORKSPACE ?
+[2023-09-12 10:25:51] simonstewart: Just checking
+[2023-09-12 10:26:54] simonstewart: Yeah, we do (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/WORKSPACE#L194-L196) WORKSPACE (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/WORKSPACE )
+[2023-09-12 10:28:11] simonstewart: Running `bazel query @nuget.nuget.packagemanagement.v6.2.0//:all` gives:
+    [2023-09-12 10:28:22] simonstewart: ```@nuget.nuget.packagemanagement.v6.2.0//:analyzers
+      | @nuget.nuget.packagemanagement.v6.2.0//:content_files
+      | @nuget.nuget.packagemanagement.v6.2.0//:data
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs_net
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs_net472_alias
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs_net472_files
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs_netstandard2.0_alias
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs_netstandard2.0_files
+      | @nuget.nuget.packagemanagement.v6.2.0//:libs_std
+      | @nuget.nuget.packagemanagement.v6.2.0//:native
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs_net
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs_net472_alias
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs_net472_files
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs_netstandard2.0_alias
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs_netstandard2.0_files
+      | @nuget.nuget.packagemanagement.v6.2.0//:refs_std```
+[2023-09-12 10:29:28] Daníel P. Purkhús: The repo name indicates that this is a dependency in your workspace but not rules_dotnet. You might just have to empty the generated bzl file and then regenerate
+[2023-09-12 10:31:20] simonstewart: Yeah. Something’s not right. I’ll go and have a fiddle with things, because I’m getting output I’m not expecting
+[2023-09-12 10:31:29] simonstewart: Thank you for your help so far!
+[2023-09-12 10:37:38] simonstewart: Amazing! Got it working again. Thank you, @Daníel P. Purkhús!
+  + :tada: Daníel P. Purkhús
+[2023-09-12 10:45:51] simonstewart: Now starting to cherry-pick changes from the selenium `dotnet-bazel` branch into a new branch.
+[2023-09-12 10:45:55] simonstewart: Wish me luck, folks
+  + :luckyparrot: titusfortner
+    [2023-09-12 10:52:43] Luis Correia: Good luck, Simon!
+      + :pray: simonstewart
+[2023-09-12 11:14:33] simonstewart: @Daníel P. Purkhús How do I register the `netstandard2.0` toolchain? `dotnet_register_toolchains("dotnet", "netstandard2.0")` doesn’t list `netstandard2.0` as an option….
+[2023-09-12 11:15:34] simonstewart: (I’m not even sure that’s a sensible question to ask, TBH)
+[2023-09-12 11:15:58] Daníel P. Purkhús: `netstandard2.0` is only an target framework. You need to select an SDK that can target it. I would just pick the latest SDK(`7.0.400` ) because .Net release are backwards compatible.
+[2023-09-12 11:16:23] simonstewart: I’ll give that a go
+[2023-09-12 11:17:16] simonstewart: `Error in fail: Label apphost_shimmer does not support the target framework: netstandard2.0` is the new error
+    [2023-09-12 11:18:52] simonstewart: Or, more completely:
+    [2023-09-12 11:18:55] simonstewart: ```ERROR: Traceback (most recent call last):
+      | 	File "/private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/external/rules_dotnet/dotnet/private/transitions/tfm_transition.bzl", line 27, column 13, in _impl
+      | 		fail("Label {0} does not support the target framework: {1}".format(attr.name, incoming_tfm))
+      | Error in fail: Label apphost_shimmer does not support the target framework: netstandard2.0
+      | ERROR: /Volumes/Dev/src/github.com/SeleniumHQ/selenium/third_party/dotnet/devtools/src/generator/BUILD.bazel:3:14: Errors encountered while applying Starlark transition```
+[2023-09-12 11:19:21] Daníel P. Purkhús: Are you using a `csharp_binary` target with `netstandard2.0`  ?
+[2023-09-12 11:19:42] simonstewart: Yeah
+[2023-09-12 11:19:47] simonstewart: Should I not?
+[2023-09-12 11:20:06] Daníel P. Purkhús: Because `netstandard2.0` should only be used for `*_library`  rules. I'll add it to my list to give an better error
+[2023-09-12 11:20:29] simonstewart: So I should pick something else as the target framework for the binary?
+[2023-09-12 11:22:01] simonstewart: Presumably `net7.0` if that’s the version I’ve picked in the toolchains
+[2023-09-12 11:23:21] Daníel P. Purkhús: Yes, the `netstandard`  target frameworks are kind of special and are usually only used when you need to publish an library that needs to be compatible with the older .Net releases.
+  | You should just be able to target the latest framework `net7.0` if you are not going to publish the binary
+[2023-09-12 11:24:05] simonstewart: Just so I’ve got my mental model right:
+  | • `paket` dependencies should be `net7.0`
+  | • Binaries should target `net7.0`
+  | • Libraries should target `netstandard2.0`
+  | Is that right?
+[2023-09-12 11:28:42] Daníel P. Purkhús: The target frameworks in your paket.dependencies file should include all the frameworks that you are targeting, so in your case `netstandard2.0` and `net7.0`
+  | Binaries would then target `net7.0` and the libraries that you are publishing can target `netstandard2.0`  if they need to be compatible with older versions of .Net. If the libraries are only used internally they can as well just target `net7.0` .
+  | 
+  | This is a bit of an oversimplification of how target frameworks work in .Net though. E.g. as you can see the `target_frameworks`  attribute is an list. You could let an library target multiple frameworks and compiler directives in your code to compile different things for different target frameworks and even have different `deps` per target framework.
+[2023-09-12 11:29:44] Daníel P. Purkhús: But the rule of thumb is that the packages you are publishing should target the lowest version that you want to support
+[2023-09-12 11:30:17] simonstewart: OK. So when I pull in dependencies, binaries would be pulling from `@paket.net7.0` workspace and the libraries from `netstandard2.0` workspace?
+[2023-09-12 11:31:00] simonstewart: We recently landed a PR that means we’re targeting `netstandard2.0` for the selenium libraries, so that’s what I’m going to focus on
+[2023-09-12 11:31:22] Daníel P. Purkhús: The internals of the nuget_repo take care of selecting the right deps and transitive deps depending on the target framework your first party targets are targeting
+[2023-09-12 11:31:52] Daníel P. Purkhús: And it will fail at analysis time if the packages are not compatible
+[2023-09-12 11:32:01] simonstewart: Oh! Then how should I be specifying my dependencies in the `deps` section?
+[2023-09-12 11:32:26] Daníel P. Purkhús: Just
+  | ```csharp_library(
+  | ...
+  |     deps = [
+  |         "@paket//system.text.json"
+  | )```
+[2023-09-12 11:33:40] simonstewart: And that’ll magically select the right version depending on what my target framework is?
+[2023-09-12 11:33:47] Daníel P. Purkhús: Yes
+[2023-09-12 11:34:05] Daníel P. Purkhús: The library and binary rules have incoming/outgoing transitions on the target framework
+[2023-09-12 11:34:47] simonstewart: This is how we’ve got things defined right now (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/paket.dependencies). I don’t think there’s anything in the default `paket` workspace paket.dependencies (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/paket.dependencies )
+[2023-09-12 11:36:13] simonstewart: But I can collapse that down we’re only targeting `netstandard2.0`, I think
+[2023-09-12 11:37:29] Daníel P. Purkhús: I would try and see if you can just use a single `paket.dependencies` for the whole repo so it could look something like this:
+  | ```group nuget
+  |     framework: net7.0,netstandard2.0
+  |     source https://api.nuget.org/v3/index.json
+  |     nuget BenderProxy 1.0.0
+  |     nuget CommandLineParser 2.8.0```
+  | And then you just reference the deps in your targets and set the target frameworks to what you want them to target
+[2023-09-12 11:37:53] Daníel P. Purkhús: So you don't really need to have a separate paket.dependencies for each target framework
+[2023-09-12 11:37:53] simonstewart: I’ll give it a go
+[2023-09-12 11:37:57] simonstewart: “How hard can it be?”
+[2023-09-12 11:38:16] simonstewart: We needed two before since we were targeting both `net5.0` and `net6.0`, but that changed very recently
+[2023-09-12 11:43:58] simonstewart: @Daníel P. Purkhús, I’m really appreciating all the help you’re giving. I’d be utterly lost without it
+[2023-09-12 11:44:01] simonstewart: Thank you
+[2023-09-12 11:44:23] Daníel P. Purkhús: Sure thing!
+[2023-09-12 12:03:56] simonstewart: I think we’re making progress.
+[2023-09-12 12:04:17] simonstewart: But I have a new error: `*ERROR:* /private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/external/nuget.microsoft.netcore.app.ref.v6.0.9/BUILD.bazel:4:14: configurable attribute "actual" in @nuget.microsoft.netcore.app.ref.v6.0.9//:libs doesn't match this configuration. Would a default condition help?`
+    [2023-09-12 12:04:38] simonstewart: Or, more completely:
+      | ```ERROR: /private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/external/nuget.microsoft.netcore.app.ref.v6.0.9/BUILD.bazel:4:14: configurable attribute "actual" in @nuget.microsoft.netcore.app.ref.v6.0.9//:libs doesn't match this configuration. Would a default condition help?
+      | 
+      | Conditions checked:
+      |  @rules_dotnet//dotnet:tfm_net6.0
+      | 
+      | To see a condition's definition, run: bazel query --output=build <condition label>.
+      | 
+      | This instance of @nuget.microsoft.netcore.app.ref.v6.0.9//:libs has configuration identifier a9010d5. To inspect its configuration, run: bazel config a9010d5.
+      | 
+      | For more help, see https://bazel.build/docs/configurable-attributes#faq-select-choose-condition.
+      | 
+      | ERROR: Analysis of target '//dotnet/src/webdriver:webdriver' failed; build aborted: ```
+[2023-09-12 12:05:30] simonstewart: I’ve left the default toolchain pointing at `net6.0`, since that’s what we had before
+[2023-09-12 12:06:16] simonstewart: Should I make the jump to `net7.0`?
+[2023-09-12 12:08:34] simonstewart: Looking at the value of `actual` in the defined rule, I see `actual = select({"@rules_dotnet//dotnet:tfm_net6.0": "@nuget.microsoft.netcore.app.ref.v6.0.9//:libs_net6.0_alias"}),`
+[2023-09-12 12:08:59] simonstewart: But the library is targeting `netstandard2.0`, which may be the problem
+[2023-09-12 12:21:57] simonstewart: Ah ha!
+[2023-09-12 12:22:03] simonstewart: I had a missing dep on `System.Drawing.Common`
+[2023-09-12 12:31:38] simonstewart: Hurrah! I can get the main webdriver library building on EngFlow using the latest `rules_dotnet` and the `HEAD` of `trunk`: https://gypsum.cluster.engflow.com/invocation/6a800a88-64a3-4364-8a55-7c18ea4f4eff#highlights
+  + :tada: diemol, Nikolay Borisenko, Oscar Devora, dude-x
+[2023-09-12 12:32:00] simonstewart: Breaking for lunch, but when I come back, it’s time to try and package this monster up using the rules we had before.
+[2023-09-12 13:30:28] simonstewart: Back once again
+[2023-09-12 13:31:09] simonstewart: qq: @Daníel P. Purkhús, when I compile a `csharp_library`, I need to declare `target_frameworks` like so: `target_frameworks = [ "net7.0", "netstandard2.0" ]`
+[2023-09-12 13:31:23] simonstewart: How can I be sure the output that’s generated is compatible with `netstandard2.0`?
+[2023-09-12 13:31:56] simonstewart: The generated DLL is in `bazel-bin/dotnet/src/webdriver/bazelout/net7.0/webdriver.dll`, which suggests it’s actually targeting `net7.0`….
+[2023-09-12 13:32:05] simonstewart: @Nikolay Borisenko may know the answer too.
+[2023-09-12 13:32:24] simonstewart: Presumably there’s a handy .Net tool that takes a DLL and tells you the versions of .Net it’s compatible with
+[2023-09-12 13:32:53] Daníel P. Purkhús: You don't need to target both net7.0 and netstandard unless you are doing different things for each target framework. E.g. compilation directive or different deps
+[2023-09-12 13:33:49] simonstewart: Without the `net7.0` I get this error:
+  | ```ERROR: /private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/external/nuget.microsoft.aspnetcore.app.ref.v6.0.9/BUILD.bazel:7:14: configurable attribute "actual" in @nuget.microsoft.aspnetcore.app.ref.v6.0.9//:refs doesn't match this configuration. Would a default condition help?
+  | 
+  | Conditions checked:
+  |  @rules_dotnet//dotnet:tfm_net6.0
+  | 
+  | To see a condition's definition, run: bazel query --output=build <condition label>.
+  | 
+  | This instance of @nuget.microsoft.aspnetcore.app.ref.v6.0.9//:refs has configuration identifier a9010d5. To inspect its configuration, run: bazel config a9010d5.
+  | 
+  | For more help, see https://bazel.build/docs/configurable-attributes#faq-select-choose-condition.
+  | 
+  | ERROR: Analysis of target '//dotnet/src/webdriver:webdriver' failed; build aborted: ```
+[2023-09-12 13:34:33] simonstewart: Which is a little odd, since my toolchain is defined as `dotnet_register_toolchains("dotnet", "7.0.400")`
+[2023-09-12 13:34:40] Daníel P. Purkhús: Ah yes, you have the wrong targeting pack
+[2023-09-12 13:34:53] simonstewart: I have literally no idea what that means :slightly_smiling_face:
+[2023-09-12 13:35:05] Daníel P. Purkhús: What do you have in `private_deps` ?
+[2023-09-12 13:35:49] simonstewart: Of which target?
+[2023-09-12 13:36:24] Daníel P. Purkhús: The target that is targeting `netstandard2.0`
+[2023-09-12 13:36:30] simonstewart: My build file is here: https://github.com/shs96c/selenium/blob/dotnet-bazel-rebase/dotnet/src/webdriver/BUILD.bazel#L4-L32 BUILD.bazel (https://github.com/shs96c/selenium/blob/dotnet-bazel-rebase/dotnet/src/webdriver/BUILD.bazel )
+[2023-09-12 13:36:36] simonstewart: I have no `private_deps`
+[2023-09-12 13:43:58] Daníel P. Purkhús: Ah ok, a couple of things here.
+  | The targeting packs are NuGet packages that contain reference assemblies(Think ijar) for the built in types in the frameworks.
+  | When using MSBuild they are fetched on the fly and the end user does not have to think about them.. We are not there yet in rules_dotnet so we need to add them manually as dependencies.
+  | These targeting packs HAVE to be of the same major version as the the target framework of the target you are building.
+  | 
+  | We don't want to add these packages into the `deps`  but rather into `private_deps` so that they are not transitively passed. In this case you have `Microsoft.AspNetCore.App.Ref` which is the targeting packs to use when building normal .Net applications/libraries  and ``Microsoft.NETCore.App.Ref`` contains reference assemblies for AspNetCore.
+  | 
+  | If you are targeting `netstandard2.0`  you need to use this targeting pack: https://www.nuget.org/packages/NETStandard.Library NETStandard.Library 2.0.3
+[2023-09-12 13:45:36] Daníel P. Purkhús: Since you are only targeting `net7.0` and `netstandard2.0`  you just need to add version 7.0.x of `Microsoft.NETCore.App.Ref` /`Microsoft.AspNetCore.App.Ref`  and 2.0.3 of `NETStandard.Library`  to your `paket.dependencies`
+[2023-09-12 13:45:49] simonstewart: I only want to target `netstandard2.0`
+[2023-09-12 13:46:01] Daníel P. Purkhús: Yeah, but you need `net7.0` for binaries
+[2023-09-12 13:46:08] Daníel P. Purkhús: Since netstandard2.0 is only for libraries
+[2023-09-12 13:46:40] simonstewart: So my libraries have `NETStandard.Library` as a private dep, and binaries the `NETCore.App (http://NETCore.App)` equivalents?
+[2023-09-12 13:46:41] Daníel P. Purkhús: But `net7.0`  can depend on `netstandard2.0`  targets
+[2023-09-12 13:46:49] Daníel P. Purkhús: Yes
+[2023-09-12 13:47:28] simonstewart: It becomes clearer
+    [2023-09-12 13:55:54] titusfortner: but does it? :joy:
+    [2023-09-12 13:56:49] simonstewart: Fractionally so
+    [2023-09-12 13:57:30] titusfortner: I really like C# syntax, the .NET ecosystem is soo confusing :smile:
+[2023-09-12 13:47:31] Daníel P. Purkhús: rules_dotnet is unfortunately very lacking in docs. I just don't have the time to write some proper docs
+[2023-09-12 13:48:08] Daníel P. Purkhús: We do have some examples though that use both `netstandard2.0` and other target frameworks
+[2023-09-12 13:48:12] jimevans: You'll also need netX.0 for test libraries using NUnit also.
+[2023-09-12 13:49:28] simonstewart: I guess it helps to know how .Net works as well :slightly_smiling_face:
+[2023-09-12 13:51:09] simonstewart: I’ve updated the build file, and now I get errors like `error CS0518: Predefined type 'System.Object' is not defined or imported`
+[2023-09-12 13:51:37] jimevans: @Daníel P. Purkhús The .NET bindings libraries have to support a whole ton of different frameworks, so targeting `netstandard2.0` makes sense for those.
+[2023-09-12 13:57:47] simonstewart: OK. I think I need to find the DLL that provides `System.Object` in a way that doesn’t require a transition away from `netstandard2.0`
+[2023-09-12 13:57:52] simonstewart: “How hard can it be?”
+[2023-09-12 14:02:50] simonstewart: Got to go into a meeting, but once I’m out, I’ll have to figure this out
+[2023-09-12 14:03:48] Daníel P. Purkhús: System.Object should be part of the targeting pack
+[2023-09-12 14:05:53] simonstewart: So it should be in the `private_deps`?
+[2023-09-12 14:06:10] Daníel P. Purkhús: Try removing `System.Runtime`
+[2023-09-12 14:06:26] Daníel P. Purkhús: It should also be part of the targeting packs.
+[2023-09-12 14:06:50] simonstewart: That worked!
+[2023-09-12 14:07:01] Daníel P. Purkhús: Most of the system.* should be in the targeting packs, there are extension though like the System.Drawing one
+[2023-09-12 14:09:54] simonstewart: OK. The library is compiling now, which is good
+[2023-09-12 14:10:23] simonstewart: Now when I’m packing, I’m getting the error `/private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/sandbox/darwin-sandbox/6302/execroot/selenium/pack-working-dir/Selenium.WebDriver.csproj : warning NU1603: Microsoft.IdentityModel.Tokens 6.32.3 depends on Microsoft.CSharp (>= 4.5.0) but Microsoft.CSharp 4.5.0 was not found. An approximate best match of Microsoft.CSharp 4.7.0 was resolved.`
+[2023-09-12 14:19:16] Krishnan: Can any of our NodeJs experts please help take a look at this post on the selenium-users google groups and help respond https://groups.google.com/g/selenium-users/c/M5ifVFLIy1M/m/xENHAyP3BQAJ
+[2023-09-12 14:29:33] Nikolay Borisenko: > Microsoft.IdentityModel.Tokens 6.32.3
+  | the version should be 6.19.0
+[2023-09-12 14:30:51] Nikolay Borisenko: looks like it tries to use the latest available, the same for Microsoft.CSharp - it should be 4.5.0
+[2023-09-12 15:16:24] simonstewart: @Nikolay Borisenko and @Daníel P. Purkhús I just managed to build the nupkg on EngFlow: https://gypsum.cluster.engflow.com/invocation/de12b05b-3d1b-4854-a10d-a4497f460f8c#highlights
+[2023-09-12 15:18:39] simonstewart: @Nikolay Borisenko, if you want to check that the package is right, clone `dotnet-bazel-rebase` fork of my selenium repo on GH (https://github.com/shs96c/selenium/tree/dotnet-bazel-rebase) and run `bazel build //dotnet/src/webdriver:pack`
+[2023-09-12 15:20:17] simonstewart: Next step: @jimevans and I managed to set things up so that the .net tests used pinned browsers. I’ll cherry-pick those changes into my branch as well
+[2023-09-12 15:20:50] simonstewart: If I can get `bazel test --config=remote //dotnet/...` to run some browser tests then today will have been awesome
+[2023-09-12 15:33:01] Nikolay Borisenko: I downloaded the package from EngFlow, and it's even better than before (as a bonus you are with Daniel are making .net developers happy when included generated documentation).
+[2023-09-12 15:33:46] simonstewart: It works?!
+[2023-09-12 15:33:56] simonstewart: That’s waaaaay better than I expected :slightly_smiling_face:
+[2023-09-12 15:34:01] Nikolay Borisenko: Only one issue: build steps are missing Assembly Attributes like it was before: [file: file]
+[2023-09-12 15:34:50] simonstewart: I guess those are pulled from the `WebDriver.csproj` file somehow
+[2023-09-12 15:35:19] simonstewart: How do I inspect those assembly attributes on macOS?
+[2023-09-12 15:36:11] Nikolay Borisenko: you can use https://nuget.info/ and upload your nupkg file
+[2023-09-12 15:36:21] simonstewart: Thank you
+[2023-09-12 15:36:41] Nikolay Borisenko: and then in the files tree select `/lib/netstandard/dll`
+[2023-09-12 15:55:39] Nikolay Borisenko: or this is a root cause: https://github.com/shs96c/selenium/blob/94e83405b76ff2f6cbf6e934f7154b27fc3ba1f5/dotnet/defs.bzl#L26C2-L26C52
+[2023-09-12 15:56:33] simonstewart: What’s a `generated_assembly_info`?
+[2023-09-12 15:57:35] Nikolay Borisenko: I think this one creates new `AssemblyInfo.cs` compilation unit, where all these attributes are defined for the assembly
+[2023-09-12 15:57:58] simonstewart: Ahhhh….
+[2023-09-12 15:58:09] simonstewart: Once I’ve got tests working, I’ll take a look at that again
+[2023-09-12 15:58:12] Nikolay Borisenko: normally in .net default world when we use `dotnet build` command, this file is generated automatically based on `csproj`  file
+[2023-09-12 15:58:22] simonstewart: I was kind of expecting that to happen
+[2023-09-12 15:58:36] simonstewart: We’re using the `.csproj` file for the nupkg definition now
+[2023-09-12 16:00:17] Nikolay Borisenko: ok, then `nuget_pack` doesn't take metadata from csproj. I am looking at private `_nuget_pack` ...
+[2023-09-12 16:01:53] simonstewart: @Nikolay Borisenko, I’ve just pushed my WIP to the branch. There are two things I could do with a hand on:
+  | 1. This metadata issue. If it’s a matter of passing some flags to tell `dotnet build` to pull the metadata feel free to add them
+  | 2. `bazel test //dotnet/test/common:TextPagesTest-chrome` doesn’t compile
+[2023-09-12 16:02:29] simonstewart: That second issue is likely me not pulling in a patch from the previous branch properly
+[2023-09-12 16:02:46] simonstewart: If you have any time and can spare the effort, I’d love some help fixing those
+[2023-09-12 16:03:00] simonstewart: (The second is the more important thing for me right now)
+  + :+1: Nikolay Borisenko

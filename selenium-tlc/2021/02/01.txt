@@ -1,0 +1,107 @@
+[2021-02-01 08:38:51] -> diemol replied in thread started 2021-01-28 16:49:44 (see 2021/01/28.txt)
+[2021-02-01 08:39:10] -> diemol replied in thread started 2021-01-28 16:49:44 (see 2021/01/28.txt)
+[2021-02-01 09:37:50] barancev: @AutomatedTester thank you, the Firefox fix works great, I can establish CDP connection to Firefox now
+[2021-02-01 09:38:28] barancev: the next question: is there a "status page", a list of implemented domains/commands?
+[2021-02-01 09:38:28] simonstewart: That's cool
+[2021-02-01 09:40:29] barancev: it’s throwing `ERROR	UnknownMethodError: Log.clear`, so I suppose this domain is not implemented yet, right?
+[2021-02-01 09:43:12] AutomatedTester: not all the domains are there
+[2021-02-01 09:43:27] AutomatedTester: only the console log and JS error tests will work
+[2021-02-01 09:44:43] barancev: and what about `Log.clear`?
+[2021-02-01 09:45:15] AutomatedTester: I haven't done that in python so haven't checked
+[2021-02-01 09:45:45] barancev: that's why I asked about a status page
+[2021-02-01 09:48:33] AutomatedTester: I've asked whimboo
+[2021-02-01 09:49:56] AutomatedTester: looking in the source it's not there
+[2021-02-01 09:50:15] AutomatedTester: where is our test for using that API?
+[2021-02-01 09:51:46] barancev: in the Java binding we call `Log.clear` right after opening a session
+[2021-02-01 09:51:51] barancev: a devtools session
+[2021-02-01 09:52:35] barancev: sorry, tests suite for devtools in Java is very minimalistic, it's on my TODO
+[2021-02-01 10:07:10] AutomatedTester: @barancev https://paste.mozilla.org/evwopr2A
+[2021-02-01 10:07:29] barancev: great! thank you
+[2021-02-01 10:55:23] barancev: @simonstewart btw, why do we call `Log.clean` when we create a devtools connection?
+[2021-02-01 10:55:34] barancev: *clear
+[2021-02-01 10:56:04] simonstewart: a) Because otherwise we may get a ton of unactionable messages
+[2021-02-01 10:56:18] simonstewart: b) Because that's what Puppeteer did when I was reading the code
+[2021-02-01 10:58:11] barancev: we init a devtools connection in a driver constructor. so we hardly get too many old log messages
+[2021-02-01 10:58:43] simonstewart: We init the supplier, but we wait until the connection is called before actually using it
+[2021-02-01 10:59:08] barancev: on the other hand, these old messages can be important for init phase diagnostics
+[2021-02-01 10:59:21] barancev: ah, a supplier, OK, I see
+[2021-02-01 10:59:29] simonstewart: You could just say "let's get Firefox working", you know :slightly_smiling_face:
+[2021-02-01 11:01:53] barancev: I believe they'll implement this command soon. I just want to match devtools with our old logs implementation
+[2021-02-01 11:02:00] AutomatedTester: speaking to whimboo it doesn't do anything so we could conditional it on chrome for now
+[2021-02-01 11:02:14] AutomatedTester: I mean firefox doesnt keep an internal state of logs
+[2021-02-01 11:02:20] simonstewart: @AutomatedTester the DevTools stuff in java has no idea which browser it's connecting to
+[2021-02-01 11:02:20] barancev: there were no "implicit log cleanup" feature in the old implementation
+[2021-02-01 11:03:11] barancev: we can simply ignore unsuccessfull attempt to clear logs
+[2021-02-01 11:03:16] AutomatedTester: sure
+[2021-02-01 11:03:20] simonstewart: OK
+[2021-02-01 11:03:37] barancev: but I'd like to understand the reason to call Log.clear, is it for good or for bad
+[2021-02-01 11:04:26] AutomatedTester: iirc, and as @simonstewart aluded, it's because Chrome has a cache of the logs and then on session create it regenerates the events
+[2021-02-01 11:55:06] simonstewart: Today's mantra: "I care about backwards compat"
+[2021-02-01 12:02:16] AutomatedTester: Whimboo said that he wasn't aware of `Log.clear` ever being used which is why it's not been done yet
+[2021-02-01 12:02:23] AutomatedTester: *shrug*
+[2021-02-01 12:25:58] simonstewart: Right then. I have element finding the way I want it to
+[2021-02-01 12:26:32] simonstewart: It's deeply unpleasant right now, so I'm working on making it nice
+[2021-02-01 12:26:43] simonstewart: After that, I'll make it fail with stack overflows for non-remote cases
+[2021-02-01 12:27:06] simonstewart: And then it's landing
+[2021-02-01 12:27:20] simonstewart: Once that's in the tree, what's holding us up for the beta?
+[2021-02-01 12:31:10] diemol: We need to look into the errors reported for the Grid, one about concurrency and the other one about the `ERROR [HashedWheelTimer.reportTooManyInstances]` message
+    [2021-02-01 12:35:06] Puja Jagani: `ERROR [HashedWheelTimer.reportTooManyInstances]`  - Regarding this one, as I mentioned earlier I suspect creating new instances of the AsyncHttpClient is leading to this. But we might need to discuss and identify how to solve it. Since we went from global instance to a creating ones.
+    [2021-02-01 12:37:12] Puja Jagani: Regarding the concurrency one, did you mean this one https://github.com/SeleniumHQ/selenium/issues/9072? #9072 Queued sessions inconsistent behaviour Grid V4 vs Grid V3
+    [2021-02-01 12:38:38] diemol: No, I think it is a different one… I have not looked at that one
+    [2021-02-01 12:38:42] diemol: This is the one I mean https://github.com/SeleniumHQ/selenium/issues/8942 #8942 ConcurrentModificationException in GridModel when starting 4 tests concurrently
+    [2021-02-01 12:41:23] Puja Jagani: Ahh okay, this one. I can have a look, but I did not look into it yet.
+    [2021-02-01 12:46:07] diemol: thank you!
+      + :slightly_smiling_face: Puja Jagani
+[2021-02-01 12:31:58] diemol: I think @Puja Jagani is looking into one (or both?) of them, and I can help from tomorrow since I’ve done most of the new UI, still a few things to complete (which I will iterate over the week)
+[2021-02-01 12:32:37] diemol: Here is a small preview of the UI [file: file]
+  + :raised_hands: Puja Jagani
+[2021-02-01 12:34:25] simonstewart: That looks great
+  + :slightly_smiling_face: diemol
+[2021-02-01 12:34:36] simonstewart: I guess each component is on its own timer for updating?
+[2021-02-01 12:34:43] diemol: exactly
+[2021-02-01 12:35:05] simonstewart: Loved seeing the queue :slightly_smiling_face:
+  + :heavy_plus_sign: Puja Jagani
+[2021-02-01 12:35:22] diemol: not sure how to handle that, it is evident when you only have one node, but it should not matter when you have more than one node
+[2021-02-01 12:40:54] simonstewart: How to handle the different timeouts?
+[2021-02-01 12:41:15] simonstewart: Just a single graphql query for the entire screen, and update based on that?
+[2021-02-01 12:42:56] diemol: wouldn’t I be loading information that is not needed for the current screen?
+[2021-02-01 12:43:23] simonstewart: Each screen can have its own query
+[2021-02-01 12:43:50] diemol: that is how it works now, each screen with its own query
+[2021-02-01 12:44:09] diemol: in any case, I need to have a look at that later during the week because some components are being updated when they shouldn’t
+[2021-02-01 12:44:12] simonstewart: :slightly_smiling_face:
+[2021-02-01 12:44:30] simonstewart: It's looking good, BTW.
+[2021-02-01 12:44:41] simonstewart: We could push to beta with this an interate
+  + :+1: diemol
+[2021-02-01 12:56:54] AutomatedTester: will older versions of Selenium jar (like Se2) work with the latest Java versions? I am assuming so but just checking
+[2021-02-01 12:57:09] simonstewart: It depends
+[2021-02-01 12:57:23] simonstewart: Remotely, everything should be okay
+[2021-02-01 12:57:38] simonstewart: Since we've not gutted the JWP stuff from the java bindings
+[2021-02-01 12:57:59] AutomatedTester: I mean purely running the server  :slightly_smiling_face:
+[2021-02-01 12:58:08] simonstewart: Oh!
+[2021-02-01 12:58:11] simonstewart: Yeah. It'll be fine
+[2021-02-01 12:58:16] AutomatedTester: thought so
+[2021-02-01 12:59:20] simonstewart: I'm currently wrestling with the fact the remote end can send an `invalid argument` for several reasons, and I want to pay attention to only one of those reasons
+[2021-02-01 13:18:22] AutomatedTester: [file: file]
+[2021-02-01 13:18:39] AutomatedTester: I quite like the new dark mode little css elements in the top right
+[2021-02-01 13:41:16] diemol: Yeah, I’ve been using it for a while. Looks nice!
+[2021-02-01 13:53:11] AutomatedTester: I've upgraded the python bazel rules
+[2021-02-01 13:53:23] AutomatedTester: no more patches applied on the fly!!!
+[2021-02-01 14:16:22] simonstewart: Woohoo!
+[2021-02-01 14:54:49] simonstewart: My friend today is `git reset --hard HEAD`
+[2021-02-01 15:04:51] barancev: @simonstewart is this issue still actual? https://github.com/SeleniumHQ/selenium/issues/7401 #7401 Expose Event Bus to local ends
+[2021-02-01 15:05:22] simonstewart: We can close that
+[2021-02-01 15:27:34] diemol: What could be our formal reply to something like this?
+  | https://github.com/SeleniumHQ/selenium/issues/9080 #9080 Add support for "get/set session context"
+[2021-02-01 15:29:29] simonstewart: Are those Appium-specific commands?
+[2021-02-01 15:29:53] diemol: I directed them to Appium
+[2021-02-01 15:30:40] diemol: but they are still suggesting the commands in JS
+  | so we could reply as “they are not W3C endpoints…” but I was wondering if there is any more reasoning for that
+[2021-02-01 16:20:08] simonstewart: is there an offical Appium JS binding?
+    [2021-02-01 19:38:48] anonymous_hans: https://github.com/admc/wd and WebdriverIO afaik admc/wd
+[2021-02-01 16:55:36] simonstewart: Brace, brace, brace!
+[2021-02-01 16:55:48] simonstewart: I just pushed a reworking of `By` for the Java bindings
+[2021-02-01 17:36:15] simonstewart: Hmm... I note that the large tests have `selenium.skiptest` have things set to true for some reason
+[2021-02-01 17:36:20] simonstewart: *sigh*
+[2021-02-01 18:15:52] simonstewart: Something, something, `$PATH`, something, something
+[2021-02-01 18:16:00] * simonstewart grumbles quietly in a corner
+[2021-02-01 23:18:45] simonstewart: I just pushed some code that makes the relative locators play nicely with the fallbacks for By commands. Just need to add a `CustomLocator` and I’ll be very happy.

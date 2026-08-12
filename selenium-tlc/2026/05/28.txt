@@ -1,0 +1,69 @@
+[2026-05-28 08:49:50] AutomatedTester: Why would bundler work locally but fail in Engflow? https://gypsum.cluster.engflow.com/invocation/bc89e4d6-9ff6-498e-b66a-e0c72d565289
+[2026-05-28 08:50:31] AutomatedTester: @simonstewart thoughts before I go ask the engflow people?
+[2026-05-28 09:33:12] simonstewart: Use jruby.
+[2026-05-28 09:33:26] simonstewart: The `Exec format error` is the giveaway.
+[2026-05-28 09:34:14] simonstewart: The Ruby rules prepare the ruby version in a repo rule, which runs locally on your machine. The actual actions happen on the engflow workers, which are running linux.
+[2026-05-28 09:34:28] AutomatedTester: why is that different to local builds? are we not sufficiently hermetic in ruby?
+[2026-05-28 09:34:37] simonstewart: Though @p0deje landed some changes to allow `rules_ruby` to use hermetic ruby versions, so maybe that helps?
+[2026-05-28 09:34:56] simonstewart: The local build happens on your machine, so the architecture and platform match
+[2026-05-28 09:35:20] simonstewart: The remote build happens partly on your machine (macOS, aarch64) and on the RBE (linux, x86)
+[2026-05-28 09:35:36] simonstewart: (With repo rules running locally and everything else running remotely)
+[2026-05-28 14:06:22] p0deje: Even though `rules_ruby` now download precompiled Ruby versions, I still need to implement proper cross-platform toolchains. Until then, JRuby is the only one that works on EngFlow
+[2026-05-28 14:37:24] simonstewart: @p0deje any way we can use a `select` and an `alias` to set the ruby version?
+    [2026-06-01 16:08:46] p0deje: Of course `select` didn’t work - RBE is using old Ubuntus
+      | ```bazel test --override_module=rules_ruby=/Users/p0deje/Development/rules_ruby --config=rbe //rb/spec/unit/...
+      | 
+      | external/rules_ruby++ruby+ruby_linux_x86_64/dist/bin/ruby: /lib/x86_64-linux-gnu/libm.so.6: version `GLIBC_2.35' not found (required by external/rules_ruby++ruby+ruby_linux_x86_64/dist/bin/ruby)```
+    [2026-06-01 16:08:55] p0deje: Down another rabbit hole
+    [2026-06-01 16:21:49] simonstewart: We can update the worker image. That's easy
+    [2026-06-01 16:23:44] simonstewart: The image we use is listed here: https://github.com/SeleniumHQ/selenium/blob/trunk/common/remote-build/BUILD.bazel#L44
+    [2026-06-01 16:24:01] simonstewart: Lemme see if I can find the dockerfile I used to create it. Thought is was in `deploys` but maybe not
+    [2026-06-01 16:25:36] simonstewart: Ah! Yes! Here is is: https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/remote-image/Dockerfile
+    [2026-06-01 16:26:23] simonstewart: We can just bump the base image we use,  and we'll be fine. It's just that we've never needed to do it before
+    [2026-06-01 16:26:38] simonstewart: @p0deje shout if you need a hand
+    [2026-06-01 16:29:54] p0deje: @simonstewart let me give it a shot
+    [2026-06-01 16:30:44] p0deje: 1. bump base image
+      | 2. build locally
+      | 3. push as a new tag to our github registry
+      | 4. switch somewhere?
+    [2026-06-01 16:52:44] simonstewart: Step 4 is "update the shasum in this build file (https://github.com/SeleniumHQ/selenium/blob/trunk/common/remote-build/BUILD.bazel#L44)"
+    [2026-06-01 16:53:08] simonstewart: Step 5 is "Attempt to build from your laptop using `--config=rbe` before pushing"
+    [2026-06-01 16:54:14] simonstewart: But you've got it!
+    [2026-06-01 17:21:15] p0deje: do you remember what’s ghcr docker we use?
+    [2026-06-01 17:22:45] p0deje: I don’t see anything in https://github.com/orgs/SeleniumHQ/packages, how do we tell EngFlow which image to use?
+    [2026-06-01 17:23:05] simonstewart: That's in the build file I keep linking to :slightly_smiling_face:
+    [2026-06-01 17:23:20] simonstewart: `//common/remote-build:BUILD` is the file to look at
+    [2026-06-01 17:23:33] p0deje: ah, so I need to push to https://hub.docker.com/r/selenium/selenium-remote-build?
+    [2026-06-01 17:23:48] simonstewart: Yeah.
+    [2026-06-01 17:24:16] simonstewart: But once that's done, you should be able to update the URL in that build file, and then run a local build with `bazel build --config=rbe grid`
+    [2026-06-01 17:24:30] simonstewart: If that local build works, then prep a PR and merge.
+    [2026-06-01 17:24:46] p0deje: I don’t think I have access, but let me try
+    [2026-06-01 17:24:49] simonstewart: If it doesn't, you'll need to enjoy the worst possible debug loop
+    [2026-06-01 17:25:07] p0deje: can you add me to https://hub.docker.com/r/selenium? selenium
+    [2026-06-01 17:29:23] simonstewart: Ha! I don't think I have access to the official one. Just my own repo
+    [2026-06-01 17:30:13] p0deje: @diemol can you help us here? add `p0deje`  to https://hub.docker.com/r/selenium selenium
+    [2026-06-01 17:31:15] simonstewart: @p0deje When you're iterating and experimenting you can use any public docker repo. When we nail it down, then the official one for when things are actually working.
+    [2026-06-01 17:32:13] p0deje: good point, I can push to my own repo
+    [2026-06-01 17:33:11] diemol: All credentials are in Bitwarden
+    [2026-06-01 17:33:16] simonstewart: Glad you understood what I wrote. I'm multitasking in a meeting, and realise my last sentence was complete nonsense
+    [2026-06-01 17:33:29] diemol: TLC members should have access
+    [2026-06-01 18:53:53] p0deje: It works! https://gypsum.cluster.engflow.com/invocations/default/c643e536-5bc3-461a-a48a-b12b29548d1e
+    [2026-06-01 19:05:16] p0deje: Chrome tests work too - https://gypsum.cluster.engflow.com/invocations/default/619fc1b1-9849-4500-9350-46a81cbce883
+    [2026-06-01 19:05:40] p0deje: I’ll need some time to get this merged in `rules_ruby` , then prepare PR in Selenium
+    [2026-06-01 20:27:35] simonstewart: Excellent news :slightly_smiling_face:
+    [2026-06-03 20:56:20] p0deje: Just landed in rules_ruby, will prepare PR for Selenium once available in BCR
+      + :tada: simonstewart
+    [2026-06-04 00:09:05] p0deje: @simonstewart I have a draft PR where most RBE tests pass, mind taking a look and see if I’m doing something utterly wrong? https://github.com/SeleniumHQ/selenium/pull/17622
+      + :eyes: simonstewart
+    [2026-06-04 09:04:18] simonstewart: How did you regenerate the cc_toolchain stuff? I guess by copying them from the docker image after running a build in the container?
+    [2026-06-04 09:05:11] * simonstewart continues reading PR
+    [2026-06-04 09:05:15] simonstewart: Ah! With a script :slightly_smiling_face:
+    [2026-06-04 09:07:38] simonstewart: Two questions:
+      | 
+      | 1. The docker image is currently hosted in your namespace and not Selenium's. I guess you'll change that before landing?
+      | 2. Does this _also_ enable the remote MRI Ruby runtimes? I can't see that happens, but maybe it's some magic in `rules_ruby` itself?
+    [2026-06-04 14:10:24] p0deje: 1. Yep, just for testing now
+      | 2. Enabled because `portable_ruby = True` is already turned on. I just need to remove a switch to `jruby` from `ci-rbe.yml`
+    [2026-06-05 08:05:44] simonstewart: Niiice :slightly_smiling_face:
+[2026-05-28 14:43:14] * p0deje rolls the sleeves up
+[2026-05-28 14:54:28] simonstewart: You're a good man. Thank you

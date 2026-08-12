@@ -1,0 +1,195 @@
+[2021-06-02 08:14:36] diemol: I am going to be adding some filters to GitHub actions so they run only when relevant code has changed, this will help to figure out when something stops working by checking the executed jobs
+  + :+1: Puja Jagani
+[2021-06-02 08:16:40] simonstewart: @diemol you might want to take a peek at https://github.com/Tinder/bazel-diff Tinder/bazel-diff
+[2021-06-02 08:17:11] diemol: Oh, I was having a look at https://github.com/dorny/paths-filter dorny/paths-filter
+[2021-06-02 08:21:05] diemol: I think they might be doing different things, I want to have something like: “if I commit in the python code base, I do not need to run the java workflow”
+[2021-06-02 08:21:12] simonstewart: They are doing different things
+[2021-06-02 08:21:46] simonstewart: Bazel-diff will look at the build graph and go "if you've modified this file, which targets need to be rebuilt"
+[2021-06-02 08:22:01] simonstewart: Just looking at paths is error-proone
+[2021-06-02 08:22:03] simonstewart: prone
+[2021-06-02 08:29:17] diemol: maybe
+  | hm, a few more examples on that `bazel-diff` repo would be helpful
+[2021-06-02 08:32:44] diemol: ok, I think I need more time to understand how to use bazel-diff, as I am not (still) fluent in bazel
+[2021-06-02 08:32:58] diemol: I will go back and see what is wrong with the Grid
+    [2021-06-02 08:47:07] diemol: Hm, so running the `StressTest` with Firefox shows often
+      | ```Response code 500. Message: Session is already started```
+    [2021-06-02 08:47:27] diemol: As if we wanted to start a session (again) in the same Slot
+    [2021-06-02 08:47:56] diemol: (Only seeing this in the Distributed and Hub/Node mode)
+    [2021-06-02 08:50:01] simonstewart: This is why we have the stress test....
+    [2021-06-02 08:51:09] diemol: I remember you mentioned seeing some strange behaviour a while ago, @simonstewart
+      | was it something similar?
+    [2021-06-02 08:51:57] diemol: I am not seeing this more often
+      | ```WARNING: Grid model and reality have diverged. Slot is not reserved. SlotId{nodeId=e8c1b170-e820-408d-a156-e4c95ae93fb2, id=40d13d66-a2a5-4578-949c-a7da64fe2eb1}```
+    [2021-06-02 08:55:39] diemol: I am now*
+    [2021-06-02 08:58:59] simonstewart: We should check that once the session is created, we actually clear the reserved slot, even if the session is in something different.
+    [2021-06-02 09:00:48] diemol: From the logs, it seems as we were trying to create a session on a slot that already has a session
+    [2021-06-02 09:01:18] simonstewart: That'll likely be because the slot selected by the node is not the one the distributor suggested
+    [2021-06-02 09:01:25] simonstewart: (I think)
+    [2021-06-02 09:01:26] simonstewart: (maybe)
+    [2021-06-02 09:01:49] diemol: and maybe this is causing the existing session to be killed
+      | ```WARNING: {"traceId": "701d8b8e111fd238a9a90be600e1ce05","eventTime": 1622624134471784880,"eventName": "HTTP request execution complete","attributes": {"http.flavor": 1,"http.handler_class": "org.openqa.selenium.grid.sessionqueue.remote.RemoteNewSessionQueue","http.host": "192.168.1.31:2103","http.method": "POST","http.request_content_length": "381","http.scheme": "HTTP","http.status_code": 500,"http.target": "\u002fsession","http.user_agent": "selenium\u002f4.0.0-beta-4 (java mac)"}}```
+    [2021-06-02 09:02:45] simonstewart: Why would that cause the session to be killed?
+    [2021-06-02 09:03:10] diemol: first session starts -> somehow we try to create a session in the same slot -> geckodriver says “session is already created” and returns 500 -> attempt of creating a session in the same slot fails (obviously) and the it falls into stopping the driver
+    [2021-06-02 09:03:33] diemol: it is an assumption, for now
+      | I need to walk through the code
+    [2021-06-02 09:19:58] diemol: the log above was the wrong one, what I wanted to paste is this:
+      | ```WARNING: {"traceId": "701d8b8e111fd238a9a90be600e1ce05","eventTime": 1622624132343834862,"eventName": "exception","attributes": {"driver.url": "http:\u002f\u002flocalhost:10097","exception.message": "Error while creating session with the driver service. Stopping driver service: Could not start a new session. Response code 500. Message: Session is already started\nBuild info: version: '4.0.0-beta-4', revision: 'Unknown'\nSystem info: host: 'SL-1256', ip: '192.168.1.31', os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '10.16', java.version: '11.0.2'\nDriver info: driver.version: unknown","exception.stacktrace": "org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Session is already started\nBuild info: version: '4.0.0-beta-4', revision: 'Unknown'\nSystem info: host: 'SL-1256', ip: '192.168.1.31', os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '10.16', java.version: '11.0.2'\nDriver info: driver.version: unknown\n\tat ```
+    [2021-06-02 09:20:41] diemol: How are session requests added to the `NewSessionQueue sessionQueue` in the `LocalDistributor`?
+      | Do you know, @simonstewart?
+    [2021-06-02 09:20:56] simonstewart: How?
+    [2021-06-02 09:21:24] diemol: Yes
+      | I see the listener
+      | ```bus.addListener(NewSessionRequestEvent.listener(ignored -> newSessionRunnable.run()));```
+    [2021-06-02 09:21:42] simonstewart: The request gets added to the queue here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/sessionqueue/NewSessionQueue.java#L61-L69)
+    [2021-06-02 09:22:19] simonstewart: And there's some fancy footwork in addToQueue (https://github.com/SeleniumHQ/selenium/blob/d62a16497b8efec316fbc2ce1dda762ed426fcab/java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L179) to send out events LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/d62a16497b8efec316fbc2ce1dda762ed426fcab/java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java )
+    [2021-06-02 09:22:38] simonstewart: Notably, here (https://github.com/SeleniumHQ/selenium/blob/d62a16497b8efec316fbc2ce1dda762ed426fcab/java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L243) LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/d62a16497b8efec316fbc2ce1dda762ed426fcab/java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java )
+    [2021-06-02 09:22:49] diemol: right, but how does that work then the `SessionQueue` is running on its own?
+    [2021-06-02 09:23:15] simonstewart: Eh?
+    [2021-06-02 09:23:33] simonstewart: The distributor sees the event, and polls the queue. Here (https://github.com/SeleniumHQ/selenium/blob/d62a16497b8efec316fbc2ce1dda762ed426fcab/java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L170) LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/d62a16497b8efec316fbc2ce1dda762ed426fcab/java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java )
+    [2021-06-02 09:23:58] diemol: ah, now I see it
+    [2021-06-02 09:24:09] diemol: `int initialSize = sessionQueue.getQueueContents().size();`
+    [2021-06-02 09:24:21] diemol: it is doing an http call when it is fully distributed
+    [2021-06-02 09:24:25] simonstewart: Yes
+    [2021-06-02 09:24:49] simonstewart: We can add a method to the queue to make it possible to get that size directly
+    [2021-06-02 09:24:50] diemol: I got confused because the previous version had the Distributor keeping a copy of that queue
+    [2021-06-02 09:24:57] simonstewart: Ugh
+    [2021-06-02 09:25:05] diemol: (I think)
+    [2021-06-02 09:25:10] simonstewart: It did
+    [2021-06-02 09:25:12] diemol: but now I am able to follow, thank you
+    [2021-06-02 09:25:27] simonstewart: So it was possible for the queue and distributor to get wildly out of sync with each other
+    [2021-06-02 09:25:41] simonstewart: Now the queue is the place that knows about the queue of new session requests
+      + :100: Puja Jagani
+    [2021-06-02 09:26:50] diemol: that is good
+    [2021-06-02 09:27:01] simonstewart: Indeed.
+    [2021-06-02 10:48:00] diemol: so my assumption does not make sense because the actual Slot used to run the test in the Node is not necessarily the same one that was reserved in the Grid Model
+    [2021-06-02 10:48:13] diemol: then, something else is going on
+    [2021-06-02 10:49:29] diemol: but it is interesting how things work in the Standalone mode, but they do not in the other modes
+    [2021-06-02 11:31:17] simonstewart: Right. The distributor marks a slot as being reserved, but then the node is able to select something entirely different. At that point, we should clear the reserved flag from the slot, and instead update the model with what's actually being used.
+    [2021-06-02 11:31:40] simonstewart: I'd always assume that a difference between standalone and distributed modes is a race condition
+    [2021-06-02 11:31:45] simonstewart: Does it work in hub/node mode?
+    [2021-06-02 11:32:32] diemol: No, it does not
+    [2021-06-02 11:35:59] simonstewart: OK. So it's likely something to do with how the node reports the session slot to the distributor
+    [2021-06-02 11:41:01] diemol: so the issue shows a bit less with Chrome because a single instance of ChromeDriver can create more than one session (TIL)
+      | but it still happens
+    [2021-06-02 11:42:04] simonstewart: More evidence of a race condition
+    [2021-06-02 11:42:37] diemol: right, I just found interesting that you can use ChromeDriver like that
+    [2021-06-02 11:42:51] simonstewart: Oh! Yeah.
+    [2021-06-02 12:04:30] diemol: I did not understand this one:
+      | > OK. So it’s likely something to do with how the node reports the session slot to the distributor
+      | Why do you think that?
+    [2021-06-02 12:06:21] simonstewart: Same reasoning as above: the distributor has picked a slot, the node has picked another one, and now we need to reconcile the model with reality
+    [2021-06-02 12:10:45] diemol: The Node is reporting its status through the heart beat event, sending one every 60 seconds. So I am not sure if the issue could be that Distributor and Node have picked a different slot. But I need to keep checking
+    [2021-06-02 12:12:00] diemol: one thing that I will check now, just putting my thoughts here, is that it seems the Distributor is creating more sessions in parallel than before… it could be that the Node needs some adjustments to hold that load
+    [2021-06-02 12:17:02] simonstewart: The heartbeat is also interesting.
+    [2021-06-02 12:17:15] simonstewart: Since the node doesn't know that a slot is reserved in the distributor
+    [2021-06-02 12:17:28] simonstewart: So the distributor will have a slot marked reserved which the node thinks is free
+    [2021-06-02 12:17:41] simonstewart: MOAR LOGIKS 2 TEZT
+    [2021-06-02 12:18:56] diemol: but I think that is “ok” right now, what I think is really bad is having the Node reusing a slot that has a session already (that is my new assumption of what the problem is)
+    [2021-06-02 12:33:18] simonstewart: That is really bad.
+    [2021-06-02 12:35:14] diemol: a quick check shows that my assumption was wrong :slightly_smiling_face:
+    [2021-06-02 12:35:33] simonstewart: Well, that's a relief :slightly_smiling_face:
+    [2021-06-02 12:54:20] diemol: totally
+    [2021-06-02 12:55:09] diemol: however, I am seeing different threads in `DriverServiceSessionFactory` using the same GeckoDriver URL
+      | ```Jun 02, 2021 12:44:19 PM org.openqa.selenium.grid.node.config.DriverServiceSessionFactory apply
+      | INFO: pool-3-thread-8, driver URL http://localhost:26374
+      | Jun 02, 2021 12:44:19 PM org.openqa.selenium.grid.node.config.DriverServiceSessionFactory apply
+      | INFO: pool-3-thread-5, driver URL http://localhost:26374```
+      | I do not know how this is happening
+    [2021-06-02 12:55:15] diemol: same thing for ChromeDriver
+    [2021-06-02 12:59:12] simonstewart: There's no requirement for the nodes to be single-threaded.
+    [2021-06-02 12:59:21] simonstewart: I suspect it's because the netty server is running more than one thread.
+    [2021-06-02 13:09:40] diemol: the slot selection is guarded by a `synchronized` so that works well
+    [2021-06-02 13:10:31] diemol: starting to dig down from there
+    [2021-06-02 13:27:42] diemol: seems the `PortProber.findFreePort();` is not having a good time when several threads use it at the same time
+    [2021-06-02 13:27:46] diemol: “same time”
+    [2021-06-02 13:31:19] diemol: there was a PR improving it, I will have a look after picking up my daughter from day care
+    [2021-06-02 13:33:57] diemol: or maybe we just need to guard the service creation in `DriverServiceSessionFactory`
+    [2021-06-02 13:56:09] simonstewart: We should be able to create services in parallel
+    [2021-06-02 14:38:28] diemol: the service creation works, it is the `PortProber.findFreePort()` returning the same port
+    [2021-06-02 14:50:09] simonstewart: I can't help but feel we've solved this problem more than once
+    [2021-06-02 14:51:24] diemol: I am back at my desk so I am having a look again
+      | replying to comments every now and then is already helpful :slightly_smiling_face:
+    [2021-06-02 15:28:44] diemol: Ok, `PortProber.findFreePort()` is happier now but somehow the port gets overwritten to `0` at some point
+    [2021-06-02 15:28:53] diemol: still, that is progress
+    [2021-06-03 08:00:14] diemol: So it seems all slots are having the same instance of `DriverService.Builder`
+    [2021-06-03 08:01:50] diemol: which explains the race condition
+    [2021-06-03 08:06:07] diemol: will try to have each slot have its own instance
+    [2021-06-03 08:34:28] diemol: test passed!! :tada:
+    [2021-06-03 08:35:08] diemol: when each slot has its own instance of the Builder things work better
+    [2021-06-03 08:35:19] diemol: now to clean up and run more tests
+    [2021-06-03 09:28:13] simonstewart: The builder should be stateless and thread-safe. How weird that multiple instances work fine
+    [2021-06-03 09:28:17] simonstewart: But good catch!
+      + :slightly_smiling_face: diemol
+[2021-06-02 08:57:01] simonstewart: @AutomatedTester a friend just reported this to me: https://github.com/SeleniumHQ/selenium/issues/9538 #9538 Python first/always logic in the client doesn't work with arrays as values (https://github.com/SeleniumHQ/selenium/issues/9538)
+    [2021-06-02 10:20:10] AutomatedTester: On vacation this week so will get to it at some point or will do it on Monday
+    [2021-06-02 10:35:20] simonstewart: Ace. Thank you
+    [2021-06-02 10:35:25] simonstewart: Enjoy your holiday!
+[2021-06-02 09:26:30] simonstewart: I'm becoming slightly worried about the .Net bindings.
+  + :heavy_plus_sign: diemol
+[2021-06-02 09:28:27] simonstewart: It feels like @jimevans is incredibly busy right now, and is finding it hard to get hacking time (TBH, I'm in the same boat --- things are pretty intense right now)
+[2021-06-02 09:29:14] simonstewart: What can we do as a project to try and:
+  | 1. Encourage more people to contribute to the .net bindings
+  | 2. Provide some back up right now to get things over the line
+[2021-06-02 09:29:15] simonstewart: ?
+[2021-06-02 09:30:32] diemol: We have some PRs from @Puja Jagani and others that might get merged, and we can follow @jimevans blog post to build and run some tests in a Windows machine
+  + :heavy_plus_sign: Puja Jagani
+[2021-06-02 09:31:06] diemol: we need to be aware that we might bump into bazel issues and we also need to know how to release the bindings as well
+[2021-06-02 09:31:32] simonstewart: We should probably document the release process for each of the bindings anyway
+[2021-06-02 09:31:50] simonstewart: We ran into problems with the IDE recently too
+[2021-06-02 09:32:11] diemol: Right, that would be a big step forward
+[2021-06-02 09:34:05] diemol: I think we need to find a way to get beta 4 out with all bindings, and take a moment to document the release process before RC1.
+  | Because, I believe, people will give much more feedback when the final release is coming close, and we might need to iterate a bit faster
+[2021-06-02 09:35:42] diemol: to document the release process could be as easy as doing a zoom call with the maintainer during a release, and then the ones who have a bit more time to work in the project (like me), can actually write the document
+  + :heavy_plus_sign: Puja Jagani
+[2021-06-02 09:37:19] simonstewart: Agreed.
+[2021-06-02 09:38:01] simonstewart: I'd be happy to screen share the next java release
+[2021-06-02 09:38:37] simonstewart: Does anyone know what features we want in the .Net bindings before we ship beta 4? Other than @jimevans, natch :slightly_smiling_face:
+[2021-06-02 09:42:00] -> diemol replied in thread started 2021-06-01 10:02:03 (see 2021/06/01.txt)
+[2021-06-02 09:43:02] -> Puja Jagani replied in thread started 2021-06-01 10:02:03 (see 2021/06/01.txt)
+[2021-06-02 09:43:20] -> Puja Jagani replied in thread started 2021-06-01 13:20:35 (see 2021/06/01.txt)
+[2021-06-02 09:43:21] -> diemol replied in thread started 2021-06-01 10:02:03 (see 2021/06/01.txt)
+[2021-06-02 09:43:35] -> Puja Jagani replied in thread started 2021-06-01 10:02:03 (see 2021/06/01.txt)
+[2021-06-02 09:43:44] -> diemol replied in thread started 2021-06-01 13:20:35 (see 2021/06/01.txt)
+[2021-06-02 11:00:05] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2021-06-02 16:45:07] jimevans: i’ve negotiated a day to hack on selenium today. hopefully once i get my refactor done, i’ll be up to date with pending feature gaps.
+[2021-06-02 16:45:18] jimevans: i apologize for being missing recently.
+[2021-06-02 16:45:55] jimevans: i’m extremely frustrated and trying very hard to catch up.
+  + :hug: titusfortner
+[2021-06-02 16:46:21] jimevans: if i’ve missed requests from anyone, i apologize for that too.
+[2021-06-02 16:46:34] jimevans: i will try very, very hard to make it up to everyone.
+[2021-06-02 16:53:37] simonstewart: @jimevans you don't need to apologise, and you've absolutely nothing to make up to anyone for either
+    [2021-06-02 17:04:46] diemol: +1 to that, apologies if any comments were putting more pressure on you, @jimevans :hug:
+[2021-06-02 16:54:28] simonstewart: What I want to do is make sure that you're not feeling like you're under more pressure from OSS work when you're already under pressure from actual paid work.
+[2021-06-02 16:55:07] jimevans: well, if it’s getting to the point where people are “worried about the .Net bindings,” even slightly, then, yeah, i kinda do have something to make up for.
+[2021-06-02 16:55:08] simonstewart: And I'm genuinely sorry that my comments may have worsened that
+[2021-06-02 16:55:30] simonstewart: I don't think it's your fault, though.
+[2021-06-02 16:55:32] jimevans: and i’ll do the best i can to make up for that.
+[2021-06-02 16:55:48] simonstewart: Growing a community and finding people to help is an awful difficult challenge
+[2021-06-02 16:56:18] jimevans: (current status: doing an update cycle on my VM which hasn’t been updated for awhile.)
+[2021-06-02 16:56:20] simonstewart: The java bindings get the most help, and even then I'm a massive bottleneck
+[2021-06-02 16:56:55] simonstewart: And I feel shitty about not getting more involved with the .Net side of things: you've struggled with not only the code but the build system too
+[2021-06-02 16:56:59] jimevans: so i think that i’m ready to retire the IE driver. MSFT has announced it’s _actual_ EOL in less than a year.
+[2021-06-02 16:57:40] jimevans: it’s still theoretically used by “edge in IE mode,” but if MSFT wants that, they can take over maintenance of it.
+[2021-06-02 16:58:07] simonstewart: Indeed. I'm not sure how easy that'll be to support, and it sounds like MS would be the best folks for that
+[2021-06-02 16:58:25] jimevans: i’ve proposed it before, to lukewarm reception.
+[2021-06-02 16:59:03] jimevans: but maybe a “nope, we’re not gonna update it anymore” statement will increase the temperature
+[2021-06-02 16:59:15] simonstewart: I'm down with that
+[2021-06-02 16:59:37] simonstewart: Is there anything that folks here can do to lessen the workload on you?
+[2021-06-02 17:00:50] jimevans: re: shadow DOM end points in chrome/edge driver, i pinged someone on the edge dev team awhile back, and it wasn’t priority, but got a message last week that “knowing when the Se 4.0 final is scheduled, might have an effect.”
+[2021-06-02 17:01:38] jimevans: so i’m going to add end points and API calls into the .NET bindings for the next release (which won’t work, of course), but may spur some action
+[2021-06-02 17:01:56] simonstewart: Sounds like a plan.
+[2021-06-02 17:02:26] simonstewart: I think I may need to add the same to the java bindings, though I'll likely hold off until rc1
+[2021-06-02 18:32:08] jimevans: okay, now to find out what is broken in the windows build.
+[2021-06-02 18:32:18] jimevans: oh. i guess i need ruby now. what version?
+[2021-06-02 18:41:40] simonstewart: 2.7 is the most recent stable release. It should be okay to use that
+[2021-06-02 18:46:43] titusfortner: yeah, @p0deje is looking into a way to build ruby with Bazel without requiring everyone to have it for non-Ruby builds, but... non-trival yadda yadda :slightly_smiling_face:
+[2021-06-02 18:47:47] simonstewart: Furrfu.
+[2021-06-02 18:48:03] titusfortner: and technically current stable release is 3.0 as of last Christmas, but we support 2.6+
+[2021-06-02 18:48:04] * simonstewart adds "hermetic ruby toolchain" to his enormous personal backlog
+[2021-06-02 18:48:59] jimevans: `choco install ruby` yields 3.0, and seems to work.
+  + :+1: titusfortner
+[2021-06-02 18:49:13] jimevans: at least to not have the build blow up because no ruby can be found
+[2021-06-02 18:50:38] jimevans: note to self: running three different builds, of three different projects, all using a wildly different build system, is a recipe for command line mistakes.
+[2021-06-02 18:51:22] simonstewart: That's why everyone should use bazel for everything
+[2021-06-02 18:51:31] * simonstewart nods knowingly and unhelpfully
+[2021-06-02 22:05:17] p0deje: Sorry for the need to install Ruby, I wish I could make it installed hermetically, but so far I can’t even make existing Ruby work on Windows.

@@ -1,0 +1,148 @@
+[2021-11-17 00:48:01] MichaelMintz: I also found:
+  | ```from selenium.webdriver.common.options import ArgOptions```
+  | (That may be what I wanted instead of `BaseOptions` )
+[2021-11-17 01:20:47] titusfortner: @AutomatedTester looks like `ArgOptions` class was necessary for EdgeHTML since it didn't support args. With all the browsers supporting args, would it make sense to put them in BaseOptions? I think the other bindings all just have that functionality duplicated in each browser options class.
+[2021-11-17 04:41:58] MichaelMintz: For the record, this solved my issue: (assume "desired_caps" and "address" are already defined elsewhere in the code)
+  | ```from selenium.webdriver.common.options import ArgOptions
+  | remote_options = ArgOptions()
+  | remote_options.set_capability('cloud:options', desired_caps)
+  | return webdriver.Remote(
+  |     command_executor=address,
+  |     options=remote_options,
+  |     keep_alive=True,
+  | )```
+[2021-11-17 08:35:34] diemol: @AutomatedTester do you know why this command is not part of W3C?
+  | https://github.com/SeleniumHQ/selenium/wiki/JsonWireProtocol#sessionsessionid
+[2021-11-17 09:29:03] AutomatedTester: iirc its to do with end points only having single sessions so why not just return the capabilities you're aware of
+[2021-11-17 09:29:59] AutomatedTester: and then with intermediary nodes people were worried that end points wouldn't implement it AND a few people felt there was a security risk if the hub was exposed inadvertantly
+[2021-11-17 09:31:06] AutomatedTester: because, using RESTful principles, you would ask for https://github.com/SeleniumHQ/selenium/wiki/JsonWireProtocol#sessions then the link you shared using the data you just had returned
+[2021-11-17 09:51:25] diemol: ok, thanks
+  | that makes sense
+[2021-11-17 10:38:17] diemol: Hm, seems you need to have Ruby installed to build Selenium, was not aware of that
+[2021-11-17 10:42:35] AutomatedTester: really?
+[2021-11-17 10:42:39] AutomatedTester: what target?
+[2021-11-17 10:46:00] diemol: `bazel build grid`
+[2021-11-17 10:46:23] diemol: you never see it in macOS because it comes by default
+[2021-11-17 10:46:33] diemol: but you see it in Ubuntu
+[2021-11-17 10:46:44] diemol: it was a good thing Simon left this https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/dev-image/Dockerfile Dockerfile (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/dev-image/Dockerfile )
+[2021-11-17 10:46:56] AutomatedTester: hmmm... which part is needing ruby?
+[2021-11-17 10:47:17] AutomatedTester: there must be something calling the `Rakefile`
+[2021-11-17 10:47:37] diemol: I think so
+[2021-11-17 10:48:22] * AutomatedTester digs into his bazel query knowledge...
+[2021-11-17 10:58:17] AutomatedTester: I *think* it's the stamping of the jars
+[2021-11-17 10:58:21] AutomatedTester: but I could be wrong
+[2021-11-17 11:03:56] AutomatedTester: lol at JS...
+  | 
+  | ```[trunk b1e75d47e3] [js] Update downstream deps for JS
+  |  1 file changed, 24103 insertions(+), 46 deletions(-)```
+  + :face_with_rolling_eyes: harsha509
+    [2021-11-17 11:39:26] ardesco: 24103 insertions… some coin miner maybe :thinking_face:
+      + :sob: Todd Tarsi
+    [2021-11-17 11:39:51] ardesco: (I am of course being facetious)
+    [2021-11-17 11:42:54] Luis Correia: but alas, you may be right
+    [2021-11-17 11:52:30] AutomatedTester: maybe... it's just an update to `package-lock.json`
+    [2021-11-17 13:59:14] luke: haha. It's probably a minified js file though. Those always get hilarious long on 1 line.
+[2021-11-17 14:57:28] titusfortner: For CDP we're doing: Latest, Latest - 1 and v85 right?
+[2021-11-17 14:57:35] titusfortner: or are we also doing Latest - 2
+[2021-11-17 14:58:01] titusfortner: I feel like it was Latest - 1 last time I asked, but then no one seems to be deleting the older ones when we update, so... :slightly_smiling_face:
+[2021-11-17 14:59:35] AutomatedTester: I didn't delete this time because the python code doesn't ship 2 wheels
+[2021-11-17 14:59:49] titusfortner: what does that mean? :slightly_smiling_face:
+[2021-11-17 14:59:50] AutomatedTester: and since 96 came out on Tuesday
+[2021-11-17 15:00:09] AutomatedTester: I don't ship 2 gems (but for python they are called wheels)
+[2021-11-17 15:00:41] titusfortner: sure, but why does that mean you need to support latest - 3?
+[2021-11-17 15:02:04] titusfortner: Like, I'm trying to write down our complete upgrade policy, because we don't seem to have everything noted
+[2021-11-17 15:03:05] titusfortner: s/policy/process
+[2021-11-17 15:07:21] AutomatedTester: I am happy to do N - 1... I guess I don't know how much people are using it or how they are doing it
+[2021-11-17 15:08:04] titusfortner: well, Ruby forgot to release v95, and no one complained, so... ¯\_(ツ)_/¯
+[2021-11-17 15:08:49] titusfortner: I'll update everything to N, N-1, N-2 for now
+[2021-11-17 15:09:12] AutomatedTester: yea...
+[2021-11-17 15:10:24] titusfortner: Now I just have to see if I can update .NET without screwing it up again. :slightly_smiling_face:
+[2021-11-17 15:11:09] titusfortner: PascalCase, PascalCase, PascalCase
+[2021-11-17 15:25:40] titusfortner: @diemol did you release `selenium-devtools-v96` jar?
+[2021-11-17 15:26:43] titusfortner: Ok, CDP versions are updated in all languages
+[2021-11-17 15:27:13] diemol: I didn't, that gets released as part of the Java release
+[2021-11-17 15:27:27] diemol: I guess it is possible, need to understand how to do that
+[2021-11-17 15:27:39] titusfortner: :thumbsup:
+[2021-11-17 15:28:02] titusfortner: I thought that was the point of having a separate package that it could be released independently
+[2021-11-17 15:28:08] titusfortner: at least that's why we did the separate ruby gem
+[2021-11-17 15:28:57] @diemol:matrix.org: I know, but I do not know how to release that bit only. It is possible, though
+[2021-11-17 15:29:15] titusfortner: but I also thought we were going to be updating the `.pdl`  files more often :slightly_smiling_face:
+[2021-11-17 15:29:32] titusfortner: (so I would need to more control over versioning)
+[2021-11-17 15:30:21] AutomatedTester: `pdl`s only need to be updated per version?
+[2021-11-17 15:37:23] titusfortner: yeah, but we could include them in dev, then update them in beta then again in production, etc
+[2021-11-17 15:39:18] titusfortner: which would probably be fine for JS/Python/.NET, but Java wants to only ever release one jar, so...
+[2021-11-17 15:39:27] titusfortner: not a big deal
+[2021-11-17 15:39:42] AutomatedTester: I think release only until people complain
+[2021-11-17 15:39:56] titusfortner: Ok, I'm looking at Shadow DOM support. Are we testing all 3 of the endpoints for this?
+[2021-11-17 15:40:11] titusfortner: (yeah, I know I was trying to make it more complicated than it needed to be)
+[2021-11-17 15:40:28] AutomatedTester: for python/java/JS we are testing all 3
+[2021-11-17 15:41:36] titusfortner: ok
+[2021-11-17 15:42:02] AutomatedTester: I think .NET does but doesnt test execute script (but @jimevans was going to fix)
+[2021-11-17 15:42:07] diemol: Java does not want to only release CDP bindings with major releases, it is just that I do not know how to only release CDP bindings
+[2021-11-17 15:42:08] titusfortner: I've avoided thinking about shadow roots for a long time now :slightly_smiling_face:
+[2021-11-17 15:42:10] AutomatedTester: I have no idea bout ruby
+[2021-11-17 15:42:21] titusfortner: yeah, working on it now
+[2021-11-17 15:42:41] titusfortner: Alex implemented it before 4, but we didn't have tests because there was no browser support
+[2021-11-17 16:36:13] titusfortner: Ok, Ruby shadow root functionality is working and tested
+[2021-11-17 16:36:41] diemol: does anyone know any sample sites using shadow DOM?
+[2021-11-17 16:37:01] diemol: or how I can easily identify them in a site?
+[2021-11-17 16:40:35] titusfortner: This is what our test page looks like when rendered: [file: file]
+[2021-11-17 16:41:27] diemol: I am looking for a more complete app to demo the Selenium 4 features
+[2021-11-17 16:48:21] titusfortner: I went through this list and don't see any: https://ultimateqa.com/best-selenium-webdriver-resources/#The_best_17_Websites_to_Practice_Test_Automation Top 57 Resources to Learn Selenium Webdriver [2020]
+[2021-11-17 16:48:28] MichaelMintz: Try <chrome://downloads/>
+[2021-11-17 16:49:06] AutomatedTester: @diemol I'm sure https://web.dev (https://web.dev) or MDN will have links web.dev
+[2021-11-17 16:49:52] MichaelMintz: And for 2-factor authentication with Google Authenticator / Okta, I built: https://seleniumbase.io/realworld/login Login / Demo App
+[2021-11-17 16:50:19] MichaelMintz: But for shadow dom, <chrome://downloads/> is perfect
+[2021-11-17 16:51:15] diemol: well, would be nice to find an app that uses shadow dom and does api calls
+[2021-11-17 16:51:29] diemol: so one can actually have a flow in the presentation
+[2021-11-17 16:52:44] MichaelMintz: I've got you covered: https://github.com/seleniumbase/SeleniumBase/blob/master/examples/test_shadow_dom.py test_shadow_dom.py (https://github.com/seleniumbase/SeleniumBase/blob/master/examples/test_shadow_dom.py )
+[2021-11-17 16:53:53] diemol: yes, thanks
+  | but I am looking for a web site you can start locally
+[2021-11-17 16:54:14] diemol: and does some api calls… like a real website :slightly_smiling_face:
+[2021-11-17 16:54:24] titusfortner: Do what I do and ask @Wim Selles to make one. :wink:
+[2021-11-17 16:55:38] diemol: maybe add shadow dom to this http://a.testaddressbook.com/
+[2021-11-17 16:56:47] titusfortner: lol, it's not like that site has any formatting to start with :smile:
+[2021-11-17 16:56:53] AutomatedTester: https://github.com/kylerberry/web-components-todo-example (https://github.com/kylerberry/web-components-todo-example) kylerberry/web-components-todo-example
+[2021-11-17 16:57:22] diemol: I just found this https://github.com/Wildhoney/ReactShadow, might do the trick Wildhoney/ReactShadow
+[2021-11-17 16:58:09] diemol: It’ll be great if I can add some auth to it
+[2021-11-17 16:58:57] AutomatedTester: React with shadow Dom isn't “standard”… Facebook haven't felt the need for that yet
+[2021-11-17 16:59:40] diemol: standard as not recommended or something else?
+[2021-11-17 17:00:03] diemol: I mean, this app has shadow DOM and api calls
+[2021-11-17 17:00:33] AutomatedTester: I mean, react doesn't natively support it
+[2021-11-17 17:00:48] AutomatedTester: And there is a PR for better support
+[2021-11-17 17:01:02] AutomatedTester: But the react team haven't felt they were necessary
+[2021-11-17 17:01:18] diemol: I did not know that
+[2021-11-17 17:01:20] AutomatedTester: So if your doing examples just make people aware
+[2021-11-17 17:01:33] diemol: thanks for the hint
+[2021-11-17 17:01:33] jimevans: i mean, Salesforce makes extensive use of web components… :stuck_out_tongue:
+  + :eyes: Todd Tarsi
+[2021-11-17 17:01:41] AutomatedTester: It's no biggie, people work around it
+[2021-11-17 17:02:03] AutomatedTester: @jimevans I hear SF do nasty things to make it work
+[2021-11-17 17:02:58] jimevans: kinda-sorta? there are some features in the spec pipeline that will make it a lot less nasty once vendors implement them.
+[2021-11-17 17:14:38] Todd Tarsi: Wow. So, I finally just looked up what a shadow DOM is. That sounds really cool. Is that a supported part of the internet?
+[2021-11-17 17:14:52] Todd Tarsi: Yes I've been just glazing over for the last six months thank you
+[2021-11-17 17:16:27] Todd Tarsi: Also, while I'm asking about random stuff. Is Selenium BIDI usable now? Can I use it?
+[2021-11-17 17:18:49] jimevans: selenium bidi is _not_ usable yet. i don’t even know that what little bit of the spec has been done is implemented by any browsers.
+[2021-11-17 17:20:01] Todd Tarsi: Well shoot, but that makes sense. Thanks Jim!
+[2021-11-17 17:32:05] titusfortner: Jim, I'm looking at `ConvertObjectToJavaScriptObject` to allow want `ExecuteScript` to return a `ShadowRoot`, but the interface we have is `IWrapsDriver`. Is that going to be correct? Or do we need the equivalent of `IWebElementReference`? Or am I spouting nonsense? :slightly_smiling_face:
+[2021-11-17 17:34:19] jimevans: @titusfortner we are looking for something equivalent to `IWebElementReference`. I really _was_ gonna implement this soon…
+[2021-11-17 17:36:56] titusfortner: lol, I'm just trying to make sure I understand how it's working still
+[2021-11-17 17:38:09] jimevans: Yeah, `ShadowRoot` will need to implement `IShadowRootReference`. I mean, we could probably repurpose `IWebElementReference`. Actually, probably should do that, and call it something else.
+  + :+1: titusfortner
+[2021-11-17 17:38:28] titusfortner: I know enough Java now so that I'm not always dangerous. I'm still pretty much just dangerous in .NET. :smile:
+  + :rolling_on_the_floor_laughing: jimevans
+[2021-11-17 17:44:17] titusfortner: @AutomatedTester Python tests use pinned versions? The currently failing Python build is saying it is using Chrome `95.0.4638.69`, shouldn't it be v96 now?
+[2021-11-17 18:23:46] AutomatedTester: They don't use pinned browsers on GA
+[2021-11-17 18:25:50] titusfortner: Ah, ok. Ruby & Java use `setup-chrome` action to get the latest chrome
+[2021-11-17 18:25:58] titusfortner: I can't figure out what JS & Python are doing
+[2021-11-17 18:26:04] titusfortner: I assumed it was pinned browser
+[2021-11-17 20:23:00] AutomatedTester: I'll look in a bit. I've never manually updated chrome on GA
+[2021-11-17 20:27:33] Luis Correia: GA = Github Actions?
+[2021-11-17 20:27:42] diemol: I can do that, I have the files open
+[2021-11-17 20:27:47] diemol: yes, GitHub Actions
+[2021-11-17 20:28:41] titusfortner: We should be able to just add that action to the workflows
+[2021-11-17 20:28:59] titusfortner: It's only an issue because we have tests that require Chrome 96 to pass
+[2021-11-17 20:29:01] diemol: somehow it was configuring Firefox but not Chrome
+[2021-11-17 21:29:22] AutomatedTester: that face when something needs doing for tomorrow but you were coding instead...
+[2021-11-17 23:59:09] MichaelMintz: @diemol Here's the test for that React Shadow DOM site you posted a link to: https://github.com/seleniumbase/SeleniumBase/blob/master/examples/shadow_root_test.py shadow_root_test.py (https://github.com/seleniumbase/SeleniumBase/blob/master/examples/shadow_root_test.py )
+[2021-11-17 23:59:56] MichaelMintz: (The one for https://react-shadow.herokuapp.com/Patagonia)

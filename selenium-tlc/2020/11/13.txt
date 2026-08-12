@@ -1,0 +1,175 @@
+[2020-11-13 08:17:22] barancev: @simonstewart it looks like we don't run "unit"-tests for JS located in `/javascript/webdriver/test` and `/javascript/webdriver/test/http` , at least I can't find the target to run them, can you plese help me
+[2020-11-13 08:21:08] barancev: do we still need this code at all?
+[2020-11-13 08:21:30] barancev: (I mean `/javascript/webdriver/http` )
+[2020-11-13 09:02:48] AutomatedTester: what's the best way to do conditionals for platform for tests
+[2020-11-13 09:03:38] AutomatedTester: in bazel or in the test runner
+[2020-11-13 09:19:12] barancev: to skip|guard tests?
+[2020-11-13 09:29:55] AutomatedTester: yes
+[2020-11-13 09:30:11] AutomatedTester: don't run IE test on !Windows
+[2020-11-13 09:34:41] barancev: in Java we check preconditions in the test runner
+[2020-11-13 09:35:08] AutomatedTester: I'll do it there too
+[2020-11-13 09:35:12] AutomatedTester: probably easier that way
+[2020-11-13 09:36:58] diemol: I am having a little fight with the `MemoizedConfig`, it is not getting used when you want to use a different class implementation
+[2020-11-13 09:38:08] diemol: Like, replacing `Node node = LocalNodeFactory.create(config);` with this `Node node = new NodeOptions(config).getNode();`
+  | the memoized objects get lost in the process
+[2020-11-13 09:40:35] diemol: because the latter will create the `Node` from the `LocalNodeFactory` as default implementation, but while the `LocalNodeFactory` is creating the `Node`, it will try to get the `bus`, which should be retrieved from the memoized config, all of this is happening via the `delegate` config inside the `MemoizedConfig`, and the `delegate` has no knowledge of the already created config objects
+[2020-11-13 09:41:56] diemol: so I am wondering if I am trying to do something we did not expect or support, or if this is something that needs to be improved
+  | 
+  | I am just trying to test alternative implementations of the Node, so I think users will fall into this
+[2020-11-13 09:53:11] diemol: I guess I need to find a way to update the `delegate`
+[2020-11-13 10:03:19] simonstewart: @barancev I can help, but not today: I need to focus on paid work
+[2020-11-13 10:03:40] simonstewart: @AutomatedTester I’ve an `Assume` in the java tree that covers that case
+[2020-11-13 10:04:23] simonstewart: @diemol got a gist with an example?
+[2020-11-13 10:04:48] simonstewart: But TL;DR: use the `MemoizedConfig` to get _everything_, including the bus in your example
+[2020-11-13 10:05:00] diemol: no, so far I am only changing that line in the `Standalone`
+[2020-11-13 10:05:38] diemol: and when I do that, the `Node` ends up with its own `GuavaEventBus`
+[2020-11-13 10:05:44] simonstewart: As it should
+[2020-11-13 10:05:55] simonstewart: Standalone uses the `GuavaEventBus`
+[2020-11-13 10:06:37] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/commands/DefaultStandaloneConfig.java#L29 java/server/src/org/openqa/selenium/grid/commands/DefaultStandaloneConfig.java:29
+[2020-11-13 10:06:54] simonstewart: Oh! It’s _own_ guava event bus?
+[2020-11-13 10:07:11] diemol: right, but all other components share one `GuavaEventBus`
+  | and since the `Node` cannot get access to it, because the `delegate` has no knowledge that one has been already created, then it creates its own `GuavaEventBus` in memory
+[2020-11-13 10:07:54] simonstewart: So, following from here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/commands/Standalone.java#L118 java/server/src/org/openqa/selenium/grid/commands/Standalone.java:118
+[2020-11-13 10:07:58] diemol: the end result is that when the session is deleted, the `Node` fires the event to the “wrong” bus
+[2020-11-13 10:08:27] diemol: yeah, I am switching line 195 only
+[2020-11-13 10:08:36] simonstewart: This is the problem: https://github.com/SeleniumHQ/selenium/blob/0b2eee8f3a4223d383c64842570641760ae14d27/java/server/src/org/openqa/selenium/grid/server/EventBusOptions.java#L36-L47 java/server/src/org/openqa/selenium/grid/server/EventBusOptions.java:36-47
+[2020-11-13 10:08:58] simonstewart: Replace calls to `getEventBus` with `createEventBus` and everything will work
+[2020-11-13 10:09:30] simonstewart: (Or rename `createEventBus` to `getEventBus` and make it `public`
+[2020-11-13 10:09:47] simonstewart: That code pre-exists the memoisation of the confifs
+[2020-11-13 10:09:49] simonstewart: configs
+[2020-11-13 10:10:11] * AutomatedTester mutters at bazel and goes to fix another bug
+[2020-11-13 10:10:43] diemol: ok, I can try that, I’ll let you know how it goes, thanks @simonstewart
+[2020-11-13 10:11:56] barancev: @simonstewart fyi: I've started updating atoms to use ES6-like modules (goog.module)
+[2020-11-13 10:12:07] simonstewart: Oh wow. That’s amazing
+[2020-11-13 10:12:10] simonstewart: Thank you
+[2020-11-13 10:12:47] diemol: but won’t `createEventBus` create a bus each time? I think it will still check the `MemoizedConfig`
+[2020-11-13 10:12:55] diemol: well, I will give it a try
+[2020-11-13 10:13:33] simonstewart: `MemoizedConfig` will cache the bus that it creates
+[2020-11-13 10:13:41] barancev: first stage is updating code to use modules in backward compatible mode using
+  | ```goog.module.declareLegacyNamespace();```
+[2020-11-13 10:13:48] simonstewart: If you weren’t using a memoized config, then things would go horribly wrong
+[2020-11-13 10:13:57] simonstewart: @barancev that makes sense
+[2020-11-13 10:14:16] diemol: > If you weren’t using a memoized config, then things would go horribly wrong
+  | :arrow_up: that is the problem
+[2020-11-13 10:14:28] simonstewart: Then don’t do that :slightly_smiling_face:
+[2020-11-13 10:14:47] barancev: to set compatibility mode off we should also change bazel fragment generation rules
+[2020-11-13 10:15:10] simonstewart: When we’re ready, we can do that easily enough
+[2020-11-13 10:15:49] diemol: that is what `MemoizedConfig` is doing :slightly_smiling_face:
+  | the `delegate` , which is creating the `Node` from `LocalNodeFactory` is a `CompoundConfig`
+[2020-11-13 10:16:11] diemol: so it does not know a bus has been already created
+[2020-11-13 10:16:18] simonstewart: Eh? `Standalone` should be passed the memoized config
+[2020-11-13 10:16:31] simonstewart: Why is another config being created?
+[2020-11-13 10:16:42] simonstewart: By the time you reach this stage of the code, it should be immutable
+[2020-11-13 10:16:59] diemol: yes, the config it gets is a memoized one, but the delegate inside it, is a compound one
+[2020-11-13 10:17:08] simonstewart: That’s fine
+[2020-11-13 10:17:16] simonstewart: Show me the offending line
+[2020-11-13 10:17:48] diemol: https://github.com/SeleniumHQ/selenium/blob/c3e1b9e3d78b8959cd8c65d675a3a48a73d7d97e/java/server/src/org/openqa/selenium/grid/config/MemoizedConfig.java#L99 java/server/src/org/openqa/selenium/grid/config/MemoizedConfig.java:99
+[2020-11-13 10:18:32] diemol: this one is creating the Node, and when the Node is getting configured, it will try to get hold of the bus
+[2020-11-13 10:19:07] simonstewart: Oh huh
+[2020-11-13 10:19:18] simonstewart: I see
+[2020-11-13 10:19:21] simonstewart: Lemme think about that
+[2020-11-13 10:19:24] diemol: and then, since the delegate is not `MemoizedConfig`, it does not know that there is a bus created
+[2020-11-13 10:19:28] simonstewart: The answer is definitely not `static`
+[2020-11-13 10:20:00] diemol: indeed
+[2020-11-13 10:20:14] diemol: I was wondering if the `delegate` needs to be updated
+[2020-11-13 10:20:20] simonstewart: I mean, it’s easy enough to grab the `create(Config)` method and call that
+[2020-11-13 10:21:23] diemol: yeah, that definitely works
+[2020-11-13 10:21:50] diemol: if you are using the `LocalNodeFactory` directly
+[2020-11-13 10:23:39] simonstewart: The MemoizedConfig should probably make sure that _it’s_ the thing being passed into the create method, rather than calling down into the delegate.
+[2020-11-13 10:24:04] simonstewart: So get the class name from the delegate (great!), and then do the reflection magic in MemoizedConfig rather than in the default method
+[2020-11-13 10:24:44] diemol: ah
+  | I didn’t think about that
+[2020-11-13 10:25:46] diemol: that should work, I will try that
+  | thanks for being the duck in this duck debugging session
+[2020-11-13 10:29:11] simonstewart: NP :slightly_smiling_face:
+[2020-11-13 10:29:34] diemol: sometimes I feel we should clone you :smile:
+[2020-11-13 10:55:37] simonstewart: My family are slightly concerned that The Boy is a clone
+  + :smile: diemol
+[2020-11-13 11:24:30] AutomatedTester: what drivers don't support `keep-alive`?
+[2020-11-13 12:28:23] diemol: Is someone else having this?
+  | ```ERROR: /Users/diegomolina/Projects/github.com/seleniumhq/selenium/java/client/test/org/openqa/selenium/BUILD.bazel:41:13: in config attribute of spotbugs_test rule //java/client/test/org/openqa/selenium:helpers-spotbugs: rule '//java/client/test/org/openqa/selenium:test-spotbugs-config' does not exist. Since this rule was created by the macro 'java_library', the error might have been caused by the macro implementation```
+[2020-11-13 12:29:08] diemol: `bazel test --test_size_filters=small grid java/{client,server}/test/...`
+[2020-11-13 12:32:47] diemol: ok, commenting out that rule makes things work, I will check again later
+    [2020-11-13 15:08:21] simonstewart: That was me. I checked in a dirty file. You can revert that particular change in the build file safely.
+    [2020-11-13 15:08:32] simonstewart: I didn’t think I’d pushed it :man-facepalming::skin-tone-2:
+    [2020-11-13 15:08:48] diemol: I did revert it, all good :slightly_smiling_face:
+      + :tada: simonstewart
+[2020-11-13 12:39:41] AutomatedTester: Will look in a bit if you haven't solved it properly
+[2020-11-13 12:40:30] AutomatedTester: @barancev or @simonstewart has something changed regarding caching? I noticed things that shouldn't be built are being built and latest target I just tried gave me this error
+  | `INFO: Build option --test_timeout has changed, discarding analysis cache`
+[2020-11-13 12:43:25] diemol: I think the path of the rule is wrong, I am trying to figure it out
+  | but my bazel is no bueno
+[2020-11-13 12:45:12] AutomatedTester: I'm about to have lunch and then can help
+[2020-11-13 12:45:30] AutomatedTester: I've made a number of changes to the python build
+[2020-11-13 12:45:45] AutomatedTester: and then will also look at the docs for @p0deje
+[2020-11-13 12:46:15] diemol: thanks, for now I will comment out that part, I am switching contexts too much
+[2020-11-13 12:46:44] AutomatedTester: that face when you make have nearly 10 commits and then think now is a good time to push and have lunch
+[2020-11-13 12:47:28] AutomatedTester: arg... we need the /gifs addon instead of /giphy one
+[2020-11-13 12:48:06] AutomatedTester: cheeky
+[2020-11-13 12:50:29] diemol: that should be a prerequisite for beta1
+[2020-11-13 12:53:32] barancev: @AutomatedTester if you change bazel CLI options it can decide to not use cached artifacts
+[2020-11-13 12:53:54] AutomatedTester: I haven't changed anything
+[2020-11-13 12:54:20] barancev: where does this message come from?
+[2020-11-13 12:54:58] AutomatedTester: I just got it from running the command that diemol said and `//py:selenium-wheel`
+[2020-11-13 12:56:43] barancev: if you did not run this tests for long time -- yes, I've recently added `--test_timeout` option to `.bazelrc`
+[2020-11-13 12:57:18] barancev: to kill hanging tests before travis kills the whole build
+[2020-11-13 12:57:39] AutomatedTester: oh ok
+[2020-11-13 12:58:25] barancev: I had hanging tests locally too, so I decided to add it to `.bazelrc` , but it was inspired by travis problems
+[2020-11-13 12:58:58] AutomatedTester: @diemol the issue https://github.com/SeleniumHQ/selenium/commit/f7e1e3c9f6b
+[2020-11-13 12:59:17] AutomatedTester: looks like @simonstewart committed too many things when deleting SeCore
+[2020-11-13 12:59:33] diemol: yes, that is what I commented out
+[2020-11-13 13:00:19] AutomatedTester: I am guessing it was a work in progress so fine to remove it for now
+[2020-11-13 13:01:09] diemol: +1
+[2020-11-13 13:43:15] diemol: did someone say let’s push and then go to lunch? :smile:
+[2020-11-13 13:44:58] AutomatedTester: YOLO
+[2020-11-13 13:51:04] diemol: was about to create a gist when a delivery came
+[2020-11-13 13:51:05] diemol: https://gist.github.com/diemol/d8008581b03461bff70d9b0ecf945e9b
+[2020-11-13 13:57:45] AutomatedTester: have you updated xcode?
+[2020-11-13 13:58:23] diemol: just before lunch
+[2020-11-13 13:58:38] AutomatedTester: it's just made you very sad
+[2020-11-13 14:00:02] AutomatedTester: ```  In file included from wsaccel/utf8validator.c:16:
+  |   /usr/local/Cellar/python/3.7.6_1/Frameworks/Python.framework/Versions/3.7/include/python3.7m/Python.h:25:10: fatal error: 'stdio.h' file not found
+  |   #include <stdio.h>
+  |            ^~~~~~~~~
+  |   1 error generated.
+  |   error: command 'clang' failed with exit status 1
+  |   ----------------------------------------
+  |   ERROR: Failed building wheel for wsaccel
+  | ERROR: Failed to build one or more wheels
+  | Traceback (most recent call last):
+  |   File "/usr/local/Cellar/python/3.7.6_1/Frameworks/Python.framework/Versions/3.7/lib/python3.7/runpy.py", line 193, in _run_module_as_main
+  |     "__main__", mod_spec)
+  |   File "/usr/local/Cellar/python/3.7.6_1/Frameworks/Python.framework/Versions/3.7/lib/python3.7/runpy.py", line 85, in _run_code
+  |     exec(code, run_globals)
+  |   File "/private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/external/rules_python/python/pip_install/extract_wheels/__main__.py", line 5, in <module>
+  |     main()
+  |   File "/private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/external/rules_python/python/pip_install/extract_wheels/__init__.py", line 87, in main
+  |     subprocess.run(pip_args, check=True)
+  |   File "/usr/local/Cellar/python/3.7.6_1/Frameworks/Python.framework/Versions/3.7/lib/python3.7/subprocess.py", line 512, in run
+  |     output=stdout, stderr=stderr)
+  | subprocess.CalledProcessError: Command '['/usr/local/opt/python/bin/python3.7', '-m', 'pip', 'wheel', '-r', '/Users/diegomolina/Projects/github.com/seleniumhq/selenium/py/requirements.txt']' returned non-zero exit status 1.
+  | )
+  | INFO: Elapsed time: 8.728s```
+[2020-11-13 14:00:18] AutomatedTester: I get this when xcode has screwed things up royally
+[2020-11-13 14:01:28] AutomatedTester: last time I had this I had to rebuild all my python libraries on  my machine
+[2020-11-13 14:02:32] AutomatedTester: maybe I need to go look at how dropbox does their python builds (bazelcon tonight is talking about it)
+[2020-11-13 14:02:48] AutomatedTester: they do hermetic python environments
+[2020-11-13 14:04:03] diemol: is there something I can do to help?
+[2020-11-13 14:25:24] AutomatedTester: how long does that command you shared earlier @diemol take to run
+[2020-11-13 14:25:37] diemol: a few seconds
+[2020-11-13 14:25:45] AutomatedTester: lol wat
+[2020-11-13 14:26:00] diemol: well, I have a normal laptop, I am not a manager :troll:
+[2020-11-13 14:26:19] AutomatedTester: spotbugs takes 30s per packages...
+[2020-11-13 14:26:35] diemol: ah, I thought you meant only the part that fails
+[2020-11-13 14:26:41] AutomatedTester: Action java/server/src/org/openqa/selenium/grid/all-javadocs.jar; 56s darwin-sandbox
+[2020-11-13 14:27:10] diemol: the whole thing can take up sometimes 3-4 minutes
+[2020-11-13 14:27:20] diemol: maybe a bit more
+[2020-11-13 14:28:48] AutomatedTester: my machine gave up and started throwing
+  | 
+  | ```Caused by: java.io.FileNotFoundException: /Library/Java/JavaVirtualMachines/adoptopenjdk-15.jdk/Contents/Home/lib/tzdb.dat (Too many open files in system)```
+[2020-11-13 14:30:30] AutomatedTester: even bazel died
+  | 
+  | ```Server terminated abruptly (error code: 14, error message: 'Socket closed', log file: '/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/server/jvm.out')```
+[2020-11-13 14:31:00] AutomatedTester: I like how even the JVM said it was out...
+[2020-11-13 15:09:05] AutomatedTester: @p0deje why do you hate me so...
+[2020-11-13 15:09:50] * AutomatedTester gets a large set of clippers for fixing `./generate_api_docs.sh`

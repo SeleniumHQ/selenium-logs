@@ -1,0 +1,82 @@
+[2020-10-14 08:06:34] AutomatedTester: breaking them out would be a very good idea
+[2020-10-14 10:14:12] rajendra: @adamgoucher - Regarding https://github.com/SeleniumHQ/selenium/pull/8741
+  | 
+  | I wanted your help, if you get some time :smile:
+  | I am still unsure why eventbus fails to run when we use certs to secure it. Do you mind taking a look when you get a bit of time, please?
+[2020-10-14 10:41:09] simonstewart: @AutomatedTester all the lint tests are tagged with `lint`, so you can run them alone via `bazel test --test_tag_filters=lint java/...`
+[2020-10-14 10:41:33] simonstewart: And you can skip them using `bazel test --test_tag_filters=-lint java/...`
+[2020-10-14 10:41:42] simonstewart: (Note that very tiny `-` there :slightly_smiling_face: )
+[2020-10-14 10:42:00] diemol: are they running on travis already?
+[2020-10-14 10:42:39] diemol: > We’re getting a lot of timeouts on Travis
+  | I am trying to connect this comment to the linting stuff
+[2020-10-14 10:45:20] simonstewart: They’re just `small` tests. They should be running
+  + :+1: diemol
+[2020-10-14 10:45:33] simonstewart: If they’re not running, we’ve made a bit of a mistake
+[2020-10-14 11:02:04] AutomatedTester: I was more thinking having a matrix item for just linting. A small test could fail but pass linting and we just see it all red
+[2020-10-14 11:02:13] AutomatedTester: but that's more how my brain works
+[2020-10-14 11:09:47] diemol: Yeah, that is what I was thinking too
+[2020-10-14 12:00:57] simonstewart: I think I’ve been living in a different world. I tend to think of tests by their sizes, and group them that way mentally
+[2020-10-14 12:02:02] diemol: Somehow I’ve never seen linting as a test :man-shrugging:
+[2020-10-14 12:09:06] simonstewart: In unix, everything is a file. In build tools, everything is either an output or a test.
+[2020-10-14 12:09:09] simonstewart: And tests are outputs
+[2020-10-14 12:09:28] AutomatedTester: I've always had linting as a separate testing task
+[2020-10-14 12:11:46] AutomatedTester: e.g. Previous job, linting was done first before doing any building/testing in case it might fail the entire task graph.
+[2020-10-14 12:11:53] AutomatedTester: see https://treeherder.mozilla.org/#/jobs?repo=autoland
+[2020-10-14 12:12:58] simonstewart: I think you can have functional code that doesn’t lint. Having both bits of signal is really helpful from a CI build
+[2020-10-14 12:18:36] AutomatedTester: No doubt. I was only suggesting making the signal more granular :slightly_smiling_face:
+[2020-10-14 12:20:35] AutomatedTester: I was only saying how we did things at Mozilla (since a push could generate upto 2000 compute hours of CI time depending on heuristics)
+[2020-10-14 12:21:06] AutomatedTester: apparently browsers are complex :face_with_monocle:
+[2020-10-14 12:21:16] AutomatedTester: :rolling_on_the_floor_laughing:
+[2020-10-14 16:48:48] jimevans: just a reminder that the docker rules completely break builds on windows.
+[2020-10-14 16:51:46] simonstewart: Furrfu
+[2020-10-14 16:53:28] jimevans: hang on. i might be mistaken. it might be the python rules.
+[2020-10-14 16:53:45] simonstewart: Still, furrfu
+[2020-10-14 16:54:02] AutomatedTester: I thought it was the docker rules calling pip that was fubar
+[2020-10-14 16:54:45] jimevans: i thought so too.
+[2020-10-14 16:55:26] jimevans: but it seems like i’m having issues with python, as they show up in `WORKSPACE` first.
+[2020-10-14 16:56:19] AutomatedTester: Is this related to python not being able to write to the disk?
+[2020-10-14 16:56:33] jimevans: nope. i (manually) fixed that problem.
+[2020-10-14 16:56:53] jimevans: (but let me double check)
+[2020-10-14 16:59:31] jimevans: here’s the traceback from my `bazel build //dotnet/test/common:chrome` command:
+  | ```INFO: Repository dev_requirements instantiated at:
+  |   no stack (--record_rule_instantiation_callstack not enabled)
+  | Repository rule pip_import defined at:
+  |   C:/users/jim/_bazel_jim/ezqrbtve/external/rules_python/python/pip.bzl:51:29: in <toplevel>
+  | ERROR: An error occurred during the fetch of repository 'dev_requirements':
+  |    Traceback (most recent call last):
+  |         File "C:/users/jim/_bazel_jim/ezqrbtve/external/rules_python/python/pip.bzl", line 49, column 13, in _pip_import_impl
+  |                 fail("pip_import failed: %s (%s)" % (result.stdout, result.stderr))
+  | Error in fail: pip_import failed:  (Python was not found but can be installed from the Microsoft Store: https://go.microsoft.com/fwlink?linkID=2082640)
+  | ERROR: no such package '@dev_requirements//': pip_import failed:  (Python was not found but can be installed from the Microsoft Store: https://go.microsoft.com/fwlink?linkID=2082640)
+  | INFO: Elapsed time: 0.763s
+  | INFO: 0 processes.
+  | FAILED: Build did NOT complete successfully (0 packages loaded)```
+[2020-10-14 17:00:26] AutomatedTester: how close is your trunk to remote trunk?
+[2020-10-14 17:00:36] jimevans: i just pulled from `HEAD`
+[2020-10-14 17:00:51] AutomatedTester: hmmm... why is `pip_import` being called
+[2020-10-14 17:03:55] jimevans: this is the line that seems to be problematic: https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE#L146 WORKSPACE:146
+[2020-10-14 17:04:28] AutomatedTester: I was about to say, try comment that and line 150 out and try again
+[2020-10-14 17:06:00] jimevans: yep. that gets me past the issue.
+[2020-10-14 17:07:05] AutomatedTester: ok...
+[2020-10-14 17:07:23] AutomatedTester: lemme go ask in the bazel slack
+[2020-10-14 17:07:41] AutomatedTester: @jimevans python 3.9?
+[2020-10-14 17:08:24] jimevans: i _think_ it’s 3.8, but let me check. i am also more than willing to update.
+[2020-10-14 17:08:31] jimevans: and i should update, so let me do that.
+[2020-10-14 17:08:33] AutomatedTester: 3.8 should be fine
+[2020-10-14 17:08:56] AutomatedTester: as long as its 3.7+ really
+[2020-10-14 17:15:42] AutomatedTester: @jimevans I have other things I need to finish but will then look to try fix it
+[2020-10-14 17:22:26] * AutomatedTester must not go down this rabbit hole :slightly_smiling_face:
+[2020-10-14 17:24:26] AutomatedTester: Just looked at upgrading properly the python rules... this will be non-trivial
+[2020-10-14 17:24:40] AutomatedTester: looks like they did good but breaking changes
+[2020-10-14 17:28:36] jimevans: of _course_ they did…
+[2020-10-14 17:29:11] AutomatedTester: I mean, they could have fixed this issue :slightly_smiling_face:
+[2020-10-14 17:29:23] AutomatedTester: or not...
+[2020-10-14 17:31:39] simonstewart: “Upgrading the python rules”
+[2020-10-14 17:31:45] simonstewart: Aren’t we on a recent version of those?
+[2020-10-14 17:32:05] AutomatedTester: lol no
+[2020-10-14 17:32:27] AutomatedTester: we're on a version before they started versioning
+[2020-10-14 17:33:01] AutomatedTester: I will sort :slightly_smiling_face:
+[2020-10-14 17:33:12] AutomatedTester: Goes back to the word doc he keeps procrastinating around
+[2020-10-14 17:33:32] simonstewart: Have fun!
+[2020-10-14 17:34:03] AutomatedTester: I haven't upgraded because the patch files break everytime I do...
+[2020-10-14 18:50:04] simonstewart: “Yay”

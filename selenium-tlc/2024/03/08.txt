@@ -1,0 +1,91 @@
+[2024-03-08 03:15:44] p0deje: @simonstewart @titusfortner I’d appreciate if you have a chance to review https://github.com/SeleniumHQ/selenium/pull/13661 #13661 [rb] Support running Ruby tests in RBE for Chrome
+[2024-03-08 03:18:14] -> titusfortner replied in thread started 2024-03-07 20:01:57 (see 2024/03/07.txt)
+[2024-03-08 10:31:39] AutomatedTester: Do we have docs on how people can pass in capabilities that selenium manager uses? cc @bonigarcia
+[2024-03-08 10:32:39] AutomatedTester: I've been asked and I just go for evergreen versions
+[2024-03-08 10:32:50] AutomatedTester: so am now walking back the code to see it
+[2024-03-08 10:36:32] bonigarcia: I believe all the documentation related to Selenium Manager is on this page:
+  | 
+  | https://www.selenium.dev/documentation/selenium_manager/
+  | 
+  | On that page, there are some parts in which the reader is redirected when capabilities configuration (through options) can be done, e.g., for browser version, browser path, or proxy. Selenium Manager (Beta)
+[2024-03-08 11:01:32] AutomatedTester: ahh. I was overlooking it. Thanks @bonigarcia!
+  + :+1: bonigarcia
+[2024-03-08 11:49:53] simonstewart: I’m still enjoying the speed of feedback from the RBE builds
+[2024-03-08 11:50:55] simonstewart: @AutomatedTester, my most recent build failed (https://github.com/SeleniumHQ/selenium/actions/runs/8202794835/job/22434300271?pr=13659#step:16:1863) because `Failed to parse PEP 440 version identifier '4.19.0.nightly'. Parse error at '.nightly'` for the `//py:selenium-wheel` target.
+    [2024-03-08 12:32:09] AutomatedTester: I think @titusfortner and @diemol were driving this build. I can look at it if they don't have time
+    [2024-03-08 12:36:48] diemol: That is the version we are using as a placeholder to generate the nightly
+    [2024-03-08 12:37:12] diemol: to build it you need to bump the version and then build
+    [2024-03-08 12:37:26] diemol: un momento
+    [2024-03-08 12:38:01] diemol: this is how we did it https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/nightly.yml#L49 nightly.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/nightly.yml )
+    [2024-03-08 12:39:56] titusfortner: Don't we use a dash for python nightly
+    [2024-03-08 12:40:20] titusfortner: Something that passes pep
+    [2024-03-08 12:40:28] diemol: Yes, but that does not get committed
+      + :+1: titusfortner
+    [2024-03-08 12:40:49] diemol: it is changed on the fly before building it and publishing to pytest
+    [2024-03-08 12:42:23] simonstewart: Not sure why this is failing then. After lunch I’ll investigate a bit more closely
+    [2024-03-08 17:28:07] p0deje: It’s also failing in trunk - https://github.com/SeleniumHQ/selenium/actions/runs/8203012032/job/22434992773
+    [2024-03-08 17:32:19] titusfortner: Pretty sure we just need to change it from a dot to a dash and update the build automation accordingly. I can try to look this afternoon
+    [2024-03-08 21:57:14] p0deje: Do we actually need to commit the versions? https://github.com/SeleniumHQ/selenium/commit/989b0ca679960a3a6f5cd15f3227eac9ff50fe81
+      | 
+      | At least in Ruby the nightly task will automatically change current version to have “.nightly” suffix with the date https://github.com/SeleniumHQ/selenium/blob/67490a30661a8d85942c9c4cc2274248df3c88f9/rb/BUILD.bazel#L116-L126 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/67490a30661a8d85942c9c4cc2274248df3c88f9/rb/BUILD.bazel )
+    [2024-03-08 22:00:05] titusfortner: I forget why I changed it over.
+    [2024-03-08 22:00:22] titusfortner: I'm pretty sure I had a reason
+    [2024-03-08 22:02:04] titusfortner: I think because Java is used to having "SNAPSHOT" it was easier to have Ruby match it, plus we used to set things to beta back in the day in case someone did an accidental release it wouldn't be a real version
+    [2024-03-08 22:02:41] titusfortner: but it would be worth trying to remove it and seeing if we can manage the logic in the automated build step
+    [2024-03-08 22:04:54] titusfortner: The code now looks at previous tags to see what the patch version is, this would make the code cleaner.
+      | Either way we should fix the python nightly version to be PEP compliant
+[2024-03-08 12:21:06] simonstewart: Prep work PR, which runs `prettier` and then fixes the `eslint` warnings in the `//javascript/node/selenium-webdriver` tree: https://github.com/SeleniumHQ/selenium/pull/13667 #13667 Prettify
+    [2024-03-08 13:59:16] simonstewart: Builds are green. Landing so I can rebase the `aspect_rules_js` work.
+[2024-03-08 12:21:28] simonstewart: This should reduce the size of the PR to move to `aspect_rules_pr`, which will make it easier to review (I hope)
+[2024-03-08 15:19:33] simonstewart: Furrfu. Do we use `mocha` or `jasmine` for the tests in `//javascript/node/selenium-webdriver`?
+    [2024-03-08 15:20:57] p0deje: this looks like mocha
+    [2024-03-08 15:21:03] p0deje: and it’s in package.json
+    [2024-03-08 15:21:13] simonstewart: Furrfu.
+    [2024-03-08 15:22:04] simonstewart: Trying to figure out what we’re using in things like `execute_script_test.js`
+    [2024-03-08 15:22:49] simonstewart: More specifically, where `before` and `after` are coming from
+    [2024-03-08 15:26:43] simonstewart: Well, well, well. It appears to be from `mocha`.
+    [2024-03-08 15:27:09] simonstewart: The references to `jasmine` in our `package.json` may be a red herring.
+    [2024-03-08 16:19:28] titusfortner: don't we *also bundle a test runner in seleniumjs?
+    [2024-03-08 16:19:48] titusfortner: (I don't really know I'm just repeating something I've heard)
+    [2024-03-08 16:25:10] simonstewart: We bundle some stuff to integrate with Mocha and Jasmine, apparently.
+    [2024-03-08 16:25:18] simonstewart: I’m just working on getting things working.
+      + :+1: titusfortner
+[2024-03-08 15:19:39] p0deje: Hmm, no longer can build on Windows, it’s been a while since I started it, but anyone knows what it could be? I cannot find where JDK 21 would be even required.
+  | ```$ bazel run --enable_bzlmod=false rb:console
+  | ERROR: C:/tmp/5rcabgft/external/rules_java_builtin/toolchains/BUILD:283:27: While resolving toolchains for target @@rules_java_builtin//toolchains:remotejdk_21 (c81c515): No matching toolchains found for types @@bazel_tools//tools/jdk:runtime_toolchain_type.                                                                                          
+  | To debug, rerun with --toolchain_resolution_debug='@@bazel_tools//tools/jdk:runtime_toolchain_type'                                                                           
+  | If platforms or toolchains are a new concept for you, we'd encourage reading https://bazel.build/concepts/platforms-intro.       ```
+    [2024-03-08 15:20:29] simonstewart: What happens if you load the last 6.x release of `rules_java` in the WORKSPACE?
+    [2024-03-08 15:22:35] p0deje: rules_jvm_external?
+    [2024-03-08 15:23:38] simonstewart: `rules_java`
+    [2024-03-08 15:23:52] simonstewart: Lemme dig out a link for you
+    [2024-03-08 15:24:03] simonstewart: https://github.com/bazelbuild/rules_java/releases/tag/6.5.2
+    [2024-03-08 15:24:11] p0deje: Oh I thought they are built-in
+    [2024-03-08 15:24:17] simonstewart: But also not.
+    [2024-03-08 15:24:34] simonstewart: Dunno if that’ll make a difference, but worth checking
+    [2024-03-08 15:30:10] p0deje: It worked
+    [2024-03-08 15:30:23] p0deje: Well, failed on a different step, but no longer JDK related
+    [2024-03-08 15:30:28] simonstewart: Hurrah?
+    [2024-03-08 15:30:45] p0deje: I’ll open PR
+    [2024-03-08 15:34:36] simonstewart: If the remote build for the java tree works, I’d be tempted just to land it
+    [2024-03-08 17:01:34] p0deje: Next one
+      | ```ERROR: C:/selenium/selenium/common/devtools/chromium/v85/BUILD.bazel:25:8: Executing genrule //common/devtools/chromium/v85:js_protocol failed: (Exit 2): bash.exe failed: error executing Genrule command (from target //common/devtools/chromium/v85:js_protocol)
+      |   cd /d C:/tmp/5rcabgft/execroot/selenium
+      |   SET JRUBY_OPTS=--dev
+      |     SET PATH=C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;C:\ProgramData\chocolatey\bin;C:\Program Files\Git\cmd;C:\Program Files\PowerShell\7\;C:\tools\msys64\usr\bin;C:\Users\alex\AppData\Local\Programs\Microsoft VS Code\bin;C:\tools\bazel;;%USERPROFILE%\AppData\Local\Microsoft\WindowsApps
+      |   C:\tools\msys64\usr\bin\bash.exe -c source external/bazel_tools/tools/genrule/genrule-setup.sh; bazel-out/arm64_windows-opt-exec-ST-13d3ddad9198/bin/common/devtools/pdl_to_json.exe common/devtools/chromium/v85/js_protocol.pdl --map_binary_to_string=true bazel-out/arm64_windows-fastbuild/bin/common/devtools/chromium/v85/js_protocol.json
+      | # Configuration: c7fc8abadc5da6823b3a4276611448c648fa475d8797ee6e67bbeb7cd677dde2
+      | # Execution platform: @@local_config_platform//:host
+      | LAUNCHER ERROR: Cannot launch process: "python.exe" C:\tmp\5rcabgft\execroot\selenium\bazel-out\arm64_windows-opt-exec-ST-13d3ddad9198\bin\common\devtools\pdl_to_json.zip common/devtools/chromium/v85/js_protocol.pdl --map_binary_to_string=true bazel-out/arm64_windows-fastbuild/bin/common/devtools/chromium/v85/js_protocol.json
+      | Reason: (error: 2): The system cannot find the file specified.```
+    [2024-03-08 17:02:04] p0deje: Does it attempt to shell out to non-hermetic python? :thinking_face:
+    [2024-03-08 17:04:40] p0deje: Oh boy https://github.com/bazelbuild/rules_python/issues/691 #691 py_binary with hermetic toolchain requires a system interpreter
+    [2024-03-08 17:08:41] simonstewart: Oh. I’ve seen that before. You need a system python in order to invoke the script that calls the hermetic python
+    [2024-03-08 17:12:50] p0deje: Ok, I’ll play around with it
+[2024-03-08 15:56:00] simonstewart: Does Selenium Manager download Chrome and Firefox for you yet (on macOS/Linux), or is it still just handling the drivers?
+[2024-03-08 16:05:50] diemol: Browsers as well
+[2024-03-08 17:00:41] simonstewart: Nifty. Thank you
+[2024-03-08 22:28:16] titusfortner: Oh interesting, the codium plugin actually rewrites the PR submission. I'm not sure I like that.
+[2024-03-08 22:28:41] titusfortner: I guess it is just adding things to the bottom
+[2024-03-08 22:28:44] titusfortner: which is probably ok
+[2024-03-08 23:20:19] titusfortner: oh wow, `CI Failure Feedback` is pretty nice

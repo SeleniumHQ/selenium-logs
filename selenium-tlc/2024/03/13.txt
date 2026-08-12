@@ -1,0 +1,146 @@
+[2024-03-13 03:56:46] Philip Becker: What's the current selenium release schedule? Is it a major version every year and monthly updates?
+    [2024-03-13 07:08:49] diemol: We try to release monthly, mostly around Chrome releases.
+      + :heart: Philip Becker
+    [2024-03-13 12:48:46] Philip Becker: And for the major versions?
+    [2024-03-13 12:49:24] Philip Becker: Is it because of chrome breaking stuff all the time? Any particular part that breaks the most?
+    [2024-03-13 14:01:58] diemol: To support the latest chrome version for CDP
+    [2024-03-13 14:02:40] Philip Becker: And if we use the BiDi implmentation?, we won't have to update as frequently to work with the latest versions of chrome?
+    [2024-03-13 14:07:03] diemol: That is the long term goal
+      + :+1: Pallavi
+[2024-03-13 11:26:23] -> simonstewart replied in thread started 2024-03-12 17:56:37 (see 2024/03/12.txt)
+[2024-03-13 11:26:47] -> simonstewart replied in thread started 2024-03-12 17:56:37 (see 2024/03/12.txt)
+[2024-03-13 13:24:18] Nikolay Borisenko: Local build fails (Windows)
+  | `bazel build //javascript/webdriver/atoms:get-attribute.js`
+  | ``` ERROR: C:/users/nick/_bazel_nick/xqb23r5z/external/io_bazel_rules_closure/java/io/bazel/rules/closure/BUILD:20:12: While resolving toolchains for target @io_bazel_rules_closure//java/io/bazel/rules/closure:ClosureWorker: invalid registered toolchain '@local_jdk//:bootstrap_runtime_toolchain_definition': Analysis failed
+  | ERROR: Analysis of target '//javascript/webdriver/atoms:get-attribute.js' failed; build aborted:
+  | INFO: Elapsed time: 0.199s
+  | INFO: 0 processes.
+  | FAILED: Build did NOT complete successfully (1 packages loaded, 0 targets configured)```
+  | It appeared after this commit: https://github.com/SeleniumHQ/selenium/commit/ad17dd21b7c0e46405995ef9c44f473c3958f912
+  + :white_check_mark: Nikolay Borisenko
+    [2024-03-13 13:56:27] Nikolay Borisenko: seems known issue https://github.com/bazelbuild/rules_java/issues/128 #128 Problem in version 6.5.0: no such target '@bazel_tools//tools/jdk:bootstrap_runtime_toolchain_type'
+    [2024-03-13 14:02:58] Nikolay Borisenko: figured out: bazel `6.5.0` is required.
+      + :+1: harsha509
+    [2024-03-13 14:29:39] titusfortner: we're using 6.5 now?
+    [2024-03-13 14:32:21] Nikolay Borisenko: according `.bazelversion` file, yes
+    [2024-03-13 14:43:36] simonstewart: I wish I could finish the migration to `aspect_rules_js`, as that’s the blocker for us to move to Bazel 7
+    [2024-03-13 15:42:28] titusfortner: oh, it's a regression. I missed that part.
+    [2024-03-13 15:51:14] p0deje: @Nikolay Borisenko Can you try upgrading to Bazel 7? I’m actually running it on my Windows VM w/o any issues
+    [2024-03-13 15:54:22] simonstewart: We can’t upgrade the selenium repo to Bazel 7 until we migrate all the JS stuff to `aspect_rules_js`
+    [2024-03-13 15:54:44] simonstewart: Which I’m doing here: https://github.com/SeleniumHQ/selenium/pull/13659
+    [2024-03-13 15:55:42] simonstewart: The tests for that are currently green, so _in theory_ we could land it.
+    [2024-03-13 15:56:02] simonstewart: I think I’ve disabled the e2e tests for the Grid UI, so we’ll need to plug those back in
+    [2024-03-13 16:03:55] p0deje: @simonstewart I don’t know why, but I run Bazel 7 for a while on my Windows VM and it worked in my limited tests building Ruby bindings
+    [2024-03-13 16:21:43] simonstewart: It’s the stuff that builds using `rules_nodejs` that’s problematic
+    [2024-03-13 17:24:21] p0deje: That’s why I suggested @Nikolay Borisenko to give it a try, he might not need those at the moment
+    [2024-03-13 19:22:56] Scott Babcock: Hmmm... I think I need to create a symlink that redirects references to `bazel` so that these use `bazelisk` instead. My prior attempts to get symlinks to work on Windows have been less than successful, though.
+    [2024-03-13 19:23:22] Scott Babcock: Does anyone know the correct incantation?
+    [2024-03-13 19:23:32] titusfortner: I did not need to use symlinks
+    [2024-03-13 19:23:53] p0deje: I think I installed via choco and it worked
+    [2024-03-13 19:24:47] Scott Babcock: Bazelisk makes this unnecessary, but we have scripts that directly refer to `bazel` .
+    [2024-03-13 19:25:08] titusfortner: oh
+    [2024-03-13 19:25:10] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/dev-environment-setup.ps1#L122 dev-environment-setup.ps1 (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/dev-environment-setup.ps1 )
+    [2024-03-13 19:25:27] Scott Babcock: ```scoba@DESKTOP-21IB3RG MINGW64 /c/github/selenium (pr/fix-javascript-shadowroot-issue)
+      | $ bazelisk --version
+      | bazel 6.5.0
+      | 
+      | scoba@DESKTOP-21IB3RG MINGW64 /c/github/selenium (pr/fix-javascript-shadowroot-issue)
+      | $ bazel --version
+      | bazel 6.2.1```
+    [2024-03-13 19:25:44] titusfortner: with:
+      | ```Function Install-ChocoPackage {
+      |   param (
+      |     [string]$PackageName,
+      |     [string]$ExecutableName,
+      |     [string]$AdditionalParams = ""
+      |   )
+      | 
+      |   Write-Host "Checking installation of $PackageName"
+      |   if (-Not (Get-Command $ExecutableName -ErrorAction SilentlyContinue)) {
+      |     Write-Host "Installing $PackageName..."
+      |     choco install $PackageName -y $AdditionalParams
+      |     refreshenv -Path ...
+      |   } else {
+      |     Write-Host "$PackageName is already installed."
+      |   }
+      | }```
+    [2024-03-13 19:26:17] titusfortner: I guess I only use ExecutableName in the error message
+    [2024-03-13 19:26:22] simonstewart: If you symlink bazelisk to bazel, things should work.
+    [2024-03-13 19:26:32] titusfortner: So, just installing bazelisk without installing bazel did not need symlink
+    [2024-03-13 19:26:35] titusfortner: it just worked for me
+    [2024-03-13 19:26:45] simonstewart: On macOS and Linux, installing bazelisk typically does that for you.
+    [2024-03-13 19:27:54] Scott Babcock: The Windows incantation to create a symlink escapes me.
+    [2024-03-13 19:28:34] Scott Babcock: For now, I'll just update my choco-installed version.
+    [2024-03-13 19:36:10] Scott Babcock: BTW - Upgrading `bazel` also appears to resolve the issue I had earlier running the `format` script.
+    [2024-03-13 20:20:04] Scott Babcock: (except for this)
+      | ```INFO: Running command line: bazel-bin/buildifier.bash
+      | FATAL: ExecuteProgram(C:\users\scoba\_bazel_scoba\io65vnbs\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\buildifier.bash) failed: ERROR: src/main/native/windows/process.cc(202): CreateProcessW("C:\users\scoba\_bazel_scoba\io65vnbs\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\buildifier.bash"): %1 is not a valid Win32 application.
+      |  (error: 193)```
+    [2024-03-13 20:21:12] Scott Babcock: I think the issue here is that a PowerShell script ends up attempting to run a Bash script. I'll see if I can resolve that.
+    [2024-03-13 20:21:52] titusfortner: I was able to start from a fresh Windows VM and run it and have it work as expected
+    [2024-03-13 20:22:47] Scott Babcock: What shell are you using?
+    [2024-03-13 20:24:01] Nikolay Borisenko: it has to be bash on Windows (msys64)
+    [2024-03-13 20:26:52] Scott Babcock: Did that change recently? It used to be Developer Power Shell.
+    [2024-03-13 20:29:57] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/dev-environment-setup.ps1 dev-environment-setup.ps1 (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/dev-environment-setup.ps1 )
+    [2024-03-13 20:31:10] titusfortner: I did all the install in powershell
+    [2024-03-13 20:32:17] titusfortner: I don't remember what shell I used to actually execute bazel commands
+    [2024-03-13 20:32:58] Scott Babcock: I'm specifically trying to run the `format` script.
+    [2024-03-13 20:33:58] Nikolay Borisenko: what is command? I can try on my end right now
+    [2024-03-13 20:34:22] Scott Babcock: `.\scripts\format.ps1`
+    [2024-03-13 20:38:16] Nikolay Borisenko: the same to me:
+      | ```INFO: Running command line: bazel-bin/buildifier.bash
+      | FATAL: ExecuteProgram(C:\users\nick\_bazel_nick\xqb23r5z\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\buildifier.bash) failed: ERROR: src/main/native/windows/process.cc(202): CreateProcessW("C:\users\nick\_bazel_nick\xqb23r5z\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\buildifier.bash"): %1 is not a valid Win32 application.```
+    [2024-03-13 20:38:31] Scott Babcock: Yup, I get the same
+    [2024-03-13 20:40:19] Scott Babcock: ```scoba@DESKTOP-21IB3RG MINGW64 /c/github/selenium (pr/fix-javascript-shadowroot-issue)
+      | $ which buildifier
+      | /c/ProgramData/chocolatey/bin/buildifier```
+    [2024-03-13 20:40:38] titusfortner: #suboptimal
+      + :face_palm: Scott Babcock
+    [2024-03-13 20:41:40] Nikolay Borisenko: not sure it is related: [file: file]
+    [2024-03-13 20:47:16] Scott Babcock: I think this all comes back to the attempt to run a Bash script in Power Shell.
+    [2024-03-13 20:50:55] Scott Babcock: Although this time the end result was successful (?) completion
+    [2024-03-13 20:52:00] Scott Babcock: ... so perhaps reports of this "fatal" error are greatly exaggerated.
+[2024-03-13 15:37:10] -> Scott Babcock replied in thread started 2024-03-12 17:56:37 (see 2024/03/12.txt)
+[2024-03-13 15:38:27] -> Scott Babcock replied in thread started 2024-03-12 17:56:37 (see 2024/03/12.txt)
+[2024-03-13 16:00:08] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2024-03-13 16:10:39] titusfortner: I'm traveling tomorrow and won't be around
+[2024-03-13 16:44:31] -> Scott Babcock replied in thread started 2024-03-12 17:56:37 (see 2024/03/12.txt)
+[2024-03-13 17:09:58] Philip Becker: What would need to be done to implement more BiDi and less direct CDP connections? Is the hold up on Bidi support in the browsers and drivers and not on selenium?
+  | 
+  | My understanding is we have to upgrade selenium monthly to support the latest CDP but if we stick to BiDi we won't.
+    [2024-03-13 17:58:47] simonstewart: It’s a little bit of both.
+    [2024-03-13 17:59:10] simonstewart: The promise of a stable API is the nice thing about Bidi, and I think we’re all keen to use it more
+    [2024-03-13 17:59:27] Philip Becker: ...but?
+    [2024-03-13 17:59:51] simonstewart: No “but” :slightly_smiling_face:
+      + :joy: Philip Becker
+    [2024-03-13 18:00:09] simonstewart: It just takes time to nail down something that’s meant to be around for a long time.
+    [2024-03-13 18:00:20] simonstewart: The original WebDriver spec took 7 years to write….
+    [2024-03-13 18:00:51] simonstewart: Bidi has a lot of “stuff” in it now, so maybe what you want is already supported?
+    [2024-03-13 18:00:54] simonstewart: What do you need?
+    [2024-03-13 18:01:12] Philip Becker: Chrome network and console logs
+    [2024-03-13 18:01:32] simonstewart: Console logs you can get already
+    [2024-03-13 18:02:04] simonstewart: I think there’s enough in place to capture network requests
+    [2024-03-13 18:02:18] simonstewart: https://w3c.github.io/webdriver-bidi/#module-network-commands
+    [2024-03-13 18:03:42] Philip Becker: Looks like as of 4.18 everything I want is now in Bidi :joy:
+    [2024-03-13 18:04:19] Philip Becker: Is there any dashboard on which browsers support it?
+    [2024-03-13 18:09:31] simonstewart: https://wpt.fyi/results/webdriver/tests/bidi?label=master&label=experimental&aligned
+      + :heart: Philip Becker
+    [2024-03-13 18:11:21] Philip Becker: So Safari has virtually no bidi support based on what I'm reading.
+    [2024-03-13 18:12:01] simonstewart: Not yet
+    [2024-03-13 18:12:13] simonstewart: But it doesn’t have CDP support either :man-shrugging:
+      + :+1: Philip Becker
+    [2024-03-13 18:12:13] Philip Becker: Okay; just checking that I'm reading it right.
+    [2024-03-13 18:12:25] Philip Becker: True true
+    [2024-03-13 18:44:54] AutomatedTester: There is https://docs.google.com/spreadsheets/d/1jztcn_27lhDTBbiGDbjiEjEtrqjqBalo7pt_ABYPcBw/edit?usp=sharing (https://docs.google.com/spreadsheets/d/1jztcn_27lhDTBbiGDbjiEjEtrqjqBalo7pt_ABYPcBw/edit?usp=sharing) that @Puja Jagani is maintaining (she’s great by the way)
+      + :heart: Philip Becker
+      + :slightly_smiling_face: Puja Jagani
+[2024-03-13 17:59:25] simonstewart: Which CDP-backed features are you using?
+[2024-03-13 18:45:11] -> Scott Babcock replied in thread started 2024-03-12 17:56:37 (see 2024/03/12.txt)
+[2024-03-13 20:16:25] p0deje: @simonstewart @titusfortner I’d appreciate if you take a look at https://github.com/SeleniumHQ/selenium/pull/13683, this adds more Ruby tests to RBE #13683 Rb per browser tests
+    [2024-03-14 10:11:04] simonstewart: Will look at this today
+[2024-03-13 20:56:04] Scott Babcock: Can someone kick off the workflows for this PR? https://github.com/SeleniumHQ/selenium/pull/13680 #13680 Add JSON serialization for ShadowRoot
+    [2024-03-14 10:11:24] simonstewart: Poked and prodded
+    [2024-03-14 13:57:16] Scott Babcock: Augh! SpotBugs is still unhappy, and I can't run this locally because Windows.
+[2024-03-13 23:32:00] Nikolay Borisenko: Codium bot doesn't update his PR Review comment after new commits in PR.
+[2024-03-13 23:48:40] titusfortner: I think you can rerun the command from a comment
+[2024-03-13 23:54:39] Nikolay Borisenko: thing for improvement, I don't think we want to spam PR thread with comments like "/codium dear friend please review this PR again"

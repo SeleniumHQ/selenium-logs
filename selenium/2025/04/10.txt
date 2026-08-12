@@ -1,0 +1,223 @@
+[2025-04-10 01:40:21] John: Sorry long post… 
+  | 
+  | Need some help running selenium tests in parallel inside selenium/standalone-chrome:130 docker container. 
+  | 
+  | I am using surefire plugin to run the tests in parallel & also use spring to autowire a few dependencies like webdriver, etc. the beans are all thread aware as well and seem to work well when running on Windows on Edge. If remove multi-threading then tests work all right,
+  | 
+  | My tests also use Network interception to read request body & response body in some of the tests.
+  | 
+  | However, I am facing a peculiar issue where 70-80% of the tests fails with either stale element error or being on wrong page when tests are running (this was determined from screenshot taken in after hook), giving an impression that test is probably running on wrong window.
+  | 
+  | I am opening more than one browser instance inside the container & running these tests headless.
+  | 
+  | I have tried using ThreadLocal on DevTools variables I use but CDP seems to be running in it own thread to intercept the network, so that could be causing issues.
+  | 
+  | I know the RemoteWebdriver is running on localhost:4444, is it capable of sending multiple requests to browsers windows inside docker container in the right order or it just sends it randomly causing the wrong window to receive some of the requests/commands?
+  | 
+  | Any help is appreciated :pray: 
+  | 
+  | Thanks
+[2025-04-10 11:06:56] -> HIMANSHU THAPLIYAL replied in thread started 2025-04-09 08:56:07 (see 2025/04/09.txt)
+[2025-04-10 12:18:27] Max Bradley: Can anyone help with configuring my video containers to get the correct endpoints:
+  | 
+  | ```2025-04-10 10:03:18,749 [endpoint.checks] - Endpoint http://chrome-node-1:5555/status is not available - status code: 000
+  | 2025-04-10 10:03:18,749 INFO success: video-ready entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+  | 2025-04-10 10:03:18,749 INFO success: video-recording entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+  | 2025-04-10 10:03:18,753 [video.recorder] - Video folder exists: /videos
+  | 2025-04-10 10:03:18,756 [video.recorder] - Waiting for the display chrome-node-1:99.0 is open
+  | 2025-04-10 10:03:18,761 [video.recorder] - Display chrome-node-1:99.0 is open with dimensions 1920x1080
+  | 2025-04-10 10:03:18,762 [video.recorder] - Waiting for Node endpoint responds
+  | 2025-04-10 10:04:34,213 [video.recorder] - Session: d299dfd35d827a27eec270cd63c762d2 is created
+  | 2025-04-10 10:04:35,306 [endpoint.checks] - Endpoint http://localhost:4444/graphql is not available - status code: 000```
+  | The endpoint `http://chrome-node-1:5555/status` is not correct but I don't know where this is coming from, which environment variable do I have to set to override this value?
+  | And then same with http://localhost:4444/graphql one - how to set that?
+  | Also what does it need those two endpoints for? What do they allow the video container to do?
+    [2025-04-10 15:37:38] VietND96: https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-video.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-video.yml)
+      | Is this similar your use case? docker-compose-v3-video.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-video.yml)
+    [2025-04-10 16:18:22] Max Bradley: Thank you! Yes partially, if you mean the `SE_NODE_GRID_URL=http://selenium-hub:4444` bit. If I set that in the video container that sorts out one of those two endpoint issues. Do you know how to configure the other endpoint that my video container is complaining about?
+    [2025-04-10 16:52:45] VietND96: Hmm, how does your compose file look like? Can you share, then I can give suggestions if any
+    [2025-04-10 16:55:55] Max Bradley: I don't use Docker compose, I build up all the configuration in C#. Here are the vars I set for a Node: [file: file]
+    [2025-04-10 16:56:10] Max Bradley: And for a video container: [file: file]
+    [2025-04-10 16:57:41] Max Bradley: Or I can grab all the env vars from the running containers, not sure what you need to see
+    [2025-04-10 17:27:31] VietND96: In video container, url `http://chrome-node-1:5555/status` is constructed from env var DISPLAY_CONTAINER_NAME, which I feel is correct
+    [2025-04-10 17:29:13] VietND96: Oh wait, looks like you are using standalone?
+    [2025-04-10 17:29:30] Max Bradley: Yes I agree, and I set `SE_NODE_CONTAINER_NAME` on the node to `chrome-node-1` in this case. But it cannot reach it
+    [2025-04-10 17:30:13] VietND96: those containers in the same network?
+    [2025-04-10 17:30:48] Max Bradley: No I am using nodes, many nodes, a video for each node and a Hub. All containers on the same network
+    [2025-04-10 17:33:44] VietND96: Hmm, I suggest another way that you can try, record function now in Node container, and can enable by env var `SE_RECORD_VIDEO=true`
+      | can you refer to this https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-video-in-node.yml
+    [2025-04-10 17:37:51] Max Bradley: OK I can try switching to that way. I will not be able to make this change until next week, so cannot tell you now if it solved the problem. Thanks for the pointer, are there any disadvantages to using this method btw? I assume the advantage is needing to run fewer containers so maybe uses less memory?
+    [2025-04-10 17:41:40] VietND96: Actually, we are looking to bring advantage, and yes, one reason that you mentioned
+      + :white_check_mark: Max Bradley
+    [2025-04-10 17:43:43] Desmond Ndambi: @VietND96: please kindly take a look at my query when chanced
+    [2025-04-10 17:43:57] Max Bradley: I guess you would prefer everyone to record video in the node container? Will the support for these "sidecar" video containers be removed?
+    [2025-04-10 17:44:36] VietND96: But your current implementation, I think it will work after set `SE_NODE_GRID_URL` for video container
+      | the node endpoint status 000...probably during it starting up time...later we can see logs it can capture session status
+    [2025-04-10 17:45:48] VietND96: `Will the support for these "sidecar" video containers be removed?` we will keep it there
+    [2025-04-10 17:46:04] Max Bradley: I have already set SE_NODE_GRID_URL for the video container so that doesn't fix it.And yes status code 000 is weird...
+    [2025-04-10 17:46:51] VietND96: how about the latest logs look like?
+    [2025-04-10 17:46:55] Max Bradley: Here is full example log for one test for video container if it helps:
+      | ```Virtual environment detected at /opt/venv, activating...
+      | Python 3.12.3
+      | 2025-04-10 17:32:56,376 INFO Included extra file "/etc/supervisor/conf.d/recorder.conf" during parsing
+      | 2025-04-10 17:32:56,376 INFO Included extra file "/etc/supervisor/conf.d/uploader.conf" during parsing
+      | 2025-04-10 17:32:56,379 INFO RPC interface 'supervisor' initialized
+      | 2025-04-10 17:32:56,380 INFO supervisord started with pid 9
+      | 2025-04-10 17:32:57,382 INFO spawned: 'video-ready' with pid 10
+      | 2025-04-10 17:32:57,382 INFO spawned: 'video-recording' with pid 11
+      | 2025-04-10 17:32:57,393 [endpoint.checks] - Endpoint http://chrome-node-1:5555/status is not available - status code: 000
+      | 2025-04-10 17:32:57,394 INFO success: video-ready entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+      | 2025-04-10 17:32:57,394 INFO success: video-recording entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+      | 2025-04-10 17:32:57,396 [video.recorder] - Video folder exists: /videos
+      | 2025-04-10 17:32:57,398 [video.recorder] - Waiting for the display chrome-node-1:99.0 is open
+      | 2025-04-10 17:32:58,404 [video.recorder] - Display chrome-node-1:99.0 is open with dimensions 1920x1080
+      | 2025-04-10 17:32:58,405 [video.recorder] - Waiting for Node endpoint responds
+      | 2025-04-10 17:33:28,840 [video.recorder] - Session: 415c1f074afbd15fbae97c39536422ae is created
+      | 2025-04-10 17:33:28,947 [video.recorder] - Start recording: true, video file name: 415c1f074afbd15fbae97c39536422ae.mp4
+      | {
+      |   "data": {
+      |     "session": {
+      |       "id": "415c1f074afbd15fbae97c39536422ae",
+      |       "capabilities": "{\n  \"acceptInsecureCerts\": false,\n  \"browserName\": \"chrome\",\n  \"browserVersion\": \"135.0.7049.52\",\n  \"chrome\": {\n    \"chromedriverVersion\": \"135.0.7049.42 (0f351bbd2617e0f775543271f34b7d241f8ebcdc-refs\\u002fbranch-heads\\u002f7049@{#1349})\",\n    \"userDataDir\": \"\\u002fhome\\u002fseluser\\u002fselenium\\u002fprofile\"\n  },\n  \"fedcm:accounts\": true,\n  \"goog:chromeOptions\": {\n    \"debuggerAddress\": \"localhost:37215\"\n  },\n  \"networkConnectionEnabled\": false,\n  \"pageLoadStrategy\": \"normal\",\n  \"platformName\": \"linux\",\n  \"proxy\": {\n  },\n  \"se:cdp\": \"ws:\\u002f\\u002flocalhost:4444\\u002fsession\\u002f415c1f074afbd15fbae97c39536422ae\\u002fse\\u002fcdp\",\n  \"se:cdpVersion\": \"135.0.7049.52\",\n  \"se:containerName\": \"chrome-node-1\",\n  \"se:gridWebSocketUrl\": \"ws:\\u002f\\u002flocalhost:7742\\u002fsession\\u002f415c1f074afbd15fbae97c39536422ae\",\n  \"se:noVncPort\": 7900,\n  \"se:vnc\": \"ws:\\u002f\\u002flocalhost:4444\\u002fsession\\u002f415c1f074afbd15fbae97c39536422ae\\u002fse\\u002fvnc\",\n  \"se:vncEnabled\": true,\n  \"se:vncLocalAddress\": \"ws:\\u002f\\u002f172.18.0.7:7900\",\n  \"setWindowRect\": true,\n  \"strictFileInteractability\": false,\n  \"timeouts\": {\n    \"implicit\": 0,\n    \"pageLoad\": 300000,\n    \"script\": 30000\n  },\n  \"unhandledPromptBehavior\": \"dismiss and notify\",\n  \"webSocketUrl\": \"ws:\\u002f\\u002flocalhost:4444\\u002fsession\\u002f415c1f074afbd15fbae97c39536422ae\\u002fse\\u002fbidi\",\n  \"webauthn:extension:credBlob\": true,\n  \"webauthn:extension:largeBlob\": true,\n  \"webauthn:extension:minPinLength\": true,\n  \"webauthn:extension:prf\": true,\n  \"webauthn:virtualAuthenticators\": true\n}",
+      |       "startTime": "10/04/2025 17:33:28",
+      |       "uri": "http://172.18.0.7:5555",
+      |       "nodeId": "40bc8475-2e42-4b8c-91a7-15e3509a1c7e",
+      |       "nodeUri": "http://172.18.0.7:5555",
+      |       "sessionDurationMillis": "75",
+      |       "slot": {
+      |         "id": "6a6ba91d-f027-46c2-a2d6-1e48a2b6f73d",
+      |         "stereotype": "{\n  \"browserName\": \"chrome\",\n  \"browserVersion\": \"135.0\",\n  \"container:hostname\": \"36cc24665d0b\",\n  \"goog:chromeOptions\": {\n    \"binary\": \"\\u002fusr\\u002fbin\\u002fgoogle-chrome\"\n  },\n  \"platformName\": \"linux\",\n  \"se:containerName\": \"chrome-node-1\",\n  \"se:noVncPort\": 7900,\n  \"se:vncEnabled\": true\n}",
+      |         "lastStarted": "10/04/2025 17:33:28"
+      |       }
+      |     }
+      |   }
+      | }
+      | 2025-04-10 17:33:28,950 [video.recorder] - Starting to record video
+      | 2025-04-10 17:33:28,952 [video.recorder] - Video recording started
+      | [x11grab @ 0x557dc688cd40] Stream #0: not enough frames to estimate rate; consider increasing probesize
+      | 2025-04-10 17:33:29,961 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:30,968 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:31,975 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:32,983 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:33,988 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:34,995 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:36,002 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:37,008 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:38,015 [video.recorder] - Video recording in progress
+      | 2025-04-10 17:33:39,122 [video.recorder] - Video recording stopped```
+    [2025-04-10 17:50:25] VietND96: ah, this log is normal
+      | as I mentioned, this message
+      | `2025-04-10 17:32:57,393 [endpoint.checks] - Endpoint http://chrome-node-1:5555/status is not available - status code: 000`
+      | at the time Node is coming up (not fully yet). I guess you start both containers at a time...
+      | but later, session id can get and set to video file name, it is fine
+    [2025-04-10 17:53:40] Max Bradley: Ahh yes they are kicked off together so yes probably node is not up at that point. Will that not be the case for most people though? Same would happen in docker compose I think?
+    [2025-04-10 17:56:48] Desmond Ndambi: Please what is the default value for SE_NODE_GRID_URL
+    [2025-04-10 17:59:10] VietND96: in docker compose, we have section depends, if we give Node in recorder depends, it will start after Node up, and status 000 will not see in logs
+    [2025-04-10 18:00:49] Max Bradley: OK I see, thanks for all your help. I will ignore that error for now. And soon I will switch to recording video inside the node container. Hopefully then problem is gone.
+    [2025-04-17 13:50:33] Max Bradley: @VietND96 OK I switched to using video in node recording now. And the `2025-04-10 17:32:57,393 [endpoint.checks] - Endpoint http://chrome-node-1:5555/status is not available - status code: 000` error is now gone. ?However I now have the problem `2025-04-17 13:41:58,927 [endpoint.checks] - Endpoint http://localhost:4444/graphql is not available - status code: 000` again. I cannot change it to `SE_NODE_GRID_URL=http://selenium-hub:4444` though because BiDi cannot then reach it. Why can't I use localhost for this video check? Should there be a different env var so I can use both without issue?
+    [2025-04-17 13:58:51] VietND96: In case record in Node, no need to set SE_NODE_CONTAINER_NAME, let it is localhost by default
+    [2025-04-17 14:00:53] VietND96: In case you want to set both BiDi endpoint and graphql,
+      | Set back env var SE_NODE_GRID_URL=http://localhost:4444
+      | Add one more env var SE_NODE_GRID_GRAPHQL_URL=http://selenium-hub:4444
+    [2025-04-17 14:07:51] Max Bradley: Thanks SE_NODE_GRID_GRAPHQL_URL does the trick. Didn't know that variable existed
+    [2025-04-17 14:24:34] VietND96: Yes, I am thinking to make it more simple...or will document this in README
+    [2025-04-17 14:24:48] VietND96: but, does it work for you?
+    [2025-04-17 14:30:51] Max Bradley: Yes its solving that particular error. I need to live with this new recording method for a bit to see if all is well consistently. I do notice one irritation though, the logs from the video recorder do not respect the `SE_LOG_TIMESTAMP` value. So I get lines like this:
+      | 
+      | ```2025-04-17 14:13:13,997 [video.recorder] - Video recording in progress
+      | 2025-04-17 14:13:15,005 [video.recorder] - Video recording in progress
+      | 14:13:15.327 INFO [LocalNode.stopTimedOutSession] - Session id 3f68c14543c3e232b7341e2de068a0ad is stopping on demand...
+      | 14:13:15.327 INFO [SessionSlot.stop] - Stopping session 3f68c14543c3e232b7341e2de068a0ad```
+    [2025-04-17 14:31:17] Max Bradley: Video ones have the date included and use different format for the time#
+    [2025-04-18 03:25:10] VietND96: So, you want timestamp to be embedded to file name?
+    [2025-04-18 15:43:13] Max Bradley: Sorry I don't know what you mean? I'm not talking about file names at all?
+[2025-04-10 15:11:16] Desmond Ndambi: Hi everyone. I recently deployed selenium grid 4 on my kubernetes cluster using the helm chart https://github.com/SeleniumHQ/docker-selenium/blob/trunk/charts/selenium-grid/values.yaml. Everything works fine but when video recording is enabled, the sidecar video container records sessions with a null value. the logs of the container are as follows 
+  | ```
+  | 25-04-`08` 12:55:26,501 INFO RPC interface 'supervisor' initialized
+  | 2025-04-08 12:55:26,502 INFO supervisord started with pid 34
+  | 2025-04-08 12:55:27,504 INFO spawned: 'video-ready' with pid 82
+  | 2025-04-08 12:55:27,506 INFO spawned: 'video-recording' with pid 83
+  | 2025-04-08 12:55:27,593 [video.recorder] - Video folder exists: /videos
+  | 2025-04-08 12:55:27,593 INFO success: video-ready entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+  | 2025-04-08 12:55:27,593 INFO success: video-recording entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+  | 2025-04-08 12:55:27,595 [video.recorder] - Waiting for the display 10.106.100.177:99.0 is open
+  | 2025-04-08 12:55:27,827 [video.recorder] - Display 10.106.100.177:99.0 is open with dimensions 1920x1080
+  | 2025-04-08 12:55:27,828 [video.recorder] - Waiting for Node endpoint responds
+  | 2025-04-08 12:55:27,844 [video.recorder] - Session: null
+  | null is created
+  | 2025-04-08 12:55:28,867 [video.recorder] - Start recording: true, video file name: nullnull.mp4
+  | 2025-04-08 12:55:28,868 [video.recorder] - Starting to record video
+  | 2025-04-08 12:55:28,876 [video.recorder] - Video recording started
+  | [x11grab @ 0x55a77d638d40] Stream #0: not enough frames to estimate rate; consider increasing probesize
+  | 2025-04-08 12:55:29,888 [video.recorder] - Video recording in progress
+  | 2025-04-08 12:55:30,899 [video.recorder] - Video recording in progress
+  | 2025-04-08 12:55:32,567 [video.recorder] - Video recording stopped
+  | 2025-04-08 12:55:32,832 [video.recorder] - Session: null
+  | null
+  | null
+  | null
+  | null
+  | null
+  | null
+  | ``` docker-selenium/charts/selenium-grid/values.yaml at trunk · SeleniumHQ/docker-selenium
+[2025-04-10 19:44:02] Josh: I've a [hopefully] quick question, why does writing `WebElement` information to the console now include the name of the browser, the operating system and the WebDriver session prefixed? :man-shrugging::skin-tone-2:  Output below:
+  | 
+  | ```WARNING: Unable to find an exact match for CDP version 135, returning the closest version; found: 133; Please update to a Selenium version that supports CDP version 135
+  | Clicked element: [[EdgeDriver: MicrosoftEdge on windows (5c138daa9bb06b680eff5df20661fb79)] -> link text: About]
+  | 
+  | ===============================================
+  | Default Suite
+  | Total tests run: 1, Passes: 1, Failures: 0, Skips: 0
+  | ===============================================
+  | 
+  | 
+  | Process finished with exit code 0```
+  | I don't know why this is happening but I've tried downgrading from `4.31.0` all the way down to `4.29.0` and the behaviour persists. Could anyone willing to execute this sample #java method confirm they encounter the same? You'll need to import Selenium-Java and TestNG as dependencies or you could open the attached, compressed Java solution and execute it in IntelliJ/Eclipse.
+  | 
+  | ```package example;
+  | 
+  | import org.openqa.selenium.By (http://org.openqa.selenium.By);
+  | import org.openqa.selenium.WebDriver;
+  | import org.openqa.selenium.WebElement;
+  | import org.openqa.selenium.edge.EdgeDriver;
+  | import org.testng.annotations.Test;
+  | 
+  | /**
+  |  * Environment configuration:
+  |  * <br/>
+  |  * Windows 11 Pro 24H2
+  |  * <br/>
+  |  * IntelliJ IDEA Ultimate 2025.1 RC
+  |  * <br/>
+  |  * JDK 21.0.6 / Selenium 4.31.0 / TestNG 7.11.0
+  |  */
+  | 
+  | 	public class OddPrintingToConsoleTest
+  | {
+  | 	@Test()
+  | 		public void testPrintingClicks()
+  | 	{
+  | 		WebDriver driver = new EdgeDriver();
+  | 		driver.get("https://www.google.com");
+  | 		WebElement linkAbout = driver.findElement(By.linkText("About"));
+  | 		linkAbout.click();
+  | 		System.out.println("Clicked element: " + linkAbout);
+  | 		driver.quit();
+  | 	}
+  | }``` [file: file]
+    [2025-04-18 16:44:23] Josh: Sorry for the repeat notification but this issue persists. I would be most grateful if any one could take a look.
+    [2025-04-18 17:25:37] titusfortner: hasn't it always been this way? (and what is the problem if it hasn't?)
+      | Element toString() is
+      | ```String.format("[%s]", foundBy)```
+      | foundby is
+      | ```String.format("[%s] -> %s: %s", foundFrom, locator, term)```
+      | foundfrom is a the driver object which has toString of
+      | ```return String.format(
+      |     "%s: %s on %s (%s)",
+      |     getClass().getSimpleName(), caps.getBrowserName(), platformName, getSessionId());```
+      | None of this has changed in quite a while
+    [2025-04-22 13:25:50] Josh: This is embarrassing but upon closer comparison between to projects where I _thought_ I'd implemented an identical approach, in one I was writing the `WebElement` to the log and in the other I was writing the `By` locator. The latter is all I wanted to provide for debugging if the `click()` failed.
+      | 
+      | Sorry to clutter the channel :man-facepalming::skin-tone-2:
+    [2025-04-22 14:21:23] titusfortner: No worries. Always good to figure out the mystery though
+      + :heavy_plus_sign: Josh

@@ -1,0 +1,622 @@
+[2019-11-05 01:39:57] adamgoucher: likely a @simonstewart thing, but throwing this out there… is the plan to use the NettyClient grid 4 communications or still OkHttpClient. (so start things with `-Dwebdriver.http.factory=netty`)
+[2019-11-05 03:44:30] luke-jr: *crickets*
+[2019-11-05 06:09:56] simonstewart: Ultimately? To use the NettyClient too. If I could get the JRE http client to speak over domain sockets, we’d use that.
+[2019-11-05 06:38:37] barancev: for the moment netty client is considered experimental and default is okhttp, but later we'll switch to netty and remove okhttp-based implementation
+[2019-11-05 06:39:30] barancev: fortunately we have good abstraction layer over http stack, thanks to @simonstewart, and can easily switch implementations
+[2019-11-05 09:18:13] luke: Any updates for me to look at now i'm back for CF.
+  | 
+  | I had 3 PR's when I left fri afternoon. All were rtm (I believe).
+[2019-11-05 09:19:47] ugoski: Howdy, is anybody online right now?
+[2019-11-05 09:32:47] ICodeForTacos: How can I script or make Selenium IDE put my username and password? I'm having trouble automating this :c
+  | 
+  | Using Chrome for testing [file: file]
+[2019-11-05 09:33:43] Jon Alsop: That looks suspiciously like a popup that selenium can't interact with. Is it generated as an alert or via some other means?
+[2019-11-05 09:36:18] Julio Valls: Maybe you can post the login and skip this part entirely
+[2019-11-05 09:37:04] Julio Valls: as in REST POST
+[2019-11-05 09:38:16] ICodeForTacos: I'm wanting to make selenium
+[2019-11-05 09:38:22] ICodeForTacos: open a browser and automatically log me in
+[2019-11-05 09:38:28] ICodeForTacos: as I make coffee
+[2019-11-05 09:38:51] ICodeForTacos: I already automated connecting to VPNs automatically, etc. This is my last step :disappointed:
+[2019-11-05 09:39:29] Harry.li: driver.get(“http://UserName:Password@Example.com“)
+  + :+1: Julio Valls
+[2019-11-05 09:43:14] ICodeForTacos: That worked
+[2019-11-05 09:43:21] ICodeForTacos: For some reason it didn't work on IDE, but did work for pycharm
+[2019-11-05 09:44:51] luke: @simonstewart if you've got time today could you look at https://github.com/SeleniumHQ/selenium/pull/7736
+  | 
+  | It basically finishes the feng-shui part of the refactoring, aside from 4 files. Which I don't dare touch .... yet #7736 CrazyFun: Remaining Namespace work (Aside from the .rl items)
+[2019-11-05 09:45:03] luke: I would like to refactor those files though, but I'd want to know I'm not breaking things first.
+[2019-11-05 10:56:32] simonstewart: @barancev you can rejig the order of the coercers
+[2019-11-05 11:10:39] simonstewart: @luke I shall have a look
+[2019-11-05 11:24:33] ICodeForTacos: Is there a reason why selenium
+[2019-11-05 11:24:42] ICodeForTacos: starts a new firefox session without my local profile?
+[2019-11-05 12:02:29] simonstewart: @luke I'd strongly suggest just leaving the ragel-generated files (the four you've left out) as they are
+[2019-11-05 12:02:36] simonstewart: It's generated code, so it doesn't need to be nice
+[2019-11-05 12:05:19] simonstewart: Merged
+[2019-11-05 12:18:35] simonstewart: Low energy day, today
+[2019-11-05 12:23:23] Rahul Yerabaka: Hello everyone
+  | I have noticed something weird and would like to check here before logging an issue as it might just be our settings here.
+  | 
+  | Everytime the following code runs on our Windows 10 Pro machine
+  | WebDriver driver = new ChromeDriver();
+  | After about 20/30 seconds there is a windows audit failure log from Chrome that it failed authentication
+  | <EventID>4625</EventID>
+  | <Data Name="ProcessName">C:\Program Files (x86)\Google\Chrome\Application\chrome.exe</Data>
+  | <Data Name="Status">0xc000006d</Data>
+  | <Data Name="SubStatus">0xc000006a</Data>
+    [2019-11-06 10:05:09] Rahul Yerabaka: Anyone here who has faced this before or know why we might be seeing this?
+    [2019-11-06 12:22:37] João Vitor: Maybe try on a fresh windows install?
+    [2019-11-06 12:31:47] Rahul Yerabaka: We have a total of 4 users on Windows and all of them have this issue :slightly_smiling_face:
+      | Users on MAC/LINUX do not have this issue
+    [2019-11-06 12:47:00] Rahul Yerabaka: @João Vitor Do you know if its a problem of any group policies the company may have?
+    [2019-11-06 12:50:40] João Vitor: Are these 4 windows users on the same machine?
+    [2019-11-06 12:55:44] Rahul Yerabaka: @João Vitor No, 4 different personal machines
+[2019-11-05 12:35:55] simonstewart: @barancev I'm trying to think how we actually build the release artifacts
+[2019-11-05 12:36:21] simonstewart: It makes sense to me to use `java_library` for our day-to-day artifacts.
+[2019-11-05 12:37:07] simonstewart: From those, we can construct the JPMS modules we want, right?
+[2019-11-05 12:37:15] simonstewart: And it's _those_ that get published to maven
+[2019-11-05 12:39:13] simonstewart: I'm thinking of breaking out a `java_module` rule, because that gives us a lot of control
+[2019-11-05 12:39:47] simonstewart: And also a `maven_artifact` to make things super-clear
+[2019-11-05 12:41:43] simonstewart: The problem I have is that the maven coordinates are used as the boundary for both the module and the uploadable artifact
+[2019-11-05 12:42:28] simonstewart: (I'm not terribly fond of how we're generating the Java Module automatically right now --- your hack to keep things open demonstrates why)
+[2019-11-05 12:50:57] luke: ah ok, so those files are sorta automagically created by other processes? A bit like some of the stuff i've seen with protobufs in cucumber?
+[2019-11-05 12:52:22] simonstewart: Right
+[2019-11-05 12:52:35] adamgoucher: re netty vs okhttp — ended up that my problem is that the netty client isnt included in the build. so i made a pr last night
+[2019-11-05 12:53:10] luke: I'll spend some time if I've got any this week trying to triage this blasted JS failure on builds. I think barancev mentioned some travis tweak where everything could build on cf changes.
+[2019-11-05 12:53:12] simonstewart: @luke Ragel: http://www.colm.net/open-source/ragel/
+[2019-11-05 12:54:08] simonstewart: @adamgoucher I'll go find it
+[2019-11-05 12:54:09] luke: ah neat stuff, I did a module in my masters on turing machines and NFA's
+[2019-11-05 12:54:17] luke: looks a lot like that.
+[2019-11-05 12:54:30] luke: is there a reason we need it, is it to do with the nature of the languages in the repo?
+[2019-11-05 12:56:11] simonstewart: @adamgoucher merged! Thank you
+[2019-11-05 12:56:14] simonstewart: And welcome back :slightly_smiling_face:
+[2019-11-05 12:56:42] simonstewart: It generates the parser for the `build.desc` files we have in the tree
+[2019-11-05 12:59:47] luke: ah rightio. So those .desc files need a way of being "read" because they're obviously not ruby, so this sorta provides the link between the two?
+[2019-11-05 12:59:59] luke: That's why it rewrites so much of the ruby ecosystem (What's a string, whats an array e.t.c.)
+[2019-11-05 13:04:54] simonstewart: @luke https://github.com/SeleniumHQ/selenium/pull/7735 Is this ready to land?
+[2019-11-05 13:05:32] luke: yep. It's just a load of syntax improvements.
+  | 
+  | CrazyFun and the rakefile creation was designed for ruby 1.9 / 2.0. Which is ancient, this just makes it a bit cleaner.
+  | 
+  | Also makes it a little bit faster with some optimisations.
+[2019-11-05 13:05:34] simonstewart: Those `desc` files are the original way we built selenium, before we adopted buck and (then) bazel
+[2019-11-05 13:06:18] luke: yeh i think it's mentioned on the readme. That's also why I think i was able to remove a sizeable chunk of the crazyfun stuff, because im guessing there's newer things that are used and the old ones are defunct.
+[2019-11-05 13:06:24] simonstewart: Indeed.
+[2019-11-05 13:06:33] simonstewart: I've yet to migrate the python and ruby builds, but they're on the list
+[2019-11-05 13:06:42] simonstewart: Once that's done, we can delete all the crazy fun stuff
+[2019-11-05 13:06:58] luke: i'll happily help where i can, just complexity might hinder me.
+[2019-11-05 13:07:54] simonstewart: Unless you're happy to tackle the less-well-cared-for parts of bazel, I'd not worry about migrating build systems :slightly_smiling_face:
+[2019-11-05 13:26:29] boris: @diemol Ok, I will start with it, initial PR will follow.
+[2019-11-05 13:51:17] Daniel44: Hi! I'm trying to set up a Grid using 4.0 alpha 4, due to some now barely remembered issues with 3.141.59. Am I right to assume that there is no way around ZeroMQ for v4? The grid is supposed to be run on Cloud Foundry which only allows HTTP traffic, so if ZeroMQ is a hard requirement, it might be a dealbreaker :/
+[2019-11-05 14:38:59] adamgoucher: its all self-contained
+[2019-11-05 14:44:11] okyrylenko: hi guys, how can I run individual tests in java bindings? I built both webdriver and java binding successfully and now I want to run individual test for example - testGetsTheSizeOfTheCurrentWindow(). How can I do that?
+[2019-11-05 14:46:37] simonstewart: @Daniel44 which message busses can you use? ActiveMQ?
+[2019-11-05 14:49:32] Daniel44: Yes, the problem is that Cloud Foundry doesn't allow non-HTTP traffic between apps, so ZeroMQ doesn't work
+[2019-11-05 14:50:25] Daniel44: Basically anything that can work through HTTP requests should be fine
+[2019-11-05 14:51:20] Daniel44: Our particular setup supports RabbitMQ as a service, so maybe it could be bridged somehow?
+[2019-11-05 14:51:51] shmikkil: Sorry for barging in...Could there be any reason other than a proxy issue when we are trying to install packages to create a base image with Ubuntu 16.04? Trying to get this working so that I can use it for creating additional images for the hub, chrome and firefox nodes for the Selenium Grid.
+[2019-11-05 14:54:48] luke-jr: How can I disable "strict mode" for JS I run via Selenium?
+[2019-11-05 14:56:46] dougpet: .online Daniel44
+[2019-11-05 14:56:47] se-irc: 'Daniel44' matched the following users: Daniel44
+[2019-11-05 14:57:12] dougpet: perhaps I'm confused Daniel44, don't you just share services and tie in services with Container & separate Service in PCF?
+[2019-11-05 14:59:36] okhatavk: did anyone tried to reuse the same Remote Web-driver session ?
+[2019-11-05 15:00:05] dude-x: okhatavk to have a new driver connect to it?
+[2019-11-05 15:00:38] dude-x: okhatavk or just have one instance used for all tests
+[2019-11-05 15:00:39] okhatavk: dude-x: https://github.com/SeleniumHQ/selenium/issues/7745 this is the issue i'm facing
+[2019-11-05 15:01:01] okhatavk: dude-x: I wanted to use multiple tests
+[2019-11-05 15:03:15] okhatavk: dude-x: I tried this trick https://tarunlalwani.com/post/reusing-existing-browser-session-selenium-grid-python/ where he just mocked the session_id while execute, But later my tests are failing for move_to_element method.
+[2019-11-05 15:03:19] dude-x: okhatavk the code is almost correct except that  to reuse a session in python involves a bit more work than just reassiging the session id
+[2019-11-05 15:03:34] dude-x: why are you having two separate drivers
+[2019-11-05 15:03:37] dude-x: for the same session?
+[2019-11-05 15:03:47] okhatavk: dude-x: that was test code
+[2019-11-05 15:04:14] okhatavk: dude-x: to check how i can pass the driver_1 from place to another
+[2019-11-05 15:04:40] okhatavk: dude-x: I'm currently previous sessions from http://localhost:4444/wd/hub/sessions/
+[2019-11-05 15:04:46] dude-x: if it that works in general, then the fact that it's failing to move elements is not a failure
+[2019-11-05 15:04:49] okhatavk: dude-x: fetching
+[2019-11-05 15:04:56] safben: Hello World, anyone here tried the run a selenium firefox node under the 68.2.0esr version ?
+[2019-11-05 15:05:14] dude-x: why not persist the driver object in your tests
+[2019-11-05 15:05:49] luke-jr: maybe I should just downgrade Selenium..
+[2019-11-05 15:06:06] okhatavk: dude-x: we have the driver call as seperate python module
+[2019-11-05 15:06:40] okhatavk: dude-x: my test suite / harness in separate python module
+[2019-11-05 15:07:01] dude-x: it sounds complicated.
+[2019-11-05 15:07:51] luke-jr: shoot, I've always only used 3.0.2, nothing to downgrade to :|
+[2019-11-05 15:07:56] luke-jr: must be Chromium at fault
+[2019-11-05 15:08:34] okhatavk: dude-x: https://github.com/SatelliteQE/robottelo/blob/2147680c7675b6a6b46a5169e75864eef50b0277/tests/foreman/ui/conftest.py#L126
+[2019-11-05 15:09:09] okhatavk: dude-x: https://github.com/SatelliteQE/airgun/blob/48229b92e6d260341887396a04f2ecd1132d2128/airgun/session.py
+[2019-11-05 15:10:11] dude-x: so why isn't Session stored in a global or in a session fixture
+[2019-11-05 15:11:40] okhatavk: dude-x: hmm
+[2019-11-05 15:13:22] dude-x: only reason i would reuse a session id in a new driver instance is to have script 1 start a browser, do stuff (manually) and then have script 2 attach to that session by copying the ID.
+[2019-11-05 15:13:37] dude-x: so i can use webdriver to control it
+[2019-11-05 15:13:49] dude-x: but for tests, you should just keep one session of the webdriver alive
+[2019-11-05 15:15:57] okhatavk: isn't that I can have factory method which go over and can give the the earlier not running sessions ?
+[2019-11-05 15:16:10] okhatavk: dude-x: ^^
+[2019-11-05 15:16:38] dude-x: you want to have an instantiated object that doesn't have a live session yet?
+[2019-11-05 15:17:34] dude-x: i don't understand your question
+[2019-11-05 15:17:59] dude-x: when writing tests, a good rule to follow is that tests should be independent of each other
+[2019-11-05 15:18:13] dude-x: so if you have to maintain state between tests, it becomes difficult
+[2019-11-05 15:18:34] dude-x: for selenium tests, that usually means starting a new browser session (a new instance of WebDriver) for each test
+[2019-11-05 15:19:01] Salmon Mode: since you're using pytest, you can get clever with it though
+[2019-11-05 15:19:14] dude-x: but sometimes people may want to have only one instance of WebDriver for all tests because it is faster that way, but you have to make sure that you can maintain good state by cleaning up cookies and using fresh data somehow
+[2019-11-05 15:19:25] okhatavk: dude-x: consider case where my factory method will fetch the browser from http://localhost:4444/wd/hub/sessions/ if anyone alive and not used if that isntt exist (start of tests) then go create new remote webdriver
+[2019-11-05 15:19:43] okhatavk: dude-x: that is my objective to make test execution faster
+[2019-11-05 15:19:52] dude-x: i have written pytest to use a single live session for all tests, and it does require a bit of thought in how to have one switch from session fixture to function fixture
+[2019-11-05 15:20:11] dude-x: okhatavk okay so you have a pool of sessions created
+[2019-11-05 15:20:16] okhatavk: dude-x: do you have example ?
+[2019-11-05 15:20:30] Salmon Mode: if you have a test that does something and then needs to check multiple things on the resulting page, you can use a larger fixture scope and wrap your test functions in something like a class so they access to a shared state
+[2019-11-05 15:20:31] okhatavk: dude-x: yes pool of browsers
+[2019-11-05 15:20:35] dude-x: okhatavk so you create a pool of sessions to avoid starting one at every test invocation
+[2019-11-05 15:20:42] Salmon Mode: if you want your tests to be faster, don't use selenium
+[2019-11-05 15:20:44] dude-x: okhatavk did you increase the browser timeout to a big number?
+[2019-11-05 15:20:47] Salmon Mode: don't use a browser*
+[2019-11-05 15:21:04] dude-x: @Salmon Mode one of the pytest maintainers actually creates a pool of sessions too
+[2019-11-05 15:21:11] dude-x: but i won't bother with such madness.
+[2019-11-05 15:21:33] Salmon Mode: yeah, that's not a great approach IMO
+[2019-11-05 15:21:34] dude-x: actually i find startup time really fast on linux based systems
+[2019-11-05 15:21:49] okhatavk: dude-x: Yes timeout is bigger
+[2019-11-05 15:22:35] Salmon Mode: if the startup of time of ~10 seconds for each browser you make, is really holding you back , then you have much bigger problems, and much easier ways to optimize test execution time
+[2019-11-05 15:22:38] dude-x: okhatavk so the no command timeout is big on the hub as well as browser idleness i guess. i guess no command might be sufficient.
+[2019-11-05 15:23:01] dude-x: chrome starts up in 0-3 seconds for me
+[2019-11-05 15:23:07] Salmon Mode: oh nice
+[2019-11-05 15:23:12] Salmon Mode: I think my laptop is a bit clunky then
+[2019-11-05 15:23:33] dude-x: i have SSD and a 2015 mbp and it's fast there too, but on our ec2 instances it's super fast
+[2019-11-05 15:23:38] okhatavk: dude-x: @Salmon Mode: for me it is upto 10 sec
+[2019-11-05 15:23:45] dude-x: interesting
+[2019-11-05 15:23:46] dude-x: okay
+[2019-11-05 15:23:51] okhatavk: and have the login page open
+[2019-11-05 15:24:01] okhatavk: take little time
+[2019-11-05 15:24:20] okhatavk: may be it's the browser but the application
+[2019-11-05 15:24:28] dude-x: i think you will have to monkey patch a few of the selenium classes then
+[2019-11-05 15:24:31] Salmon Mode: i think the effort spent trying to maintain a clean state for your browser pool is so incredibly rife with potential problems that it's just not worth it
+[2019-11-05 15:25:20] okhatavk: @Salmon Mode: humm okay
+[2019-11-05 15:25:44] okhatavk: @Salmon Mode: I was just trying to see if i can speed up the stuff
+[2019-11-05 15:25:45] Salmon Mode: if your tests are taking a super long time, then you can also cut out use of the browser wherever possible. I make moderators and conversations and configure them straight through the API, without a browser, even for my tests that inherently require using a browser to test some behavior
+[2019-11-05 15:26:04] dude-x: if you want to instantiate a local driver with a session id, it required a bit of pulling out the guts and modifying the info
+[2019-11-05 15:26:09] dude-x: to build a new driver object
+[2019-11-05 15:26:21] Salmon Mode: unless I"m trying to test that I can configure a conversation through the browser specifically, then I don't need a browser to do that
+[2019-11-05 15:26:24] dude-x: i think you wil have to do the same to build a remote webdriver object
+[2019-11-05 15:26:38] dude-x: so that it has your session ID applied
+[2019-11-05 15:26:51] dude-x: okhatavk a nicer alternative is to build a list of webdriver instances
+[2019-11-05 15:27:22] okhatavk: dude-x: okay how to connect them for each tests ?
+[2019-11-05 15:27:25] Salmon Mode: I also look carefully at the exact behavior I'm trying to test and ask if a browser is related to that test. Am I testing that a moderator can create a conversation? Or am I testing that they can do it through the browser?
+[2019-11-05 15:27:29] dude-x: like suppos you did something like pool = [Remote('blah') for _  in range(10)]
+[2019-11-05 15:27:38] Salmon Mode: if I don't need the browser, then I don't use it
+[2019-11-05 15:27:56] dude-x: this would go in a session fixture
+[2019-11-05 15:28:09] dude-x: and you would: yield next(pool)
+[2019-11-05 15:28:23] okhatavk: dude-x: intresting
+[2019-11-05 15:28:52] dude-x: this requires no  hacking
+[2019-11-05 15:29:02] dude-x: just configuring your grid to not die from idlenss
+[2019-11-05 15:29:43] okhatavk: dude-x: only problem i see is that we use Airgun as module for fetching the browser, i m not sure id call directly the remote_webdriver from Test it self
+[2019-11-05 15:29:44] dude-x: since you're using pytest (and other frameworks?) you can avoid all that trouble and use pytest-xdist to run tests in parallel but this depends on having independent tests
+[2019-11-05 15:30:08] dude-x: if airgun is starting the browser
+[2019-11-05 15:30:26] dude-x: then you may have to rethink your architecture
+[2019-11-05 15:30:55] okhatavk: dude-x: airgun is not only giving the browser it also wrpas around selenoum and busisneess
+[2019-11-05 15:31:01] okhatavk: selenium*
+[2019-11-05 15:31:25] Salmon Mode: another benefit of cutting out the browser where it's not needed, is that the tests would be performing certain operations without a browser in parallel with other tests, which frees up CPU/memory resources for the tests that need a browser at those moments
+[2019-11-05 15:31:46] Salmon Mode: (assuming the browsers are running on the same machine)
+[2019-11-05 15:32:07] okhatavk: @Salmon Mode: we have the all other stuff called using API's we are good there
+[2019-11-05 15:32:27] dude-x: airgun docs are sparse
+[2019-11-05 15:32:35] dude-x: but it's built around pytest i guess
+[2019-11-05 15:33:04] okhatavk: dude-x: it uses Navimzing and Widgestaic
+[2019-11-05 15:33:45] Salmon Mode: @okhatavk: I don't just mean to test the API. I also mean leveraging the API for your setup and teardown fixtures of tests that will use browsers
+[2019-11-05 15:34:52] okhatavk: @Salmon Mode: Yes I meant that we use API's for Setup then test small thing what ever needed as part of UI test
+[2019-11-05 15:35:12] Salmon Mode: for example, if I need to make a moderator, and a conversation, and configure that conversation, because I'm going to test that going to that conversation in the browser shows the appropriate things on that page, then I can do all those preparations without the browser, and only launch the browser when I reach the test
+[2019-11-05 15:35:18] Salmon Mode: ah, ok
+[2019-11-05 15:35:30] dude-x: seems like the examples tests for foreman have the mark of 'use single thread'
+[2019-11-05 15:35:31] Salmon Mode: so you're still having issues with test execution time?
+[2019-11-05 15:36:20] okhatavk: @Salmon Mode: we currently want to increase more speed although we are running upto 8 threads with zalenium
+[2019-11-05 15:36:36] Salmon Mode: if you want to get more speed, you'll need a solution that scales horizontally
+[2019-11-05 15:36:51] okhatavk: dude-x: some test has use single thread' decorated
+[2019-11-05 15:37:04] okhatavk: @Salmon Mode: Yes that is in progress
+[2019-11-05 15:37:27] Salmon Mode: micromanaging already existing browser sessions doesn't scale as well as scaling up a distributed Selenium grid
+[2019-11-05 15:38:07] okhatavk: @Salmon Mode: yes you are right! I just wanted to give it a try and see if I can get benifit
+[2019-11-05 15:38:20] Salmon Mode: ah, I gotcha
+[2019-11-05 15:38:36] dude-x: creating a pool can help, but your backend should run on good hardware
+[2019-11-05 15:38:55] dude-x: our grid runs on t3 mediums
+[2019-11-05 15:39:01] Salmon Mode: beefy
+[2019-11-05 15:39:08] dude-x: and it's still fast launching chrome
+[2019-11-05 15:39:13] okhatavk: we ahve separate Zalenum cluster
+[2019-11-05 15:41:30] dude-x: our bottleneck is more about test fixtures. and my former team has written a REST server that helps maintain a pool of "containers" for tests to use
+[2019-11-05 15:46:27] Daniel44: @dougpet I'm no CF expert, but with Selenium 3 it should've been possible to run a Grid without using Services at all, just by correctly routing the HTTP traffic between the hub and node apps. Since ZeroMQ is completely integrated, I also wouldn't need to use Services with Selenium 4, the only problem is that CF drops ZeroMQ traffic as it's not HTTP. Unless there's a way to get ZeroMQ to communicate over HTTP, I'm not sure what my best option is
+[2019-11-05 15:46:27] Daniel44: short of trying to downgrade to Selenium 3 again.
+[2019-11-05 15:55:49] Daniel44: Adding RabbitMQ support to a custom Selenium build is starting to sound like less work than getting CF and 0MQ to play ball... :o
+[2019-11-05 16:02:17] dougpet: is that a configuration in your foundry Daniel44 ? I've never seen that happen in our foundries -- but I'm also not on the team that does it so :confused:
+[2019-11-05 16:02:28] dougpet: we have many non-HTTP services not being dropped
+[2019-11-05 16:02:51] no_gravity: Good Evening
+[2019-11-05 16:02:57] no_gravity: I am running Firefox in Docker (automated via Selenium). I wonder what is a good way to view Firefox on the host while it is doing its thing.
+[2019-11-05 16:03:15] dougpet: are you using the selenium-node-debug images no_gravity ?
+[2019-11-05 16:03:24] no_gravity: @dougpet: What is that?
+[2019-11-05 16:03:46] dude-x: no_gravity debug firefox image has VNC
+[2019-11-05 16:03:51] dougpet: https://github.com/SeleniumHQ/docker-selenium SeleniumHQ/docker-selenium
+[2019-11-05 16:03:53] dude-x: open its port and you can watch it
+[2019-11-05 16:04:11] no_gravity: dude-x: I am building my own image from debian10-slim.
+[2019-11-05 16:04:29] dude-x: look at the source code from docker-selenium then
+[2019-11-05 16:04:36] dude-x: that's pretty much what you have to do
+[2019-11-05 16:04:40] no_gravity: dude-x: Using VNC would be an option. But I think exposing X would be lighter.
+[2019-11-05 16:04:58] dude-x: i guess that works too
+[2019-11-05 16:05:04] dude-x: i've ran firefox locally via X
+[2019-11-05 16:05:29] dude-x: or rather i connected to my work PC via ssh and used X-forwarding to see firefox on my home pc
+[2019-11-05 16:05:44] dude-x: but the image needs sshd
+[2019-11-05 16:07:15] no_gravity: I think running Docker like this might work: docker run -ti --rm -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix
+[2019-11-05 16:08:00] Salmon Mode: no_gravity: why are you building your own? I remember someone asking recently about trying to mix two images together so they could run the browser and the scripts together in the same container, which is not recommended
+[2019-11-05 16:09:05] simonstewart: @Daniel44 rabbit mq. Should be easy enough. I need to do some hacking but it’s not much code.
+[2019-11-05 16:09:40] Daniel44: @dougpet Yes, it's a configuration issue in that CF supports TCP routes for non-HTTP workloads, but those are disabled in our setup. I'm trying to get a sysadmin to estimate my chances for an exemption, but not too optimistic, hehe.
+[2019-11-05 16:11:07] no_gravity: @Salmon Mode: Trust, quality and customization. This way I have the smallest number of trusted sources, get the best quality solution and it is tailored exactly to my use case.
+[2019-11-05 16:11:12] simonstewart: We “just” need to write one of these backed by RabbitMQ: https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/events/EventBus.java java/server/src/org/openqa/selenium/events/EventBus.java
+[2019-11-05 16:11:42] simonstewart: And have the system pick that up, which is some minimal tweaking in the options.
+[2019-11-05 16:11:54] Daniel44: @simonstewart I looked at that and thought it doesn't look too bad, on the other hand it's been a while that I've worked in Java :)
+[2019-11-05 16:13:56] Salmon Mode: no_gravity: since you'd still be dependent on the docker registry to get the debian image, how does still depending on all the same sources reduce the number of trusted sources?
+[2019-11-05 16:14:25] simonstewart: Hahaha. It’s not that bad.
+[2019-11-05 16:14:44] simonstewart: I had a JMS adapter written at one point.
+[2019-11-05 16:15:11] no_gravity: @Salmon Mode: I trust Docker.io (http://Docker.io) plus the maintainer of Debian10-slim. Not whomever provides docker-selenium.
+[2019-11-05 16:16:12] Salmon Mode: but you don't trust the makers of selenium?
+[2019-11-05 16:17:43] no_gravity: @Salmon Mode: There is a lot of aspects to that question. First we would have to check who maintains https://hub.docker.com/r/selenium/standalone-firefox-debug
+[2019-11-05 16:18:02] Salmon Mode: which is https://hub.docker.com/u/selenium
+[2019-11-05 16:18:15] no_gravity: @Salmon Mode: How do you know?
+[2019-11-05 16:18:32] Salmon Mode: because it provides the link right on the page
+[2019-11-05 16:18:41] Salmon Mode: I thought you said you trust docker.io (http://docker.io)
+[2019-11-05 16:19:08] no_gravity: @Salmon Mode: So you say it is an automatism set up by docker.io (http://docker.io) to pull it from that github repo?
+[2019-11-05 16:20:00] Salmon Mode: no, I don't believe it does automatic pulls
+[2019-11-05 16:20:27] Salmon Mode: yeah, it doesn't do autobuilds
+[2019-11-05 16:20:30] no_gravity: @Salmon Mode: So how is the flow of data from that GitHub repo to DockerHub and who controls it?
+[2019-11-05 16:21:33] dougpet: I mean... you could literally just copy the parts from the selenium-node package if you're that worried and still keep debian10-slim
+[2019-11-05 16:21:42] dougpet: but you'd be responsible for updating the images yourself
+[2019-11-05 16:22:13] Salmon Mode: I don't remember who maintains it, but it's someone from the core team
+[2019-11-05 16:22:31] Salmon Mode: You'd also have to ask the same question of debian
+[2019-11-05 16:22:44] no_gravity: @Salmon Mode: How do we check that it is someone from the core team?
+[2019-11-05 16:22:56] no_gravity: @dougpet: dude-x said the package uses VNC. I want to go a different route and forward X.
+[2019-11-05 16:23:48] Salmon Mode: because they would have to have the credentials to push as the selenium user
+[2019-11-05 16:23:56] Salmon Mode: also, I thought they were deprecating X
+[2019-11-05 16:24:28] no_gravity: @Salmon Mode: How do we know the selenium thing on GitHub is not set up by some 16 year old hacker from Plummington?
+[2019-11-05 16:24:37] no_gravity: nuala: On DockerHub I mean.
+[2019-11-05 16:24:38] Salmon Mode: how do you know the same of debian?
+[2019-11-05 16:24:43] no_gravity: @Salmon Mode: On DockerHub I mean.
+[2019-11-05 16:25:43] no_gravity: @Salmon Mode: Well, two things. First it is about the number of sources I trust. Even if I did not knew it about Debian on DockerHub, I would prefer to only have *one* source I am worried about then *two*.
+[2019-11-05 16:26:04] no_gravity: @Salmon Mode: Second, on the Debian images on DockerHub it is stated that these are controlled by two Debian maintainers.
+[2019-11-05 16:26:15] Salmon Mode: yeah, but you'd still have to pull in the selenium standalone server source code
+[2019-11-05 16:26:27] no_gravity: @Salmon Mode: That is the next aspect.
+[2019-11-05 16:26:34] Salmon Mode: how do you know a 16 year old hacker didn't compromise them?
+[2019-11-05 16:26:34] no_gravity: @Salmon Mode: As I said, there are many aspects.
+[2019-11-05 16:26:45] no_gravity: @Salmon Mode: The selenium server is pulled from the Debian repos.
+[2019-11-05 16:26:56] Salmon Mode: and who put it there?
+[2019-11-05 16:27:09] no_gravity: @Salmon Mode: And historically, Debian has a very good track record of not putting malicious code into their repos.
+[2019-11-05 16:27:50] Salmon Mode: docker.io (http://docker.io) doesn't
+[2019-11-05 16:28:00] Salmon Mode: My point is that you can be crazy paranoid about security, but your current approach will be moot regardless. It takes on the same risks as it does pulling straight from the selenium-provided images. The proper approach is to just create a sandbox environment where you control what traffic goes in and out.
+[2019-11-05 16:28:19] dougpet: didn't Docker Hub have a breach anyways?
+[2019-11-05 16:28:20] Salmon Mode: then it doesn't matter where you got the image from, because if it was malicious, it's now neutered
+[2019-11-05 16:28:31] no_gravity: @Salmon Mode: We just discussed in length some aspects of why it is not "the same risks".
+[2019-11-05 16:28:52] Salmon Mode: except from a security standpoint, it is
+[2019-11-05 16:29:01] no_gravity: @Salmon Mode: Not at all.
+[2019-11-05 16:29:06] dougpet: your paranoia seems like saying avoid RHEL because it has SELinux which was contributed by the NSA
+[2019-11-05 16:29:24] dougpet: you might as well just build it all from source
+[2019-11-05 16:29:24] Salmon Mode: you're getting something from the same sources. Github and docker.io (http://docker.io)
+[2019-11-05 16:29:29] no_gravity: @dougpet: Not paranoia. Not avoiding anything. Just keeping the number of sources low.
+[2019-11-05 16:29:38] dougpet: gotcha
+[2019-11-05 16:29:53] no_gravity: And trust was just one of 3 aspects why I build from Debian.
+[2019-11-05 16:30:15] Salmon Mode: if you want to keep sources low, then building from source requires more active sources
+[2019-11-05 16:30:32] Salmon Mode: as opposed to pulling the selneium image directly from docker.io (http://docker.io)
+[2019-11-05 16:30:36] dude-x: debian is fine. it's just conservative in updating and it's a bit more vetted
+[2019-11-05 16:30:58] dude-x: starting from scratch is questionable, but also ok
+[2019-11-05 16:31:15] Salmon Mode: if security is a concern, then, again, you're still pulling from the same potentially compromised sources
+[2019-11-05 16:31:34] no_gravity: So I tried this: docker run -ti --rm -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix
+[2019-11-05 16:31:50] no_gravity: And when I run "firefox" inside the container, I get: Error: cannot open display: :0
+[2019-11-05 16:31:53] no_gravity: Hmm...
+[2019-11-05 16:32:01] dougpet: debian10-slim doesn't have X by default, no?
+[2019-11-05 16:32:10] dougpet: or any desktop environment for that matter
+[2019-11-05 16:32:13] no_gravity: @dougpet: I installed it.
+[2019-11-05 16:32:26] no_gravity: Oh, did I? Now I am not that sure.
+[2019-11-05 16:32:37] dougpet: been there before :stuck_out_tongue_winking_eye:
+[2019-11-05 16:32:38] no_gravity: Firefox runs headless. But maybe that does not need X.
+[2019-11-05 16:32:51] no_gravity: What is a lean way to install X?
+[2019-11-05 16:33:02] Salmon Mode: if it runs headless, you won't be able to watch it
+[2019-11-05 16:33:11] dude-x: xvfb is the smallest part of x
+[2019-11-05 16:33:16] no_gravity: @Salmon Mode: I mean it *can* run headless.
+[2019-11-05 16:33:23] Salmon Mode: ah
+[2019-11-05 16:33:44] no_gravity: @dougpet: apt-install xvfb -y?
+[2019-11-05 16:34:13] no_gravity: apt-get install I mean.
+[2019-11-05 16:34:15] no_gravity: Trying it ...
+[2019-11-05 16:34:31] Salmon Mode: I think you can just do `apt install` now
+[2019-11-05 16:34:46] no_gravity: firefox still gives me "Error: cannot open display: :0"
+[2019-11-05 16:34:48] Salmon Mode: or was that just for ubuntu
+[2019-11-05 16:35:23] no_gravity: Wasn't there something about ~/.Xauthority? Maybe I need that too?
+[2019-11-05 16:35:58] dude-x: did you run xvfb, and then have it export DISPLAY
+[2019-11-05 16:36:07] no_gravity: dude-x: How do I do that?
+[2019-11-05 16:36:46] dude-x: xvfb (some settings to set display size, screen port) and then export DISPLAY=(whatever xvfb reports)
+[2019-11-05 16:37:03] no_gravity: dude-x: bash: xvfb: command not found
+[2019-11-05 16:37:23] no_gravity: dude-x: We are talking about running that inside the container, right?
+[2019-11-05 16:37:48] Salmon Mode: what user are you running it as?
+[2019-11-05 16:37:58] no_gravity: @Salmon Mode: How do you mean?
+[2019-11-05 16:38:00] dude-x: no_gravity it should be inside the container
+[2019-11-05 16:38:00] Salmon Mode: I think it uses root by default
+[2019-11-05 16:38:13] no_gravity: Yes, inside the container, everything is root.
+[2019-11-05 16:38:40] no_gravity: Does the container really need X?
+[2019-11-05 16:38:52] Salmon Mode: is the xvfb command being run by root?
+[2019-11-05 16:39:04] no_gravity: @Salmon Mode: Well, I tried.
+[2019-11-05 16:39:10] no_gravity: I would think Firefox would just connect to the X of the host?
+[2019-11-05 16:40:21] no_gravity: I will try to copy ~/.Xauthority into the container.
+[2019-11-05 16:40:40] no_gravity: Hm... how do I read the "docker cp" docs ... "docker cp [OPTIONS] SRC_PATH|- CONTAINER:DEST_PATH" - what does that mean?
+[2019-11-05 16:40:53] no_gravity: Especially the "|-" part...
+[2019-11-05 16:41:14] Salmon Mode: I find their docs kinda lacking
+[2019-11-05 16:41:28] Salmon Mode: https://docs.docker.com/engine/reference/commandline/cp/ docker cp
+[2019-11-05 16:41:41] no_gravity: @Salmon Mode: Its from that page.
+[2019-11-05 16:41:55] Salmon Mode: oh, you meant read, as in interpret
+[2019-11-05 16:42:08] no_gravity: Yup
+[2019-11-05 16:42:39] Salmon Mode: the very last paragraph of that page explains it
+[2019-11-05 16:43:38] no_gravity: Ah, so it means SCR_PATH *or* -.
+[2019-11-05 16:44:49] no_gravity: Firefox keeps giving me "Error: cannot open display: :0"
+[2019-11-05 16:51:15] dude-x: firefox debug uses fluxbox for a window manager
+[2019-11-05 16:52:10] no_gravity: I GOT IT RUNNING!
+[2019-11-05 16:52:28] no_gravity: No X inside the container was needed.
+[2019-11-05 16:52:38] no_gravity: But a bit of manual trickery.
+[2019-11-05 16:52:41] no_gravity: Let's see ...
+[2019-11-05 16:53:14] dude-x: seems like the latest version of firefox and chrome don't need X if you only run headless
+[2019-11-05 16:53:40] no_gravity: dude-x: The whole task is about *not* running headless.
+[2019-11-05 16:53:53] no_gravity: I am running Firefox inside of the container, using X of the host.
+[2019-11-05 16:54:15] dude-x: oh how did you pull that off?
+[2019-11-05 16:54:16] Maverick: I want to do a project using Java Selenium
+  | How to do it ?
+[2019-11-05 16:54:20] no_gravity: dude-x: Yup!
+[2019-11-05 16:54:39] dude-x: @Maverick are you writing tests or scripting some automation?
+[2019-11-05 16:54:51] Maverick: I want to put that project in my resume
+[2019-11-05 16:55:14] no_gravity: Here are the two additional steps I did:
+[2019-11-05 16:55:25] Salmon Mode: @Maverick start with making a github account. That will serve as a portfolio of sorts for you
+[2019-11-05 16:55:29] dude-x: no_gravity so if firefox is in a container, how does it know to look for the X server outside the container?
+[2019-11-05 16:55:41] no_gravity: dude-x: I am about to tell you.
+[2019-11-05 16:55:43] dude-x: (i guess since it's a network thing, it can just connect to a port)
+[2019-11-05 16:55:46] Salmon Mode: I'm guessing you mounted it?
+[2019-11-05 16:55:50] no_gravity: dude-x: 1) docker run --net=host ...
+[2019-11-05 16:56:03] dude-x: ah
+[2019-11-05 16:56:11] no_gravity: dude-x: 2) (On the host) xauth list
+[2019-11-05 16:56:40] no_gravity: dude-x: 3) (In the container) xauth add (what xauth list outputted)
+[2019-11-05 16:56:44] no_gravity: That's it.
+[2019-11-05 16:56:48] no_gravity: Now I have to automate that.
+[2019-11-05 16:56:52] dude-x: oh inteesting
+[2019-11-05 16:57:03] Maverick: I have a github account, but i want to do a live project that showcase my automated testing skills
+[2019-11-05 16:57:07] dude-x: i don't know much about X, but that seems pretty easy and clever
+[2019-11-05 16:57:16] dude-x: @Maverick automate gmail :p
+[2019-11-05 16:57:26] Maverick: Cool
+[2019-11-05 16:57:55] Maverick: Can i find other people's project there ?
+[2019-11-05 16:58:44] no_gravity: Maybe --net=host is not needed and just forwarding the X port wold be enough?
+[2019-11-05 17:01:34] dude-x: probably
+[2019-11-05 17:01:37] dude-x: try it
+[2019-11-05 17:01:45] no_gravity: dude-x: But which port?
+[2019-11-05 17:01:51] dude-x: i don't know
+[2019-11-05 17:05:04] Salmon Mode: Google says 6000-6063
+[2019-11-05 17:05:53] no_gravity: @Salmon Mode: I tried with -p6000:6000 but to no avail.
+[2019-11-05 17:06:11] Salmon Mode: I think it uses that entire range
+[2019-11-05 17:06:22] no_gravity: I got the whole thing down to just 3 command line parameters now:
+[2019-11-05 17:06:45] no_gravity: -e DISPLAY --net=host -v ~/.Xauthority:/root/.Xauthority
+[2019-11-05 17:06:46] Salmon Mode: Ah, hang on, I don't think that would work
+[2019-11-05 17:07:33] Salmon Mode: I think it would be trying to hand over control of those ports to the container, but your host machine's x11 is already using them
+[2019-11-05 17:08:40] no_gravity: Yes, something like that I think.
+[2019-11-05 17:09:14] barancev: @whimboo @AutomatedTester I want to reiterate that Firefox got less stable in the last 2-3 days, travis reports random failures with error message "WebDriverException: Failed to decode response from marionette". were there recent changes that can explain this effect?
+[2019-11-05 17:09:56] AutomatedTester: @barancev no changes have gone in recently never mind for this
+[2019-11-05 17:10:09] AutomatedTester: @barancev I suspect there might be a crash
+[2019-11-05 17:11:04] barancev: of course it could be that travis changed something in the environment
+[2019-11-05 17:11:29] AutomatedTester: @barancev Marionette is in maintenance mode while team focuses elsewhere
+[2019-11-05 17:12:37] barancev: yes, it can be a crash because tests lose connection to the browser after such a failure
+[2019-11-05 17:12:57] barancev: but they are too often to ignore them...
+[2019-11-05 17:28:57] no_gravity: Is it possible to disable geckodriver.log?
+[2019-11-05 17:29:30] no_gravity: Or at least have it written to /tmp/?
+[2019-11-05 17:42:29] Ervins Patmalnieks: @no_gravity https://stackoverflow.com/questions/41696695/how-to-turn-off-the-marionette-gecko-driver-logs-in-selenium-3 ? How to turn off the Marionette/gecko driver logs in selenium 3
+[2019-11-05 17:43:28] no_gravity: @Ervins Patmalnieks: Aka "not possible"?
+[2019-11-05 17:50:38] no_gravity: @Ervins Patmalnieks: I wonder how the Syste.setproperty things would look in Python: System.setProperty(FirefoxDriver.SystemProperty.BROWSER_LOGFILE,"/dev/null");
+[2019-11-05 17:50:44] no_gravity: I seems to be Java or something.
+[2019-11-05 17:50:58] dude-x: the last entry seems to give a clue
+[2019-11-05 17:51:05] dude-x: you can set it in options/service
+[2019-11-05 17:51:16] no_gravity: dude-x: "in options/service"?
+[2019-11-05 17:51:18] no_gravity: What is that?
+[2019-11-05 17:52:06] no_gravity: dude-x: Those "named parameter" thingys Pyhton has?
+[2019-11-05 17:52:24] no_gravity: (This is my first Python program ever)
+[2019-11-05 17:53:02] dude-x: the last entry is in fact a python 3 code snippet
+[2019-11-05 17:53:29] no_gravity: Yeah, but I start FF a bit different.
+[2019-11-05 17:53:35] no_gravity: options = webdriver.FirefoxOptions()
+[2019-11-05 17:53:43] no_gravity: options.add_argument("--headless")
+[2019-11-05 17:53:47] no_gravity: driver = webdriver.Firefox(options=options)
+[2019-11-05 17:54:16] no_gravity: So I'm not sure where to punch in that service_log_path=PATH_TO_DEV_NULL
+[2019-11-05 17:54:56] no_gravity: Ha! It worked like this:
+[2019-11-05 17:55:02] no_gravity: driver = webdriver.Firefox(options=options, service_log_path='/dev/null')
+[2019-11-05 17:55:43] no_gravity: I wonder if I could wrap that in an options.add_argument(...)
+[2019-11-05 17:58:09] dude-x: yes that's the way
+[2019-11-05 17:58:27] no_gravity: dude-x: How?
+[2019-11-05 17:58:49] dude-x: this is the correct way: driver = webdriver.Firefox(options=options, service_log_path='/dev/null')
+[2019-11-05 17:59:00] dude-x: options passes arguments to firefox itself
+[2019-11-05 17:59:00] no_gravity: dude-x: No way to add it to the options?
+[2019-11-05 17:59:11] no_gravity: Oh, I see.
+[2019-11-05 17:59:11] dude-x: service configures the driver
+[2019-11-05 17:59:14] no_gravity: Great.
+[2019-11-05 17:59:16] no_gravity: Thanks!
+[2019-11-05 19:34:34] no_gravity: Is there a way to wait untill all css transitions have finished?
+[2019-11-05 19:36:20] okyrylenko: no_gravity how about waiting for the window to be in complete state? https://stackoverflow.com/questions/36590274/selenium-how-to-wait-until-page-is-completely-loaded
+[2019-11-05 19:36:47] okyrylenko: should solve your problem
+[2019-11-05 19:37:05] no_gravity: okyrylenko: That seems to be about loading of resources. Not about css transitions.
+[2019-11-05 19:38:20] dude-x: you can always check the css property of an element
+[2019-11-05 19:39:09] no_gravity: dude-x: "The css property"?
+[2019-11-05 19:40:49] no_gravity: jsfiddle is down, codepen sucks these days .. whats a good html bin?
+[2019-11-05 19:40:56] okyrylenko: or you can retrieve the value of css transition property and put on a hard wait for that amount of time
+[2019-11-05 19:41:13] no_gravity: okyrylenko: "a hard wait"?
+[2019-11-05 19:41:24] no_gravity: It's not just one element though. It's 300.
+[2019-11-05 19:45:51] okyrylenko: get the largest value out of 300 elements and wait that time
+[2019-11-05 19:47:46] okyrylenko: the transition time is a set number so waiting less then that amount wont help you. if the transition is set to 10 seconds then waiting for 5 seconds want help you. That being said, I think hard wait is a proper solution in this case
+[2019-11-05 19:49:37] no_gravity: Thats true. But finding that number among all elements in the dom would take a good bit of computation I guess.
+[2019-11-05 19:54:24] okyrylenko: no_gravity are all those elements have something unique in common like a class name
+[2019-11-05 19:54:49] glacier6327: Is there anyone successfully running grid 4?
+[2019-11-05 19:55:03] no_gravity: okyrylenko: It is not about a specific page. I am writing a new general testing tool.
+[2019-11-05 19:55:24] no_gravity: okyrylenko: Which makes screenshots after each step and then compares them to the screenshots of the last run.
+[2019-11-05 19:55:29] no_gravity: okyrylenko: Visual regression testing.
+[2019-11-05 19:55:44] no_gravity: okyrylenko: It would be nice to wait for all css transitions before each screenshot.
+[2019-11-05 19:57:26] no_gravity: The site I am testing it on right now has 300 elements with css transitions.
+[2019-11-05 19:57:42] no_gravity: But that is only for testin the tool. The tool is general.
+[2019-11-05 20:00:27] okyrylenko: no_gravity here is a list a properties that could be transitioned. At least it narrow down a little bit - https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_animated_properties
+[2019-11-05 20:03:16] no_gravity: okyrylenko: Thanks. I am not building the transition time calculation today though.
+[2019-11-05 20:03:40] no_gravity: okyrylenko: Would only have done it if it is possible to implement it quickly.
+[2019-11-05 20:04:14] no_gravity: okyrylenko: Another apporach might be to take screenshots every 1/10 second and assume transition is done when the last two shots are equal.
+[2019-11-05 20:05:02] Maverick: Did anyone build a crm software using java and tested it ?
+[2019-11-05 20:05:03] no_gravity: That might be too expensive though.
+[2019-11-05 20:05:10] Maverick: I need some help
+[2019-11-05 20:06:51] Maverick: A basic crm software to showcase my dev skills as well as my testing skills
+[2019-11-05 20:15:19] no_gravity: Selenium has no built-in way to create a mouseover event?
+[2019-11-05 20:26:10] dude-x: no_gravity ActionChains
+[2019-11-05 20:26:53] no_gravity: dude-x: Yup, using that now:
+[2019-11-05 20:26:57] no_gravity: def hover(selector):
+[2019-11-05 20:27:02] no_gravity: element=driver.find_element_by_css_selector(selector)
+[2019-11-05 20:27:07] no_gravity: webdriver.ActionChains(driver).move_to_element(element).perform()
+[2019-11-05 20:27:11] no_gravity: Works like a charm.
+[2019-11-05 20:28:19] no_gravity: I'm writing a new visual regression tool.
+[2019-11-05 20:28:43] no_gravity: From the ground up.
+[2019-11-05 20:33:24] dude-x: no_gravity have you seen applitools Eyes?
+[2019-11-05 20:34:45] Salmon Mode: sounds like you enjoy re-inventing the wheel a lot
+[2019-11-05 20:34:59] no_gravity: dude-x: No, let me check it ...
+[2019-11-05 20:35:11] Salmon Mode: (I don't mean that as an insult, btw)
+[2019-11-05 20:35:25] dude-x: to be fair Eyes is not free
+[2019-11-05 20:35:39] dude-x: eyes is a library but not a framework per se
+[2019-11-05 20:35:46] no_gravity: dude-x: I only use code from the Debian repos.
+[2019-11-05 20:36:04] Salmon Mode: that sounds unnecessarily restrictive
+[2019-11-05 20:37:07] no_gravity: 449/mo.
+[2019-11-05 20:37:13] no_gravity: Bille Yearly
+[2019-11-05 20:37:23] Salmon Mode: like 449.00?
+[2019-11-05 20:37:34] Salmon Mode: and not 4.49?
+[2019-11-05 20:37:37] no_gravity: $449/month
+[2019-11-05 20:37:38] dude-x: restrictive? tell that to Red Hat
+[2019-11-05 20:37:42] Salmon Mode: oof
+[2019-11-05 20:37:50] no_gravity: The starter pack.
+[2019-11-05 20:38:09] no_gravity: The bigger packs are "Call us and we will try to extract as much from you as we can".
+[2019-11-05 20:39:31] no_gravity: I have been working on mine for about a day now.
+[2019-11-05 20:39:41] no_gravity: Another day and it will be in productive use.
+[2019-11-05 20:40:16] no_gravity: I expect it to keep being usefule for the next 20 years.
+[2019-11-05 20:40:29] dude-x: they have a really nice visual inspection tool, and DOM analyzer
+[2019-11-05 20:40:34] no_gravity: So I think the invested time will have a positive ROI.
+[2019-11-05 20:40:59] dude-x: otherwise using free tools can only do simple threshold differences
+[2019-11-05 20:41:04] no_gravity: Learning their tool would probably have taken me as much time as it took me to write my own.
+[2019-11-05 20:41:07] dude-x: which is fine for fine some use cases
+[2019-11-05 20:41:28] no_gravity: And it would not have fit my use case as well.
+[2019-11-05 20:43:02] no_gravity: And I learned Python along the way.
+[2019-11-05 20:43:43] dude-x: i'm a big fan of Python
+[2019-11-05 20:44:04] dude-x: but i'm starting to hit some of its limitations. but it's not enough for me to switch over to a new lanugage for personal stuff
+[2019-11-05 20:44:15] Salmon Mode: limitations such as what?
+[2019-11-05 20:44:18] no_gravity: Speaking of Python, why does this:
+[2019-11-05 20:44:20] no_gravity: def sleep(time):
+[2019-11-05 20:44:20] no_gravity: time.sleep(sleep)
+[2019-11-05 20:44:35] no_gravity: Give me this? "AttributeError: 'int' object has no attribute 'sleep'
+[2019-11-05 20:44:52] Salmon Mode: because of namespace
+[2019-11-05 20:45:05] no_gravity: So I cannot name a function sleep?
+[2019-11-05 20:45:14] Salmon Mode: when  you defined `sleep` as a function, you overrode the reference to `sleep` from the `time` module
+[2019-11-05 20:45:17] Salmon Mode: correct
+[2019-11-05 20:45:25] Salmon Mode: unless you don't import the sleep function
+[2019-11-05 20:45:26] Salmon Mode: however
+[2019-11-05 20:45:33] no_gravity: Ah no! There is a typo!
+[2019-11-05 20:45:34] Salmon Mode: you can just do `from time import sleep`
+[2019-11-05 20:46:15] Orez: the error you're seeing is because you named your argument "time", which is shadowing the `time` module
+[2019-11-05 20:46:17] Salmon Mode: also, inside your `sleep` definition, you accept `time` as an argument, which means you can't reference the globally imported `time` module
+[2019-11-05 20:46:19] no_gravity: @Salmon Mode: Yes, but the test file only imports one thing: the "tester". Which imports a bunch of stuff.
+[2019-11-05 20:46:40] Salmon Mode: I'd have to see it
+[2019-11-05 20:47:17] no_gravity: I think I'll call it wait()
+[2019-11-05 20:47:27] Salmon Mode: but in general, importing something that tries to import things for you into destination module's namespace is a code smell
+[2019-11-05 20:47:42] Salmon Mode: why not just import `sleep` from `time`?
+[2019-11-05 20:48:15] no_gravity: @Salmon Mode: Because I like it that the test file only has one import statement.
+[2019-11-05 20:48:29] no_gravity: That makes sure all test files have the same structure.
+[2019-11-05 20:48:47] Salmon Mode: that's asking for problems
+[2019-11-05 20:49:23] Salmon Mode: if there's a first party tool that does exactly what you need, and what you need is simple, it's always preferred to use it, rather than build your own
+[2019-11-05 20:49:38] no_gravity: @Salmon Mode: "first party tool"?
+[2019-11-05 20:49:47] no_gravity: Ah, I see what you mean.
+[2019-11-05 20:49:48] Salmon Mode: the `time` module is a first party library
+[2019-11-05 20:49:50] no_gravity: I beg to differ.
+[2019-11-05 20:49:53] Salmon Mode: it's built in
+[2019-11-05 20:50:40] Salmon Mode: if you try to programmatically handle your imports, you're bound to have some serious side-effects
+[2019-11-05 20:52:22] no_gravity: This works:
+[2019-11-05 20:52:23] no_gravity: def sleep(seconds):
+[2019-11-05 20:52:24] no_gravity: time.sleep(seconds)
+[2019-11-05 20:52:40] Salmon Mode: yeah, but now you're importing way more into the module than is needed
+[2019-11-05 20:53:00] no_gravity: It's all about the elegance of the test files.
+[2019-11-05 20:53:06] dude-x: @Salmon Mode the type system in runtime Python is pretty simple, so if you wanted to do some fancy OO stuff you can't. If you want interfaces you have to use the limited ABCs or zope.interface which has a bit of a learning curve. as for functional programming stuff, it can use an immutable dict that works like a natural dict where updating an item gives you a new dict.
+[2019-11-05 20:56:18] Salmon Mode: dude-x: sure, I don't mean to say that overriding the reference to an imported module will have side-effects. I mean that importing a single thing that imports tons of other things is introducing magic where lots of things can go wrong. It now becomes much trickier to know what is actually imported where, and when, and where the reference to something came from
+[2019-11-05 20:56:36] Salmon Mode: especially when you combine it with overriding references to imported modules
+[2019-11-05 20:56:47] Salmon Mode: I certainly wouldn't call that elegant
+[2019-11-05 20:58:27] Salmon Mode: it sounds like a function is being built that is effectively `def sleep(seconds): time.sleep(seconds)`, which is pretty wasteful and convoluted
+[2019-11-05 20:59:31] no_gravity: @Salmon Mode: In the test file, if the tester wants to say "now sleep for three seconds" he writes "sleep(3)". Pretty much as elegant as it can get.
+[2019-11-05 20:59:37] Salmon Mode: yes
+[2019-11-05 20:59:55] Salmon Mode: but you can get that elegance without defining your own sleep function
+[2019-11-05 21:00:04] no_gravity: Nope
+[2019-11-05 21:00:07] Salmon Mode: yep
+[2019-11-05 21:00:12] Salmon Mode: from time import sleep
+[2019-11-05 21:00:12] no_gravity: Circles
+[2019-11-05 21:00:20] no_gravity: @Salmon Mode: Where should that bee?
+[2019-11-05 21:00:26] Salmon Mode: at the top of the file
+[2019-11-05 21:00:31] no_gravity: @Salmon Mode: Which file?
+[2019-11-05 21:00:34] Salmon Mode: in the section of first party imports
+[2019-11-05 21:00:42] Salmon Mode: in the file you're referencing it
+[2019-11-05 21:00:44] no_gravity: There is only one such line in the test files.
+[2019-11-05 21:00:49] no_gravity: import tester
+[2019-11-05 21:00:51] no_gravity: Thats all
+[2019-11-05 21:01:03] Salmon Mode: yeah, that's very convoluted, and against the zen of python
+[2019-11-05 21:01:13] Salmon Mode: https://www.python.org/dev/peps/pep-0020/ PEP 20 -- The Zen of Python
+[2019-11-05 21:01:20] no_gravity: Its short. The opposite of convoluted.
+[2019-11-05 21:01:39] Salmon Mode: it's literally convoluted
+[2019-11-05 21:01:48] Salmon Mode: I can't actually follow the definition of `time`
+[2019-11-05 21:02:10] Salmon Mode: there is no declaration of `time`, or a point where `time` is imported
+[2019-11-05 21:02:16] no_gravity: The people who write tests do not follow defintions.
+[2019-11-05 21:02:19] Salmon Mode: instead, there's `tester`
+[2019-11-05 21:02:24] Salmon Mode: yes, they do
+[2019-11-05 21:02:35] no_gravity: They say click on something: click('#something')
+[2019-11-05 21:02:47] no_gravity: Then sleep 2 seconds: sleep(2)
+[2019-11-05 21:02:52] no_gravity: Thats all
+[2019-11-05 21:02:58] no_gravity: Just a list of actions.
+[2019-11-05 21:03:20] Salmon Mode: wow an actual gish gallop
+[2019-11-05 21:03:40] Salmon Mode: sleeping for arbitrary amounts of time is bad practice in testing. Nothing should be arbitrary
+[2019-11-05 21:03:54] Salmon Mode: `click` is not passed a locator
+[2019-11-05 21:04:28] no_gravity: Sleeping is necessary to wait for things like css transitions.
+[2019-11-05 21:04:33] Salmon Mode: in order to write elegant tests, a big list of actions is not that
+[2019-11-05 21:04:36] Salmon Mode: no it's not
+[2019-11-05 21:04:43] no_gravity: It is.
+[2019-11-05 21:04:47] Salmon Mode: it really isn't
+[2019-11-05 21:05:37] Salmon Mode: anything CSS can be accessed. You can check if something about an element's styling is still in flux
+[2019-11-05 21:05:54] no_gravity: How so?
+[2019-11-05 21:06:11] Salmon Mode: `execute_script`
+[2019-11-05 21:06:17] no_gravity: Nope.
+[2019-11-05 21:06:19] Salmon Mode: yep
+[2019-11-05 21:06:23] no_gravity: You don't even know which elements will be affected by a click.
+[2019-11-05 21:06:28] Salmon Mode: you should
+[2019-11-05 21:06:40] no_gravity: The tester might say 'Click on that button' and the page might start to transition 300 elements.
+[2019-11-05 21:06:51] no_gravity: (That is actually happening on the page we test the tool on)
+[2019-11-05 21:07:07] no_gravity: And the code cannot know when the transitions will be finished.
+[2019-11-05 21:07:09] Salmon Mode: ok, but I don't see how execute_script is prevented by that
+[2019-11-05 21:07:20] Salmon Mode: you can check multiple things
+[2019-11-05 21:07:23] no_gravity: execute_script just does not help.
+[2019-11-05 21:07:28] Salmon Mode: sure it does
+[2019-11-05 21:07:42] no_gravity: You have no way to wait until all css transitions have finished.
+[2019-11-05 21:07:50] Salmon Mode: yes, you do. I've just described it
+[2019-11-05 21:08:00] no_gravity: No, you didn't.
+[2019-11-05 21:08:04] Salmon Mode: I'll go into more detail then
+[2019-11-05 21:08:19] no_gravity: _grabs the popcorn._
+[2019-11-05 21:09:18] Salmon Mode: First, build up some criteria for locating the elements that should be affected by the transition. For example, they all will likely have a class attached to them to hook in the CSS transition.
+[2019-11-05 21:09:56] Salmon Mode: Then, you can find all of them with a simple `find_elements` query
+[2019-11-05 21:10:09] Salmon Mode: this will get you a reference to each of their nodes in the DOM
+[2019-11-05 21:10:14] no_gravity: @Salmon Mode: The tool is general. It does not know which items will be affected by an action.
+[2019-11-05 21:10:28] Salmon Mode: then you don't know what you're testing
+[2019-11-05 21:10:40] no_gravity: The tool is a general testing tool.
+[2019-11-05 21:10:50] no_gravity: The tester will write a test file for a specific page.
+[2019-11-05 21:11:08] no_gravity: Where he might put: click('#thatbutton')
+[2019-11-05 21:11:45] no_gravity: Then he sees 'Oh, shit starts to move after that click. So I'd better wait a bit afterwards.'
+[2019-11-05 21:11:50] no_gravity: And writes: sleep(3)
+[2019-11-05 21:14:19] Salmon Mode: also, just to finish up my explanation, you can iterate over the list of element node references, and pass them to `execute_script` or just call `el.value_of_css_property` depending on what you need. You can then apply this in an explicit wait to check if the specific CSS trait(s) is still in flux
+[2019-11-05 21:15:04] Salmon Mode: The issue is that you're saying your testers are incapable of writing proper code
+[2019-11-05 21:15:25] Salmon Mode: I can understand that perspective
+[2019-11-05 21:15:51] Salmon Mode: but at that point, you should build them page objects that allow them to actually describe the behavior they want to invoke on a given page
+[2019-11-05 21:16:01] Salmon Mode: they may not be able to write proper code, but you can
+[2019-11-05 21:16:43] no_gravity: @Salmon Mode: The first problem with iterating over the nodes in flus is that you don't know which ones are in flux.
+[2019-11-05 21:17:09] no_gravity: And it has nothing to do with proper code.
+[2019-11-05 21:17:40] Salmon Mode: so rather than let them slap in random, flaky/excessive sleeps, and have their code be very inelegant, build them page objects where you figure that part out for them, so they only need to worry about putting the test steps together
+[2019-11-05 21:17:49] no_gravity: It does not make sense to read all gazillion lines of CSS for each click test and think "which ones will be affected by this?"
+[2019-11-05 21:17:54] Salmon Mode: how does my approach not figure out which ones are still in flux?
+[2019-11-05 21:18:07] Salmon Mode: who said anything about a gazillion lines of CSS?
+[2019-11-05 21:18:09] no_gravity: You just cannot know which ones are in flux.
+[2019-11-05 21:18:18] Salmon Mode: sure I can
+[2019-11-05 21:18:24] no_gravity: @Salmon Mode: Every bigger project has gazillion lines of css these days.
+[2019-11-05 21:18:38] Salmon Mode: again, I never said you'd need to check every CSS attribute
+[2019-11-05 21:18:57] Salmon Mode: the point of the test is to define specific expectations. If something doesn't meet those expectations, then you consider it a failure
+[2019-11-05 21:19:43] no_gravity: We are somehow talking past each other.
+[2019-11-05 21:19:44] Salmon Mode: if a transition is simply moving the element around the page, then I can check it's location/rect, and make sure it's no longer changing
+[2019-11-05 21:20:00] no_gravity: Lets put it to rest for now.
+[2019-11-05 21:20:05] no_gravity: I am going to play chess now.
+[2019-11-05 21:20:10] no_gravity: Have a great evening!
+[2019-11-05 21:21:26] Salmon Mode: I'm doing my best to not talk past you. But it feels like you just keep scarecrowing what I'm saying
+[2019-11-05 21:21:35] Salmon Mode: I'm happy to pick it up another time, though
+[2019-11-05 21:21:39] Salmon Mode: enjoy your chess

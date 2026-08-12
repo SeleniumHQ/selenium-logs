@@ -1,0 +1,75 @@
+[2025-05-21 08:08:42] diemol: I am reviewing https://github.com/SeleniumHQ/selenium/pull/15759, and I notice the Grid React component tests are not running anymore. Why did we remove the JavaScript workflow? Am I seeing this wrong and they are being executed somewhere? #15759 [grid] UI Sessions capability fields to display as additional columns
+    [2025-05-21 08:35:47] diemol: @VietND96 those tests were being executed via `npm test` but this was removed (https://github.com/SeleniumHQ/selenium/commit/bbd59478af06ea060dac342e406434c54056eba3#diff-f798b0da9cae3c407c3b07027850b575264f64f0e96614311e506df270d2f03aL33)
+    [2025-05-21 08:36:08] diemol: @simonstewart do you know how to execute the Grid component tests? @harsha509 maybe you know?
+    [2025-05-21 10:24:12] simonstewart: I'm not sure. Looking at the build and package file there's no test target.
+    [2025-05-21 10:24:14] simonstewart: Furrfu.
+    [2025-05-21 10:24:20] simonstewart: Let's see how hard it is to get these things back
+      + :heart: diemol
+    [2025-05-21 10:33:19] VietND96: Waiting for you, Simon. I tried both `npm test` or `bazel test //grid-ui/..` it could not launch the test
+    [2025-05-21 11:38:54] simonstewart: @VietND96, any idea which test runner we used to use? I _think_ it's jest, right?
+    [2025-05-21 11:39:20] simonstewart: Judging by this (https://github.com/SeleniumHQ/selenium/blob/aa6727ec58411031fab51ecd33ea031e8315a18e/javascript/grid-ui/package.json#L56-L60)
+    [2025-05-21 12:22:30] simonstewart: I'd forgotten what a pain this stuff can be.
+    [2025-05-21 17:58:36] VietND96: I tried something but couldn't
+    [2025-05-21 21:06:02] titusfortner: :lolsob: JS FTW!
+    [2025-05-22 11:12:31] simonstewart: We'll get there. Currently in the process of extracting a working JS gazelle implementation that we can use
+    [2025-05-23 11:17:44] VietND96: I temporarily added CI with npm test...and added component tests. @diemol can you review these 2?
+      | https://github.com/SeleniumHQ/selenium/pull/15759
+      | https://github.com/SeleniumHQ/selenium/pull/15777
+    [2025-05-23 11:34:06] diemol: I will have a look.
+      | One of them needs the format script
+[2025-05-21 09:26:21] Navin Chandra: Does CI-RBE has a different configuration to copy files from the `common/` directory? I am trying to copy some files and dirs to `py/test` after the bazel build process but CI-RBE fails to copy those at the provided location.
+  | The other CI (that runs on github runner) passes successfully with the same code.
+  | PR for context - https://github.com/SeleniumHQ/selenium/pull/15749
+    [2025-05-21 10:26:14] simonstewart: The `copy_file` rule won't move anything during the `bazel build`. In order to actually copy files, you need to `bazel run` each rule in turn
+    [2025-05-21 10:26:43] simonstewart: IIRC, the `copy_file` rule _does_ create a test so that if the generated and committed file are different, the build will fail
+    [2025-05-21 10:29:26] simonstewart: Huh. It doesn't. But it will soon.
+    [2025-05-21 10:29:30] simonstewart: One moment please, caller
+      + :+1: Navin Chandra
+    [2025-05-21 10:33:15] Navin Chandra: Running `bazel build` does copies the files and folders to the specified location (tested this locally)
+    [2025-05-21 10:38:50] Navin Chandra: Above is for a specific build, like:
+      | `bazel build //py:common-firefox-bidi-test/selenium/webdriver/common/bidi_webextension_tests.py`
+    [2025-05-21 11:24:05] simonstewart: Just realised, I was thinking of write_source_files (https://github.com/bazel-contrib/bazel-lib/blob/main/docs/write_source_files.md) and not `copy_file`. D'oh!
+    [2025-05-21 11:27:44] simonstewart: OK. Reading the PR properly now.
+    [2025-05-21 11:29:46] simonstewart: The section where you add the extensions to the  (https://github.com/SeleniumHQ/selenium/pull/15749/files#diff-3e8ff3a52e8e6c0b195ea328e17c50ba6d90abca1ce1624110607da20691d7a9R361-R363)`data` attribute (https://github.com/SeleniumHQ/selenium/pull/15749/files#diff-3e8ff3a52e8e6c0b195ea328e17c50ba6d90abca1ce1624110607da20691d7a9R361-R363) is good. This makes them available in the runfiles, and they'll be rooted in the same directory as the build file with the `out` path being joined to that (so as if their path was `py/test/extensions/webextensions-selenium-example-signed` for example)
+    [2025-05-21 11:31:43] simonstewart: The supported way to find these files at runtime is to use the runfiles library (https://github.com/bazel-contrib/rules_python/blob/main/python/runfiles/README.md), which knows about the various structures that Bazel uses for building the runfiles tree
+    [2025-05-21 11:33:13] simonstewart: The important thing is that this line (https://github.com/SeleniumHQ/selenium/pull/15749/files#diff-6e579bdd2c5a63ae03a0572188781b474610491e5b14c4ea1eaf65dc35750851R30), assinging the `extensions` variable, is using a path within the repo, and not using the path to the file created using `copy_file`.
+    [2025-05-21 11:33:29] simonstewart: TL;DR: if this works as it is, I'll be a little surprised.
+    [2025-05-21 11:35:50] Navin Chandra: The same test is executed in 2 CI - once in a github runner here (https://github.com/SeleniumHQ/selenium/actions/runs/15159399337/job/42622704899?pr=15749#step:18:352) where it passes and second in the CI-RBE where it fails.
+    [2025-05-21 11:36:46] simonstewart: The RBE has better test isolation, since the only thing available to the test is whatever we sent to the runner
+    [2025-05-21 11:39:23] Navin Chandra: Oh, that makes sense.
+      | 
+      | > and not using the path to the file created using `copy_file`
+      | Any idea how shall I reference the file created by this `copy_file`  in the python test?
+    [2025-05-21 11:39:45] simonstewart: > The supported way to find these files at runtime is to use the runfiles library (https://github.com/bazel-contrib/rules_python/blob/main/python/runfiles/README.md), which knows about the various structures that Bazel uses for building the runfiles tree
+    [2025-05-21 11:41:47] Navin Chandra: Thanks, I will try this out.
+    [2025-05-21 11:42:00] simonstewart: I'll be around for bits of today if you need a hand
+      + :+1: Navin Chandra
+    [2025-05-21 11:42:34] simonstewart: And if `selenium` doesn't work for the workspace name, try `main` or `_main`
+      + :+1: Navin Chandra
+    [2025-05-21 13:43:41] Navin Chandra: Made the changes by using the python runfiles library and the test is passing on CI-RBE now (hopefully the github runner one also passes!), can you have a look at the runfiles diff -
+      | https://github.com/SeleniumHQ/selenium/pull/15749/commits/a05f5ff5b3cdd46ec573bb2c5a6581f71f7cc315
+    [2025-05-21 14:33:35] Navin Chandra: All tests are passing :rocket: 
+      | Thank you @simonstewart for the help
+    [2025-05-21 14:44:59] simonstewart: Hurrah! Great to hear it's working. Thank you!
+      + :heart: Navin Chandra
+    [2025-05-21 15:33:39] p0deje: @Navin Chandra does it still work w/o Bazel?
+    [2025-05-21 16:02:19] Navin Chandra: The bazel test command works locally, I haven't tested it with pytest.
+    [2025-05-21 16:03:05] p0deje: I am not sure if it would still work, runfiles are unavailable probably
+    [2025-05-21 16:03:12] p0deje: @Corey Goldberg probably knows better
+    [2025-05-21 16:05:00] simonstewart: `runfiles` can also be grabbed from pypi
+    [2025-05-21 16:05:19] simonstewart: It's easy enough to add a helper function that enables things to work with both a bazel and a regular python build
+    [2025-05-21 16:07:27] Corey Goldberg: The web extensions tests fail for me locally last time I tried with pytest. I had to copy some files around to get it working.  But I haven't tried recently... I think `runfiles` is in our requirements.txt now, so everything should be there.
+    [2025-05-21 16:10:18] Corey Goldberg: Ill take a look later and make sure it works without bazel. I can't get bazel to run any tests locally... but that's another story. I have to build everything with bazel, then use pytest for running tests
+    [2025-05-21 21:16:46] simonstewart: @cgoldberg what OS are you using? If it’s not Windows we should be able to get you up and running easily enough.
+    [2025-05-21 21:18:44] Corey Goldberg: It's Linux..  Ive been hitting it for months.. on 2 different machines. It's a conflict with some devtools files. I'll post the error when I get home in a little bit.
+[2025-05-21 19:29:15] Swastik Baranwal: Hi can anyone review https://github.com/SeleniumHQ/selenium/pull/15660 (https://github.com/SeleniumHQ/selenium/pull/15660) #15660 [java][BiDi] implement web extensions
+[2025-05-21 21:31:39] Corey Goldberg: @simonstewart here's the bazel error. (I'm on Linux.. Debian Stable).  For example, if I run: `bazel test //py:test-chrome` , I get:
+  | ```ERROR: One of the output paths 'bazel-out/k8-fastbuild/bin/py/selenium/webdriver/common/devtools/v136/__pycache__/animation.cpython-39.pyc' (belonging to //py:selenium) and 'bazel-out/k8-fastbuild/bin/py/selenium/webdriver/common/devtools/v136' (belonging to //py:create-cdp-srcs-v136) is a prefix of the other. These actions cannot be simultaneously present; please rename one of the output files or build just one of them```
+    [2025-05-24 06:46:09] Navin Chandra: I started getting this exact error since yesterday even on macOS :cry:, now bazel won't work without changing `outdir`!
+[2025-05-21 21:36:02] Corey Goldberg: The only workaround I have is to go into `py/BUILD.bazel` and change the path of `outdir` under `generate_devtools`... which fixes it (but breaks devtools).
+[2025-05-21 22:20:05] Nikolay Borisenko: and in .NET please, `bazel test` doesn't work on Windows, but works on MacOS
+    [2025-05-21 22:26:10] titusfortner: When did that break?
+    [2025-05-22 01:39:28] Scott Babcock: Let me guess... the command line gets too long for Windows to handle. :face_with_rolling_eyes:
+    [2025-05-22 11:11:17] simonstewart: That would be my initial guess
+    [2025-05-22 15:39:46] Nikolay Borisenko: Most likely I broke it when trying to make it universal for different OSs. Now it works in IDE (MacOS and Windows), using native `dotnet test` tool, using `bazel test` on MacOS.
+    [2025-05-22 15:43:16] Nikolay Borisenko: good news is it works on MacOS, so I can compare the diff and try to fix "something"

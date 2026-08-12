@@ -1,0 +1,138 @@
+[2025-03-12 03:14:38] Navin Chandra: There's a chromium issue open for this - https://issues.chromium.org/issues/396611138 which is also referenced in this selenium issue (https://github.com/SeleniumHQ/selenium/issues/15318).
+  | 
+  | @Dinesh @MichaelMintz this is the minimal python code from above that returns 2 window handles:
+  | 
+  | ```from selenium import webdriver
+  | from selenium.webdriver.chrome.options import Options
+  | 
+  | def main():
+  |     options = Options()
+  |     options.add_experimental_option("excludeSwitches", ["test-type"])
+  | 
+  |     driver = webdriver.Chrome(options=options)
+  |     driver.get("https://www.google.com")
+  | 
+  |     print("Window handles:", driver.window_handles)
+  | 
+  |     driver.quit()
+  | 
+  | if __name__ == "__main__":
+  |     main()```
+  | Any idea why excluding `test-type` switch results in this? Nevertheless. the issue is reproducible when opening a PDF without any chrome options.
+[2025-03-12 07:49:18] -> whimboo replied in thread started 2025-02-27 09:50:14 (see 2025/02/27.txt)
+[2025-03-12 07:49:56] -> whimboo replied in thread started 2025-02-27 09:50:14 (see 2025/02/27.txt)
+[2025-03-12 07:50:42] -> whimboo replied in thread started 2025-02-27 09:50:14 (see 2025/02/27.txt)
+[2025-03-12 15:36:52] -> titusfortner replied in thread started 2025-02-27 09:50:14 (see 2025/02/27.txt)
+[2025-03-12 16:42:29] titusfortner: @Puja Jagani is this the correct behavior for bidi? Did it change?
+  | https://github.com/SeleniumHQ/selenium/pull/15405/files
+[2025-03-12 16:46:14] titusfortner: @whimboo is this a firefox regression? Seems like it is supposed to be null, not empty array?
+    [2025-03-12 16:48:30] Navin Chandra: It was `null` earlier as per the error:
+      | ```AssertionError [ERR_ASSERTION]: [] == null```
+      | Occurs in chrome and firefox both.
+    [2025-03-12 16:49:12] titusfortner: Right, so I think the existing test is correct and the new behavior is a bug
+    [2025-03-12 16:50:12] Navin Chandra: It's a bug from both firefox and chromium? Most of the other tests that are failing are chromium only.
+    [2025-03-12 16:53:22] Navin Chandra: The spec still says `null` , I will shift this PR to draft until we get confirmation from firefox/chrome side!
+    [2025-03-12 16:57:51] titusfortner: So `child nodes` is an empty list
+    [2025-03-12 16:58:05] titusfortner: but that's not `children`
+    [2025-03-12 16:58:17] titusfortner: but I'm still not an expert at reading the spec
+    [2025-03-12 17:02:48] whimboo: so to what does this questino refer to?
+    [2025-03-12 17:02:52] whimboo: @titusfortner: ^
+    [2025-03-12 17:05:17] titusfortner: browsing context children, the PR changes it from expecting null to empty array, but the spec seems to indicate that null is correct
+      | https://github.com/SeleniumHQ/selenium/pull/15405/files
+    [2025-03-12 17:06:14] titusfortner: It looks like latest versions of both Chrome & Firefox changed behavior, but I don't see a corresponding change in the spec
+    [2025-03-12 17:48:55] whimboo: @titusfortner: so this is about getTree?
+    [2025-03-12 17:49:52] whimboo: oh wait. onBrowsingContextDestroyed
+    [2025-03-12 17:50:11] whimboo: our change comes from https://bugzilla.mozilla.org/show_bug.cgi?id=1860955 1860955 - Serialize entire browsing context tree for "browsingContext.contextDestroyed" events
+    [2025-03-12 17:50:40] whimboo: the spec change is https://github.com/w3c/webdriver-bidi/pull/578/files Serialize entire browsing context tree for contextDestroyed events by jgraham · Pull Request #578 · w3c/webdriver-bidi
+    [2025-03-12 17:51:02] whimboo: so we pass `null` into the `get the browsing context info` algorithm
+    [2025-03-12 17:52:28] titusfortner: cool, thanks
+    [2025-03-12 17:53:04] whimboo: if there is a bug please as best file an issue
+    [2025-03-12 17:53:50] whimboo: 7.3 of https://w3c.github.io/webdriver-bidi/#get-the-navigable-info says empty list
+      + :+1: Navin Chandra
+    [2025-03-12 18:10:27] titusfortner: Looks like intended behavior, so we'll update the test, just making sure we aren't ignoring it
+      + :+1: Navin Chandra, Element Bridge, Puja Jagani
+[2025-03-12 19:11:16] Navin Chandra: Hi, does anyone know how to run bazel tests in JS against a specific browser version? Like, executing tests against Chrome Beta, in java `System.setProperty` works well, anything similar for JS?
+    [2025-03-12 19:20:59] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/README.md#javascript
+    [2025-03-13 04:49:11] Navin Chandra: `bazel test //javascript/node/selenium-webdriver:tests --test_env=SELENIUM_BROWSER=chrome-beta`  - this doesn't works, how do I specify the browser and driver path with bazel?
+    [2025-03-13 04:50:50] Navin Chandra: Oh, i see the `Supported environment variables for use with  --test-env` , I will try it (although it is mentioned under ruby)
+    [2025-03-13 04:53:39] titusfortner: I don't know what browsers the node tests support
+    [2025-03-13 04:53:44] titusfortner: it might not include "chrome-beta"
+    [2025-03-13 04:54:13] titusfortner: the supported environment variables in the Ruby section is specific to Ruby
+    [2025-03-13 04:54:42] Navin Chandra: Oh, maybe @Puja Jagani can help here with JS
+    [2025-03-13 04:55:45] titusfortner: https://github.com/SeleniumHQ/selenium/blob/fe7e7c743455b5ae3f74a9e729f754ffcdb335c3/javascript/private/browsers.bzl
+    [2025-03-13 04:55:50] titusfortner: looks like it is just chrome and firefox
+    [2025-03-13 04:56:28] titusfortner: I'm not sure how hard it is to add more
+    [2025-03-13 04:58:48] Navin Chandra: I can try to add more, might need some help with bazel stuff
+[2025-03-12 20:59:48] titusfortner: I'm having an issue opening the Microsoft Edge version that is downloaded by Selenium Manager
+  | I ran debug and downloaded the pkg that SM downloaded and it installs. Is this a permissions thing?
+  | @bonigarcia have you seen this? [file: file]
+    [2025-03-12 22:54:35] bonigarcia: No, I’ve never seen that before
+    [2025-03-13 09:04:58] bonigarcia: I have just tested selenium-manager 0.4.29 (https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-14ef6b5/selenium-manager-macos) in a macOS VM, and it seems to work correctly:
+      | 
+      | ```boni@Bonis-iMac-Pro Downloads % ./selenium-manager-macos --browser edge --debug
+      | [2025-03-13T08:45:46.813Z DEBUG] Sending stats to Plausible: Props { browser: "edge", browser_version: "", os: "macos", arch: "x86_64", lang: "", selenium_version: "4.29" }
+      | [2025-03-13T08:45:46.826Z DEBUG] msedgedriver not found in PATH
+      | [2025-03-13T08:45:46.827Z DEBUG] edge not found in PATH
+      | [2025-03-13T08:45:46.827Z DEBUG] edge not found in the system
+      | [2025-03-13T08:45:46.827Z DEBUG] Checking edge releases on https://edgeupdates.microsoft.com/api/products/
+      | [2025-03-13T08:45:46.927Z DEBUG] Required browser: edge 134.0.3124.62
+      | [2025-03-13T08:45:46.927Z DEBUG] Acquiring lock: /Users/boni/.cache/selenium/edge/mac64/134.0.3124.62/sm.lock
+      | [2025-03-13T08:45:46.927Z DEBUG] Downloading edge 134.0.3124.62 from https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/cfd3ffe0-59be-4106-b68a-a2ecccad4b20/MicrosoftEdge-134.0.3124.62.pkg
+      | [2025-03-13T08:46:32.807Z DEBUG] edge 134.0.3124.62 is available at /Users/boni/.cache/selenium/edge/mac64/134.0.3124.62/Microsoft Edge.app/Contents/MacOS/Microsoft (http://Edge.app/Contents/MacOS/Microsoft) Edge
+      | [2025-03-13T08:46:32.809Z DEBUG] Reading msedgedriver version from https://msedgedriver.azureedge.net/LATEST_RELEASE_134_MACOS
+      | [2025-03-13T08:46:32.909Z DEBUG] Required driver: msedgedriver 134.0.3124.62
+      | [2025-03-13T08:46:32.910Z DEBUG] Acquiring lock: /Users/boni/.cache/selenium/msedgedriver/mac64/134.0.3124.62/sm.lock
+      | [2025-03-13T08:46:32.910Z DEBUG] Downloading msedgedriver 134.0.3124.62 from https://msedgedriver.azureedge.net/134.0.3124.62/edgedriver_mac64.zip
+      | [2025-03-13T08:46:39.918Z INFO ] Driver path: /Users/boni/.cache/selenium/msedgedriver/mac64/134.0.3124.62/msedgedriver
+      | [2025-03-13T08:46:39.918Z INFO ] Browser path: /Users/boni/.cache/selenium/edge/mac64/134.0.3124.62/Microsoft Edge.app/Contents/MacOS/Microsoft (http://Edge.app/Contents/MacOS/Microsoft) Edge```
+      | After that, I can run Edge without problems.
+      | 
+      | If you discover the source of your problem, please let me know.
+    [2025-03-13 15:09:13] titusfortner: thanks for checking; it may be a permissions thing or an apple silicon thing, I'll see what I can figure out
+      + :+1: bonigarcia
+    [2025-03-14 18:11:16] titusfortner: It's definitely a permissions thing on this laptop. :slightly_frowning_face: It's weird because I can download it from the same location and install it, but installing it with selenium manager doesn't work. how are we extracting the dmg from the pkg? we're downloading it then deleting it? Is there a way not to delete the pkg for troubleshooting?
+    [2025-03-15 16:04:32] bonigarcia: We use a crate called apple-flat-package for uncompressing PKGs. The PKG (and other release artifacts) is downloaded to a temporal folder (you can execute SM with `--trace` to see it), which is deleted after SM terminates. This behavior can be changed to keep the temporal folder, but it requires a little change in the Rust code. We can check it during the next Dev Summit if you want.
+    [2025-03-15 16:30:59] titusfortner: Perfect, thanks. I can't be the only one this affects :joy:
+[2025-03-12 22:27:53] titusfortner: Do we get to remove CDP v85 now that Firefox doesn't support CDP?
+    [2025-03-13 04:19:19] Puja Jagani: I think we should
+      + :tada: titusfortner
+[2025-03-12 22:47:41] titusfortner: What am I doing wrong trying to get this to run on engflow from my local machine?
+  | https://gist.github.com/titusfortner/91688aa00634f7b0910010680b39235f
+    [2025-03-12 22:48:29] titusfortner: @p0deje is this a ruby rules issue?
+    [2025-03-13 00:07:41] p0deje: you need to use jruby, mri is not working on RBE
+    [2025-03-13 00:09:54] titusfortner: Oh, right, it's only when I wrap it in go that it's using the bundled jruby
+    [2025-03-13 00:09:57] titusfortner: This makes sense
+    [2025-03-13 00:12:29] p0deje: ```echo "jruby-9.4.12.0" > rb/.ruby-version```
+    [2025-03-13 00:12:38] p0deje: then you should be good to go
+      + :+1: titusfortner
+    [2025-03-13 00:13:08] titusfortner: Yeah, I've forgotten so much this past year
+    [2025-03-13 09:48:30] simonstewart: Should we make that the default version of ruby we use?
+    [2025-03-13 13:46:49] p0deje: I’m still on the fence for that. On one hand, it’s much easier to download JRuby and tests work there. On the other hand, it’s not what everyone is using.
+    [2025-03-13 13:56:38] simonstewart: I wish Ruby made it easy to have a downloadable, hermetic installation of Ruby itself.
+    [2025-03-13 13:56:58] simonstewart: I know it doesn’t, and that it’s unlikely to happen, but it makes me sad
+    [2025-03-13 14:28:58] p0deje: I am going to officially ask for this on RubyKaigi (home Ruby conference in Japan) :smile:  I’ll be presenting Bazel there
+      + :tada: titusfortner, Augustin Gottlieb Pequeno
+    [2025-03-13 14:29:10] simonstewart: Amazing!
+    [2025-03-13 14:29:13] simonstewart: On both counts!
+    [2025-03-13 14:30:08] p0deje: Until then, I’m fine to switch to JRuby if @titusfortner / @Augustin Gottlieb Pequeno don’t mind. I can imagine that their IDEs might stop working (e.g. RubyMine has its own MRI-compatbile debugger)
+    [2025-03-13 15:07:01] titusfortner: I think it's an easy workaround to get things working, we just need to document it
+    [2025-03-13 15:40:44] p0deje: It might be hard if you want to have debugger in your IDE
+    [2025-03-13 15:45:38] titusfortner: Sorry, I think we should keep things the way they are
+    [2025-03-13 15:46:43] titusfortner: we just need to document that running on RBE requires setting JRuby in the file so that Engflow sees what it needs in the ruby version file
+      + :+1: Augustin Gottlieb Pequeno
+    [2025-03-13 15:48:09] titusfortner: I also think we need to continue testing MRI in Github
+    [2025-03-13 15:48:16] titusfortner: (like we're doing)
+    [2025-03-13 20:47:05] titusfortner: @p0deje is there a way for rules_ruby to use a version based on an environment variable rather than just the ruby-version file?
+    [2025-03-13 20:47:21] titusfortner: it'd be easy to add a test_env for it in the config=remote
+    [2025-03-13 20:48:40] p0deje: no, `test_env` cannot be used to control the toolchain version
+    [2025-03-13 21:13:30] titusfortner: yeah, I guess that makes sense :slightly_smiling_face:
+[2025-03-12 23:33:49] titusfortner: Ruby has several failures with Chrome 134 like:
+  | 
+  | ```     Selenium::WebDriver::Error::InvalidSessionIdError:
+  |        invalid session id: session deleted as the browser has closed the connection
+  |        from disconnected: not connected to DevTools
+  |          (Session info: chrome=134.0.6998.88)```
+[2025-03-12 23:34:57] titusfortner: I can't reproduce it locally, but RBE doesn't like it
+[2025-03-12 23:39:59] titusfortner: There are a number of Ruby tests that are consistently failing for various things that I can't reproduce locally, and don't really make sense...
+  | 
+  | Maybe I need to load up a linux VM... :confused:

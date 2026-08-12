@@ -1,0 +1,55 @@
+[2023-07-23 01:41:46] titusfortner: Hmm, I can't build selenium-manager with bazel on windows
+[2023-07-23 01:49:06] titusfortner: @p0deje when I'm running Ruby tests with Bazel isn't it supposed to be building the selenium manager? That would make sense for what I'm seeing on Mac, but for some reason this isn't working on Windows?
+[2023-07-23 01:49:20] titusfortner: The only reference I'm finding is the copy_file
+[2023-07-23 01:50:14] p0deje: @titusfortner IIRC it should build on all OSes
+[2023-07-23 01:53:17] titusfortner: it used to build for me on windows, but something is unhappy right now. CI builds it with cargo instead of bazel, so I can't even compare that
+[2023-07-23 01:53:34] titusfortner: CI for creating the binary that is
+[2023-07-23 01:54:05] titusfortner: ugh, this was supposed to be easier...
+[2023-07-23 02:23:34] titusfortner: @p0deje
+  | So, Windows, RubyMine, this `Pathname.new('../../../../../../../').realpath(__FILE__)` gives me `C:/code/selenium`
+  | But when I run with bazel, I'm getting: `//?/C:/code/selenium`
+[2023-07-23 02:25:27] titusfortner: any ideas where that stuff before is coming from, I think it is causing an error :slightly_smiling_face:
+[2023-07-23 02:49:36] p0deje: @titusfortner Could you wrap with File.absolute_path?
+[2023-07-23 03:02:36] Scott Babcock: @titusfortner The `//?/` prefix denotes a UNC long path. This is perfectly fine, as long as full support is turned on.
+    [2023-07-23 03:05:38] Scott Babcock: Things may get dicey if you're running with `remotejvm_11`, though, because truly long paths don't work properly with Zulu JDK 11.0.15. The PR I have open with them will fix this by upgrading to 11.0.20, but I don't know how long it will be for the Bazel folks to approve and merge the PR and publish a new release.
+    [2023-07-23 03:10:28] Scott Babcock: Enable UNC Path support:
+      | ```reg add "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Command Processor" /t REG_DWORD /f /v "DisableUNCCheck" /d "1"```
+    [2023-07-23 03:11:39] Scott Babcock: The name of the registry value seems upside down to me, but this definitely works.
+    [2023-07-23 03:19:10] Scott Babcock: Make that `remotejdk_11`... Where's my "edit" option?
+    [2023-07-23 03:25:31] p0deje: I also had to enable long path support to make things work nicely on Windows https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation?tabs=registry Maximum Path Length Limitation - Win32 apps
+    [2023-07-23 03:33:59] Scott Babcock: @p0deje I didn't seem to need that option on my Windows 10 machine. The `DisableUNCCheck` option seems to be sufficient.
+    [2023-07-23 03:55:23] p0deje: I was running into some weird issues on Ruby when using UNC (e.g. https://github.com/p0deje/rules_ruby/actions/runs/5634351128/job/15264177591#step:9:25) and wrapping with `File.absolute_path` was the only thing that helped. Disabling UNC checks unfortunately made no difference.
+    [2023-07-23 04:22:22] Scott Babcock: Yeah... Long file path support is apparently needed by Ruby, without the UNC prefix. The two Windows long-path features seem to have separate implementations.
+    [2023-07-24 13:51:39] titusfortner: Whatever @bonigarcia did over the weekend with SM and things started just working without my needing to do anything?
+    [2023-07-24 13:52:28] titusfortner: Oh... do you get the UNC long path if you are using a symlink?
+    [2023-07-24 13:53:05] titusfortner: I wonder if I was referencing the super long temp directory that bazel creates and then changed it to use `bazel-bin`
+    [2023-07-24 13:54:18] p0deje: I have no idea what’s going on, but I know that I had to create https://github.com/rubocop/rubocop/pull/12062 to make RuboCop work on Windows #12062 Fix `LoadError` on Windows when loading RuboCop from symlinks
+    [2023-07-24 13:54:49] p0deje: I feel like something with symlinks/UNC is not configured properly, but my Windows experience is scarce
+    [2023-07-24 14:05:55] titusfortner: ¯\_(ツ)_/¯
+    [2023-07-24 14:06:03] titusfortner: it works, so I'm leaving it :smile:
+[2023-07-23 17:16:23] titusfortner: Ok, weirdness here. @p0deje
+  | When I run `bazel build @bundle//:bundle //rb:selenium-devtools //rb:selenium-webdriver` on Mac, it is creating a `selenium-manager` file in `bazel-bin/rust/` and copying it to `bazel-bin/rb/bin/macos/selenium-manager`
+  | But on Windows it appears to just be copying what is in `common/manager/windows/` (there is no `bazel-bin/rust` directory)
+  | Any ideas why it seems to just work on Mac but not on Windows?
+[2023-07-23 17:17:08] titusfortner: Unless it tries to and ignores the error?
+[2023-07-23 17:17:23] titusfortner: because `bazel build //rust:selenium-manager` errors on windows right now :disappointed:
+[2023-07-23 17:17:53] titusfortner: if it ignores the error and copies that would at least make sense
+[2023-07-23 17:25:39] titusfortner: CI seems to build it just using rust / cargo, so I'll grab it from there for testing this PR
+[2023-07-23 17:34:23] titusfortner: hmm Ruby unit tests have weird failures on Windows with Bazel, but passing when using RubyMine
+[2023-07-23 18:48:04] p0deje: @titusfortner Yeah, it’s actually not compiling on Windows https://github.com/SeleniumHQ/selenium/blob/4162f478ba31e62dd9a328aad8e64a2861a60553/common/manager/BUILD.bazel#L27-L32 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/4162f478ba31e62dd9a328aad8e64a2861a60553/common/manager/BUILD.bazel )
+[2023-07-23 18:48:21] p0deje: https://github.com/SeleniumHQ/selenium/commit/235bc94f6b09b37328acdaecfa7837a2726df757
+[2023-07-23 18:57:52] titusfortner: Ok, so fixing compiling will fix bazel using the right thing. that's good, then.
+[2023-07-23 18:58:08] titusfortner: But the new Selenium Manager code looks *really good for everything on both Windows & Mac
+[2023-07-23 18:58:24] titusfortner: if it isn't too painful to do in Java...
+[2023-07-23 22:26:52] titusfortner: I'm not sure when Google is going to fix the bug preventing using CfT driver with regular installed browser, but...
+  | I've done a bunch of testing with Boni's PR - https://github.com/SeleniumHQ/selenium/pull/12353 (It's really good!)
+  | And have a Selenium solution to the problem for ruby (https://github.com/SeleniumHQ/selenium/pull/12398), python (https://github.com/SeleniumHQ/selenium/pull/12404), and .NET (https://github.com/SeleniumHQ/selenium/pull/12405)
+  | The nice thing about this is if we release before Google, maybe we can push a bunch of people to upgrade to latest Selenium!
+  | 
+  | Python & Ruby is pretty easy with duck typing
+  | The .NET solution is a bit inelegant, but simple and obvious,
+  | The Java code got incredibly complicated recently and I don't know where to start with it.
+  | One of these days I'll figure out how to do more than the most basic things in JS.
+  | 
+  | So... anyone want to make a go of this in Java & JS right away so we can release before Google. :smile:
+  + :+1: bonigarcia

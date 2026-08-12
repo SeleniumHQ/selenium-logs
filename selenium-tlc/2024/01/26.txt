@@ -1,0 +1,113 @@
+[2024-01-26 02:43:41] titusfortner: ugh actions/download-artifact@v2 works and actions/download-artifact@v4 does not...
+[2024-01-26 02:51:53] titusfortner: oh, upload and download both need to be v4...
+[2024-01-26 02:51:56] titusfortner: presumably
+[2024-01-26 03:14:17] titusfortner: @diemol selenium-ci (https://github.com/selenium-ci) has not signed our CLA! Selenium CI Bot
+[2024-01-26 03:18:57] titusfortner: > Since there's no way for bot users (such as Dependabot or Greenkeeper) to sign a CLA, you may want to allow their contributions without it. You can do so by importing their names (in this case `dependabot[bot]` and `greenkeeper[bot]`) in the CLA assistant dashboard.
+  | I signed into https://cla-assistant.io/ but it doesn't seem to know about anything...
+[2024-01-26 03:20:01] titusfortner: it's not showing Selenium as a linked repository, maybe I need to be given additional permissions?
+[2024-01-26 03:21:35] titusfortner: oh, it shows me as having filled it out when I look at
+  | https://cla-assistant.io/SeleniumHQ/selenium
+[2024-01-26 09:27:39] diemol: did you add it to the exceptions?
+    [2024-01-26 13:30:54] titusfortner: I don't have access to an admin panel in their UI.
+    [2024-01-26 13:31:09] titusfortner: Unless I add it somewhere else?
+    [2024-01-26 13:32:49] diemol: Hm, I just added it
+    [2024-01-26 13:32:56] diemol: I thought anyone could do it
+    [2024-01-26 16:26:59] titusfortner: what link are you using? Is there additional permissions you can give others?
+    [2024-01-26 16:27:13] titusfortner: (and my gha are wrong, I'mf ixing...
+[2024-01-26 12:42:00] bonigarcia: I'm trying to reproduce #13511 (https://github.com/SeleniumHQ/selenium/issues/13511), but no luck yet. As the reporter says, it might be caused by a synchronization problem due to several processes (SM, in theory) trying to write simultaneously in the cache. I believe it is feasible, i.e., a data race writing the driver in the filesystem. But it needs to be confirmed yet. I'm writing here for two reasons. #13511 [:bug: Bug]: OSError Text file busy on .cache/selenium
+    [2024-01-26 12:42:10] bonigarcia: 1. I think someone (I do not remember if @simonstewart) said something related to this problem some time ago. Did something similar (i.e., some kind of race condition in the filesystem) happen in some part of Selenium in the past?
+    [2024-01-26 12:42:18] bonigarcia: 2. To try to reproduce it, I used the following test, using selenium-java 4.17.0:
+    [2024-01-26 12:42:22] bonigarcia: https://github.com/bonigarcia/selenium-examples/blob/main/src/test/java/io/github/bonigarcia/selenium/concurrent/ChromeConcurrentTest.java ChromeConcurrentTest.java (https://github.com/bonigarcia/selenium-examples/blob/main/src/test/java/io/github/bonigarcia/selenium/concurrent/ChromeConcurrentTest.java )
+    [2024-01-26 12:42:29] bonigarcia: No luck in reproducing the issue yet. Nevertheless, I discovered that, when the test ends, the browsers are closed, but the chromedriver processes remain. I experienced it both in Windows and Linux. For instance, in Linux:
+    [2024-01-26 12:42:41] bonigarcia: ```boni@slimbook:~/dev/selenium-examples$ ps aux | grep chrome
+      | boni       19859  0.2  0.0 33627180 14976 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=13429
+      | boni       19860  0.2  0.0 33627180 14792 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=26303
+      | boni       19861  0.3  0.0 33627180 14672 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=23251
+      | boni       19862  0.3  0.0 33627180 15048 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=30193
+      | boni       19863  0.3  0.0 33627180 14792 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=19206
+      | boni       19864  0.3  0.1 33627180 16000 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=29611
+      | boni       19865  0.3  0.1 33627180 15832 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=29341
+      | boni       19866  0.2  0.1 33627180 15800 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=32483
+      | boni       19867  0.3  0.0 33627180 15188 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=28830
+      | boni       19868  0.3  0.0 33627180 15464 ?      Sl   13:35   0:00 /home/boni/.cache/selenium/chromedriver/linux64/120.0.6099.109/chromedriver --port=32369
+      | boni       21482  0.0  0.0  11824  2548 pts/0    S+   13:35   0:00 grep --color=auto chrome```
+    [2024-01-26 12:42:49] bonigarcia: Is that a bug?
+    [2024-01-26 13:50:28] titusfortner: Hmm, it should be possible to close the driver but detach from browser so browser stays open. Closing browser with driver still open doesn't seem normal.
+      | Is this Java?
+    [2024-01-26 13:51:05] bonigarcia: yes, it's Java
+    [2024-01-26 13:52:15] titusfortner: chromedriver has a shutdown endpoint that Selenium sends a command to to end it
+      | then there's the general kill process command
+    [2024-01-26 13:52:28] titusfortner: between those two it should get closed
+    [2024-01-26 13:52:37] titusfortner: Especially in Java :smile:
+    [2024-01-26 14:35:43] titusfortner: @bonigarcia is this every time?
+    [2024-01-26 14:41:20] simonstewart: We used to use a SocketLock (https://github.com/SeleniumHQ/selenium/blob/selenium-3.8.1/java/client/src/org/openqa/selenium/internal/SocketLock.java) to allow cross-process, cross-language access to resources. If you had the lock, you could do the work.
+    [2024-01-26 14:42:43] bonigarcia: Yes, the problem seems consistent
+    [2024-01-26 14:43:08] bonigarcia: Thanks for the reference, Simon. Will check
+[2024-01-26 17:33:10] titusfortner: I broke the build :disappointed:
+  | fixing
+[2024-01-26 17:36:25] titusfortner: @p0deje why are ruby unit tests taking *so* much longer now?
+  | ```    Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/common/interactions/wheel_actions.rb.sh.runfiles; 234s local
+  |     Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/common/interactions/pointer_cancel.rb.sh.runfiles; 226s local
+  |     Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/common/selenium_manager.rb.sh.runfiles; 226s local
+  |     Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/common/service.rb.sh.runfiles; 225s local
+  |     Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/common/virtual_authenticator_options.rb.sh.runfiles; 222s local
+  |     Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/devtools/request.rb.sh.runfiles; 221s local
+  |     Creating runfiles tree bazel-out/darwin-fastbuild/bin/rb/spec/unit/selenium/webdriver/devtools/response.rb.sh.runfiles; 206s local
+  |     Running bundle install (@bundle//:bundle); 90s darwin-sandbox ...```
+[2024-01-26 17:41:03] p0deje: Ugh, that’s a lot
+[2024-01-26 17:41:31] p0deje: Locally on MRI or JRuby?
+[2024-01-26 17:57:11] titusfortner: Local
+[2024-01-26 17:57:22] titusfortner: But I think the times on github are also long
+[2024-01-26 17:58:05] titusfortner: I think the fix is a one word thing, but getting the tests to pass was taking forever :)
+[2024-01-26 19:37:19] titusfortner: @p0deje / @diemol
+  | This is an auto-generated PR: https://github.com/SeleniumHQ/selenium/pull/13517
+  | What do I need to do to get it to run all the tests?
+  | Do I update the `check-bazel-targets.sh` file somehow, or add something to the commit / PR body? #13517 Automated Browser Version Update
+[2024-01-26 19:38:21] titusfortner: or is there something I can do in `common/BUILD.bazel` file?
+[2024-01-26 19:43:39] titusfortner: ah, I bet I can add this to commit message:
+  | ```Run tests: [dotnet] [rb] [java] [js] [py]```
+[2024-01-26 20:00:23] titusfortner: We have several (https://github.com/SeleniumHQ/selenium/issues/13511), open (https://github.com/SeleniumHQ/selenium/issues/12425), issues (https://github.com/SeleniumHQ/selenium/issues/13342), surrounding how drivers are getting accessed by the bindings when running in parallel.
+  | 
+  | Is this the right flow:
+  | • Multiple threads create a driver session requesting a browser/driver not currently on the system
+  | • Whichever process calls Selenium Manager first has it download the browser and the driver
+  | • Additional calls to Selenium Manager in other processes are blocked until the first process is finished
+  | • Selenium can only start the driver binary at the location returned by SM after SM has finished executing/downloading, so nothing should still be writing to the browser/driver when any of the threads execute it
+  | Where might the disconnect be?
+  | Should we rescue/retry in the bindings just in case?
+[2024-01-26 20:01:36] titusfortner: oh, or can more than one SM be started at the same time?
+[2024-01-26 20:02:54] titusfortner: How does that normally work for system apps? Can you "lock" them? Should bindings poll for SM not to be in use?
+[2024-01-26 20:04:21] titusfortner: ^^ @p0deje / @diemol / @AutomatedTester / @simonstewart / @jimevans / @bonigarcia / anyone else who understands how system apps work better than I do (i.e., mostly everyone). :smile: Thanks.
+[2024-01-26 20:09:31] MichaelMintz: The seleniumbase driver manager uses a file lock, which is created when the first script needs to download or upgrade chromedriver. All other threads that need a driver update will wait for that file lock to be removed before continuing.
+[2024-01-26 20:10:56] MichaelMintz: It uses: https://pypi.org/project/fasteners/
+[2024-01-26 20:20:05] titusfortner: But Python also isn't multi-threaded
+    [2024-01-27 14:10:17] simonstewart: You can run multiple processes, though
+    [2024-01-27 14:20:23] titusfortner: I was trying to convey that a python specific solution to locking file access is going to look different than a multi threaded language, or what would need to be done in the binary
+[2024-01-26 20:21:18] MichaelMintz: It is with pytest-xdist
+[2024-01-26 20:21:44] Nikolay Borisenko: .Net executes SM binary in parallel, there is no problems. Sometimes we see errors in SM itself, that it executes something that is being already in use.
+    [2024-01-26 20:26:52] titusfortner: One of the open issues is .NET
+      | https://github.com/SeleniumHQ/selenium/issues/13342 #13342 [:bug: Bug]: Selenium 4.15 with C# - Exception in Parallel Test Execution "OpenQA.Selenium.NoSuchDriverException : Unable to obtain chrome using Selenium Manager"
+    [2024-01-26 20:28:37] Nikolay Borisenko: This error emitted by SM
+    [2024-01-26 20:29:21] Nikolay Borisenko: We successfuly executed SM, but SM errored that it couldn't access something
+    [2024-01-26 20:33:32] titusfortner: right, so do we need to do something in the bindings or with SM
+    [2024-01-26 20:35:29] Nikolay Borisenko: In this case you mentioned, it's problem of SM
+      + :+1: titusfortner
+[2024-01-26 20:22:37] Nikolay Borisenko: I don't know what SM might execute, but probably mutex or semaphore can help to avoid accessing shared resources
+[2024-01-26 21:02:41] p0deje: FWIW I think all bindings already have SocketLock which we can use to wrap SM calls
+[2024-01-26 21:02:59] p0deje: This way SM doesn’t need to implement locks/mutex
+[2024-01-26 21:07:36] Nikolay Borisenko: It should be addressed in one place, in SM, rather than in all bindings
+  + :heavy_plus_sign: simonstewart
+[2024-01-26 21:07:43] Nikolay Borisenko: in my opinion
+[2024-01-26 21:08:54] Nikolay Borisenko: In this particular case we can improve SM logging to understand what SM tries to execute what is locked by OS
+[2024-01-26 21:10:26] Nikolay Borisenko: What we see from users, SM tries to do something when cache is clean. As soon as stuff is cached there are no errors
+[2024-01-26 21:20:04] titusfortner: Something /somehow/ isn't always working, maybe we can do it in both places. How hard is it to implement in a binary like SM? Does that make file size much bigger? :slightly_smiling_face:
+[2024-01-26 21:23:42] Nikolay Borisenko: try catch in SM? I don't see any impact
+[2024-01-26 21:51:23] titusfortner: @Puja Jagani or @harsha509 can either of you take a look at JS bindings for why Firefox is now failing the Virtual Authenticator tests? Passing in other bindings.
+  | Thanks
+    [2024-01-27 07:04:42] diemol: I enabled those tests because @whimboo said Firefox supports it now
+      | I can check on Monday
+      + :raised_hands: Puja Jagani
+    [2024-01-27 13:18:23] titusfortner: I wish all the bindings tests had guards for not implemented yet that would fail once the feature started working
+    [2024-01-29 04:27:18] Puja Jagani: It was on my todo but now this makes sense. Thank you
+    [2024-01-29 07:06:06] whimboo: titusfortnerwhat exactly is not working with Firefox?
+    [2024-01-29 07:37:26] Puja Jagani: "HTTP method not allowed" - This is the error message when tests are run in Java and JS with latest Firefox.

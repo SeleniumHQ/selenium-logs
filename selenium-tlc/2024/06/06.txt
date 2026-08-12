@@ -1,0 +1,209 @@
+[2024-06-06 00:18:13] GitHub Workflows: Notification from action run `629`, which ran against commit `e98cc84f685f4841312a81505b4865755858bf5e` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2024-06-06 06:44:27] Scott Babcock: What would be the best Java base class for standing up an HTTP server for a driver session? Also, what additional facilities should a driver server hook into (e.g. - logging)?
+    [2024-06-06 08:22:33] Krishnan: This would be the first Java based server for honouring sessions. The other ones are in rust ( gecko driver ) or C ( chrome driver ). So there is no base class for this AFAIK. 
+      | 
+      | Now with respect to the CLI args I think it should support logging and also all the extra stuff that htmlunitdriver does via its capabilities because this server is essentially just a remote proxy to a html unit driver.
+[2024-06-06 11:25:32] -> Puja Jagani replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 11:25:40] -> Puja Jagani replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:12:20] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:12:40] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:13:34] -> Puja Jagani replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:18:31] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:19:04] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:19:21] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 12:19:25] -> Puja Jagani replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-06 13:51:11] titusfortner: @p0deje I can't tell what Bazel wants from me here: https://github.com/SeleniumHQ/selenium/actions/runs/9401177367/job/25892384256?pr=14092#step:18:5970
+  | Passes with RSpec, and I don't see what bazel files are missing :confused:
+    [2024-06-06 14:12:06] p0deje: Let’s debug that
+    [2024-06-06 14:12:16] p0deje: The target is `//rb/spec/integration/selenium/webdriver:target_locator-edge-bidi`
+    [2024-06-06 14:15:46] p0deje: ```$ bazel query "deps(//rb/spec/integration/selenium/webdriver:target_locator-edge-bidi)" | grep bidi | grep rb
+      | 
+      | //rb/lib/selenium/webdriver:common/driver_extensions/has_bidi.rb
+      | //rb/spec/integration/selenium/webdriver:target_locator-edge-bidi```
+      | There is no dependency on bidi.rb
+    [2024-06-06 14:18:48] p0deje: We need to make sure it’s there
+    [2024-06-06 14:19:09] p0deje: Something like this should help
+      | ```diff --git a/rb/spec/tests.bzl b/rb/spec/tests.bzl
+      | index aee4889e49..0e557920f2 100644
+      | --- a/rb/spec/tests.bzl
+      | +++ b/rb/spec/tests.bzl
+      | @@ -197,6 +197,10 @@ def rb_integration_test(name, srcs, deps = [], data = [], browsers = BROWSERS.ke (http://BROWSERS.ke)
+      |              target_compatible_with = BROWSERS[browser]["target_compatible_with"],
+      |          )
+      | 
+      | +        bidi_deps = ["//rb/spec/integration/selenium/webdriver:spec_helper"] + BROWSERS[browser]["deps"] + deps
+      | +        if not "//rb/lib/selenium/webdriver:bidi" in bidi_deps:
+      | +            bidi_deps.append("//rb/lib/selenium/webdriver:bidi")
+      | +
+      |          # Generate a test target for bidi browser execution.
+      |          rb_test(
+      |              name = "{}-{}-bidi".format(name, browser),
+      | @@ -207,7 +211,7 @@ def rb_integration_test(name, srcs, deps = [], data = [], browsers = BROWSERS.ke (http://BROWSERS.ke)
+      |              env = BROWSERS[browser]["env"] | {"WEBDRIVER_BIDI": "true"},
+      |              main = "@bundle//bin:rspec",
+      |              tags = COMMON_TAGS + BROWSERS[browser]["tags"] + tags + ["{}-bidi".format(browser)],
+      | -            deps = ["//rb/spec/integration/selenium/webdriver:spec_helper"] + BROWSERS[browser]["deps"] + deps,
+      | +            deps = bidi_deps,
+      |              visibility = ["//rb:__subpackages__"],
+      |              target_compatible_with = BROWSERS[browser]["target_compatible_with"],
+      |          )```
+    [2024-06-06 14:19:28] titusfortner: I forget how we did devtools/bidi namings
+    [2024-06-06 14:19:33] p0deje: Looks better after this change:
+      | ```bazel query "deps(//rb/spec/integration/selenium/webdriver:target_locator-edge-bidi)" | grep bidi | grep rb
+      | Loading: 0 packages loaded
+      | //rb/lib/selenium/webdriver:bidi
+      | //rb/lib/selenium/webdriver:bidi.rb
+      | //rb/lib/selenium/webdriver:bidi/browsing_context.rb
+      | //rb/lib/selenium/webdriver:bidi/browsing_context_info.rb
+      | //rb/lib/selenium/webdriver:bidi/log/base_log_entry.rb
+      | //rb/lib/selenium/webdriver:bidi/log/console_log_entry.rb
+      | //rb/lib/selenium/webdriver:bidi/log/filter_by.rb
+      | //rb/lib/selenium/webdriver:bidi/log/generic_log_entry.rb
+      | //rb/lib/selenium/webdriver:bidi/log/javascript_log_entry.rb
+      | //rb/lib/selenium/webdriver:bidi/log_handler.rb
+      | //rb/lib/selenium/webdriver:bidi/log_inspector.rb
+      | //rb/lib/selenium/webdriver:bidi/navigate_result.rb
+      | //rb/lib/selenium/webdriver:bidi/session.rb
+      | //rb/lib/selenium/webdriver:bidi/struct.rb
+      | //rb/lib/selenium/webdriver:common/driver_extensions/has_bidi.rb
+      | //rb/spec/integration/selenium/webdriver:target_locator-edge-bidi```
+    [2024-06-06 14:20:50] p0deje: Or rather, simpler solution would be to use depset
+    [2024-06-06 14:20:53] titusfortner: I think bidi is the superset of devtools?
+      | Which is complicated because we probably want to add devtools to common
+    [2024-06-06 14:21:18] p0deje: ```diff --git a/rb/spec/tests.bzl b/rb/spec/tests.bzl
+      | index aee4889e49..bb16041616 100644
+      | --- a/rb/spec/tests.bzl
+      | +++ b/rb/spec/tests.bzl
+      | @@ -207,7 +207,11 @@ def rb_integration_test(name, srcs, deps = [], data = [], browsers = BROWSERS.ke (http://BROWSERS.ke)
+      |              env = BROWSERS[browser]["env"] | {"WEBDRIVER_BIDI": "true"},
+      |              main = "@bundle//bin:rspec",
+      |              tags = COMMON_TAGS + BROWSERS[browser]["tags"] + tags + ["{}-bidi".format(browser)],
+      | -            deps = ["//rb/spec/integration/selenium/webdriver:spec_helper"] + BROWSERS[browser]["deps"] + deps,
+      | +            deps = depset(
+      | +                ["//rb/spec/integration/selenium/webdriver:spec_helper", "//rb/lib/selenium/webdriver:bidi"] +
+      | +                BROWSERS[browser]["deps"] +
+      | +                deps,
+      | +            ),
+      |              visibility = ["//rb:__subpackages__"],
+      |              target_compatible_with = BROWSERS[browser]["target_compatible_with"],
+      |          )```
+    [2024-06-06 14:21:50] p0deje: DevTools are dependency for all tests https://github.com/SeleniumHQ/selenium/blob/bd540f2c3e380c150353989d0768b3071566a19e/rb/spec/integration/selenium/webdriver/BUILD.bazel#L19 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/bd540f2c3e380c150353989d0768b3071566a19e/rb/spec/integration/selenium/webdriver/BUILD.bazel )
+    [2024-06-06 14:21:56] p0deje: But BiDi is not
+    [2024-06-06 14:23:09] titusfortner: hmm, why did we do that? (I seem to remember making a change at one point that did something that made sense at the time)
+    [2024-06-06 14:23:33] titusfortner: BiDi applies to as much as devtools right now, and will apply to more eventually
+    [2024-06-06 14:23:52] p0deje: Then we should move it to `spec_helper` deps
+    [2024-06-06 14:24:16] titusfortner: I'll do that unless you can think of why we shouldn't
+    [2024-06-06 14:24:17] p0deje: But it means that whenever bidi is changed, all the tests would need to be re-run (both regular and with -bidi suffix)
+    [2024-06-06 14:24:29] titusfortner: oh
+    [2024-06-06 14:24:49] titusfortner: yeah, that's not necessary is it
+    [2024-06-06 14:25:23] titusfortner: but that would mean whenever we change devtools everything gets rerun?
+    [2024-06-06 14:37:23] titusfortner: that works locally, pushing. Thanks for walking me through it.
+    [2024-06-06 14:37:47] titusfortner: (now I just have to figure out .NET) :joy:
+    [2024-06-06 15:09:21] p0deje: > but that would mean whenever we change devtools everything gets rerun?
+      | Yes, which is probably not what we want
+    [2024-06-06 15:14:03] p0deje: If you want to revisit the dependencies in rb/spec/integration, I would not mind that :smile:
+      + :+1: titusfortner
+    [2024-06-06 15:16:59] titusfortner: I'm really trying to ignore everything that isn't a requirement for Selenium 5 right now. Not sure I'll be able to do that :smile:
+    [2024-06-06 15:20:26] p0deje: That makes perfect sense to me
+[2024-06-06 13:53:05] titusfortner: I created a new file/class `webdriver/remote/bidi_bridge.rb` that is referencing `webdriver/remote/bridge` but both of those should be getting imported with the same `/**/*.rb` ?
+[2024-06-06 15:14:51] titusfortner: > ERROR: D:/_bazel/external/io_bazel_rules_closure/java/io/bazel/rules/closure/BUILD:64:14: Generating proto_library @@io_bazel_rules_closure//java/io/bazel/rules/closure:build_info_proto [for tool] failed: (Exit -1073741819): protoc.exe failed: error executing GenProto command (from target @@io_bazel_rules_closure//java/io/bazel/rules/closure:build_info_proto) 
+  | all my windows tests are now failing :confused:
+[2024-06-06 15:21:36] p0deje: Oh protoc, I recall @AutomatedTester having some issues, were they fixed for you?
+[2024-06-06 15:21:56] AutomatedTester: i did...
+[2024-06-06 15:22:17] AutomatedTester: and I am struggling to remember how I fixed it
+[2024-06-06 15:26:50] AutomatedTester: oh wait, that's a different error to what I had
+[2024-06-06 15:26:56] AutomatedTester: I was getting linking errors
+[2024-06-06 15:31:44] titusfortner: I've gotten a few different protoc errors now
+[2024-06-06 15:31:58] titusfortner: and rerunning sometimes fixes it
+[2024-06-06 15:32:06] AutomatedTester: what...
+[2024-06-06 15:32:49] AutomatedTester: that suggests you don't have a hermetic environemnt for rules
+[2024-06-06 15:33:31] titusfortner: this chrome/windows is failing: https://github.com/SeleniumHQ/selenium/actions/runs/9402899887/job/25898466180?pr=14092
+  | and this passed on rerun: https://github.com/SeleniumHQ/selenium/actions/runs/9402899887/job/25900072846?pr=14092
+[2024-06-06 15:33:39] titusfortner: or it's a network thing
+[2024-06-06 15:33:49] titusfortner: I thought i tmight have been an updated windows runner environment variable
+[2024-06-06 15:34:04] titusfortner: but as best as I can tell it's happening and not happening on the same image
+[2024-06-06 15:35:06] AutomatedTester: hmmm
+[2024-06-06 15:35:36] titusfortner: any chance we can use something like this - https://github.com/aspect-build/toolchains_protoc aspect-build/toolchains_protoc
+[2024-06-06 15:35:45] titusfortner: (I see it from googling protoc bazel errors)
+[2024-06-06 15:36:09] p0deje: Yes, please give it a shot
+[2024-06-06 15:37:39] p0deje: Looking at README, the setup is not that straightforward
+    [2024-06-06 15:46:34] AutomatedTester: the ASPECT set of rules look great but they make moving between official ones and theirs really hard... see the JS ones as an example
+    [2024-06-06 15:49:44] p0deje: I don’t even know where we depend on protoc, I assume it’s closure though
+    [2024-06-06 15:53:22] titusfortner: it's closure :joy:
+    [2024-06-06 15:56:06] p0deje: looking at aspect rule, they don’t have support for closure
+    [2024-06-06 15:57:05] titusfortner: this is my shocked face: :neutral_face:
+    [2024-06-06 15:57:36] titusfortner: I suspect rewriting everything in TypeScript is a time prohibitive task :joy:
+    [2024-06-07 08:15:10] AutomatedTester: @harsha509 did most of the TypeScript work, I haven't merged it yet
+    [2024-06-07 12:11:42] simonstewart: `protoc` tends to be used by the internals of various rulesets. We don’t depend on it directly ourselves
+[2024-06-06 15:37:46] titusfortner: yeah, I wouldn't know where to start :slightly_smiling_face:
+[2024-06-06 15:37:54] titusfortner: and I don't understand the language limitations
+[2024-06-06 15:38:45] titusfortner: I just want to implement some BiDi in Ruby so we can prove out Selenium 5 approach :lolsob:
+[2024-06-06 15:41:28] titusfortner: @AutomatedTester can you take a look at this one when you get a chance? https://github.com/SeleniumHQ/selenium/pull/13977
+[2024-06-06 15:42:55] titusfortner: Anyone know a project manager who wants to coordinate us getting Selenium 5 out in a timely(er) manner? It would take a year for SFC to find/pay for someone, so it'd have to be for free...
+[2024-06-06 15:43:35] AutomatedTester: I already suggested  to @p0deje that it looks workable
+    [2024-06-06 15:47:32] titusfortner: there was one outstanding question on how a method should be named for python. Likely doesn't really matter, though
+    [2024-06-06 15:48:16] AutomatedTester: I trust @p0deje to make informed decisions... just like I would trust you :slightly_smiling_face:
+      + :rolling_on_the_floor_laughing: titusfortner
+    [2024-06-06 15:50:33] p0deje: @AutomatedTester Okay, I guess I could merge it then and we can try building bidi on top of that
+    [2024-06-06 15:53:51] titusfortner: yeah, I added 2 comments and approved, updated to trunk to rerun tests
+    [2024-06-06 15:54:06] titusfortner: can't tell if the lint failures are your PR or other languages
+[2024-06-06 15:56:38] titusfortner: I don't know what to do about these windows tests other than to ignore the failures :confused:
+[2024-06-06 15:59:27] p0deje: protoc should compile as long as your C++ toolchain is setup properly
+[2024-06-06 15:59:39] p0deje: I’d assume that means proper Visual Studio configuration
+[2024-06-06 16:00:27] titusfortner: but the VS config on the GH runner shouldn't be different between runs
+[2024-06-06 16:01:46] titusfortner: and actually, this isn't RBE so maybe I don't need to worry as much
+[2024-06-06 16:01:53] titusfortner: if RBE is passing...
+[2024-06-06 16:03:44] p0deje: Ah, that’s on CI, I thought you mean local
+[2024-06-06 16:03:54] p0deje: Can you share link to build?
+[2024-06-06 16:09:32] titusfortner: https://github.com/SeleniumHQ/selenium/actions/runs/9402899887/job/25901202558
+[2024-06-06 16:09:51] titusfortner: Run 1: 5 failures
+  | Run 2: 3 failures
+  | Run 3: 2 failures
+  | :shrug:
+[2024-06-06 16:25:59] titusfortner: and of course some flakiness with implementing Navigation with BiDi because traverse does not support waits
+[2024-06-06 16:29:00] titusfortner: @AutomatedTester where are these issues tracked? https://w3c.github.io/webdriver-bidi/#issue-0ad20a58
+[2024-06-06 16:30:07] AutomatedTester (@automatedtester:matrix.org): In the repo
+[2024-06-06 16:31:16] titusfortner: couldn't find it, what can I search for?
+[2024-06-06 16:32:51] AutomatedTester (@automatedtester:matrix.org): Oh… are you meaning is there a GitHub issue for that issue or where are the issues stored?
+[2024-06-06 16:40:26] titusfortner: right, yes
+[2024-06-06 16:40:55] titusfortner: hmm, though looks like this failure isn't from traverse history but from the navigation itself
+[2024-06-06 16:41:03] titusfortner: need to check if firefox supports waits on regular nav
+[2024-06-06 16:42:07] titusfortner: and there's not wpt test for it
+[2024-06-06 16:42:25] titusfortner: oh, there is...
+[2024-06-06 16:42:40] titusfortner: everyone says it passes :-/
+[2024-06-06 16:43:27] titusfortner: and I can't get the race when looking for it :slightly_smiling_face:
+[2024-06-06 16:50:29] titusfortner: @whimboo Where do I log Firefox BiDi bugs? it's not going through geckodriver...
+[2024-06-06 16:56:41] titusfortner: oh, wait, dev error, default is "none" not "complete"
+[2024-06-06 18:24:21] Scott Babcock: I just noticed a detail of the *MutableCapabilities* API that seems to potentially be broken. Should the `getCapabilityNames()` method return *all* supported capability names, or should it only return the names of capabilities that have non-default values? (Currently, we only get the names of capabilities with non-default values.)
+    [2024-06-06 18:49:21] titusfortner: what is the purpose of getting the names of capabilities that do not have values?
+    [2024-06-06 18:49:49] titusfortner: The list of valid capabilities is found in the spec and can be set as a constant if you need
+    [2024-06-06 18:50:57] Scott Babcock: The purpose is to determine programmatically the capability names supported by a "browser options" object.
+    [2024-06-06 19:05:21] titusfortner: I don't think it's a bug; No value in getting things that include nulls. You don't need to dynamically get something that is a constant and can be defined anywhere else.
+    [2024-06-06 19:10:58] Scott Babcock: OK, good enough. The lack of documentation does leave room for interpretation. I'm finishing up the implementation of *HtmlUnitDriverOptions* and wanted to ensure that it was complete.
+[2024-06-06 20:46:23] titusfortner: @Daníel P. Purkhús The paket2bazel tool does not appear to be auto generating the paket.bzl file, just the paket.lock and paket.nuget.bzl files. paket.bzl was last updated in October 2023. Do we need that file?
+  | (I'm trying to update some dependencies, which led me to try to update to 0.15.1)
+    [2024-06-06 20:50:06] Daníel P. Purkhús: Yeah, the naming scheme changed a while back. I just checked the Selenium repo and the files that are updated are paket.nuget.bzl and paket.nuget_extension.bzl
+    [2024-06-06 20:50:31] Daníel P. Purkhús: You can safely delete the paket.bzl file
+      + :+1: titusfortner
+    [2024-06-06 20:58:59] titusfortner: newb question... is there a way to pass an environment variable into csharp_test? Not seeing it as part of this, but maybe a generic way?
+      | https://github.com/bazelbuild/rules_dotnet/blob/626e28effb14f87de8375186ebb59911a16b71fb/docs/csharp_test.md csharp_test.md (https://github.com/bazelbuild/rules_dotnet/blob/626e28effb14f87de8375186ebb59911a16b71fb/docs/csharp_test.md )
+    [2024-06-06 21:03:39] Daníel P. Purkhús: Is it something that you want to have different between targets or is it an env that is more global? I think it might make sense to add `env`  as an attribute if e.g. some library requires using env to be configured.
+      | 
+      | Bazel also has the `--test_env` flag which allows you to add environment variables into the test environment. This would work if you are sending the envs ad hoc or if they are the same across all tests
+    [2024-06-06 21:04:52] titusfortner: differentiate targets.
+      | We're going to be implementing things with BiDi mode and classic mode, and I want to be able to run the tests with both settings. Right now I have it toggled in the code with environment variable, and I want to create separate targets to avoid invalidating cache
+    [2024-06-06 21:05:33] Daníel P. Purkhús: I think I should be able to add the `env` attribute fairly easily though. Would appreciate a quick issue on the Github tracker for rules_dotnet and I could take a look tomorrow.
+      + :+1: titusfortner
+    [2024-06-06 21:07:54] titusfortner: Thanks!
+    [2024-06-06 21:18:45] titusfortner: https://github.com/bazelbuild/rules_dotnet/issues/441
+      | Appreciate it! #441 Allow setting environment variable in csharp_test
+    [2024-06-06 21:24:09] Daníel P. Purkhús: Thanks, I'll try to find time tomorrow and see if this is a quick one
+    [2024-06-06 21:25:45] titusfortner: it's definitely not urgent
+    [2024-06-06 21:25:57] titusfortner: we're still agreeing on the bidi implementation
+    [2024-06-06 21:26:12] titusfortner: I'm just trying to make sure I have all the pieces in place since I just implemented something similar in Ruby bindings :smile:
+    [2024-06-07 00:19:35] p0deje: @titusfortner You don’t really have to use env for this, you can use `--params` flags
+      + :fire: titusfortner
+    [2024-06-07 00:20:15] p0deje: See how driver/browser path is being picked up by .net - https://github.com/SeleniumHQ/selenium/blob/1aa091e4236aac5e6ff8183812a431c044e5ae4f/dotnet/private/dotnet_nunit_test_suite.bzl#L56-L57 dotnet_nunit_test_suite.bzl (https://github.com/SeleniumHQ/selenium/blob/1aa091e4236aac5e6ff8183812a431c044e5ae4f/dotnet/private/dotnet_nunit_test_suite.bzl )
+    [2024-06-07 00:20:40] p0deje: https://github.com/SeleniumHQ/selenium/blob/6785daca6a92358b92635c5a221dfe9c7d937481/dotnet/test/common/Environment/EnvironmentManager.cs#L43 EnvironmentManager.cs (https://github.com/SeleniumHQ/selenium/blob/6785daca6a92358b92635c5a221dfe9c7d937481/dotnet/test/common/Environment/EnvironmentManager.cs )
+    [2024-06-07 00:25:56] titusfortner: I knew there was a generic way to do this. I'll give it a try tomorrow
+    [2024-06-07 00:26:44] titusfortner: Sounds like Jim is going to redesign his bidi package to use channels instead of events, so I probably can put this all on hold for a while

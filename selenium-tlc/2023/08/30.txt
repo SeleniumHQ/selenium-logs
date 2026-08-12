@@ -1,0 +1,158 @@
+[2023-08-30 13:56:45] titusfortner: Someone is raising best practices questions about element location based on https://testing-library.com/docs/queries/about/#priority
+  | 
+  | We have a computed role endpoint that Firefox has implemented and Chrome partially...
+  | Would it make sense to have an accessibility-specific locator going forward? About Queries | Testing Library
+[2023-08-30 13:59:01] titusfortner: I know computed role was first discussed in Fukuoka, so I'm guessing it hasn't come up, but would it make sense? Is it worth asking at TPAC? @AutomatedTester / @whimboo / @simonstewart
+    [2023-08-30 20:35:01] AutomatedTester: I was doing it in Firefox and was then laid off . Not sure where it went. It’s an area I refuse to help Mozilla with out of principle
+      + :+1: titusfortner
+[2023-08-30 14:02:54] simonstewart: The general approach we’ve gone for is that spec authors can extend the WebDriver spec as necessary, but I would like the Accessibility specs to add new locators
+[2023-08-30 14:03:44] titusfortner: That's something the Accessibility spec would need to add?
+[2023-08-30 14:05:20] simonstewart: Yeah
+[2023-08-30 14:05:35] simonstewart: But if it’s important enough, we can add it to our agenda and then go and talk to them
+    [2023-08-30 14:15:42] jimevans: FWIW, the first item on the TPAC agenda is AT-DRIVER (a driver/locator strategy based on the accessibility tree)
+    [2023-08-30 14:19:02] jimevans: agenda: https://www.w3.org/wiki/WebDriver/2023-TPAC
+[2023-08-30 14:06:14] titusfortner: Was looking over Kent Dodd's tool and philosophy for it - https://testing-library.com/docs/#the-solution Introduction | Testing Library
+[2023-08-30 14:07:40] titusfortner: Anyway, it's something that the JS-alternatives seem to be heavily focused on, so seems like it would be good for us to have in the spec
+[2023-08-30 14:08:29] titusfortner: @Nikolay Borisenko there are a couple test failures in that PR are those flaky or related?
+    [2023-08-30 14:12:27] Nikolay Borisenko: flaky
+    [2023-08-30 14:19:18] Nikolay Borisenko: let's verify it, can you please rerun all jobs from that PR? (and update from trunk)
+    [2023-08-30 14:36:05] titusfortner: I reran one of them and got the same errors I think.
+    [2023-08-30 14:36:09] titusfortner: let me look again
+    [2023-08-30 14:37:15] titusfortner: this one seems to have merge conflicts? https://github.com/SeleniumHQ/selenium/pull/12592 #12592 [dotnet] Avoid potential deadlock when starting new dev tools session
+    [2023-08-30 14:37:50] titusfortner: This one is rerunning already https://github.com/SeleniumHQ/selenium/pull/12591 #12591 [dotnet] Send data over cdp consecutively
+    [2023-08-30 21:45:41] Nikolay Borisenko: The test `TestCanUseAuthorizationHandler` fails locally only on .net framework 4.8, not .net 6
+    [2023-08-30 21:46:03] Nikolay Borisenko: it is not related to PR changes, fails in `trunk`
+    [2023-08-30 21:46:43] Nikolay Borisenko: I believe we are getting deadlock somewhere @jimevans
+    [2023-08-30 21:48:10] jimevans: Hmm... I ran it against 4.8, and it ran fine for me...
+    [2023-08-30 21:48:56] Nikolay Borisenko: Ah, I commented out this line `//this.messageQueueMonitorTask.ConfigureAwait(false);` and it passes
+    [2023-08-30 21:50:11] Nikolay Borisenko: theoretically this line should not be a preblem, deadlock occurs somewhere else
+    [2023-08-30 21:50:14] jimevans: I wonder why that's causing deadlocks. Nearly all of the async guidance on .NET indicates that `ConfigureAwait(false)` is exactly what you want to do for library code.
+    [2023-08-30 21:51:51] Nikolay Borisenko: yes, configure await false is a good practice, but it works somehow differently when we use `Task.Run()` (I am not a .net guru, this topic is not trivial for me)
+    [2023-08-30 21:53:16] jimevans: (updating VS, then can run tests again)
+    [2023-08-30 22:07:12] Nikolay Borisenko: one more observation: if I wrap `session.StartSession(devToolsProtocolVersion)` into `Task.Run(() => session.StartSession(devToolsProtocolVersion)).GetAwaiter().GetResult();` then everything works smoothly again. And it is exactly what I did in PR https://github.com/SeleniumHQ/selenium/pull/12592 #12592 [dotnet] Avoid potential deadlock when starting new dev tools session
+    [2023-08-30 22:09:56] jimevans: Out of curiosity, how are you running your tests?
+    [2023-08-30 22:10:30] Nikolay Borisenko: in VS
+    [2023-08-30 22:10:34] jimevans: And does it deadlock every time you run the test?
+    [2023-08-30 22:10:48] Nikolay Borisenko: yes, constantly
+    [2023-08-30 22:11:02] Nikolay Borisenko: only on .net framework 4.8
+    [2023-08-30 22:11:58] jimevans: Right. I'm running against .NET Framework 4.8 too. I changed the build target of WebDriver.Common.Tests.csproj to 4.8 locally
+      + :+1: Nikolay Borisenko
+    [2023-08-30 22:12:20] jimevans: I can't get it to deadlock. Runs fine and passes every time.
+    [2023-08-30 22:12:44] jimevans: (I'm trying to figure out where the difference is.)
+    [2023-08-30 22:13:39] jimevans: Windows version? (I'm starting to grasp at straws.)
+    [2023-08-30 22:15:58] Nikolay Borisenko: now it passes on my side too, I didn't make any changes
+    [2023-08-30 22:16:01] Nikolay Borisenko: Windows 11
+    [2023-08-30 22:17:16] Nikolay Borisenko: F*ing deadlock..
+    [2023-08-30 22:18:38] titusfortner: And CI reliably passes 4.8 and only has flaky things on 6.0 :smile:
+    [2023-08-30 22:19:33] jimevans: Now that I think more about it, removing the `ConfigureAwait()` is probably the right move. Given that we are having to combine async APIs with synchronous behavior (for legacy backward compatibility reasons), it may conceivably be the wrong choice.
+    [2023-08-30 22:20:37] Nikolay Borisenko: CI feels goon on .net 6.0, .net framework 4.8 fails
+    [2023-08-30 22:21:33] jimevans: I need to take a close look at those github actions.
+    [2023-08-30 22:22:28] Nikolay Borisenko: from my personal experience mixing sync and async:
+      | • Task.Run(async () => await SomethingAsync()).GetAwaiter.GetResult();
+      | • await SomethingAsync().ConfigureAwait(false);
+      | this is what I learnt.
+    [2023-08-30 22:25:13] jimevans: So I can remove the `ConfigureAwait` from the `DevToolsSession` constructor; I've got no issue with that, but if PR 12592 is the right pattern for doing sync/async stuff, let's merge that first.
+    [2023-08-30 22:31:50] Nikolay Borisenko: @titusfortner please assist, the plan is
+      | • merge 12592
+      | • verify 12591 (if Jim has no concerns)
+      | and finally we are fine to go.
+    [2023-08-30 22:33:37] jimevans: i can do the merges no worries.
+    [2023-08-30 22:35:05] jimevans: 12952 is merged
+    [2023-08-30 22:42:15] Nikolay Borisenko: my local test feels good
+    [2023-08-30 22:42:43] Nikolay Borisenko: btw: I am happy how fast it works comparing with previous implementation of websockets
+    [2023-08-30 22:44:33] jimevans: Amazing how things work when you actually do them the _right_ way. Needless to say, I learned a lot about WebSocket implementations. :smile:
+    [2023-08-30 22:45:37] jimevans: Allowing the user to issue a command while inside an event handler handling a protocol event, without implementing an event dispatcher queue was a _huge_ blunder on my part. Got the API design right; got the implementation ludicrously wrong.
+    [2023-08-30 22:50:40] Nikolay Borisenko: you jumped into this area in time, recently I went deeper into it and couldn't understand what is happening. I saw issues in logic, tried to resolve some obvious stuff, but the entire approach was looked unclear for me (even with my small fixes). Thank you!
+    [2023-08-30 22:53:02] Nikolay Borisenko: I propose to include net48 for tests projects in `csproj` files by default. Separate PR or we can do it silently?
+    [2023-08-30 22:56:59] Nikolay Borisenko: btw: user still is able to initiate a command concurrently, is it right? https://github.com/SeleniumHQ/selenium/pull/12591 this PR handles this case. #12591 [dotnet] Send data over cdp consecutively
+    [2023-08-30 23:05:24] jimevans: I was just thinking about how that would happen. In normal usage, it would be extremely rare, but I suppose one _could_ get extremely unlucky and have a command being sent just as an event fires where the event handler also issues a command (like handling network traffic) at the same time. Like I said, extremely rare, but it would be incredibly hard to reproduce, and incredibly hard to diagnose. So I don't have any objections to protecting the SendData method that way.
+    [2023-08-30 23:18:41] Nikolay Borisenko: kind of abnormal, but still possible, thx
+    [2023-08-30 23:22:41] Nikolay Borisenko: CI passes for .net 4.8, waiting 6.0 and going to sleep
+    [2023-08-30 23:25:03] Nikolay Borisenko: ah no `System.Net (http://System.Net).Sockets.SocketException : An existing connection was forcibly closed by the remote host.`
+    [2023-08-30 23:25:32] Nikolay Borisenko: hopefully it's flaky
+    [2023-08-30 23:30:42] Nikolay Borisenko: sorry guys, so late for me, tomorrow I will look through
+    [2023-08-30 23:30:54] Nikolay Borisenko: thanks for a good collaboration
+[2023-08-30 14:09:05] titusfortner: @bonigarcia do you want to remove that timeout and we can figure out how to do something consistent across the bindings for next release?
+    [2023-08-30 14:10:05] bonigarcia: yes, I think it's better without the hardcoded timeout
+    [2023-08-30 14:13:31] titusfortner: go ahead and commit the change directly, please
+    [2023-08-30 14:13:41] titusfortner: I need to look at changelogs next
+    [2023-08-30 14:17:39] bonigarcia: Done, thank you
+    [2023-08-30 14:38:45] titusfortner: and thanks for fixing setting browserVersion to empty
+    [2023-08-30 14:49:24] bonigarcia: My pleasure. I believe JavaScript still needs to be fixed
+    [2023-08-30 14:50:24] titusfortner: it should have been broken in last release as well
+    [2023-08-30 14:50:25] titusfortner: then
+    [2023-08-30 14:52:27] bonigarcia: Yes, but as you said, chromedriver does not complains but geckodriver does. And for this release, the labels stable, beta, etc are important in Firefox to test the new SM feature
+      + :+1: titusfortner
+[2023-08-30 14:09:21] simonstewart: If the implementation is JS-based, we can add a locator in Selenium itself
+[2023-08-30 14:10:28] titusfortner: Almost certainly, but this partly comes under the context of "the spec is continuing to provide useful and relevant things"
+[2023-08-30 14:11:38] titusfortner: I'm sure webdriverio & nightwatch both have implementations for it
+[2023-08-30 14:12:28] titusfortner: @christian-bromann while I'm at it, why is wdio not listed here? https://testing-library.com/
+  | Why isn't Selenium? :slightly_smiling_face: Testing Library | Testing Library
+    [2023-08-30 15:01:27] christian-bromann: Someone implemented it :shrug: I didn’t know about it until I saw it on the website too :smile:
+[2023-08-30 14:12:38] simonstewart: If it’s clearly defined, we can add our own locator
+[2023-08-30 14:12:48] simonstewart: We’ve not asked the HTML specs to define their locators :slightly_smiling_face:
+[2023-08-30 14:13:18] titusfortner: "we" as in browser-tools working group or "we" as in Selenium project? :slightly_smiling_face:
+  | I think I mistook your first statement
+[2023-08-30 14:16:09] simonstewart: The Browser Tools and Testing WG
+  + :+1: titusfortner
+[2023-08-30 14:17:17] titusfortner: Should I raise an issue in w3c?
+[2023-08-30 14:21:04] jimevans: May have gotten lost in a thread, but the first item on the agenda for the WG (https://www.w3.org/wiki/WebDriver/2023-TPAC) at TPAC is integration with accessibility trees (via AT-DRIVER (https://github.com/w3c/at-driver)).
+  + :fire: titusfortner
+[2023-08-30 14:22:49] jimevans: I'm working, in my head, on a proposal for an improved element location mechanism for bidi.
+[2023-08-30 14:35:32] titusfortner: It's just me not paying attention to what w3c is actually doing when I make suggestions of things I'd like to see.  :slightly_smiling_face:
+[2023-08-30 15:00:17] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2023-08-30 15:02:55] titusfortner: Any JS people know if this is the right way to clear the browserVersion capability?
+  | https://github.com/SeleniumHQ/selenium/pull/12641
+  | @harsha509 / @Tamsil Amani / @AutomatedTester ^^ #12641 [js] do not need browser version if Selenium is managing it
+[2023-08-30 15:03:23] titusfortner: I don't spend enough time in the JS bindings, and I'm not sure we have the right tests for it :smile:
+[2023-08-30 15:08:55] jimevans: The idea of an advanced element location scheme would be that the payload in pseudo-spec-ese would look something like:
+  | ```Command Type
+  | browsingContext.locateElements = {
+  |   method: "browsingContext.locateElements",
+  |   params: browsingContext.LocateElementsParameters
+  | }
+  | 
+  | browsingContext.LocateElementsParameters = {
+  |   context: browsingContext.BrowsingContext,
+  |   ? startNode: script.RemoteNodeValue,
+  |   locators: [ + browsingContext.Locator ]
+  | }
+  | 
+  | browsingContext.Locator = (
+  |   browsingContext.CssLocator /
+  |   browsingContext.XPathLocator /
+  |   browsingContext.JavaScriptLocator /
+  |   browsingContext.FrameLocator /
+  |   browsingContext.ShadowRootLocator /
+  |   browsingContext.AccessibleRoleLocator /
+  |   browsingContext.NthLocator /
+  |   browsingContext.AndLocator /
+  |   browsingContext.OrLocator
+  | )
+  | 
+  | Return Type
+  | browsingContext.LocateElementsResult = {
+  |   context: browsingContext.BrowsingContext,
+  |   nodes: [ * script.RemoteNodeValue ]
+  | }```
+  | The idea would be that one would pass an array of locators which the driver would successively locate elements.
+[2023-08-30 15:11:40] jimevans: The list of locators would not be exhaustive; I've not fully formed the list in my head, but that would give you the idea.
+[2023-08-30 15:12:45] jimevans: (And this is the first place I'm sharing it at all, so bear in mind that I'm still fleshing it out)
+[2023-08-30 15:12:48] simonstewart: Would you return the merged set of elements for all locators?
+[2023-08-30 15:16:29] jimevans: Yes. If you need only one, take the 0th element of the list. And the locators would be iterative. In other words, you start looping through the list of locators. The first locator gets you a list of nodes. The second locator is evaluated with the each of the nodes in the list as the context node, which gets you another list of nodes. The third locator is evaluated with each of the nodes in _that_ list as the context node, and so on, until you end up with a list of nodes, each of which meets the conditions of all of the locators iteratively from 0 to length - 1.
+[2023-08-30 15:17:24] simonstewart: Oh! So each returned element needs to match _all_ the locators
+[2023-08-30 15:18:11] jimevans: Yes. It provides the ability to not have to repeatedly call "findElement" for finding sub-elements.
+[2023-08-30 15:18:19] jimevans: Minimizing the round trip.
+[2023-08-30 15:18:35] jimevans: (That's one of the goals, is minimization of round-trips.)
+[2023-08-30 15:19:40] jimevans: It would be relatively easy to formulate WebDriver Classic on top of that mechanism, I think (which is another design goal).
+  + :this: simonstewart
+    [2023-08-30 15:21:32] simonstewart: My personal mantra
+      + :heart: jimevans
+[2023-08-30 15:22:05] jimevans: The tricky bit would be defining the behavior of the all of the supported locators. And it might be that the return type might need to have the browsing context ID as a member for each node instead of assuming they'd all belong to one context. I've still not thought it all the way through.
+[2023-08-30 16:57:41] jimevans: @simonstewart @AutomatedTester @titusfortner (and any others who might be interested), I commented the above barely-baked proposal into an issue comment in the WebDriver BiDi spec database (https://github.com/w3c/webdriver-bidi/issues/150#issuecomment-1699534349). Comments and suggestions are welcome. Comment on #150 Discussion: need in `browsingContext.findElement` command
+    [2023-08-30 20:42:01] AutomatedTester: I like your comment and agree with it
+[2023-08-30 23:36:02] jimevans: So, @titusfortner, I accidentally broke .NET CI for .NET Framework 4.8 when I simplified the build targets. And I broke it in an awful way - the task runs on CI, but no tests are run. I'll fix and commit that right now.
+[2023-08-30 23:54:30] jimevans: Pushed the fix.
+[2023-08-30 23:54:45] jimevans: It's amazing how green your CI can look when it's not actually running any tests.
+  + :laughing: titusfortner, diemol
+    [2023-08-31 07:44:37] simonstewart: Nat Pryce used to say that he can write code really quickly if he never needs to prove it works

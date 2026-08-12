@@ -1,0 +1,239 @@
+[2023-08-01 02:18:00] -> dude-x replied in thread started 2023-07-31 21:23:45 (see 2023/07/31.txt)
+[2023-08-01 02:23:55] titusfortner: @harsha509 / @diemol this is the JS issue I referenced above - https://github.com/SeleniumHQ/selenium/issues/12456
+  | Need to see if we can release a patch today/tomorrow (depending on your time zone) #12456 [:bug: Bug]: Unable to obtain browser driver
+    [2023-08-01 03:10:09] harsha509: Hi @titusfortner,
+      | 
+      | The problem is that `selenium-webdriver/testing` doesn't use a driver manager and only looks for drivers in a specific location. To fix this, we can either move code samples to `Mocha` or modify the testing library to support SM which needs rework on testing lib.
+    [2023-08-01 03:34:21] titusfortner: hah, of course
+    [2023-08-01 03:34:38] titusfortner: but this is more than moving code samples to Mocha
+    [2023-08-01 03:35:12] titusfortner: this is users trying to run tests with SeleniumJS and getting an error because of a library we include with it is not using SM?
+    [2023-08-01 03:45:52] harsha509: Oh, looks like `selenium-webdriver/testing` is modified to support SM. let me debug the issue!
+    [2023-08-01 03:52:46] titusfortner: or at least modified to try to support it :joy:
+    [2023-08-01 03:52:49] titusfortner: thanks
+    [2023-08-01 03:53:01] titusfortner: I made Diego do it because it makes my head hurt
+      + :+1: harsha509
+    [2023-08-01 04:15:58] harsha509: fixed with commit https://github.com/SeleniumHQ/selenium/commit/1995f302a404c00e5526fa7532afe54884f91312!
+    [2023-08-01 04:30:24] titusfortner: Cool, want to do the 4.11.1 release with it?
+    [2023-08-01 04:30:48] titusfortner: I can't remember if you've done the JS Release Process (https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium#javascript) recently
+    [2023-08-01 04:31:04] titusfortner: wrong link
+    [2023-08-01 04:31:35] titusfortner: fixed
+    [2023-08-01 04:36:21] harsha509: i can do a patch release 4.11.1 if oky!
+    [2023-08-01 04:39:20] titusfortner: yes please :slightly_smiling_face:
+    [2023-08-01 04:39:35] titusfortner: unless there's something else you see or want to wait to see if something else shows up
+    [2023-08-01 04:45:20] harsha509: released 4.11.1. will update examples repo
+      + :+1: titusfortner
+    [2023-08-01 09:33:13] diemol: thanks
+    [2023-08-01 09:33:21] diemol: remember to create a tag when doing a release
+    [2023-08-01 09:34:47] diemol: just did it https://github.com/SeleniumHQ/selenium/releases/tag/selenium-4.11.1-javascript
+[2023-08-01 03:43:31] titusfortner: wait, so in Python, I can pretend anything is a property and if it isn't valid it just gets ignored?
+[2023-08-01 03:43:41] titusfortner: `options.whatever = 'foo'`
+[2023-08-01 03:43:54] titusfortner: Stack overflow is leading me wrong, I was promised an error :joy:
+[2023-08-01 03:47:59] Sandeep Suryaprasad: [file: file]
+[2023-08-01 03:48:53] Sandeep Suryaprasad: No, Python does not restrict you from adding new arbitrary attribute when you do an attribute assignment.
+[2023-08-01 03:49:39] titusfortner: TIL
+[2023-08-01 03:49:53] titusfortner: `hasattr` it is
+[2023-08-01 03:50:21] Sandeep Suryaprasad: But we can have a check on user adding new attribute accidentally by over-riding `__setattr__`
+[2023-08-01 03:52:04] titusfortner: Some subclasses have `binary_location` property setter and some do not, I'm trying to do something based on whether it has it
+[2023-08-01 03:52:13] titusfortner: This seems to work
+  | ```        if hasattr(options.__class__, 'binary_location'):
+  |             options.binary_location = browser_path
+  |             options.browser_version = None  # if we have the binary location we no longer need the version```
+[2023-08-01 03:54:06] Sandeep Suryaprasad: ```class Options:
+  |     allowed_attributes = ["browser_name", "browser_version", "binary_location"]
+  | 
+  |     def __setattr__(self, name, value):
+  |         if value not in self.allowed_attributes:
+  |             raise Exception(f"cannot assign attribute {name}")
+  |         super().__setattr__(name, value)```
+[2023-08-01 03:54:39] Sandeep Suryaprasad: ```class Options:
+  |     allowed_attributes = ["browser_name", "browser_version", "binary_location"]
+  | 
+  |     def __setattr__(self, name, value):
+  |         if name not in self.allowed_attributes:
+  |             raise Exception(f"cannot assign attribute {name}")
+  |         super().__setattr__(name, value)```
+[2023-08-01 03:55:37] Sandeep Suryaprasad: in `__setattr__`  i am checking if `name`  is in `allowed_attributes`  list, If not i am going to raise exception
+[2023-08-01 03:56:06] Sandeep Suryaprasad: otherwiser i will handover the attribute and its value back to parent class `__setattr__`
+[2023-08-01 03:56:12] titusfortner: but different subclasses allow different things
+[2023-08-01 03:57:03] Sandeep Suryaprasad: Yes, correct. So if Safari Options does not allow `binary_location`  we have to over-ride `__setattr__`  on `safari/options`
+[2023-08-01 03:58:30] titusfortner: Is there anything wrong with `hasattr` right now to fix this bug tonight? :slightly_smiling_face:
+[2023-08-01 03:58:46] Sandeep Suryaprasad: let me check..
+[2023-08-01 03:59:08] titusfortner: like I said, this is working in my tests of it https://seleniumhq.slack.com/archives/CBH302726/p1690861933761969 This seems to work
+  | ```        if hasattr(options.__class__, 'binary_location'):
+  |             options.binary_location = browser_path
+  |             options.browser_version = None  # if we have the binary location we no longer need the version```
+[2023-08-01 03:59:46] Sandeep Suryaprasad: Yes it works.
+[2023-08-01 04:01:27] Sandeep Suryaprasad: so basically you are allowing user to set only those attributes which are defined as getters and setters
+[2023-08-01 04:02:15] Sandeep Suryaprasad: But by default python allows you to do anything and everything :grinning:
+[2023-08-01 04:02:47] titusfortner: it doesn't matter. Everything gets ignored if it isn't stored in `_caps`
+[2023-08-01 04:03:01] Sandeep Suryaprasad: just need to customize the class
+[2023-08-01 04:08:26] titusfortner: Ok @MichaelMintz try Selenium 4.11.2 :smile:
+    [2023-08-01 12:05:46] MichaelMintz: That fixed it. Thanks, @titusfortner!
+[2023-08-01 04:24:26] titusfortner: I really don't love that Python is trying to force type matching here... This seems dangerous https://github.com/SeleniumHQ/selenium/issues/12459 #12459 [:bug: Bug]: test/unit/selenium/webdriver/ie/test_ie_options.py::test_element_scroll_behavior fails w/ selenium-python 4.11.0
+[2023-08-01 04:26:10] titusfortner: @Sandeep Suryaprasad should this include "value?" Isn't the constant the int?
+  | https://github.com/SeleniumHQ/selenium/blob/selenium-4.11.2-python/py/selenium/webdriver/ie/options.py#L62-L63 options.py (https://github.com/SeleniumHQ/selenium/blob/selenium-4.11.2-python/py/selenium/webdriver/ie/options.py )
+[2023-08-01 04:26:51] titusfortner: oh, the issue is it never gets to those lines
+[2023-08-01 05:26:48] Sandeep Suryaprasad: `ElementScrollBehavior.TOP (http://ElementScrollBehavior.TOP)`  will return `Enum`  object
+[2023-08-01 05:27:03] Sandeep Suryaprasad: not the actual `int`
+[2023-08-01 05:30:17] Sandeep Suryaprasad: [file: file]
+[2023-08-01 05:30:50] Sandeep Suryaprasad: `TOP`  should be 0 and `BOTTOM`  should be 1
+[2023-08-01 05:30:59] Sandeep Suryaprasad: typo..
+[2023-08-01 05:36:36] -> whimboo replied in thread started 2023-07-31 16:19:39 (see 2023/07/31.txt)
+[2023-08-01 06:01:53] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-08-01 06:04:23] Sandeep Suryaprasad: @titusfortner i have fixed it. It should be `ElementScrollBehavior.TOP (http://ElementScrollBehavior.TOP)`  and `ElementScrollBehavior.BOTTOM`
+[2023-08-01 06:05:21] Sandeep Suryaprasad: it was mistake that i was taking actual `int`  value.
+[2023-08-01 06:05:28] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-08-01 07:11:12] -> simonstewart replied in thread started 2023-07-31 10:08:38 (see 2023/07/31.txt)
+[2023-08-01 08:16:17] diemol: https://github.com/SeleniumHQ/selenium/pull/12438 @harsha509 does this make sense? #12438 Intercept callback passing post data
+[2023-08-01 08:17:55] -> Luis Correia replied in thread started 2023-07-31 22:33:16 (see 2023/07/31.txt)
+[2023-08-01 09:17:16] simonstewart: @diemol, okay for me to land patches now?
+[2023-08-01 09:17:26] diemol: :+1:
+[2023-08-01 09:23:15] simonstewart: Rebasing and doing a quick build to check, then I’ll push
+[2023-08-01 09:25:21] simonstewart: Done
+[2023-08-01 09:25:42] simonstewart: We now have bazel 6.3.0, java 17, and chrome for testing for our pinned tests
+[2023-08-01 09:26:02] simonstewart: I’ve also broken up some of the larger, slower tests into small pieces so that they can run more efficiently remotely
+  + :tada: diemol
+[2023-08-01 09:34:13] simonstewart: @AutomatedTester, are you around today? I’d like to get all the Python tests running on EngFlow rather than just a subset
+[2023-08-01 09:34:31] simonstewart: (Or maybe @symonk? Or anyone familiar with the python tree)
+[2023-08-01 09:36:10] simonstewart: I may also do some futzing with the RBE GitHub workflow. Once it goes green, we should be able to get some faster builds for various languages.
+[2023-08-01 09:37:44] simonstewart: @Scott Babcock, I’m in the middle of pulling in the new `rules_java`
+    [2023-08-01 09:50:05] Scott Babcock: Since we're migrating to Java 17, the `rules_java` change is moot. It only affects Java 11.
+    [2023-08-01 09:50:32] simonstewart: Ah! Well, I’ve landed the java 17 change, so feel free to LMK whether things work for you now
+    [2023-08-01 09:50:41] simonstewart: And I’ll stop futzing with `rules_java` for now :slightly_smiling_face:
+      + :ok_hand: Scott Babcock
+[2023-08-01 09:39:16] simonstewart: Initial test build is here (https://gypsum.cluster.engflow.com/invocation/6afd7bb4-5a4f-4696-8e9c-04eb64f71a78#console).
+[2023-08-01 09:39:35] diemol: feel free to merge https://github.com/SeleniumHQ/selenium/pull/12449 @simonstewart #12449 Bump bazel to 6.3.0
+[2023-08-01 09:39:43] simonstewart: Done already :slightly_smiling_face:
+[2023-08-01 09:39:48] simonstewart: I’ll close the PR
+  + :+1: diemol
+[2023-08-01 09:41:40] simonstewart: Running the java tests with the new `rules_java`. I’m expecting ~3-4 failures.
+[2023-08-01 09:42:41] simonstewart: Test run is here: https://gypsum.cluster.engflow.com/invocation/be720629-b29b-4266-8bd9-a913e8e0fb8b
+[2023-08-01 09:43:26] simonstewart: I keep forgetting to exclude the safari and IE tests from the run. That extends it. Lemme just do that and kick things off again
+[2023-08-01 09:43:59] simonstewart: New test run: https://gypsum.cluster.engflow.com/invocation/21121cb2-4fca-468c-b24b-70a7adfa47a5
+[2023-08-01 09:44:43] simonstewart: OK. Lots of failures. Killing the build and investigating
+[2023-08-01 09:49:18] simonstewart: When I’m running the Edge tests locally, I see a “Bidi CP Mapper” tab. Anyone know what that is?
+[2023-08-01 09:49:26] simonstewart: Happy to read the code and dig, but it seems weird to have it open
+[2023-08-01 10:04:17] diemol: that comes from ChromeDriver itself
+[2023-08-01 10:05:54] simonstewart: TIL. That’s very odd, and reminds me of the original ChromeDriver that we wrote as an extension
+[2023-08-01 10:09:03] simonstewart: I’m going to add a new `skip-remote` tag we can use to figure out which tests should be omitted when running remotely
+[2023-08-01 10:17:29] diemol: I raised that in an issue, I wonder if the window handle count works well when the tab is there
+[2023-08-01 11:06:20] simonstewart: There will be some futzing here: https://github.com/SeleniumHQ/selenium/pull/12463 #12463 [bazel] Get Python tests running on RBE CI
+[2023-08-01 12:15:36] symonk: the descriptor stuff is a slight step back in typing, they raise alot of mypy complaints as is, for `Options` we should maybe consider using dunder `___slots___` aswell instead of tracking an 'allow' list enforced via `___setattr___`
+    [2023-08-01 12:47:31] Sandeep Suryaprasad: Yes. that’s also a good solution. using `__slots__`
+[2023-08-01 12:46:00] MichaelMintz: Is `4.11.2` giving people chromedriver `115` on a Mac for Chrome `115`, even though https://github.com/GoogleChromeLabs/chrome-for-testing/issues/30 still exists?
+[2023-08-01 12:47:32] MichaelMintz: In `4.10.0`, we'd give people a working chromedriver `114` even if they had Chrome `115`, and that would not run into the issue.
+[2023-08-01 12:48:38] MichaelMintz: As I prepare the next seleniumbase to include `4.11.2`, I'm trying to determine if I should still give people chromedriver `114` for Chrome `115`.
+[2023-08-01 12:55:44] titusfortner: Selenium manager determines the browser location and then selenium sets the path for it in the options class, which sends it to the driver, so chromedriver 115 uses what it is told to instead of trying to locate chrome on the machine, which is broken.
+[2023-08-01 12:56:44] titusfortner: It is a really good solution that also happens to avoid this google bug
+[2023-08-01 12:58:23] MichaelMintz: Sounds good. I'll try it. It may take a few more hours to make all the changes needed.
+[2023-08-01 13:40:14] p0deje: @diemol Were I too fast merging https://github.com/SeleniumHQ/selenium/pull/12455? I’ve just noticed “needs decision” label #12455 Build universal macOS Selenium-Manager on CI
+[2023-08-01 13:42:30] diemol: No worries, I was only thinking if @titusfortner or anyone else had thoughts about it.
+    [2023-08-01 13:43:06] Luis Correia: yeah, ship it :)
+[2023-08-01 14:03:49] titusfortner: Yeah if it's that easy to get both, let's do it. Wish we didn't have to check it all into the repo, but the ship on that has also sailed, lol
+[2023-08-01 14:16:16] titusfortner: Do we really want to be enforcing typing in Python bindings? It seems like we should have Typing in a good place in general before trying to be strict about it?
+    [2023-08-01 17:41:56] dude-x: Selenium isn’t large enough to enforce typing but it helps the IDE. So I see it as something useful but not required.
+    [2023-08-01 17:51:41] titusfortner: Having the typing identified I think is all benefit, but throwing errors if it is incorrect I think requires more fidelity than we have right now
+    [2023-08-01 17:52:45] dude-x: Yeah that should be allowed to fail to let others fix it. Mypy doesn’t cover all of pythons dynamic aspects.
+    [2023-08-01 17:54:01] titusfortner: also depends on what is currently expected by Python devs
+    [2023-08-01 17:54:11] titusfortner: if that isn't what "everyone is doing" then we shouldn't be doing it
+    [2023-08-01 17:56:06] dude-x: It seems the projects I use that are big like pytest use types to help IDEs. Some projects do use Mypy or alternatives for strict “compile time” type checking.
+    [2023-08-01 17:58:54] titusfortner: so it isn't unusual for projects to go that route
+    [2023-08-01 17:59:23] titusfortner: it's an interesting direction because you don't really get the same "compile time" value that Java/.NET gets
+    [2023-08-01 17:59:32] titusfortner: and it removes flexibility for things like duck typing
+    [2023-08-01 17:59:35] dude-x: No it’s not. Sometimes it’s hard to come up with a proper type due to lack of power of the typing system
+    [2023-08-01 18:00:07] dude-x: Python core says that Python will always remain dynamic and strongly typed
+    [2023-08-01 18:00:26] dude-x: Mypy just helps with project complexity
+    [2023-08-01 18:01:17] dude-x: Other type checkers have some advantages over Mypy but I have little experience to recommend googles or Meta’s type checker.
+    [2023-08-01 18:02:06] titusfortner: I wish I had time to look at Ruby rbs files, but I like how Python has it more integrated into the code
+    [2023-08-01 18:03:30] dude-x: I was thinking about typescript and pythons system and I think the python approach is actually better because it encodes the types into the object data.
+    [2023-08-01 18:03:54] dude-x: Typescript and JavaScript does have neat features that Python doesn’t but it’s still JavaScript.
+    [2023-08-01 18:04:49] dude-x: Also type annotations in python can be used as metadata rather than just types giving you more power to do stuff
+    [2023-08-01 18:17:44] titusfortner: yeah, it's a cool approach
+    [2023-08-01 18:18:32] dude-x: You can also create .pyi files that describe types and keep it separate
+    [2023-08-01 18:57:53] symonk: What do you mean throwing errors if the type is wrong? Unless explicitly done so in the code the type hints don't do that whatsoever
+    [2023-08-01 18:58:23] dude-x: Mypy seems to be a part of the build
+    [2023-08-01 18:59:10] symonk: Ah right, tbh the types in there atm are very messy
+    [2023-08-01 19:00:31] symonk: Personally I'd prefer if everything was nicely typed within reason, I find it helps catch alot of bugs but on the flip side it can take longer than writing the code just for types at times :joy:
+    [2023-08-01 19:04:55] dude-x: Complex types May suggest we have code smells
+    [2023-08-01 19:06:08] symonk: Totally agree and it's not as simple as just whacking types on current code, there's a fair bit of refactoring needed atm
+    [2023-08-01 19:10:44] titusfortner: We merged code to actions class that errors if the type is not correct, and have an open issue because the type we required was actually incorrect
+    [2023-08-01 19:11:06] symonk: Yeah but that's a syntactic fail, not a typing issue
+    [2023-08-01 19:11:15] symonk: The enum stuff?
+      + :+1: titusfortner
+    [2023-08-01 19:11:26] titusfortner: I'm proposing we don't do any enforcing of types until we get everything typed
+    [2023-08-01 19:12:29] titusfortner: I don't think we know our code well enough right now to get all the types right, and I'd rather not sometimes enforce types and sometimes not?
+    [2023-08-01 19:12:52] titusfortner: But I'm not the expert, so I just want a plan/policy
+    [2023-08-01 19:13:22] symonk: Well strict types would of highlighted the issue instantly but we are in a weird spot with typing, hardly any/enforced etc - we need some sort of plan yeah
+      + :+1: titusfortner
+    [2023-08-01 23:22:55] titusfortner: another issue related to this - https://github.com/SeleniumHQ/selenium/issues/12469 #12469 [:bug: Bug]: mypy error for action_chains
+[2023-08-01 14:21:57] MichaelMintz: Sounds like we shouldn't have to enforce the typing
+[2023-08-01 14:23:19] diemol: this trend of non typed languages trying to be typed is interesting
+[2023-08-01 14:23:31] simonstewart: *grumble, grumble, grumble* Remote tests starting a new process, bah!
+  + :joy: Luis Correia
+[2023-08-01 14:29:21] titusfortner: I like it when the IDE can tell me what is expected, but I don't like us having to make sure we have everything just right. I don't think our ducks (pun intended) are sufficiently in a row for this.
+[2023-08-01 14:31:15] titusfortner: I'm kind of interested in the rbs files, but Ruby is just... too low of a priority in general :disappointed: :disappointed: :disappointed:
+[2023-08-01 14:32:36] titusfortner: So Ruby ends support for languages on a very strict schedule, but Rails doesn't follow it.
+  | So in the Rails issue tracker people are complaining that Selenium is too strict for them to do what they want int their template files
+[2023-08-01 14:34:15] titusfortner: Rails isn't Ruby; expecting the rest of Ruby to adopt Rails conventions is very frustrating
+[2023-08-01 15:34:06] simonstewart: That “Rails is Ruby” thing has been around for a long time
+[2023-08-01 15:39:02] simonstewart: Currently debugging why the tests using the out-of-process selenium server fail on EngFlow
+[2023-08-01 15:42:57] titusfortner: it's just annoying when it comes up. :smile:
+[2023-08-01 15:45:33] simonstewart: Yes it is. Intensely so
+[2023-08-01 15:49:35] titusfortner: Every time someone complains that they hate Ruby, I press them on it, and it turns out to be a dislike of Rails conventions
+[2023-08-01 15:49:48] Luis Correia: "Selenium does not support Rails, just Ruby"
+[2023-08-01 17:24:38] MichaelMintz: Safari bug - `driver.switch_to.parent_frame()` has the effect of `driver.switch_to.default_content()` for nested frames.
+  | Meaning that if you were in a nested iframe, you've exited all the frames instead of just the top one.
+[2023-08-01 17:50:04] MichaelMintz: You can verify here: https://seleniumbase.github.io/w3schools/iframes iframe Testing Page
+[2023-08-01 17:50:44] titusfortner: can you turn on logging and show the results for it?
+[2023-08-01 17:51:00] MichaelMintz: How do I turn it on?
+[2023-08-01 17:52:04] titusfortner: https://www.selenium.dev/documentation/webdriver/troubleshooting/logging/ Logging Selenium commands
+[2023-08-01 17:52:27] titusfortner: it gets weird with Pytest, unfortunately :confused: but I guess if the test fails it's easier :joy:
+[2023-08-01 17:58:56] MichaelMintz: Added this, but my_logs.txt was empty
+  | ```import logging
+  | logger = logging.getLogger('selenium')
+  | logger.setLevel(logging.DEBUG)
+  | handler = logging.FileHandler("./my_logs.txt")
+  | logger.addHandler(handler)```
+[2023-08-01 18:00:55] titusfortner: yeah, if you're using PyTest you need to turn off its logging with `-s -p no:logging` and then turn it back on with `logging.basicConfig(level=logging.WARN)`
+    [2023-08-01 18:02:44] Nir Tal: Does pytst logging conflicts with selenium?
+    [2023-08-01 18:18:44] titusfortner: pytest logging conflicts with python logging
+    [2023-08-01 18:19:21] dude-x: This is generally true. The changes to pytest conflict with basic logging configs.
+    [2023-08-01 18:19:26] titusfortner: > To always output logs with PyTest you need to run with additional arguments. First, `-s` to prevent PyTest from capturing the console. Second, `-p no:logging`, which allows you to override the default PyTest logging settings so logs can be displayed regardless of errors.
+      | > So you need to set these flags in your IDE, or run PyTest on command line like:
+      | > ```pytest -s -p no:logging```
+      | >> Finally, since you turned off logging in the arguments above, you now need to add configuration to turn it back on:
+      | > ```logging.basicConfig(level=logging.WARN)```
+    [2023-08-01 18:21:01] titusfortner: So I end up adding this in my code when I want to see logs in the console:
+      | ```    logger = logging.getLogger('selenium')
+      |     logger.setLevel(logging.DEBUG)
+      |     logging.basicConfig(level=logging.WARN)```
+    [2023-08-01 18:24:09] dude-x: If you have elaborate loggers set up, using `basicConfig` throws away your set up.
+    [2023-08-01 18:26:07] dude-x: If the above code works it’s probably because at minimal you’re just setting minimal loggers but if you were to add more handlers basicConfig would undo all of that.
+    [2023-08-01 18:29:20] titusfortner: I read a bunch of things and wrote a bunch of things and this is what is reliably working ¯\_(ツ)_/¯
+    [2023-08-01 18:29:34] titusfortner: If I don't add that line, it doesn't work because of PyTest
+    [2023-08-01 18:29:44] titusfortner: maybe it needs to go first?
+    [2023-08-01 18:30:07] dude-x: Actually it makes sense why it works in pytest. You undo pytest changes
+    [2023-08-01 18:30:14] titusfortner: right
+    [2023-08-01 18:30:36] titusfortner: PyTest knock it off, now Python give me these logs
+    [2023-08-01 18:31:05] dude-x: Only reason I know basicConfig changes stuff was because I had a large test suite at a prior employer and was baffled why I lost half the logs.
+    [2023-08-01 18:31:07] titusfortner: In this casse it should only be for troubleshooting something, not an always-on thing :smile:
+    [2023-08-01 18:31:14] dude-x: Exactly
+    [2023-08-01 19:04:12] symonk: --log-cli-level level is possibly your friend with that
+    [2023-08-01 19:13:15] titusfortner: What is that command?
+    [2023-08-01 19:14:01] symonk: Writes logs to stdout
+    [2023-08-01 19:15:54] titusfortner: Overrides pytest?
+    [2023-08-01 19:16:25] symonk: It's a part of pytest core logging plugin
+      + :thinking_face: titusfortner
+[2023-08-01 18:08:06] MichaelMintz: I took away the pytest, and still couldn't see logs
+[2023-08-01 18:08:54] MichaelMintz: But like I said, it's easy to reproduce: https://seleniumbase.io/w3schools/iframes iframe Testing Page
+[2023-08-01 18:12:39] MichaelMintz: Switch into both iframes, then do `driver.switch_to.parent_frame()` (on Safari, that exits both iframes instead of one)
+[2023-08-01 18:21:54] titusfortner: oh, this is just safari?
+[2023-08-01 18:22:14] MichaelMintz: Just Safari
+[2023-08-01 18:22:17] titusfortner: ah, ok, then yes, needs to be reported to Apple.
+  | I misunderstood
+[2023-08-01 18:23:16] MichaelMintz: > ah, ok, then yes, needs to be reported to Apple.
+  | @simonstewart :wave:
+[2023-08-01 18:26:05] titusfortner: He's not how you report things to Apple :stuck_out_tongue_winking_eye:
+  + :grin: MichaelMintz
+[2023-08-01 18:28:09] MichaelMintz: It is nice having some dedicated Apple presence through him :smile:
+[2023-08-01 18:28:30] titusfortner: We show issue tracker links here - https://www.selenium.dev/documentation/webdriver/troubleshooting/errors/driver_location/#download-the-driver Unable to Locate Driver Error

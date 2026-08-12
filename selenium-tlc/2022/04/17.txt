@@ -1,0 +1,197 @@
+[2022-04-17 00:00:04] MichaelMintz: I'm not using selenium-wire, but I could probably install it and see
+[2022-04-17 00:00:16] titusfortner: no, just the browser
+[2022-04-17 00:00:25] titusfortner: oh, I thought you said Selenium Base auto includes it
+[2022-04-17 00:00:33] titusfortner: yeah, doesn't do what I thought
+[2022-04-17 00:00:51] MichaelMintz: I can be used together with SeleniumBase
+[2022-04-17 00:01:50] MichaelMintz: The new failing test is https://github.com/seleniumbase/SeleniumBase/blob/master/examples/test_iframes.py (test_iframe_basics) test_iframes.py (https://github.com/seleniumbase/SeleniumBase/blob/master/examples/test_iframes.py )
+[2022-04-17 00:01:55] titusfortner: right, but I thought you'd said you included it. Maybe I misremembered
+[2022-04-17 00:02:32] MichaelMintz: Including it would add a lot of extra overhead. those that need it can install selenium-wire as a separate dependency
+[2022-04-17 00:03:03] titusfortner: Agreed, that's the better approach. I must have misunderstood something you said about it before
+[2022-04-17 00:03:19] titusfortner: hmm, can you write a test in Selenium Python directly and see if it gives the same problem?
+[2022-04-17 00:03:47] MichaelMintz: I can do that.
+[2022-04-17 00:04:22] titusfortner: The driver is doing the right thing when the right thing gets sent to it.
+  | Next we need to figure out what Selenium is sending to it and why it might be different
+[2022-04-17 00:09:41] titusfortner: Hmm, looks like @lucast wrote a pretty decent implementation here — https://github.com/watir/nerodia/blob/34ff7b8ecf56b10248dfae5171557a5b91d997e1/nerodia/logger.py
+  | Wonder if we can just steal it and log the to/from commands
+  | And let people toggle it on logger.py (https://github.com/watir/nerodia/blob/34ff7b8ecf56b10248dfae5171557a5b91d997e1/nerodia/logger.py )
+[2022-04-17 00:15:31] MichaelMintz: @titusfortner here is the script:
+  | ```from selenium import webdriver
+  | 
+  | options = webdriver.ChromeOptions()
+  | options.add_experimental_option(
+  |     "excludeSwitches", ["enable-automation"]
+  | )
+  | options.add_experimental_option("useAutomationExtension", False)
+  | 
+  | driver = webdriver.Chrome(options=options)
+  | try:
+  |     driver.get("https://seleniumbase.io/w3schools/iframes.html")
+  |     driver.switch_to.frame(driver.find_element(by="css selector", value="iframe"))
+  |     driver.switch_to.frame(driver.find_element(by="css selector", value="iframe"))
+  | finally:
+  |     driver.quit()```
+[2022-04-17 00:15:55] MichaelMintz: works with chromedriver 99. fails with chromedriver 100
+[2022-04-17 00:16:11] MichaelMintz: ```selenium.common.exceptions.NoSuchFrameException: Message: no such frame: element is not a frame
+  |   (Session info: chrome=100.0.4896.127)```
+[2022-04-17 00:22:05] MichaelMintz: Are you able to reproduce the issue, @titusfortner?
+[2022-04-17 00:39:43] MichaelMintz: (requires the chromedriver to be installed on the system path)
+[2022-04-17 00:40:33] titusfortner: oh, hmm, there is already a LOGGER object in Python code that I never noticed
+[2022-04-17 00:40:35] titusfortner: interesting
+[2022-04-17 00:42:41] MichaelMintz: I'm led to believe this is a chromedriver bug because everything works with chromedriver 99, but not 100.
+[2022-04-17 00:48:58] MichaelMintz: Shortened script to reproduce the issue:
+  | ```from selenium import webdriver
+  | 
+  | options = webdriver.ChromeOptions()
+  | options.add_experimental_option("excludeSwitches", ["enable-automation"])
+  | options.add_experimental_option("useAutomationExtension", False)
+  | driver = webdriver.Chrome(options=options)
+  | try:
+  |     driver.get("https://seleniumbase.io/w3schools/iframes.html")
+  |     driver.switch_to.frame(driver.find_element(by="css selector", value="iframe"))
+  |     driver.switch_to.frame(driver.find_element(by="css selector", value="iframe"))
+  | finally:
+  |     driver.quit()```
+[2022-04-17 00:57:58] titusfortner: Ah, I thought I'd heard something recently about this — https://seleniumhq.slack.com/archives/C0ABCS03F/p1649361453932749 Hello, does anyone know why Selenium is throwing "selenium.common.exceptions.NoSuchFrameException: Message: no such frame: element is not a frame" when I try to switch to an element that is most certainly 100% a frame?
+  | ```desired_iframe = self.selenium.driver.find_elements_by_tag_name('iframe')[0]
+  | assert desired_iframe.tag_name == 'iframe'
+  | self.selenium.driver.switch_to.frame(desired_iframe)
+  | 
+  | selenium.common.exceptions.NoSuchFrameException: Message: no such frame: element is not a frame
+  |   (Session info: chrome=96.0.4664.174)```
+[2022-04-17 01:00:29] MichaelMintz: Sounds like I'm not the only one running into it then.
+[2022-04-17 01:00:58] MichaelMintz: Also Python.
+[2022-04-17 01:02:40] MichaelMintz: So the chromedriver 100 change definitely led to it, but perhaps there was also an issue with the selenium Python bindings if other languages aren't running into it.
+[2022-04-17 01:04:01] titusfortner: weird, my iframes example works and yours doesn't
+[2022-04-17 01:04:09] titusfortner: use http://watir.com/examples/nested_iframes.html and it works just fine
+[2022-04-17 01:07:20] titusfortner: I was able to reproduce on Ruby, trying to see what the difference in commands might be
+[2022-04-17 01:11:35] MichaelMintz: The iframes are done slightly differently between the two sites. Yours have the `src` attribute for all of them. My first iframe does not have the `src` attribute.
+[2022-04-17 01:14:42] MichaelMintz: It could be a small difference like that causing the issue to only happen with certain iframes. http://watir.com/examples/nested_iframes.html VS https://seleniumbase.io/w3schools/iframes.html
+[2022-04-17 01:17:32] titusfortner: ahh
+[2022-04-17 01:17:37] titusfortner: this has to do with fenced frames
+[2022-04-17 01:17:58] titusfortner: it's https vs http
+[2022-04-17 01:19:12] titusfortner: there we go
+[2022-04-17 01:19:16] titusfortner: fixed in v101 — https://chromedriver.storage.googleapis.com/101.0.4951.15/notes.txt
+[2022-04-17 01:20:07] MichaelMintz: Oh, nice! Already fixed in 101
+[2022-04-17 01:21:26] titusfortner: yeah, looks like they broke it when they added support for fenced frames :slightly_smiling_face:
+[2022-04-17 01:22:02] MichaelMintz: Had they used my test suite, the chromedriver team would've caught the issue :slightly_smiling_face:
+[2022-04-17 01:24:25] titusfortner: I gave a talk once where I asked for all the people whose primary job responsibility is preventing bugs from getting into production to raise their hands,
+  | then ask them to keep their hands up if they've never had a bug get to production
+  + :smile: MichaelMintz
+[2022-04-17 01:26:43] titusfortner: if you write enough tests that no bug ever gets into production, you are probably spending actually too much time maintaining tests. It's one of the reasons why a move to Mean Time To Recovery is a much better investment than Mean Time To Failure. Much harder for "versioned" software, but principle is the same
+[2022-04-17 01:27:22] MichaelMintz: Yep. That's the old move fast and break things philosophy.
+[2022-04-17 01:32:58] MichaelMintz: I'd prefer making sure there are enough tests though.
+[2022-04-17 01:47:04] MichaelMintz: Thanks for tracking down the issue and letting me know that it's fixed in chromedriver 101!
+[2022-04-17 04:06:33] titusfortner: That's what I'm saying, though; "enough" is an entirely arbitrary concept in this context. Your code has bugs that your existing tests don't catch. All code does. Testing requires balance.
+  + :white_check_mark: MichaelMintz
+[2022-04-17 09:19:35] symonk: python does actually debug log the method/url/payload for remote requests; we can definitely add more tho; clients can handle/filter as they please, will make what exists consistent and have a think about additional things that are possibly useful.
+  | 
+  | ```DEBUG:selenium.webdriver.remote.remote_connection:Finished Request
+  | DEBUG:selenium.webdriver.remote.remote_connection:POST http://localhost:49941/session/745b1f50d8f7f57f32f7fb8f6dcb1146/url {"url": "https://www.google.com"}
+  | DEBUG:urllib3.connectionpool:http://localhost:49941 "POST /session/745b1f50d8f7f57f32f7fb8f6dcb1146/url HTTP/1.1" 200 14
+  | DEBUG:selenium.webdriver.remote.remote_connection:Finished Request```
+[2022-04-17 13:42:40] titusfortner: @symonk how do I turn it on?
+[2022-04-17 14:09:27] symonk: python defaults logging to warning+; just configure your logger to show debug and you will get urllib/selenium py logs
+[2022-04-17 14:11:08] symonk: quick trivial example:
+  | 
+  | ```from selenium.webdriver.chrome.webdriver import WebDriver
+  | from webdriver_manager.chrome import ChromeDriverManager
+  | import logging
+  | 
+  | 
+  | logging.basicConfig(level=logging.DEBUG)
+  | 
+  | def main() -> int:
+  |     driver = WebDriver(ChromeDriverManager().install()) # avoid chromedriver on path management
+  |     driver.get("https://www.google.com")
+  |     return 0
+  | 
+  | 
+  | if __name__ == "__main__":
+  |     raise SystemExit(main())```
+    [2022-04-19 17:21:45] titusfortner: so, this isn't working for me at least when running w/PyCharm
+    [2022-04-19 17:21:57] titusfortner: unless it's not getting sent to stdout?
+    [2022-04-19 21:14:33] symonk: are you using `pytest` as a runner?
+    [2022-04-19 21:14:51] titusfortner: yes
+    [2022-04-19 21:15:01] symonk: can you try with `-s`
+    [2022-04-19 21:15:35] titusfortner: is it supposed to output to stdout?
+    [2022-04-19 21:15:51] symonk: pytest suppresses capture by default IIRC
+    [2022-04-19 21:17:37] titusfortner: there's a toggle in pycharm for `do not add --no-header and --no-summary -q`
+    [2022-04-19 21:18:01] titusfortner: but I'm not sure that's it, either :slightly_smiling_face:
+    [2022-04-19 21:18:11] titusfortner: let me try to run it command line
+    [2022-04-19 21:18:46] symonk: thats pycharms runner doing some stuff by default
+    [2022-04-19 21:19:04] symonk: lemme see, i tend to work solely from the commandline
+    [2022-04-19 21:19:22] symonk: I don't _think_ that would suppress stdout/stderr
+    [2022-04-19 21:20:46] titusfortner: ok, so to clarify, This is the info I'm interested in:
+      | https://github.com/SeleniumHQ/selenium/blob/fe1ec645874fa58c25e25d10a1cc68ca066120d0/py/selenium/webdriver/remote/remote_connection.py#L347 remote_connection.py (https://github.com/SeleniumHQ/selenium/blob/fe1ec645874fa58c25e25d10a1cc68ca066120d0/py/selenium/webdriver/remote/remote_connection.py )
+    [2022-04-19 21:21:10] titusfortner: Do I need to know what `__name__` is?
+      | https://github.com/SeleniumHQ/selenium/blob/fe1ec645874fa58c25e25d10a1cc68ca066120d0/py/selenium/webdriver/remote/remote_connection.py#L35 remote_connection.py (https://github.com/SeleniumHQ/selenium/blob/fe1ec645874fa58c25e25d10a1cc68ca066120d0/py/selenium/webdriver/remote/remote_connection.py )
+    [2022-04-19 21:22:27] symonk: typically it is set by python depending on how things are used; if imported its likely the module name, if called from the commandline like a script (in my example) it will be `___main___`
+    [2022-04-19 21:22:50] symonk: (thats where the if name == main idiom comes; it prevents code running on import, but instead when called directly
+    [2022-04-19 21:23:18] symonk: pytest may be suppressing the logging tho; https://docs.pytest.org/en/6.2.x/reference.html#confval-log_cli
+    [2022-04-19 21:23:36] symonk: perhaps a `FileHandler` might be simpler to deal with
+    [2022-04-19 21:24:26] titusfortner: Ruby I can toggle between stdout & to a file, with stdout being default, but I'll take whatever Python can give me :smile:
+    [2022-04-19 21:27:09] symonk: ```import logging
+      | 
+      | logging.basicConfig(
+      |     level=logging.DEBUG,
+      |     format="%(asctime)s [%(levelname)s] %(message)s",
+      |     handlers=[
+      |         logging.FileHandler("debug.log"),
+      |     ]
+      | )```
+    [2022-04-19 21:27:15] symonk: give that whirl instead and have a look in `debug.log`
+    [2022-04-19 21:27:31] symonk: you can ofc write stdout/err to a file on the commandline but I think pytest unless configured is suppressing it
+    [2022-04-19 21:28:55] titusfortner: it generates the file, but nothing goes into it
+    [2022-04-19 21:29:31] titusfortner: Is Selenium code logging it wrong?
+    [2022-04-19 21:29:44] symonk: could you share your code for configuring the logger?
+    [2022-04-19 21:29:52] titusfortner: actually, let me debug it real quicklike
+    [2022-04-19 21:30:21] symonk: if you are relying on dunder `___name___` it won't work with pytest
+    [2022-04-19 21:30:27] symonk: as name will never be main
+    [2022-04-19 21:32:10] titusfortner: in Selenium code, this line is false
+      | ```self.isEnabledFor(DEBUG)```
+    [2022-04-19 21:32:24] titusfortner: err, in logger code
+    [2022-04-19 21:33:11] symonk: can you paste me how you are configuring the log level?
+    [2022-04-19 21:34:00] symonk: `--log-cli-level=DEBUG` might be useful for pytest
+    [2022-04-19 21:35:31] titusfortner: ooh, that did it
+    [2022-04-19 21:36:14] symonk: yeah that'll tell pytest to show lower logging to stdout
+    [2022-04-19 21:36:52] titusfortner: and I get that regardless of what I say about logging in my test
+    [2022-04-19 21:38:35] symonk: Yeah that'll require no code implementation
+    [2022-04-19 21:39:28] symonk: my example is just for a little throwaway script and thats what the if name == main block is; when you run a python script from the commandline, python sets its dunder `__name__` to `___main___` (it allows things to be imported without being automatically executed)
+    [2022-04-19 21:44:13] symonk: sorry i get it now; you are curious about the `___name___` w/r/t the logger; using `___name___` is the norm to build hierarchy logging for the package; so things are nested accordingly and the package root logger i.e `logging.getLogger('selenium')` can be configured to encompass everything automatically by the client
+    [2022-04-19 21:44:27] symonk: i.e - `LOGGER = logging.getLogger(__name__)`
+    [2022-04-19 21:46:52] titusfortner: I mean, ideally I'd be able to specify in the code whether I got log output or not, but command line works
+    [2022-04-19 21:47:10] titusfortner: I can add it to pycharm run config as well
+    [2022-04-19 21:47:47] titusfortner: now I kind of want to go through and add logging to a bunch of useful things
+    [2022-04-19 21:48:03] titusfortner: I do wish Ruby & Python had 2 levels for debugging
+    [2022-04-19 21:48:16] titusfortner: default is info and if you want anything more, you get everything
+    [2022-04-19 21:48:51] symonk: Yeah i was having a look at adding more logging, urllib responses etc
+    [2022-04-19 21:49:05] symonk: i'm not sure if we should make it a 'config' so to speak
+    [2022-04-20 17:54:08] titusfortner: I never used this, but lucast implemented this based on the watir logger, which was base on selenium logger. not really sure what all it does:
+      | https://github.com/watir/nerodia/blob/master/nerodia/logger.py logger.py (https://github.com/watir/nerodia/blob/master/nerodia/logger.py )
+    [2022-04-20 17:58:01] symonk: interesting thanks
+    [2022-04-20 18:00:17] symonk: quite a nice little project overall (nerodia/watir)
+    [2022-04-20 18:01:25] symonk: warning about deprecations is likely better handled via `warnings.warn(...)` than a logger tho
+    [2022-04-20 18:02:01] symonk: looks like a cool project, maybe something I could use in work in future
+    [2022-04-20 18:04:19] titusfortner: Watir is pretty awesome (I took it over and revamped it, but the underlying API is from 2004)
+    [2022-04-20 18:05:09] titusfortner: At least in the updated Ruby logger, we mostly use warn for deprecation messages and we let people toggle off specific warnings
+    [2022-04-20 18:06:50] titusfortner: For Selenium it is essentially 3 levels
+      | • deprecations (warn)
+      | • request/response details (info)
+      | • all the extra info (debug)
+    [2022-04-20 18:07:15] titusfortner: and we default to warn. We could send to stdout, but seems like all the Selenium and/or Watir stuff should go to same place
+    [2022-04-20 18:07:18] symonk: did you give a talk in Belfast many years ago titus at belfast/selenium meetup?
+    [2022-04-20 18:07:26] titusfortner: yes!
+    [2022-04-20 18:07:39] titusfortner: 2019
+    [2022-04-20 18:07:41] symonk: cool, the one meetup I missed, wishing I could of made it
+    [2022-04-20 18:08:10] titusfortner: I was attending WorldCon in Dublin that weekend, so I spent a couple nights in Belfast before hand
+    [2022-04-20 18:08:26] symonk: cool, hope you enjoyed the place
+    [2022-04-20 18:08:32] titusfortner: I did!
+    [2022-04-20 18:09:40] titusfortner: Yeah, Nerodia is awesome, but I made a bunch of big updates for Watir 7 that Nerodia didn't get :disappointed:
+    [2022-04-20 18:09:50] titusfortner: If I had unlimited time... :slightly_smiling_face:
+    [2022-04-20 18:10:10] symonk: I know the feeling
+    [2022-04-20 18:10:17] titusfortner: I really dislike SeleniumBase approach in general, so it kind of hurts that it's the most active project available in Python
+[2022-04-17 14:47:48] titusfortner: Yeah, Ruby lets you do:
+  | ```Selenium::WebDriver.logger.level = :info```
+  | :info gives info on what is sent to/from driver/server
+  | :debug gives more details about errors or other things Ruby Selenium is doing
+[2022-04-17 14:48:14] titusfortner: I use it constantly when debugging Ruby things, and I don't think we have it documented anywhere :confused:

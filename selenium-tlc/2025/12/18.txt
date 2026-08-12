@@ -1,0 +1,125 @@
+[2025-12-18 14:16:14] simonstewart: I've refreshed https://github.com/SeleniumHQ/selenium/pull/16742/ with a stripped-down version of Closure Library. This looks better `+127,744 −195,845` though it's still a massive change.
+[2025-12-18 14:16:45] simonstewart: I also note that all the `//javascript/atoms:test-*` targets are being skipped (one way or the other), so that's not helpful at all.
+[2025-12-18 14:17:07] simonstewart: But the tests in the branch fail in the same way as the tests in `trunk` so I'm going to pretend that everything is fine. Just fine. This is fine.
+[2025-12-18 14:23:35] diemol: There was a PR enabling the atom tests but they were failing and I did not have time to check why they fail.
+[2025-12-18 14:27:40] simonstewart: There's only a small handful of tests. Maybe I'll dig in.
+[2025-12-18 14:27:51] simonstewart: It's either that or write my own performance review, and I hate that with a passion :slightly_smiling_face:
+  + :rolling_on_the_floor_laughing: titusfortner, diemol
+[2025-12-18 14:28:23] simonstewart: If this PR goes green, I'll merge it and start from there
+  + :+1: titusfortner, diemol
+[2025-12-18 16:09:39] simonstewart: @diemol fixing the atoms tests, provided we run them with pinned browsers in the RBE: https://github.com/SeleniumHQ/selenium/pull/16749
+    [2025-12-18 19:51:42] simonstewart: @titusfortner and @AutomatedTester you might want to have a look.
+    [2025-12-18 19:52:05] simonstewart: Once someone reviews it, I'll squash onto trunk, and then I can begin the next step in the path to updating `rules_closure`
+    [2025-12-18 20:15:46] diemol: Thank you!
+[2025-12-18 16:10:34] titusfortner: https://github.com/SeleniumHQ/selenium/pull/16743
+[2025-12-18 16:10:49] titusfortner: pin by default is coming ^^
+[2025-12-18 18:39:21] Nikolay Borisenko: Plausible lang runtime version.. Titus raised: https://github.com/SeleniumHQ/selenium/pull/16733 Let's align across all bindings earlier rather than later :thread:
+    [2025-12-18 18:40:09] Nikolay Borisenko: for .net I expect `.NET 10.0` or `.NET 4.8`
+    [2025-12-18 18:41:46] Nikolay Borisenko: how it looks for python or for java..
+    [2025-12-18 18:57:27] Michael Render: @titusfortner After some research, it looks like we can use the `RuntimeInformation.FrameworkDescription` property on .NET Standard 2.0
+    [2025-12-18 18:58:49] Nikolay Borisenko: Mike, I know how to achieve it. It is not clear yet what we want to achieve.
+    [2025-12-18 19:00:01] Nikolay Borisenko: Python: `Python 3.14.123`
+      | Java: `Java Runtime v17`
+      | .NET: `netstandard2.0/10`
+      | 
+      | Let's align!
+    [2025-12-18 19:02:46] Michael Render: .NET has multiple targets including .NET Standard, it's not so simple there. There's "our TFM" vs. "actually running TFM" at play; both should be reflected.
+    [2025-12-18 19:02:56] titusfortner: Everything is already aligned
+    [2025-12-18 19:05:06] Nikolay Borisenko: then why
+      | > The only nonstandard one is that .NET reports both the target framework and the Runtime Version
+    [2025-12-18 19:06:07] Michael Render: .NET Standard is a special thing. Code compiled against it can be run anywhere from .NET Framework 4.7 to .NET 10.
+    [2025-12-18 19:07:03] Michael Render: Through some transitive dependency finagling, we could be running our .NET Standard TFM against .NET 10 despite the fact that we target .NET 10 as well.
+    [2025-12-18 19:07:10] titusfortner: I think it is worth collecting version of .NET as well as the target framework. That's the only thing that's different
+    [2025-12-18 19:07:35] titusfortner: You both tell me what value to put there to get the information that would be useful
+    [2025-12-18 19:07:56] titusfortner: TFM/Env.major would only have a dozen options or so
+    [2025-12-18 19:08:06] titusfortner: hmm, more than that I guess a couple dozen
+    [2025-12-18 19:08:35] titusfortner: TFM/Env.major/Env.minor might be too many variants in one field
+    [2025-12-18 19:08:37] Michael Render: `RuntimeInformation.FrameworkDescription` is a string that is used for human-readable explanations of the currently running (or currently installed, in the case of .NET Framework) .NET version
+    [2025-12-18 19:09:25] Michael Render: It is only not available on our .NET Framework 4.6.2 target, but that can be hard-coded to `.NET Framework 4.6.2` or something similar
+    [2025-12-18 19:09:43] Nikolay Borisenko: Mike, lets avoid implementation details..
+    [2025-12-18 19:10:00] Nikolay Borisenko: In my opinion we should report runtime TFM
+    [2025-12-18 19:10:37] titusfortner: Framework Description might be too much info. It isn't helpful if there are so many different options that you can't compare them
+    [2025-12-18 19:10:54] Nikolay Borisenko: why...
+      | 1. other bindings do it
+      | 2. it is one value, meaning you can build reports
+    [2025-12-18 19:11:11] Michael Render: it comes out fairly clean [file: file]
+    [2025-12-18 19:11:14] titusfortner: other bindings don't have a million options
+    [2025-12-18 19:11:27] titusfortner: It isn't the cleanliness, but the number of options
+    [2025-12-18 19:11:40] Nikolay Borisenko: "target TFM" is also useful, but not so important. If we really want to report it, then as separate plausible property.
+    [2025-12-18 19:13:10] Nikolay Borisenko: because if we will introduce new `.net 10 tfm` , then you will not be able to get stats for .NET10
+    [2025-12-18 19:14:31] Corey Goldberg: @Nikolay Borisenko fwiw, Python is only reporting Major.Minor, so `3.14`, not `3.14.123`
+    [2025-12-18 19:14:55] titusfortner: TFM/Environment.Version.Major I think is only 10 options:
+      | net462
+      | netstandard/5, 6, 7, 8, 9, 10
+      | net8/8,9,10
+    [2025-12-18 19:14:59] titusfortner: which seems reasonable
+    [2025-12-18 19:15:14] Nikolay Borisenko: @Corey Goldberg only `3.14` ?
+    [2025-12-18 19:15:22] Corey Goldberg: yup
+    [2025-12-18 19:15:33] Nikolay Borisenko: and then in Plausible how to understand it is python or js?
+    [2025-12-18 19:15:51] titusfortner: You filter off the language
+    [2025-12-18 19:16:07] titusfortner: https://plausible.io/manager.selenium.dev?f=is,props:lang,csharp
+    [2025-12-18 19:16:38] Michael Render: One more option, `netstandard/4` for .NET Framework 4.7, 4.7.1, 4.8, and 4.8.1, all lumped in together
+      + :+1: titusfortner
+    [2025-12-18 19:16:53] Michael Render: and 4.7.2
+    [2025-12-18 19:17:53] titusfortner: Python 5 options - 3.10,11,12,13,14
+      | Ruby 4 options - 3.2, 3.3, 3.4, 4.0
+      | Java has a dozen or so, but most will be the LTS versions
+    [2025-12-18 19:18:36] Nikolay Borisenko: [file: file]
+    [2025-12-18 19:18:53] titusfortner: So, looking for the highest value info we can squeeze into a dozen or fewer options :slightly_smiling_face:
+      + :+1: Nikolay Borisenko
+    [2025-12-18 19:19:32] titusfortner: Yes, filter on the language, then when you look at custom properties below it shows only things applicable to that language
+    [2025-12-18 19:19:47] Nikolay Borisenko: true, this is why I propose to report TFM as separate property (don't combine)
+    [2025-12-18 19:21:02] Nikolay Borisenko: `.NET 10.0` is dotnet 10.0, exclude netstandard, it is not interesting. Interest is .net 10!
+    [2025-12-18 19:23:45] Michael Render: All .NET versions that have a relevant minor version are many years obsolete, the most notable one being .NET Core 3.1 (which would report `netstandard/3`). I doubt it's still relevant, though I don't have usage stats. I don't have any more issues with the current setup
+    [2025-12-18 19:29:58] Nikolay Borisenko: why we are not reporting `python/windows/3.14` ? we separated values per property.
+    [2025-12-18 19:30:12] Nikolay Borisenko: why .net is always exceptional case?...
+    [2025-12-18 19:30:18] titusfortner: I blame Microsoft
+      + :rolling_on_the_floor_laughing: Michael Render, Nikolay Borisenko
+    [2025-12-18 19:31:13] Nikolay Borisenko: `netstandard` was mistake.
+    [2025-12-18 19:31:28] titusfortner: so many compounding mistakes :joy:
+    [2025-12-18 19:31:44] Michael Render: .NET standard was the best they could do for the almighty mistake of versioning .NET Framework _with the Windows version_
+    [2025-12-18 19:31:48] titusfortner: The easiest is to just do: `Environment.Version.Major`
+      | I thought it might be interesting  to add the conditional to get the target as well, but I'm ok leaving it off if you think it doesn't provide additional value
+    [2025-12-18 19:32:28] Michael Render: I think the compilation target is very important, if we want to leave it off then I'd petition to get it added as a separate .NET-only property
+    [2025-12-18 19:33:03] Nikolay Borisenko: I think so! We "determenistically" know what is TFM used by "runtime TFM".
+    [2025-12-18 19:33:38] Nikolay Borisenko: If we are really interested in "really used selenium TFM", then report it separate plausible property
+    [2025-12-18 19:34:47] titusfortner: I'd prefer we not have a property that only applies to .NET
+    [2025-12-18 19:35:11] Nikolay Borisenko: understandable.
+    [2025-12-18 19:36:57] Michael Render: That makes sense to me. It is derivable in the majority case, we know only .NET 4.6.2 is running against .NET 4.6.2 compilation; likewise for any .NET version < 8. Only with .NET 8, 9, 10 could we be running against .NET Standard or .NET 8
+    [2025-12-18 19:37:36] titusfortner: but you could be using netstandard2.0 target with .NET 10, right?
+    [2025-12-18 19:38:04] Nikolay Borisenko: Mike, we are shipping nuget. NuGet has "deterministic rules" what tfm to consume.
+    [2025-12-18 19:38:09] titusfortner: that would tell us that someone is using the latest, but has a reason to maintain backwards compatibility in their project?
+    [2025-12-18 19:38:38] Michael Render: yes, a dependency could transitively reference selenium and demand .NET Standard 2.0
+    [2025-12-18 19:38:48] Corey Goldberg: @titusfortner Does Ruby differentiate JRuby, or is it all lumped together by version? (does anyone use JRuby?)
+      + :joy: titusfortner
+    [2025-12-18 19:39:19] Nikolay Borisenko: > but you could be using netstandard2.0 target with .NET 10, right?
+      | regular user consumes `our net8.0` .
+      | > yes, a dependency could transitively reference selenium and demand .NET Standard 2.0
+      | false in my experince.
+    [2025-12-18 19:40:17] Nikolay Borisenko: nuget resolves entire dependency tree based on project's target tfm
+    [2025-12-18 19:40:34] Michael Render: Appium only supports .NET Standard 2.0, we could check there
+    [2025-12-18 19:40:50] Nikolay Borisenko: go ahead, I knkow
+    [2025-12-18 19:41:26] Nikolay Borisenko: (I also optimized Appium's TFMs :smile:)
+    [2025-12-18 19:43:24] Nikolay Borisenko: nobody knows why Jim is still shipping binaries per TFM [file: file]
+    [2025-12-18 19:43:55] Nikolay Borisenko: 8/9/10 is identical byte per byte
+    [2025-12-18 19:44:29] Michael Render: That's not the case for new overloads that got added in eg. .NET 10
+    [2025-12-18 19:44:45] Michael Render: Like `params ReadOnlySpan`
+    [2025-12-18 19:45:06] Nikolay Borisenko: absolutelly, introducing new TFM should make sense when we use new API
+    [2025-12-18 19:46:13] Michael Render: Even for the same API with a new overload
+    [2025-12-18 19:46:33] Michael Render: Here is a .NET 10 project referencing Appium that transitively references the .NET Standard 2.0 version of Selenium [file: file]
+    [2025-12-18 19:47:24] Nikolay Borisenko: and which selenium dll is copied to user's output?
+    [2025-12-18 19:53:21] titusfortner: @Corey Goldberg (does anyone use Ruby?)
+    [2025-12-18 19:53:22] titusfortner: j/k
+    [2025-12-18 19:54:42] titusfortner: JRuby & Truffleruby both report RUBY_VERSION equivalent to the MRI, but maybe we should use RUBY_ENGINE_VERSION to distinguish them. Also, I probably want to adjust RUBY_VERSION so it only shows Major/Minor, just realized it's going to give patch versions as well
+    [2025-12-18 19:55:44] Corey Goldberg: Python also has some alternate interpreters like the new free-threaded versions and pypy. I think lumping them together is fine for now, but someday we might be interested in more than Major.Minor version.
+    [2025-12-18 20:00:35] titusfortner: Yeah, there's not much value for Ruby beyond Major.Minor and it is much preferred to have only a few options to compare against
+    [2025-12-18 20:03:41] titusfortner: @Corey Goldberg what are the alternate python interpreters?
+    [2025-12-18 20:07:43] titusfortner: Ok, maybe we should have another parameter for lang_variant and store:
+      | java.vendor / .NET TFM / RUBY_ENGINE / platform.python_implementation()
+    [2025-12-18 20:13:48] Corey Goldberg: For Python interpreters.. there's PyPy, which is Python written in Python. It's not very popular, but some people do use it. And more recently there is Free-Threaded Python, which is a versoin of the regular CPython interpreter, but removes the Global Interpreter Lock to get real parallel threading. Those are the only big ones.. there's a few others, but they are either outdated or nobody really uses them.
+    [2025-12-18 20:14:06] Corey Goldberg: Right now we are publishing a universal package that works (supposedly) across all interpreters... but you can also tag packages with specific interpreters, so people know if there is anything incompatible with a certain interpreter. I don't think we need to do that, but I'd be interested in possibly adding the Free-Threaded version to our CI matrix to know if any of the thread stuff we do with WebSockets in BiDi breaks on it.
+[2025-12-18 20:47:35] Nikolay Borisenko: I should mention it here, BiDi events dispatching topic and how to self-block. Please pay attention across bindings: https://github.com/SeleniumHQ/selenium/issues/16750
+[2025-12-18 22:48:46] titusfortner: Ok, so before we dive into the implementation details, I've written this for us to get aligned on the goals and principles for Selenium 5: https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2556/changes
+  | That PR is the place for any feedback and discussion, so we can ramp up and get a release out in the near future
+  + :+1: Augustin Gottlieb Pequeno, Andrei Solntsev, Aleksandr Popov, Corey Goldberg
+  + :+1::skin-tone-2: Pallavi

@@ -1,0 +1,292 @@
+[2017-12-22 00:06:33] dylanlive: ah
+  | 
+  | https://github.com/SeleniumHQ/selenium/blob/af370f5e53b5866fc5f2ba3cb6dd9a27e73a4105/java/server/src/org/openqa/grid/internal/TestSession.java#L218
+  | 
+  | https://github.com/SeleniumHQ/selenium/blob/af370f5e53b5866fc5f2ba3cb6dd9a27e73a4105/java/client/src/org/openqa/selenium/remote/internal/HttpClientFactory.java#L116
+  | 
+  | 100ms? Looks like this isn’t configurable. Would love to up it to see if my forwarding to node failures cease SeleniumHQ/selenium
+[2017-12-22 00:06:34] selbot2: `jleyba` about 18 hours ago - *[js] Expand on ActionSequence documentation and make it easier to define and* | https://github.com/SeleniumHQ/selenium/commit/af370f5
+[2017-12-22 00:06:35] selbot2: `jleyba` about 18 hours ago - *[js] Expand on ActionSequence documentation and make it easier to define and* | https://github.com/SeleniumHQ/selenium/commit/af370f5
+[2017-12-22 00:10:31] dylanlive: meh, ok I’m taking a break from digging, maybe the value is still indeed browserTimeout, as that’s being passed to RequestConfig (from the param connectionTimeout)
+[2017-12-22 01:10:53] kool79: @dylanlive: Maybe my digging and conclusions are wrong but here they are: 
+  | When you use grid, there are 3 "hops" for request: 1: client to hub; 2: hub to node; 3: node to driver;
+  |   browserTimeout defines timeout  for response on hops 2 and for timeout for request+response on hop-3. 
+  | Value for hop-2 is defined in TestSession#getClient() and equal to:
+  | `2*(1.1* browserTimeout + 1)`  [sec]
+  | 
+  | Value for hop-3 depends on parameter enablePassThrough which is `true` by default. This parameter defines which servlet will be used to proxy calls from node to driver (class SeleniumServer).
+  | When `enablePassThrough = true` then WebDriverServlet is used and  timeout hardcoded to 10minutes ( ?? bug ??). See WebDriverServlet.handle(...): `execution.get(10, MINUTES);`
+  | Otherwise DriverServlet is used and timeout equals to min(timeout, browserTimeout). See DriverServlet.handleRequest(...): ` future.get(getIndividualCommandTimeoutMs(), MILLISECONDS);`
+[2017-12-22 01:13:30] dylanlive: this looks very helpful, thank you. I’ll take another look.
+[2017-12-22 01:20:36] dylanlive: considering I was passing 120000 to browserTimeout, which apparently is seconds now (oops), i’m still amazed forwarding_to_node occurred with that timeout value. Maybe there’s a max somewhere. The debug log indicated it was less than a second from connection lease to timeout (all with the same node ip)
+  | 
+  | ```
+  | 20:53:27.449 DEBUG - Connection leased: [id: 32264][route: {}-><ip-removed-by-dylan>][total kept alive: 1; route allocated: 1 of 2000; total allocated: 5 of 2000]
+  | 20:53:34.461 DEBUG - http-outgoing-32264: Shutdown connection
+  | 20:53:34.461 DEBUG - Connection released: [id: 32264][route: {}-><ip-removed-by-dylan>][total kept alive: 2; route allocated: 0 of 2000; total allocated: 4 of 2000]
+  | 20:53:34.463 INFO - Error forwarding the new session Error forwarding the request Connect to <ip-removed-by-dylan> failed: Connection timed out (Connection timed out)
+  | ```
+[2017-12-22 01:20:51] dylanlive: this isn’t a fun bug to trace :slightly_smiling_face: lol
+[2017-12-22 01:22:27] dylanlive: `20:53:34.461 DEBUG - http-outgoing-32264: Shutdown connection` is interesting - i don’t see that anywhere else in my debug log, so that must correlate to only when the timeout occurs
+[2017-12-22 01:30:45] dylanlive: 7 second timeout though from those timestamps
+[2017-12-22 01:31:01] dylanlive: increasing the timeout probably wouldn’t help - that’s already an eternity
+[2017-12-22 01:43:35] kool79: What values do you have for timeout and browserTimeout on hub and node? Because node read those params from hub if they are > 0 (in v3.8.1  and early there is a bug : node reads them ONLY during node startup. if hub is not started then params  from node are used. when hub is restarted then node continue to use old values) This bug already fixed in master branch few day ago.
+[2017-12-22 01:50:47] dylanlive: the only timeout I have in my nodeConfig.json is `nodeStatusCheckTimeout`, so I’d assume it’s grabbing it from the hub
+[2017-12-22 01:51:05] kool79: Also please check that both hub and client use selenium v3.x (I'm aware about different time units)
+[2017-12-22 01:51:06] dylanlive: and based in the configuration of that node (as read from Console), it’s 120000 for browserTimeout
+[2017-12-22 01:51:32] dylanlive: oops, I was looking at my 2.53 nodes. I’m in the process of moving these
+[2017-12-22 01:51:47] dylanlive: hub is running 3.7.1, so it’s a race to get those nodes onto 3.x lol
+[2017-12-22 01:54:13] dylanlive: Yep, my 3.8.1 has 120000 for browserTimeout, 150000 for timeout. Taken from the hub
+[2017-12-22 02:25:53] dylanlive: going to try some network configuration changes to see if I can get these forwarding_to_node_failure’s to mellow out. Anyway, thanks for the convo. Timeouts are such a fun topic :slightly_smiling_face:
+[2017-12-22 02:26:22] dylanlive: Do you work on server in the codebase? I just started looking at it last night to understand more about the internals :slightly_smiling_face:
+[2017-12-22 02:53:21] tvsutton: smccarthy: it’s out! We just released it a few hrs ago
+[2017-12-22 02:53:59] smccarthy: tvsutton: that is awesome!!! I'm logged into my work VPN, so I'll try updating and running !
+[2017-12-22 02:54:22] tvsutton: Would have been earlier this week but we have been doing some internal network maintenance, which has been delaying things
+[2017-12-22 02:56:41] smccarthy: oh cool. I'm glad its out! :)
+[2017-12-22 03:00:48] smccarthy: tvsutton: YES!!! Upload file works ;)
+[2017-12-22 03:02:17] smccarthy: and sweet, I guess no version defaults to latest for Edge.
+[2017-12-22 03:02:38] tvsutton: Oh, was file uploading a known issue with Edge? (30 seconds of Googling suggests yes?)
+[2017-12-22 03:03:02] smccarthy: yea... that is the one issue I was hoping that was fixed with 16
+[2017-12-22 03:03:24] smccarthy: I saw a post that said it was fixed in june of this year I think, so glad it made it to SauceLabs now
+[2017-12-22 03:07:09] tvsutton: Awesome
+[2017-12-22 04:55:21] Avinash: HI
+[2017-12-22 04:55:36] Avinash: Need help
+[2017-12-22 05:04:36] Avinash: hi
+[2017-12-22 05:17:11] smccarthy: :ask
+[2017-12-22 05:17:11] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2017-12-22 05:18:37] Avinash: i am trying to automate a website ,In that xpath are changing frequently
+[2017-12-22 05:20:20] Avinash: how to find elements in div tag ?
+[2017-12-22 05:23:34] smccarthy: Avinash, you can find elements starting at the root of the DOM, or from starting at a specific WebElement, like a div tag
+[2017-12-22 05:28:02] Avinash: xpath are changing frequently
+[2017-12-22 05:31:19] dylanlive: Are you able to use html class names instead of xpath?
+[2017-12-22 05:57:36] dedondesta: anyone here?
+[2017-12-22 05:58:00] dedondesta: i start my chromedriver like this: xvfb-run java -Dwebdriver.chrome.driver=/usr/local/bin/chromedriver -jar /usr/local/bin/selenium-server-standalone.jar
+[2017-12-22 05:58:12] dedondesta: where can i pass whitelisted-ips param?
+[2017-12-22 06:47:00] kunalashar.25: Avinash you can also try to use xpath indexing concept
+[2017-12-22 06:48:06] kunalashar.25: https://myautomationlab.wordpress.com/2017/12/18/xpath-writing/ xPath Writing & Techniques
+[2017-12-22 07:06:12] Selenium-Github: [`selenium`] `barancev` pushed *2* new commits to `master`: `https://git.io/vb9cD`
+[2017-12-22 07:06:12] Selenium-Github: `selenium`/`master` `773e4ae` `Diego Molina`: Allowing to customise how the proxy is rendered by using the existing getHtmlRender()...
+[2017-12-22 07:06:12] Selenium-Github: `selenium`/`master` `f2eec92` `Alexei Barantsev`: 1) Fixing platform verification logic to match platform family only...
+[2017-12-22 07:06:43] Selenium-Github: [`selenium`] `barancev` closed pull request #5198: Allowing to customise how the proxy is rendered (`master`...`customise-proxy-render`) `https://git.io/vbRD1`
+[2017-12-22 07:08:57] Selenium-Github: [`selenium`] `barancev` closed pull request #5076: Support injection of custom renderer from proxies (`master`...`krmahadevan-support-renderer`) `https://git.io/vFHu3`
+[2017-12-22 08:23:11] travis-ci: *SeleniumHQ/selenium#3169 (master - 773e4ae : Diego Molina): The build failed.*
+[2017-12-22 08:23:12] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/af370f5e53b5...773e4ae3001d*
+[2017-12-22 08:23:12] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/320090597*
+[2017-12-22 09:23:12] luke: @dylanlive Again late to the party - I've been involved with upping our grid infrastructure a bit (Well not the nitty gritty, but when / what to change). And first piece of advice I'd give is have identical (to the patch), versions of grid and hub.
+  | 
+  | We've had a lot of funky behaviour when they aren't in perfect sync.
+[2017-12-22 09:24:46] luke: Also with regards to timeouts (just as extra background), the bindings can set the timeout from driver to remote node (i.e. how long it'll re-poll a request before it gives up), usually we set this to 120s for our main suite and 30s for our backoffice suite. 
+  | 
+  | Once you hit that value and exceed it, you throw a relevant timeout exception - in ruby this is `Net::ReadTimeout`
+[2017-12-22 09:31:47] sahil: hi anyone online
+[2017-12-22 09:32:19] sahil: ?
+[2017-12-22 09:32:25] hazmeister: :ask
+[2017-12-22 09:32:30] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2017-12-22 09:33:03] sahil: cool thanks a million for the quick reply
+[2017-12-22 09:34:13] sahil: I have a decent knowledge in selenium, wanna start mobile automation, which should I start learning first
+[2017-12-22 09:34:19] sahil: appium or robotium
+[2017-12-22 09:34:41] sahil: or any other tech like Katalon Studio
+[2017-12-22 09:35:13] sahil: they all serve the purpose but don't know which is in more demand
+[2017-12-22 09:37:26] luke: In a non-antagonistic way, it's kinda subjective. You seem like you already know 3 techs.
+  | 
+  | In my eyes you need to ask about 4 questions.
+[2017-12-22 09:37:38] luke: Ease - How easy are each of these for you to learn. Try build a "Hello World" App
+[2017-12-22 09:37:51] luke: Accessibility - In terms of downloading / running / infrastructure / cost
+[2017-12-22 09:38:16] luke: Knowledge - How tricky are these to learn, kinda linked to #1 - Also what languages are they written in / maintainable in (Some techs aren't available to some bindings)
+[2017-12-22 09:38:16] selbot2: `krosenvold` closed *Please accept this documentation update* - https://github.com/SeleniumHQ/selenium/pull/1 []
+[2017-12-22 09:38:38] luke: Time - How long do you have, is one going to take twice as long as the other to implement, how many people on your team (If you have a team?), have knowledge of any of these techs.
+[2017-12-22 09:39:08] luke: If you can ask yourself (And spend some time, say 1-2 days), answering those four questions honestly. And can then give a more informed opinion of where you're at, then you'll be ok.
+[2017-12-22 09:40:01] luke: My company had restarted automation for the 2nd/3rd/4th time about 3 months before I joined. They decided to go into ruby (as we're a ruby house with 30 ruby devs), which at the time was the wrong decision as no-one on the test team knew it. However in the long-term it's worked out as a few of us know ruby quite well, we integrate our devs into the review process and now we're more knowledgeable.
+[2017-12-22 09:41:54] sahil: thanks @luke, that really helps me to boil down as to what I can move forward with.
+[2017-12-22 09:42:10] sahil: ease, accessibility, time and knowledge hmmmm
+[2017-12-22 09:42:18] luke: Also not really an important question but do you have an "idea" about what binding you're going to use?
+[2017-12-22 09:42:23] luke: if not thats ok.
+[2017-12-22 09:43:28] sahil: so did u use any BDD framework in conjunction with ruby, like cucumber
+[2017-12-22 09:43:29] sahil: ?
+[2017-12-22 09:43:35] luke: Yes our stack is.
+[2017-12-22 09:43:49] luke: Cucumber features, Ruby Bindings, Powered through a Capybara/SitePrism layer.
+[2017-12-22 09:43:59] sahil: awesome
+[2017-12-22 09:44:15] luke: Potentially. I would possibly advise newer people to go down Watir/PageObject gem
+[2017-12-22 09:44:28] luke: as SitePrism isn't as maintained, and watir is kinda self-encompassing. Bit like Rails.
+[2017-12-22 09:44:50] luke: but they both work, and capybara is quite religiously updated.
+[2017-12-22 09:45:21] hazmeister: I use Serenity and am using JBehave behind the scenes
+[2017-12-22 09:45:36] hazmeister: I would probably recommend going the cucumber route if you can
+[2017-12-22 09:46:24] luke: Even if you don't intend on presenting to business / getting business acceptance, teaching a novice how to use cucumber is (not being rude), about as easy as Abc
+[2017-12-22 09:46:48] hazmeister: certainly not - it took me over a year before I really got it
+[2017-12-22 09:46:58] luke: Writing Gherkin is just human language though
+[2017-12-22 09:47:05] luke: I'm not on about how it works internally :stuck_out_tongue:
+[2017-12-22 09:47:42] sahil: i am using cucumber in case of my Java suite and SpecFlow incase of C#, but I was a but confused in terms of what to start with when it comes to mobile automation
+[2017-12-22 09:48:05] luke: Do you want to go full mobile automation, it's possible in selenium to use mobile automation flags - I know that's not as good.
+[2017-12-22 09:48:19] luke: The tradeoff is it'll be faster (In most instances), chrome emulator on a pc machine will speed through
+[2017-12-22 09:48:56] hazmeister: mobile automation is tricky - chrome is easier to work with than safari
+[2017-12-22 09:49:23] hazmeister: as luke says, mobile emulation on desktop chrome is a good place to start
+[2017-12-22 09:49:52] sahil: i'll give a try and see if I can do a POC on it
+[2017-12-22 09:50:08] luke: Also 70% infact maybe closer to 80-90% is regular coding. And the other stuff still exists.
+  | 
+  | So clicking, getting text e.t.c. is the same.
+[2017-12-22 09:50:20] luke: The only new stuff is like gestures e.t.c. Which you probably won't have "much" of.
+[2017-12-22 09:51:00] sahil: I guess gestures is only in case of mobile automation ... never heard of in web
+[2017-12-22 09:51:33] sahil: i guess it sounds similar to the Actions class
+[2017-12-22 09:52:15] luke: Gestures is a new "phrase" sorta like "selfie"
+  | 
+  | So swipe left / swipe right (Tinder), Expand (pinch / throw)
+[2017-12-22 09:52:30] luke: Need a hand to explain them, you probably do them every day without realising.
+[2017-12-22 09:53:21] luke: There's probably more, I'm not that knowledgable on mobile stuff (I think the Expand one is also native to mac, so you can do it there.
+[2017-12-22 09:54:26] sahil: Thanks everyone :)
+[2017-12-22 10:15:59] dylanlive: @luke Thanks for the advice. Definitely aiming to be on the same version, just going to take awhile to get my fleet updated.
+  | 
+  | I think I’d prefer to do rolling upgrades, instead of taking the hub and all nodes down for maintenance at the same time. It’s quite disruptive to do that. That definitely poses a challenge though, as the hub and node would be out of sync on version. Will think of a way around this, definitely don’t want to be more than 1 minor version off.
+  | 
+  | However I also recognize it’s probably a challenge to account for out of sync hub and nodes in the updates, so it’ll be a race to get my fleet updated :stuck_out_tongue:
+[2017-12-22 10:16:30] luke: What we do for an upgrade (We have 1 Hub and 6 Nodes) is the following
+[2017-12-22 10:16:47] luke: Schedule a HUB Upgrade, which is controlled through puppet so sysadmins need to do that. As that's the one we need to wait for.
+[2017-12-22 10:16:54] dylanlive: Also yeah, I’ve definitely seen the Net::ReadTimeout in the Ruby bindings. This is a timeout though when hub forwards the request to the node, and I’m not sure how to change that timeout value
+[2017-12-22 10:17:00] luke: Once thats updated. We then take the nodes offline for 2-3 hours.
+[2017-12-22 10:17:19] luke: And we systematically update 1 node at a time, and then because we use SGE that pushes the updates up to the Hub again, and bobs your uncle.
+[2017-12-22 10:17:27] dylanlive: I think I gave up on changing that timeout though, I traced it to be 7 seconds which is already far too long. I have some network ideas I’ll try over the next week or two to try and clear those up
+[2017-12-22 10:17:31] luke: The NetReadTimeout value is modified in the bindings.
+[2017-12-22 10:17:46] luke: for Se2 there was 1 param, now there's 2.
+[2017-12-22 10:17:51] luke: But you should keep them in sync.
+[2017-12-22 10:17:57] luke: ```
+  | def remote_driver_browser_timeout
+  |   Selenium::WebDriver::Remote::Http::Default.new(
+  |     open_timeout: 120,
+  |     read_timeout: 120,
+  |   )
+  | end
+  | ```
+[2017-12-22 10:18:26] luke: this was changed because a change to Ruby 2.3 screwed up debuggers like rubymine (Believe it landed in 3.0.7)
+[2017-12-22 10:18:34] dylanlive: heh I saw that ticket
+[2017-12-22 10:18:44] luke: And then you want to land this remote timeout like so
+  | 
+  | ```
+  | def register_remote_driver(capabilities)
+  |   Capybara.register_driver :selenium do |app|
+  |     Capybara::Selenium::Driver.new(
+  |       app,
+  |       browser: :remote,
+  |       url: ENV['hub_url'],
+  |       desired_capabilities: capabilities,
+  |       http_client: remote_driver_browser_timeout,
+  |     )
+  |   end
+  | end
+  | ```
+[2017-12-22 10:19:39] dylanlive: Ok maybe you’re right that it’s being defined by the client. I forget that I’m working with a different team’s test suite written in webdriverio, and I don’t know their timeouts off hand.
+  | 
+  | I miss my ruby test suite :sob:
+[2017-12-22 10:19:56] dylanlive: I’ll take a look tomorrow :slightly_smiling_face:
+[2017-12-22 10:19:58] luke: and you can modify the local browsers timeout as well if required (But usually shouldn't need to). However we needed to monkeypatch this in 2.53 when we were using Ruby 2.3
+[2017-12-22 10:20:02] dylanlive: err, today. Yikes its late
+[2017-12-22 10:20:58] dylanlive: Thanks much. Also nice to hear you’re starting with hub when upgrading. That’s what I did :slightly_smiling_face:
+[2017-12-22 10:21:04] Selenium-Github: [`selenium`] `barancev` pushed *1* new commit to `master`: `https://git.io/vb9g4`
+[2017-12-22 10:21:04] Selenium-Github: `selenium`/`master` `02d2c4a` `Alexei Barantsev`: Fixing a node config serialization test broken after adding new option 'enablePlatformVerification'
+[2017-12-22 10:21:37] luke: well I think we did it that way because we can't physically do our hub. So once the hub was done, it took us 2-3 hours to do the nodes.
+[2017-12-22 10:21:47] luke: Also when you have done say the hub and 2 nodes, those 2 should work fine.
+[2017-12-22 10:21:52] luke: So we could incrementally start automating again.
+[2017-12-22 10:21:58] dylanlive: I see
+[2017-12-22 10:22:16] luke: i.e. 1pm - no testing do-able.
+  | 2pm - some testing
+  | 3pm - most testing
+  | 4pm - all nodes back
+  | 
+  | (We only have 6 though), not sure how much you guys have, probably in the dozens?
+[2017-12-22 10:22:16] dylanlive: You don’t want to know what state I’m in right now lol… Hub 3.7.1, nodes 2.53 :S
+[2017-12-22 10:22:23] luke: wowzers.
+[2017-12-22 10:22:29] luke: not sure how thats working lol.
+[2017-12-22 10:22:35] dylanlive: lol yeah
+[2017-12-22 10:22:45] dylanlive: The only reason Hub isn’t 3.8.1 because that actually did break a lot
+[2017-12-22 10:22:46] luke: I actually think you'll break it btw when you go to like 3.2+
+[2017-12-22 10:22:57] dylanlive: Surprisingly it’s working fine :S
+[2017-12-22 10:22:58] luke: Yeh Hub 3.8.1 is a breaking change for SGE, which is what we use.
+[2017-12-22 10:23:13] luke: For Ruby 3.4 - Hit 3.4.0 exactly and use 3.4.0 bindings.
+[2017-12-22 10:23:33] luke: because 3.4.1 changed a whole heap, and is almost a breaking change. But because of the way the versioning works on selenium it had to land as a minor.
+[2017-12-22 10:23:36] dylanlive: but yeah, just finished my Windows 10 batch tonight, doing Windows 8 tomorrow and Linux soon. So yay, finally leaping to 3.x
+[2017-12-22 10:23:57] luke: We went 3.0 - 3.2.2 - 3.4.0 - (next is 3.5.0)
+[2017-12-22 10:24:25] barancev: @luke: what is SGE?
+[2017-12-22 10:24:26] dylanlive: heh good luck. I’m happy my Windows 10 instances are set up with powershell now
+[2017-12-22 10:24:30] luke: Selenium Grid Extras
+[2017-12-22 10:24:36] luke: it sorta does all the setup for you
+[2017-12-22 10:24:40] dylanlive: I’ve been meaning to check out Selenium Grid Extras
+[2017-12-22 10:24:58] luke: it just gives you a nice like 25-30step single question answer frame.
+[2017-12-22 10:25:06] luke: Do you want x. Yes or no. What version of Y, type it in.
+[2017-12-22 10:25:07] barancev: ah, yes. they are slightly out of date :)
+[2017-12-22 10:25:21] barancev: try selenoid or zalenium
+[2017-12-22 10:25:42] dylanlive: Any third party servlets that give a rest api? I’m pretty sad this died https://github.com/SeleniumHQ/selenium/pull/3460 REST api on Selenium Hub by krmahadevan · Pull Request #3460 · SeleniumHQ/selenium
+[2017-12-22 10:26:34] barancev: @dylanlive: what data do you want to get with this API?
+[2017-12-22 10:26:44] dylanlive: Active sessions
+[2017-12-22 10:26:51] luke: doesn't the regular console give you that?
+[2017-12-22 10:27:12] barancev: yes, why can't you use web console?
+[2017-12-22 10:27:13] dylanlive: It’s not fun for programmatically though
+[2017-12-22 10:27:13] simonstewart: There's the JMX API in the recent release that you can use
+[2017-12-22 10:27:25] barancev: then, JMX is coming
+[2017-12-22 10:27:26] luke: ah ok fair does.
+[2017-12-22 10:27:29] barancev: ave, simonstewart!
+[2017-12-22 10:27:35] simonstewart: Ave!
+[2017-12-22 10:27:49] luke: So will there be some groovy endpoints we can hit then. So we know what nodes are doing what?
+[2017-12-22 10:28:00] simonstewart: Node and Hub
+[2017-12-22 10:28:01] simonstewart: I think
+[2017-12-22 10:28:15] luke: impressive. I'm guessing we'd need to use something like Postman then to check them?
+[2017-12-22 10:28:55] simonstewart: All Java versions ship with a simple UI for viewing JMX data
+[2017-12-22 10:29:21] simonstewart: jconsole
+[2017-12-22 10:29:45] dylanlive: Cool, I’ll keep my eye for that.
+  | 
+  | Main reason for programmatically wanting active sessions is when I need to shut down instances for maintenance and want to slowly bring them down while keeping active ones online (until they are no longer active)
+[2017-12-22 10:30:13] dylanlive: right now it’s all manually done by me refreshing the console haha
+[2017-12-22 10:31:06] luke: yeh when we want to bring stuff down we just log on and kill the bat file but it's a bit frustrating.
+[2017-12-22 10:31:33] barancev: there is a plan to implement a JMX operation that does "graceful restart" or "graeful shutdown" of a node
+[2017-12-22 10:32:01] dylanlive: ^ *fingers crossed*
+[2017-12-22 10:32:14] luke: that would be soo sweet. And again available programatically right?
+[2017-12-22 10:32:18] dylanlive: I started looking at that a bit in the codebase today for curiosity
+[2017-12-22 10:36:21] barancev: yes, JMX allows remote access
+[2017-12-22 10:36:42] dylanlive: I’m out -- 2:36am. Thanks all, cheers
+[2017-12-22 10:36:46] barancev: tbh, I'm going to disable JMX by default, for security reasons
+[2017-12-22 10:37:04] simonstewart: SGTM
+[2017-12-22 11:37:52] travis-ci: *SeleniumHQ/selenium#3170 (master - 02d2c4a : Alexei Barantsev): The build is still failing.*
+[2017-12-22 11:37:53] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/773e4ae3001d...02d2c4a6f877*
+[2017-12-22 11:37:53] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/320147843*
+[2017-12-22 11:46:54] smccarthy: Thats awesome about JMX !
+[2017-12-22 13:41:07] selenium_test: hi everyone!
+[2017-12-22 13:43:00] selenium_test: does anyone know why setting set_window_size to too high number before taking a screenshot crashes both chrome and firefox?
+[2017-12-22 13:43:22] selenium_test: selenium.common.exceptions.WebDriverException: Message: chrome not reachable
+[2017-12-22 15:51:26] errant_rider: happy Xmas to all celebrating
+[2017-12-22 16:22:33] smccarthy: u too !
+[2017-12-22 20:11:31] c1: Hi
+[2017-12-22 20:11:48] c1: Can anyone tell me what versions of Firefox (on Linux) Selenium 2.53.1 support?
+[2017-12-22 20:14:26] dylanlive: c1: I believe Firefox versions 47.0.1 and below
+[2017-12-22 20:15:37] c1: ok thanks.  Any documentation on that support level?
+[2017-12-22 20:16:16] dylanlive: You could use Firefox 45.0 ESR, which includes security updates
+  | https://ftp.mozilla.org/pub/firefox/releases/45.0esr/
+  | https://www.mozilla.org/en-US/firefox/organizations/ Firefox Extended Support Release for Your Organization, Business, Enterprise
+[2017-12-22 20:17:15] c1: Well, I am being asked to use 2.53 with FF 52 and it is not working.  I'd like to point to documentation that says its not supposed to work with FF52.
+[2017-12-22 20:18:05] dylanlive: https://github.com/SeleniumHQ/selenium/releases/tag/selenium-3.0.0 SeleniumHQ/selenium
+[2017-12-22 20:18:38] dylanlive: Firefox 52 would need Selenium 3.x and GeckoDriver
+  | https://github.com/mozilla/geckodriver/
+[2017-12-22 20:24:37] c1: ok.  Thank you for your answers.  That is about what I summed up, but wanted to make sure.  Would be nice if there was a matrix of supported platforms around for Selenium.
+[2017-12-22 21:02:59] dylanlive: No problem, when you get a chance to upgrade to Geckodriver, the firefox version support can be found on https://github.com/mozilla/geckodriver/releases (for example, v0.19.0 supports Firefox 55.0 and greater mozilla/geckodriver
+[2017-12-22 21:07:45] Selenium-Github: [`selenium`] `barancev` pushed *1* new commit to `master`: `https://git.io/vbH4c`
+[2017-12-22 21:07:45] Selenium-Github: `selenium`/`master` `e43aa56` `Alexei Barantsev`: Immediately shutdown standalone/hub/node if the port is busy with a human readable message
+[2017-12-22 21:27:48] dylanlive: Taking a look at the docker nodefirefox container, looks like I won’t be able to set Marionette to false, as the FF version is bumped.
+  | https://github.com/SeleniumHQ/docker-selenium/blob/master/NodeFirefox/Dockerfile
+  | 
+  | Guessing I’d have to build my own with a lower FF version and specify marionette to be false? Unless anyone else has gone down this route? Unfortunately I can’t move to Geckodriver yet due to things like execute_script and cookie setting incomplete SeleniumHQ/docker-selenium
+[2017-12-22 21:33:40] dylanlive: just came across https://github.com/SeleniumHQ/docker-selenium/wiki/Building-your-own-images#specify-firefox-version
+  | 
+  | Perhaps then I could pass `-e SE_OPTS="-marionette false"` SeleniumHQ/docker-selenium
+[2017-12-22 21:45:40] smccarthy: yup
+[2017-12-22 21:47:24] dylanlive: hmm
+  | ```
+  | docker-selenium (master) $ BUILD_ARGS="--build-arg FIREFOX_VERSION=47.0.1" make firefox firefox_debug
+  | ...
+  | ... (ommitted)
+  | [Warning] One or more build-args [FIREFOX_VERSION] were not consumed
+  | ```
+  | 
+  | Scanning through the code now to see if the variable changed or something
+[2017-12-22 21:48:25] diemol: that's normal, the argument will get consumed only in the dockerfiles where it is declared
+[2017-12-22 21:48:55] dylanlive: ah I see
+[2017-12-22 21:49:15] dylanlive: quite an unfriendly error lol
+[2017-12-22 21:49:36] dylanlive: thanks!
+[2017-12-22 22:24:45] travis-ci: *SeleniumHQ/selenium#3171 (master - e43aa56 : Alexei Barantsev): The build is still failing.*
+[2017-12-22 22:24:46] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/02d2c4a6f877...e43aa56eebbc*
+[2017-12-22 22:24:46] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/320395593*

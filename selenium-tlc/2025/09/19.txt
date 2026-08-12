@@ -1,0 +1,73 @@
+[2025-09-19 07:22:41] -> diemol replied in thread started 2025-09-16 14:25:54 (see 2025/09/16.txt)
+[2025-09-19 07:47:48] diemol: Hey everyone, here is the meeting log for yesterday’s TLC weekly.
+  | https://docs.google.com/document/d/18InWY44S0C_ECkRkRo8GKictu8BEtsahRsFh17tmUR0/edit?usp=sharing
+    [2025-09-19 09:03:06] Pallavi: i only attended the one on 28th aug, after that i didn't attend any. so corrected the attendee info. thanks for sharing the document.
+      + :thankyou: diemol
+[2025-09-19 09:45:29] -> bonigarcia replied in thread started 2025-09-16 14:25:54 (see 2025/09/16.txt)
+[2025-09-19 09:45:37] -> bonigarcia replied in thread started 2025-09-16 14:25:54 (see 2025/09/16.txt)
+[2025-09-19 09:45:42] -> bonigarcia replied in thread started 2025-09-16 14:25:54 (see 2025/09/16.txt)
+[2025-09-19 09:53:08] -> diemol replied in thread started 2025-09-16 14:25:54 (see 2025/09/16.txt)
+[2025-09-19 09:53:20] -> bonigarcia replied in thread started 2025-09-16 14:25:54 (see 2025/09/16.txt)
+[2025-09-19 10:11:00] -> Andrei Solntsev replied in thread started 2025-09-18 13:26:20 (see 2025/09/18.txt)
+[2025-09-19 10:11:40] -> diemol replied in thread started 2025-09-18 13:26:20 (see 2025/09/18.txt)
+[2025-09-19 13:29:20] -> MichaelMintz replied in thread started 2025-09-18 13:26:20 (see 2025/09/18.txt)
+[2025-09-19 19:34:17] Navin Chandra: I want to add these new network commands for python too (Java PR - https://github.com/SeleniumHQ/selenium/pull/16336) , they are quite useful but the current `network.py` file doesn't contains any network commands, only high level network events.
+  | Where should we add these? Wdyt @shbenzer @Corey Goldberg?
+    [2025-09-19 19:47:03] Navin Chandra: I think we can add it to the bidi `Network` class only, but let me know what do you think?
+    [2025-09-19 19:51:55] shbenzer: This is very useful - definitely should add
+    [2025-09-19 19:52:24] shbenzer: Should only need to add to the network class, but if you have trouble ping me and I’ll take a look sometime soon
+      + :+1: Navin Chandra
+    [2025-09-20 00:50:20] Corey Goldberg: Yea, I think Network class is good
+      + :+1: Navin Chandra
+[2025-09-19 21:03:52] Nikolay Borisenko: When we design high-level Selenium Network API, please consider that user should always *explicitly* specify what he needs. If he is only interesting on requests, then don't enable underlying network interception.
+  | 
+  | Why? Let's compare.
+  | 
+  | Old style (CDP):
+  | ```using var driver = new ChromeDriver(new ChromeOptions { UseWebSocketUrl = true });
+  | 
+  | var network = driver.Manage().Network;
+  | 
+  | network.NetworkRequestSent += (sender, e) =>
+  | {
+  |     Console.WriteLine($"Request: {e.RequestMethod} {e.RequestUrl}");
+  | };
+  | 
+  | await network.StartMonitoring();
+  | 
+  | driver.Navigate().GoToUrl("https://selenium.dev");
+  | 
+  | await network.StopMonitoring();```
+  | Low-level BiDi style:
+  | ```using var driver = new ChromeDriver(new ChromeOptions { UseWebSocketUrl = true });
+  | 
+  | await using var bidi = await driver.AsBiDiAsync();
+  | 
+  | await bidi.Network.OnBeforeRequestSentAsync(e =>
+  | {
+  |     Console.WriteLine($"Request: {e.Request.Method} {e.Request.Url}");
+  | });
+  | 
+  | var ctx = (await bidi.BrowsingContext.GetTreeAsync())[0].Context;
+  | 
+  | await ctx.NavigateAsync("https://selenium.dev", new() { Wait = OpenQA.Selenium.BiDi.BrowsingContext.ReadinessState.Complete });```
+  | Looks similar... but performance is significantly different. See attached screenshots.
+  | 
+  | I want to say: *please don't introduce a magic, think about more convenient API to manage this magic*. [file: file] [file: file]
+[2025-09-19 21:11:31] titusfortner: I agree, we either want a separate addRequestObserver, or we find a way to overload addRequestHandler in a way that doesn't intercept/pause if it doesn't have to
+  + :+1: Nikolay Borisenko
+[2025-09-19 21:12:09] titusfortner: Ideally the second, but I'm not sure how much more complicated that makes the implementation
+[2025-09-19 21:15:00] titusfortner: Like, I think we could just do:
+  | ```public int addRequestHandler(NetworkFilter filter, RequestObserver observer)```
+  | and
+  | ```public int addRequestHandler(NetworkFilter filter, RequestHandler handler)```
+  | Which would allow us to reuse removeRequestHandler(int id) and clearRequestHandlers() without needing to add more methods
+[2025-09-19 21:19:23] Nikolay Borisenko: Honestly?.. I like low-level API, very intuitive and powerful.
+[2025-09-19 21:20:19] titusfortner: I know
+[2025-09-19 21:20:20] titusfortner: we all know
+[2025-09-19 21:20:40] Nikolay Borisenko: BiDi is designed for testing
+[2025-09-19 21:21:16] titusfortner: it's designed for browser debugging
+[2025-09-19 21:21:19] titusfortner: and useful for testing
+[2025-09-19 21:33:08] Nikolay Borisenko: I saw somebody proposed a doc for high-level API, is it a place to discuss?
+    [2025-09-19 21:36:49] Nikolay Borisenko: https://docs.google.com/document/d/1icS4UmN6-x6LMENux7d9MDVpD30OQ9ZcjNIYLL94vFo/edit?tab=t.ipyndy2ahjhn#heading=h.7921demle3ea
+[2025-09-19 21:35:46] titusfortner: Yes, I actually just added a comment to suggest what you did earlier today :slightly_smiling_face:

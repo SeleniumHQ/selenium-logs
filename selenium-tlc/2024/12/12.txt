@@ -1,0 +1,102 @@
+[2024-12-12 02:03:08] -> Scott Babcock replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)
+[2024-12-12 05:52:34] -> Michael Render replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)
+[2024-12-12 09:40:29] -> simonstewart replied in thread started 2024-11-29 22:07:53 (see 2024/11/29.txt)
+[2024-12-12 11:58:53] simonstewart: I note that `bazel test --config=remote //java/test/org/openqa/selenium:ClickTest-firefox-beta` is failing on `trunk`
+    [2024-12-12 12:14:57] simonstewart: Seems like the last bump to the pinned browser versions caused it: `a3af9291578d62ef5034b05a4caba47d7088084c` is the commit I bisected to.
+    [2024-12-12 12:16:45] simonstewart: @whimboo, just a heads up that something isn’t working quite right with the latest Firefox beta
+    [2024-12-12 12:18:17] whimboo: @simonstewart: the one before didn't have issues?
+    [2024-12-12 12:18:33] simonstewart: Yes. The one before worked fine
+    [2024-12-12 12:20:53] whimboo: in which sense does it fail?
+    [2024-12-12 12:21:06] whimboo: do you have a trace log?
+    [2024-12-12 12:21:42] simonstewart: https://gypsum.cluster.engflow.com/invocations/default/1a339a2f-2a4e-4e85-a039-f8ca52ba98c6
+    [2024-12-12 12:21:45] whimboo: we actually only landed a change for BiDi whicih is related to the initiator recently
+    [2024-12-12 12:22:14] simonstewart: What flags do I need to pass to get a trace log?
+    [2024-12-12 12:22:27] simonstewart: I can set something on the `FirefoxOptions` easily enough
+    [2024-12-12 12:23:25] whimboo: for geckodriver at least `-vv` or set the pref `remote.log.level=Trace`
+    [2024-12-12 12:23:49] whimboo: mind sharing a link to the test source as well?
+    [2024-12-12 12:23:54] whimboo: maybe it gives an indication
+    [2024-12-12 12:24:31] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/ClickTest.java#L269-L283
+    [2024-12-12 12:26:54] whimboo: we didn't chagne anything for click. this method is still not using Actions on our side
+    [2024-12-12 12:27:08] whimboo: I'll try to repro locally with the test html
+    [2024-12-12 12:27:12] whimboo: does it fail on all platforms?
+    [2024-12-12 12:27:20] simonstewart: Nope. Just on Linux
+    [2024-12-12 12:27:34] simonstewart: (Though I’ve not tested Windows, since I don’t have a Windows machine anywhere)
+    [2024-12-12 12:52:39] simonstewart: @whimboo https://gypsum.cluster.engflow.com/invocations/default/e2f5e2b4-7967-4fac-91c8-ef9c63eb55a1#console has the log output from the failing test
+    [2024-12-12 15:09:45] whimboo: @simonstewart: see https://gypsum.cluster.engflow.com/invocations/default/e2f5e2b4-7967-4fac-91c8-ef9c63eb55a1#console-561
+    [2024-12-12 15:09:52] whimboo: but not sure why this pops-up now
+    [2024-12-12 15:11:35] whimboo: but that's not the real failure
+    [2024-12-12 15:11:43] whimboo: https://gypsum.cluster.engflow.com/invocations/default/e2f5e2b4-7967-4fac-91c8-ef9c63eb55a1#console-349 is what you are looking for
+    [2024-12-12 15:13:37] whimboo: it looks like the click event was not successful
+    [2024-12-12 15:34:23] whimboo: @simonstewart: do you have a linux system as well and see it locally?
+    [2024-12-12 15:38:28] simonstewart: I’ve just got my MBP
+    [2024-12-12 15:38:59] simonstewart: To run the tests, I just use the “remote” config
+    [2024-12-12 16:05:11] whimboo: i did not try this selenium test but a marionette test and it works for me with this test case and steps
+    [2024-12-12 16:05:17] whimboo: I don't get it to fail
+    [2024-12-12 16:05:24] whimboo: does it fail permanently?
+    [2024-12-12 16:23:58] simonstewart: It fails consistently, as you can see from the EngFlow links.
+    [2024-12-12 16:24:15] simonstewart: Given the name of the test that’s failing, I wonder if it’s a screen size issue?
+    [2024-12-12 19:04:21] whimboo: @simonstewart: but it should scroll to the element given that element click is used.
+    [2024-12-12 19:04:39] whimboo: @simonstewart: also piease use my nick so I see a highlight. otherwise I might miss to reply
+    [2024-12-12 22:30:22] Nikolay Borisenko: there is absolutely identical test in .NET and it passes
+    [2024-12-13 08:08:54] whimboo: the .net runs on Linux?
+    [2024-12-13 08:35:49] Nikolay Borisenko: yes, `"binary":"external/_main~pin_browsers_extension~linux_firefox/firefox/firefox"`
+    [2024-12-13 08:37:25] Nikolay Borisenko: OS Version: Ubuntu 20.04.5 LTS
+    [2024-12-13 08:48:27] Nikolay Borisenko: seems it is only related to FF Beta
+    [2024-12-13 09:42:42] whimboo: so you see it as well now?
+    [2024-12-13 09:46:56] Nikolay Borisenko: cannot reproduce it on Windows locally:
+      | firefox 134.0b9
+      | geckodriver 0.35.0
+    [2024-12-13 10:10:58] whimboo: @Nikolay Borisenko: ^
+    [2024-12-13 10:16:17] Nikolay Borisenko: On windows: `//java/test/org/openqa/selenium:ClickTest-firefox-beta                   PASSED in 15.2s`
+    [2024-12-13 10:26:20] Nikolay Borisenko: OK, I reproduced it only on Linux
+    [2024-12-13 10:26:52] Nikolay Borisenko: Firefox Stable - works good
+      | Firefox *Beta* doesn't doesn't work (only on Linux)
+    [2024-12-13 11:37:17] whimboo: @Nikolay Borisenko: do you have a chance to check the former beta 8 release? Given by @simonstewart it should have worked
+    [2024-12-13 11:37:34] whimboo: you can get it via https://archive.mozilla.org/pub/firefox/releases/134.0b8/
+    [2024-12-13 11:44:34] Nikolay Borisenko: yes, let me find exact version where the issue appeared
+    [2024-12-13 11:46:34] Nikolay Borisenko: done: it started to appear in `134.0b1`
+    [2024-12-13 12:44:21] Nikolay Borisenko: works good on MacOS
+    [2024-12-13 12:45:20] Nikolay Borisenko: @whimboo so, it started to be reproducible from `134.b01` and only on Linux
+    [2024-12-13 12:47:06] whimboo: k, great. so it's not new in the beta9.
+    [2024-12-13 12:47:32] whimboo: @Nikolay Borisenko: could you do us a favor and use mozregression to figure out the exact changeset of Nightly when it started?
+    [2024-12-13 12:47:46] whimboo: https://mozilla.github.io/mozregression/ mozregression
+    [2024-12-13 12:48:56] whimboo: the tool requires a good and bad revision. so you could set 133 as good and 134 as bad. and via `-c` a command can be specified to be called (which is the test) with the iven binary as `{binary}`
+    [2024-12-13 12:59:19] Nikolay Borisenko: [file: file]
+    [2024-12-13 13:01:16] whimboo: @Nikolay Borisenko: i never used the UI. It might not work with the -c argument. also you may have to specify 133.0
+    [2024-12-13 13:01:53] Nikolay Borisenko: the same error
+    [2024-12-13 13:06:02] whimboo: can you try with `--good 133.0b9 --bad 134.0b1`
+    [2024-12-13 13:06:19] whimboo: looks like it's not allowed to mixup release and beta builds
+    [2024-12-13 13:08:08] whimboo: if you don't have a way to pass in the binary to your test you can use the `MOZREGRESSION_BINARY` enviornment variable
+    [2024-12-13 13:29:11] Nikolay Borisenko: so hard to me
+    [2024-12-13 13:41:35] whimboo: would you mind using the command line client?
+    [2024-12-13 13:41:57] whimboo: What's the command line to run the test with a specific version of Firefox?
+    [2024-12-13 13:42:09] whimboo: @Nikolay Borisenko: ^
+    [2024-12-13 13:53:27] simonstewart: @whimboo, just skimming replies as I’m on vacation, but if that question about how to run the test was to me: `bazel test --config=remote //java/test/org/openqa/selenium:ClickTest-firefox-beta`
+    [2024-12-13 13:54:06] simonstewart: If you need access to the EngFlow RBE, then probably best to ping @diemol to get the right permissions set up
+    [2024-12-13 13:54:24] whimboo: it was for @Nikolay Borisenko  given that he is able to reproduce locally
+      + :+1: simonstewart
+    [2024-12-13 13:54:43] * simonstewart goes back to lurking
+    [2024-12-13 13:58:57] Nikolay Borisenko: I got the idea of mozregression, it downloads a range of ff binaries iteratively. OK, it starts FF from binary, how can I get a path of ff binary to put it to my test?
+    [2024-12-13 14:31:58] Nikolay Borisenko: Interesting tool.
+      | 
+      | @whimboo please see
+      | ```2024-12-13T17:29:05.697000: DEBUG : Found commit message:
+      | Bug 1931466: Ensure inline elements in an empty linebox as having zero BSize and no baseline. r=layout-reviewers,dholbert,jfkthame
+      | 
+      | Also add meta viewport tag to the setup of `/FileAPI/url/url-in-tags.window.js`
+      | WPT - This test passes now, but without this change, the test's viewport gets
+      | automatically zoomed out when run on Android; and that zoom factor can lead to
+      | off-by-one test failures from pixel-rounding discrepancies.
+      | 
+      | Differential Revision: https://phabricator.services.mozilla.com/D229191```
+    [2024-12-13 14:37:38] whimboo: @Nikolay Borisenko: this is great but also interesting. Nothing in thsi changeset actually is Linux only so I wonder why it works on Windows and MacOS
+    [2024-12-13 15:07:22] Nikolay Borisenko: but at least interesting mention of Android
+    [2024-12-13 15:08:51] whimboo: @Nikolay Borisenko: yes. maybe the best thing would be to file a bug on Bugzilla so that we may be able to further investigate the problem. Could you or @simonstewart do that?
+    [2024-12-13 15:17:06] Nikolay Borisenko: will do
+    [2024-12-13 15:28:33] Nikolay Borisenko: https://bugzilla.mozilla.org/show_bug.cgi?id=1937115 1937115 - Clicking on element doesn't work if element is in iframe outside of viewport
+    [2024-12-13 15:52:27] whimboo: thanks a lot! lets continue on that bug
+[2024-12-12 12:21:40] -> jimevans replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)
+[2024-12-12 12:48:05] -> diemol replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)
+[2024-12-12 18:36:15] -> Michael Render replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)
+[2024-12-12 20:40:28] -> jimevans replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)
+[2024-12-12 20:44:54] -> Nikolay Borisenko replied in thread started 2024-12-08 18:04:26 (see 2024/12/08.txt)

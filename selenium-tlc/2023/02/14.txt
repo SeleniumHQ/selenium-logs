@@ -1,0 +1,88 @@
+[2023-02-14 03:52:53] Krishnan: @titusfortner just curious.. I see your ID in the logs of this defect https://github.com/SeleniumHQ/selenium/issues/11653
+  | Is it because the IEDriverServer was built by you locally and then published ?
+  | 
+  | ```I 2023-02-14 11:07:55:564 C:\Users\titusfortner\git\selenium\cpp\webdriver-server\server.cc (http://server.cc)(88) Starting WebDriver server on port: '2304' on host: ''
+  | I 2023-02-14 11:07:55:564 C:\Users\titusfortner\git\selenium\cpp\iedriver\IEServer.cpp(33) Driver version: 4.3.0.0 (32-bit)
+  | D 2023-02-14 11:07:55:955 C:\Users\titusfortner\git\selenium\cpp\webdriver-server\server.cc (http://server.cc)(343) Command: POST /session {"capabilities": {"firstMatch": [{}], "alwaysMatch": {"browserName": "internet explorer", "platformName": "windows", "pageLoadStrategy": "eager", "se:ieOptions": {"ignoreProtectedModeSettings": true, "ignoreZoomSetting": true, "requireWindowFocus": false, "ie.ensureCleanSession": false, "initialBrowserUrl": "http://xxxx/xxx/index.action", "nativeEvents": true, "enablePersistentHover": true, "ie.edgechromium": true, "browserAttachTimeout": 120000, "ie.edgepath": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "ie.browserCommandLineSwitches": "user-agent=Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; Touch; rv:11.0) like Gecko"}}}}
+  | D 2023-02-14 11:07:55:968 C:\Users\titusfortner\git\selenium\cpp\iedriver\IESession.cpp(60) Mutex acquired for session initalization
+  | D 2023-02-14 11:07:55:992 C:\Users\titusfortner\git\selenium\cpp\iedriver\IESession.cpp(116) Releasing session initialization mutex``` #11653 [:bug: Bug]: Edge in IE mode - When the screen of my computer is locked, after webdriver.Ie is invoked, the edge browser only stays at the request URL and does not respond.
+[2023-02-14 03:57:36] titusfortner: Yeah, it's always built locally and published. I don't really know how it works, just following Jim's directions. :)
+[2023-02-14 03:58:09] Krishnan: Oh ok.. :slightly_smiling_face: I didnt know that it was being built locally and published.. never saw the debug level logs until now.. so got curious..
+[2023-02-14 03:58:33] titusfortner: Yeah it weirded me out as well.
+[2023-02-14 12:45:46] diemol: I will start working on CDP v110
+[2023-02-14 12:47:30] -> Vladimir Nechaev replied in thread started 2023-02-09 14:06:30 (see 2023/02/09.txt)
+[2023-02-14 14:55:44] simonstewart: I see that the `grid` target now weighs in at ~30MB, and it used to be ~24MB. Before I start digging, does anyone know how it got so chunky?
+[2023-02-14 15:25:26] Luis Correia: Simon, it's probably legacy + new java11 http client support code
+[2023-02-14 15:25:33] Luis Correia: (purely my guess)
+[2023-02-14 15:45:53] simonstewart: The Java 11 client should be tiny.
+[2023-02-14 15:52:38] simonstewart: Yeah. The Java 11 HTTP client is a weighty 11kb
+[2023-02-14 15:57:45] diemol: I think it is Selenium Manager
+[2023-02-14 15:58:09] diemol: Because it is part of the bindings, and now the Grid
+[2023-02-14 15:58:42] simonstewart: Ohhhh… That might be it :slightly_smiling_face:
+[2023-02-14 15:59:36] diemol: I’d like to have Selenium Manager downloaded on demand some day.
+  + :heavy_plus_sign: manoj9788, Puja Jagani, bonigarcia
+[2023-02-14 15:59:49] simonstewart: That’d be nice.
+[2023-02-14 16:00:01] simonstewart: Though I can only imagine how complicated passing through things like proxies will be
+    [2023-02-14 16:04:57] Luis Correia: I will certainly let you guys know
+    [2023-02-14 16:46:26] titusfortner: We should be able to just use the Proxy value passed into the Options class as it should be the same, right?
+    [2023-02-14 17:02:16] simonstewart: The proxy used by the browser may not be the same as the proxy on the local machine
+    [2023-02-14 17:04:57] Luis Correia: our grid browser cannot and WILL not have Internet access
+      | 
+      | this is by default and non-negotiable
+      | 
+      | (see why SM will fail for us?)
+    [2023-02-14 17:07:32] titusfortner: proxy used by browser has to be on the same machine as the driver which has to be on the same machine as SM
+    [2023-02-14 17:08:46] titusfortner: I guess the issue is how the Grid/Node needs to communicate proxy information to SM
+    [2023-02-14 17:09:00] titusfortner: I'm mostly looking at this from the local execution via bindings standpoint
+    [2023-02-14 17:11:20] titusfortner: @Luis Correia I'm sorry, I wasn't taking into consideration that the Grid node was using SM and trying to auto-download drivers. I've only been thinking about it from the client side
+    [2023-02-14 17:12:29] titusfortner: You can set the grid not to auto-locate drivers and eventually we'll have https://github.com/SeleniumHQ/selenium/issues/11639 #11639 [:rocket: Feature]: Toggle Downloads in Selenium Manager
+    [2023-02-14 17:33:25] Luis Correia: @titusfortner I'm not sure Grid does use SeleniumManager but if it does, it will fail for us
+      | 
+      | (tbf, so far containers are being created with the browser and the respective driver inside, don't know if it will change in the future)
+      | 
+      | Sorry if my comment didn't help
+    [2023-02-14 17:35:04] titusfortner: The node definitely uses it right now as part of auto-detecting drivers. Again, if driver locations are already specified it won't matter
+    [2023-02-14 17:35:21] titusfortner: but for instance, on Windows it will try to download IEDriver even if you don't plan to run IE tests
+    [2023-02-14 17:35:55] titusfortner: I wish I had considered the grid because that is not the behavior I think we should have by default right now
+    [2023-02-14 19:10:25] Luis Correia: we don't test on windows right now but if we did, that would be a problem, huge problem
+    [2023-02-14 19:54:45] titusfortner: yeah, I agree; interestingly no one has actually complained. ¯\_(ツ)_/¯
+    [2023-02-14 19:54:54] titusfortner: well, one person
+    [2023-02-14 19:56:51] Luis Correia: happy to help
+      | (I really am!)
+    [2023-02-14 20:00:07] titusfortner: presumably somehow auto-detect shouldn't be using Selenium Manager right now ¯\_(ツ)_/¯
+[2023-02-14 16:01:05] Krishnan: @diemol i thought the selenium manager was downloaded on demand in the DriverService class to a temp folder.
+[2023-02-14 16:01:27] diemol: It is packed in the bindings
+    [2023-02-14 16:25:14] Krishnan: Found 'em
+      | 
+      | ```x org/openqa/selenium/manager/
+      | x org/openqa/selenium/manager/SeleniumManager.class
+      | x org/openqa/selenium/manager/linux/
+      | x org/openqa/selenium/manager/linux/selenium-manager
+      | x org/openqa/selenium/manager/macos/
+      | x org/openqa/selenium/manager/macos/selenium-manager
+      | x org/openqa/selenium/manager/windows/
+      | x org/openqa/selenium/manager/windows/selenium-manager.exe```
+      | I was on track.. just missed the part that they were getting extracted from the jar as you mentioned.. and for some reason i just conveniently assumed that they were being downloaded from the internet... :face_palm:
+      | 
+      | One more learning today :smile:
+    [2023-02-14 16:26:04] diemol: :+1:
+    [2023-02-14 16:48:02] titusfortner: Java extracts Selenium Manager to a temp directory then downloads drivers to the cache directory. The other bindings use Selenium Manager from the package directly. The potential future option is to cache the Selenium Manager itself, and have a way for bindings to update that on demand. Should keep the embedded binaries much smaller.
+[2023-02-14 16:08:20] Krishnan: Oh.. couple of days back i was looking at `DriverService` and I thought that we call the `SeleniumManager` singleton here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverService.java#L141) and from there the call goes to here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/manager/SeleniumManager.java#L120) wherein we download the executable. I was also under the impression that the implementations of `org.openqa.selenium.WebDriverInfo` check which drivers are valid via `isAvailable()`  which internally always ends up invoking the SeleniumManager... Maybe I am missing something here.. DriverService.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverService.java ) SeleniumManager.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/manager/SeleniumManager.java )
+    [2023-02-14 16:49:58] titusfortner: yes, that's what is happening. Selenium Manager is not "opt-in" for the grid like it is for the bindings, because I didn't realize what it was doing. But only one person has complained so far, so maybe it is ok?
+[2023-02-14 16:09:13] Krishnan: @titusfortner @diemol - When you get some time please help take a look at my PR... https://github.com/SeleniumHQ/selenium/pull/11646 #11646 Filedownloads url - Adhere to w3c standards
+[2023-02-14 16:18:01] diemol: I will check it after I am done with CDP 110
+  + :pray: Krishnan
+[2023-02-14 16:50:50] titusfortner: @Krishnan I've broken up the downloads feature into 5 separate issues so we can be more clear about what we're trying to do
+  + :+1: Andrei Solntsev, Krishnan
+    [2023-02-15 02:59:37] Krishnan: I went ahead and self assigned all those issues (except for the one that talks about adding the support in the client bindings) to myself..
+      | 
+      | Thanks for doing this @titusfortner
+    [2023-02-15 14:43:33] titusfortner: Thanks for your work on it; excited to get it working
+[2023-02-14 20:04:10] AutomatedTester: https://beta.ruff.rs/docs/ (https://beta.ruff.rs/docs/)
+[2023-02-14 20:04:18] AutomatedTester: Looks interesting
+[2023-02-14 21:15:28] simonstewart: Are there native wheels for it, or does it attempt to compile things locally when being installed via `pip`?
+    [2023-02-14 22:01:58] AutomatedTester: I haven’t looked at it closely enough to answer this
+[2023-02-14 21:48:56] diemol: CDP v110 pushed, will :eyes: the CI
+[2023-02-14 21:53:10] diemol: if CI looks OK, then I will update the Selenium Manager binaries in the repo so we can prepare for 4.8.1
+  + :tada: AutomatedTester
+[2023-02-14 23:14:51] titusfortner: https://github.blog/changelog/2023-02-08-pull-request-merge-queue-public-beta/ Pull request merge queue (public beta) | GitHub Changelog

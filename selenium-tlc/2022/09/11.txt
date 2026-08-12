@@ -1,0 +1,76 @@
+[2022-09-11 22:47:14] titusfortner: @Puja Jagani / @diemol if either of you get a chance, there are 3 consistent Java grid CI failures; do they need to be addressed before release?
+  | shouldReportConcurrencyZeroPercentWhenGridIsStartedWithoutLoad
+  | shouldShowOneNodeRegistered
+  | shouldIncrementSessionCountWhenSessionStarts
+    [2022-09-12 04:33:00] Puja Jagani: I will have a look at them. I dont know how I missed those. I was looking into OverGridFailure test. Thank you for bringing this to my notice!
+    [2022-09-12 04:47:28] titusfortner: I'm not sure when they started, didn't get that far
+    [2022-09-12 04:56:27] Puja Jagani: I will figure it out. Appreciate it.
+    [2022-09-12 05:11:40] titusfortner: @Puja Jagani also if you get a chance, can you update Java changelog? I have one more thing I want to merge before release if I can.
+    [2022-09-12 05:12:10] Puja Jagani: Sure, I will do that.
+    [2022-09-12 06:30:59] Puja Jagani: @titusfortner Based on my understanding https://github.com/SeleniumHQ/selenium/commit/25b30ffa6657f263953e628db6fd6a80fe0f981e is related to https://github.com/SeleniumHQ/selenium/issues/10812 and that is how I have tried to cover in the change log. Let me know if I need to update it. #10812 [:rocket: Feature]: Methods `Select.select*()` should NOT allow selecting DISABLED option (or select) (https://github.com/SeleniumHQ/selenium/issues/10812)
+    [2022-09-12 07:46:16] Puja Jagani: I totally assumed the tests you shared were related to Grid and not Grid UI :see_no_evil:  They are part of OverallGridTest, and we do not need worry about it for the release afaik. Since locally Grid UI works fine using the command `bazel build grid && ./bazel-bin/java/src/org/openqa/selenium/grid/selenium standalone`. I have narrowed down why the test is failing, not sure how to fix it though. Will spend some time today else shout to Simon for help because it related jvm rules in bazel.
+    [2022-09-12 12:11:24] titusfortner: Thanks for checking
+      + :+1: Puja Jagani
+    [2022-10-07 13:39:12] diemol: the problem is that the way we were building and starting the Grid is not packaging the UI anymore, since the change @simonstewart did
+      | I think we need to change the command we use to build the Grid so those tests pass again
+    [2022-10-07 13:55:43] simonstewart: Do you need me for this, or can you figure it out without me?
+    [2022-10-07 13:55:53] simonstewart: I’m guessing you can figure it out, but LMK
+    [2022-10-07 14:03:07] diemol: I can have a look on Tuesday, I guess we need to change the bazel command we use to build the Grid
+    [2022-10-07 14:33:57] simonstewart: Target, yes
+    [2022-10-11 15:18:43] diemol: @simonstewart just a bit confused
+      | if you want to start the Grid, standalone, how would you start it?
+      | I normally do: `bazel run //java/src/org/openqa/selenium/grid:selenium_server standalone`
+    [2022-10-11 15:21:41] diemol: when I run that target, the Grid UI does not load
+    [2022-10-11 15:47:59] simonstewart: Lemme have a look
+    [2022-10-11 15:48:44] simonstewart: I tend to run `bazel run grid -- standalone` and the UI loads fine there
+    [2022-10-11 16:01:21] simonstewart: Alright then. Let’s do this in a structured way.
+    [2022-10-11 16:01:42] simonstewart: The Grid UI is created by `//javascript/grid-ui:react_jar`
+    [2022-10-11 16:02:41] simonstewart: That’s only ever used once in the tree: as an input to `//java/src/org/openqa/selenium/grid:grid`
+    [2022-10-11 16:03:30] simonstewart: And that’s a dep of `selenium_server` so it should be on the classpath
+    [2022-10-11 16:03:46] simonstewart: Which suggests a class loading issue to me.
+    [2022-10-11 16:05:13] simonstewart: So now I’m in `GridUiRoute`, which is where we handle the Grid UI.
+    [2022-10-11 16:07:53] simonstewart: Starting the server, I note in the logs: `17:07:25.606 WARN [GridUiRoute.<init>] - It was not possible to load the Grid UI.`
+    [2022-10-11 16:08:49] simonstewart: That comes from here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/GridUiRoute.java#L53). TL;DR: we can’t find the react UI GridUiRoute.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/GridUiRoute.java )
+    [2022-10-11 16:09:17] diemol: exactly
+      | I remember the issue came from a change in the way the jar was being packaged?
+    [2022-10-11 16:09:26] simonstewart: And that kind of makes sense: the UI is contained in a completely different jar at this point
+    [2022-10-11 16:10:54] simonstewart: So, “all” we need to do is figure out how to load the UI, no matter where it is in the classpath
+    [2022-10-11 16:14:55] simonstewart: Turns out, what we’re looking for is a directory, and the semantics for finding a directory isn’t entirely clear.
+    [2022-10-11 16:15:26] simonstewart: So, let’s not do that. Instead, let’s find an actual resource that we know should be there, and then do some magic with the path after that.
+    [2022-10-11 16:22:50] simonstewart: Hackity hack, hackity hack
+    [2022-10-11 16:26:53] simonstewart: Hmmm… I don’t want to be clever here.
+    [2022-10-11 16:29:25] simonstewart: Wait a moment! Let’s take a look at the jar that’s actually generated!
+    [2022-10-11 16:29:52] simonstewart: `bazel build //java/src/org/openqa/selenium/grid:grid`
+    [2022-10-11 16:30:43] simonstewart: `jar tvf bazel-bin/java/src/org/openqa/selenium/grid/libgrid-module.jar` ends up showing that the directory we’re looking for isn’t in the jar
+    [2022-10-11 16:30:46] simonstewart: That’ll be the problem
+    [2022-10-11 16:31:36] simonstewart: A little poking shows that the jar is generated by a `java_module` rule. That’s one of ours!
+    [2022-10-11 16:31:52] diemol: Yes. 
+      | https://seleniumhq.slack.com/archives/CBH302726/p1665504557227469?thread_ts=1662936434.129499&channel=CBH302726&message_ts=1665504557.227469 (https://seleniumhq.slack.com/archives/CBH302726/p1665504557227469?thread_ts=1662936434.129499&channel=CBH302726&message_ts=1665504557.227469) exactly
+      | I remember the issue came from a change in the way the jar was being packaged?
+    [2022-10-11 16:35:36] simonstewart: And this should have been fixed upstream….
+    [2022-10-11 16:36:00] simonstewart: We’re using an older version of `rules_jvm_external`, so let’s bump that first
+    [2022-10-11 16:39:17] simonstewart: That’s not it, but the jar file is created using our `zip_file` rule….
+    [2022-10-11 16:39:58] simonstewart: And _that’s_ not creating the directory entries in the jar
+    [2022-10-11 16:41:12] simonstewart: That uses `@bazel_tools//tools/zip:zipper`, and that’s the root of the problem
+    [2022-10-11 16:41:19] simonstewart: Now let’s fix that :slightly_smiling_face:
+      + :tada: diemol
+    [2022-10-11 16:47:24] simonstewart: Bah! Looks like trying to use `pkg_zip` from `rules_pkg` has the same problem
+    [2022-10-11 16:47:40] simonstewart: We’ll need to fix this ourselves, then
+    [2022-10-11 16:48:18] simonstewart: We only use the `zip_file` rule in one place, and that’s to create a jar.
+    [2022-10-11 16:48:21] simonstewart: This is good news
+    [2022-10-11 16:50:17] titusfortner: just want to say I'm glad someone else does this live slacking of work from time to time
+      + :heart: simonstewart
+    [2022-10-11 16:57:22] simonstewart: Well, I can’t merge the jars when building the initial zip because there are no jars.
+    [2022-10-11 16:57:42] simonstewart: But! If I can pass that input to `rules_jvm_external`’s `MergeJars` command, we’re set
+    [2022-10-11 16:57:53] simonstewart: And it turns out we did create a `merge_jars` rule a while ago.
+    [2022-10-11 16:57:58] simonstewart: Let’s plumb that in
+    [2022-10-11 16:58:15] diemol: Right, I was wondering how things were working before
+    [2022-10-11 16:59:47] simonstewart: *Add “magic” meme here*
+    [2022-10-11 17:00:06] simonstewart: Pushing the fix
+    [2022-10-11 17:00:39] simonstewart: There’s not much to it: https://github.com/SeleniumHQ/selenium/commit/c06926c1fa20898c4a3ced611a278034a56e34f2
+      + :tada: titusfortner, diemol, Puja Jagani
+    [2022-10-11 17:47:09] diemol: Thanks!
+    [2022-10-12 05:08:13] Puja Jagani: Thank youu so much!!
+    [2022-10-12 07:03:54] diemol: Java is green again
+      + :heart: Puja Jagani
+      + :tada: titusfortner

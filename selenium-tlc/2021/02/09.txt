@@ -1,0 +1,485 @@
+[2021-02-09 08:59:25] AutomatedTester: I am going to park the Firefox CDP stuff today and try get the bazel node stuff making sense
+[2021-02-09 08:59:40] AutomatedTester: people are manually moving things about to run tests
+[2021-02-09 09:02:29] simonstewart: That's suboptimal
+[2021-02-09 09:02:41] simonstewart: What are the requirements for that?
+[2021-02-09 09:03:40] AutomatedTester: well I want people to be able to do `bazel test` and have it do what people think
+[2021-02-09 09:04:33] AutomatedTester: because people are doing `bazel build` then going into the `bazel-selenium` directory, moving things around by hand and then doing `mocha ....`
+[2021-02-09 09:06:03] AutomatedTester: the last alpha had missing files because the packaging is done via bazel
+[2021-02-09 09:06:47] barancev: @simonstewart would you mind if we move `org.openqa.selenium.concurrent.Regularly` from the `server` subtree to the `client` one?
+[2021-02-09 09:06:57] simonstewart: No problem
+[2021-02-09 09:07:18] simonstewart: I'm all for having a single java tree, so I always make sure the packages aren't split
+[2021-02-09 09:08:18] simonstewart: I guess this is for cleaning up http client instances or something?
+[2021-02-09 09:09:18] barancev: yes, I'm trying to improve performance of the client side too, not sure I'll actually need Regularly, it was a preliminary question
+[2021-02-09 09:18:52] barancev: what an interesting effect: https://www.screencast.com/t/KiGiakzfB 02.09.2021-12.18.22
+[2021-02-09 09:19:15] AutomatedTester: @simonstewart is there a way to specify `test_env` in a target?
+[2021-02-09 09:19:40] barancev: the peak is the moment when 10 sessions are expired and I call `client.close()` for all of them
+[2021-02-09 09:19:43] simonstewart: Depends on the target and whether you want something that's always set
+[2021-02-09 09:20:13] simonstewart: That's an astonishing number of threads
+[2021-02-09 09:21:43] AutomatedTester: @simonstewart in this case, to prevent boiling the ocean, I want to set it to add more test targets. in `bazelrc` we have `SELENIUM_BROWSER` as an env var and I want to create targets based on real values rather than people needing to know that info
+[2021-02-09 09:21:51] AutomatedTester: I eventually want to remove it too
+[2021-02-09 09:22:14] simonstewart: I don't understand
+[2021-02-09 09:22:21] simonstewart: You want the env var to be a list of targets?
+[2021-02-09 09:24:31] AutomatedTester: I want something like
+  | ```test_target( 
+  |    name=test_chrome
+  |    src = ...,
+  |    data = ...,
+  |    test_env = ['SELENIUM_BROWSER=chrome']
+  | )```
+[2021-02-09 09:25:05] AutomatedTester: then I can do `bazel test //my_target:test_chrome` instead of `SELENIUM_BROWSER=chrome bazel test //my_target:test`
+[2021-02-09 09:25:05] simonstewart: That won't work
+[2021-02-09 09:25:16] AutomatedTester: thats what I thought...
+[2021-02-09 09:25:23] * AutomatedTester goes to boil the ocean
+[2021-02-09 09:25:34] simonstewart: The java targets create a target per browser
+[2021-02-09 09:25:41] simonstewart: But I don't think the JS rules work that way
+[2021-02-09 09:25:47] AutomatedTester: they dont
+[2021-02-09 09:25:59] simonstewart: I believe that they delegate right down to npm and then you're in the woods
+[2021-02-09 09:26:00] AutomatedTester: they try run everything based on env vars
+[2021-02-09 09:26:07] simonstewart: How do you tell npm to only use one browser?
+[2021-02-09 09:26:41] AutomatedTester: well  we dont need to tell npm, we have a home grown runner
+[2021-02-09 09:26:51] AutomatedTester: a jleyba special
+[2021-02-09 09:26:59] AutomatedTester: it's super clever yet...
+[2021-02-09 09:27:10] simonstewart: Ah! That's based on Java, right?
+[2021-02-09 09:27:30] AutomatedTester: I don't know honestly
+[2021-02-09 09:27:41] simonstewart: What target would you use to run it?
+[2021-02-09 09:27:50] simonstewart: If it's the atoms, it's a java runner
+[2021-02-09 09:28:04] AutomatedTester: `bazel test //javascript/node/selenium-webdriver:tests`
+[2021-02-09 09:28:41] simonstewart: That's a `jasmine_node_test` which comes from `rules_nodejs`
+[2021-02-09 09:29:26] simonstewart: That's not a Jason thing. That's an Alex Eagle thing :slightly_smiling_face:
+[2021-02-09 09:29:27] AutomatedTester: yep... but the magic is in https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/node/selenium-webdriver/testing/index.js javascript/node/selenium-webdriver/testing/index.js
+[2021-02-09 09:30:02] AutomatedTester: I'll do it... was trying to plan an iterative approach
+[2021-02-09 09:30:41] simonstewart: That script doesn't look too magical
+[2021-02-09 09:31:02] AutomatedTester: well it doesn't always do what I am expecting
+[2021-02-09 09:31:10] AutomatedTester: and it does too much imho
+[2021-02-09 09:31:49] simonstewart: Well, it looks like `jasmine_node_test` extends node_test (https://bazelbuild.github.io/rules_nodejs/Built-ins.html#nodejs_test) rules_nodejs
+[2021-02-09 09:32:19] simonstewart: And that has a `default_env_vars`
+[2021-02-09 09:32:19] AutomatedTester: thanks
+[2021-02-09 09:32:43] simonstewart: And `templated_args`
+[2021-02-09 09:33:09] simonstewart: I'm not sure I'm brave enough for the JS rules
+[2021-02-09 09:33:35] AutomatedTester: I don't think I am either but needs musts
+[2021-02-09 09:34:42] AutomatedTester: thanks for the help
+[2021-02-09 09:39:32] AutomatedTester: https://github.com/bazelbuild/rules_nodejs/blob/master/common.bazelrc#L30 common.bazelrc:30
+[2021-02-09 09:39:39] AutomatedTester: this is the magic I was after!!!
+[2021-02-09 09:40:53] barancev: @simonstewart btw, why do we need an http client per session? why can't we use a single http client to handle all sessions in the router?
+[2021-02-09 09:41:59] simonstewart: Because each client has a default URL and we therefore don't need to rewrite URLs from incoming requests
+[2021-02-09 09:42:19] simonstewart: A "client per node" would work
+[2021-02-09 09:47:36] barancev: and what's wrong with URL rewriting? it's what Router is designed for
+[2021-02-09 09:47:57] simonstewart: The router doesn't actually do much work at all
+[2021-02-09 09:48:25] simonstewart: The forwarding right now is just `req -> downstream.execute(req)`
+[2021-02-09 09:48:52] simonstewart: That simplicity is really nice, and means we don't screw up rewrites
+[2021-02-09 09:49:09] simonstewart: Because we _can't_ get it wrong :slightly_smiling_face:
+[2021-02-09 09:49:21] barancev: ok, simplicity is a strong argument
+[2021-02-09 09:49:48] barancev: but it adds complexity in other places, like http clients management
+[2021-02-09 09:49:57] simonstewart: It does
+[2021-02-09 09:50:26] -> Puja Jagani replied in thread started 2021-02-08 09:21:04 (see 2021/02/08.txt)
+[2021-02-09 09:50:48] simonstewart: I guess the trick is that every time we have an `HttpClient` field, we should make the containing class `Closeable` and then actually close it
+[2021-02-09 09:50:58] simonstewart: Resource management is a PITA, it turns out
+[2021-02-09 09:56:31] -> diemol replied in thread started 2021-02-08 09:21:04 (see 2021/02/08.txt)
+[2021-02-09 10:01:57] diemol: Do you know where can I tweak the client timeout?
+  | ```Caused by: java.util.concurrent.ExecutionException: java.util.concurrent.TimeoutException: Request timeout to 192.168.1.7/192.168.1.7:5559 after 60000 ms
+  | 	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:395)
+  | 	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2022)
+  | 	at org.asynchttpclient.netty.NettyResponseFuture.get(NettyResponseFuture.java:206)
+  | 	at org.openqa.selenium.remote.http.netty.NettyHttpHandler.makeCall(NettyHttpHandler.java:59)
+  | 	... 35 more```
+[2021-02-09 10:02:42] simonstewart: In the `ClientConfig`
+[2021-02-09 10:02:48] diemol: I assume http clients are being created through the `HttpClient.Factory`
+[2021-02-09 10:02:54] simonstewart: They are
+[2021-02-09 10:03:23] diemol: and then the `defaultConfig()` from `ClientConfig` seems to be used
+[2021-02-09 10:03:38] diemol: it looks like this
+  | ```  public static ClientConfig defaultConfig() {
+  |     return new ClientConfig(
+  |       null,
+  |       Duration.ofSeconds(10),
+  |       Duration.ofMinutes(3),
+  |       new AddSeleniumUserAgent(),
+  |       null);
+  |   }```
+[2021-02-09 10:03:57] simonstewart: If you're doing this for a `WebDriver` instance, you can use `RemoteWebDriver.builder` to set the `ClientConfig` to use
+[2021-02-09 10:04:21] diemol: the read timeout has a duration of 3 minutes, and I do not understand why I get a timeout after 60000ms
+[2021-02-09 10:04:36] simonstewart: Is that a connect timeout?
+[2021-02-09 10:04:57] diemol: the connect timeout is 10 seconds
+[2021-02-09 10:05:05] Puja Jagani: You need to add request timeout
+[2021-02-09 10:05:08] Puja Jagani: To the NettyClient
+[2021-02-09 10:05:39] Puja Jagani: We configure it using the config but default request timeout for async client is 60 seconds hence
+[2021-02-09 10:06:38] diemol: Do you mean this method in `NettyClient`?
+  | ```  private AsyncHttpClient createHttpClient(ClientConfig config) {
+  |     DefaultAsyncHttpClientConfig.Builder builder =
+  |       new DefaultAsyncHttpClientConfig.Builder()
+  |         .setThreadFactory(new DefaultThreadFactory("AsyncHttpClient", true))
+  |         .setUseInsecureTrustManager(true)
+  |         .setAggregateWebSocketFrameFragments(true)
+  |         .setWebSocketMaxBufferSize(Integer.MAX_VALUE)
+  |         .setWebSocketMaxFrameSize(Integer.MAX_VALUE)
+  |         .setNettyTimer(TIMER)
+  |         .setConnectTimeout(toClampedInt(config.connectionTimeout().toMillis()))
+  |         .setReadTimeout(toClampedInt(config.readTimeout().toMillis()));
+  | 
+  |     return Dsl.asyncHttpClient(builder);
+  |   }```
+    [2021-02-09 10:07:17] Puja Jagani: Yes
+    [2021-02-09 10:09:37] Puja Jagani: ```private AsyncHttpClient createHttpClient(ClientConfig config) {
+      |   DefaultAsyncHttpClientConfig.Builder builder =
+      |     new DefaultAsyncHttpClientConfig.Builder()
+      |       .setThreadFactory(new DefaultThreadFactory("AsyncHttpClient", true))
+      |       .setUseInsecureTrustManager(true)
+      |       .setAggregateWebSocketFrameFragments(true)
+      |       .setWebSocketMaxBufferSize(Integer.MAX_VALUE)
+      |       .setWebSocketMaxFrameSize(Integer.MAX_VALUE)
+      |       .setNettyTimer(TIMER)
+      |       .setConnectTimeout(toClampedInt(config.connectionTimeout().toMillis()))
+      |       .setReadTimeout(toClampedInt(config.readTimeout().toMillis()))
+      |       .setRequestTimeout(180000);```
+      | For testing purposes
+    [2021-02-09 10:10:28] diemol: for testing purposes? shouldn’t we reuse the config values?
+    [2021-02-09 10:11:42] Puja Jagani: I thought you wanted to test something locally.
+    [2021-02-09 10:12:05] diemol: Also, but I remember seeing this in GitHub issues
+    [2021-02-09 10:12:46] Puja Jagani: For the Github issue, we can reuse the `connectionTimeout`  value or we can add another config value in the ClientConfig
+    [2021-02-09 10:14:15] diemol: :thumbsup:
+    [2021-02-09 10:15:03] Puja Jagani: Sorry for missing the context, I was still in the running tests concurrently headspace
+    [2021-02-09 10:17:11] diemol: no worries
+    [2021-02-09 10:17:30] diemol: to avoid the noise on the client side, I switched back to 3.141.59
+    [2021-02-09 10:18:23] Puja Jagani: Makes sense
+    [2021-02-09 10:22:37] diemol: I bumped into it because the Router is doing an http request to the session queue, and then it hits the time out
+      + :heavy_plus_sign: Puja Jagani
+[2021-02-09 10:06:45] Puja Jagani: Adding  `.setRequestTimeout()` https://github.com/SeleniumHQ/selenium/blob/36efbd0e944b8e112442b282d5f63cd07385bd[…]ient/src/org/openqa/selenium/remote/http/netty/NettyClient.java
+[2021-02-09 10:07:29] diemol: Seems the link is not working :slightly_smiling_face:
+[2021-02-09 10:07:57] Puja Jagani: Oops sorry
+[2021-02-09 10:08:06] Puja Jagani: Yes the method you pointed to is correct
+[2021-02-09 10:09:42] diemol: ah ok, and then we reuse the `connectionTimeout` there
+[2021-02-09 10:11:20] diemol: I have seen a few GitHub issues where people ask about the same problem, the 60000ms timeout
+[2021-02-09 10:22:20] simonstewart: Furrfu.
+[2021-02-09 10:24:51] simonstewart: Can someone run `bazel test java/server/test/org/openqa/selenium/grid/router:medium-tests --test_filter=EndToEndTest`?
+[2021-02-09 10:25:17] simonstewart: It's failing for me locally, and before I start trying to track down the problem, I'd like to make sure it's not just me
+[2021-02-09 10:33:21] diemol: It passed for me
+[2021-02-09 10:34:17] simonstewart: Shoot
+[2021-02-09 10:34:37] simonstewart: That's both good news and irksome
+[2021-02-09 10:40:22] barancev: ```//java/server/test/org/openqa/selenium/grid/router:medium-tests          PASSED in 85.6s```
+[2021-02-09 10:41:22] AutomatedTester: fudging hell...
+[2021-02-09 10:42:49] AutomatedTester: I broke grid UI... sorry
+[2021-02-09 10:46:14] AutomatedTester: how does the `package-lock.json` in `/` get updated
+[2021-02-09 10:47:18] barancev: mission complete, I've catched all orphaned http clients in the router and implemented "a client per node" strategy
+  + :tada: diemol, dude-x
+  + :raised_hands: Puja Jagani
+[2021-02-09 10:47:29] diemol: I think it gets updated by hand
+[2021-02-09 10:47:35] diemol: or that is what I did, @AutomatedTester
+[2021-02-09 10:47:55] AutomatedTester: @diemol how does one do that?
+[2021-02-09 10:48:13] diemol: `npm install`
+[2021-02-09 10:48:32] AutomatedTester: fudging JS...
+[2021-02-09 10:48:35] diemol: or, `npm uninstall`
+[2021-02-09 10:48:43] simonstewart: Good, good, good
+[2021-02-09 10:48:49] AutomatedTester: actually.... bazel does it
+[2021-02-09 10:48:50] barancev: unfortunately, there is another sort of threads we should care about: `nioEventLoopGroup` , their amount increases with each session
+[2021-02-09 10:49:32] AutomatedTester: I empied the file and then did a `bazel build grid`
+[2021-02-09 10:50:21] simonstewart: How'd that go?
+[2021-02-09 10:51:51] AutomatedTester: can we just move everything to Rust?
+[2021-02-09 10:52:06] * AutomatedTester walks off in a huff
+[2021-02-09 10:56:49] diemol: @barancev, not sure if related, but I am debugging the messages sent and received by the bus, and in some cases I see the same event is received by several threads
+[2021-02-09 10:57:05] barancev: nvm, false alarm, `nioEventLoopGroup` grows up to 32 and stays there
+[2021-02-09 10:59:09] barancev: perfect: https://www.screencast.com/t/paKSp6bb1D 02.09.2021-13.58.57
+[2021-02-09 10:59:48] barancev: one session or 10 sessions, the number of thread is now proportional to the number of nodes, thanks @simonstewart
+[2021-02-09 11:01:42] barancev: peaks are a feature of async-http-client, it keeps unused threads inactive in the pool, but when you call `client.close()` it activates all the threads  to interrupt and stop them
+[2021-02-09 11:03:33] barancev: and now I have a real functional issue that kills a node:
+  | ```13:57:52.175 INFO [ProtocolHandshake.createSession] - Detected dialect: W3C
+  | Starting ChromeDriver 88.0.4324.96 (68dba2d8a0b149a1d3afac56fa74648032bcf46b-refs/branch-heads/4324@{#1784}) on port 42537
+  | Only local connections are allowed.
+  | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+  | ChromeDriver was started successfully.
+  | 13:57:53.748 WARN [SpanWrappedHttpHandler.execute] - Unable to execute request: Cannot invoke "org.openqa.selenium.grid.node.ActiveSession.getId()" because "activeSession" is null
+  | java.lang.NullPointerException: Cannot invoke "org.openqa.selenium.grid.node.ActiveSession.getId()" because "activeSession" is null
+  |         at org.openqa.selenium.grid.node.local.LocalNode.lambda$getStatus$9(LocalNode.java:475)
+  |         at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:195)
+  |         at java.base/java.util.Spliterators$ArraySpliterator.forEachRemaining(Spliterators.java:948)
+  |         at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:484)
+  |         at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:474)
+  |         at java.base/java.util.stream.ReduceOps$ReduceOp.evaluateSequential(ReduceOps.java:913)
+  |         at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:234)
+  |         at java.base/java.util.stream.ReferencePipeline.collect(ReferencePipeline.java:578)
+  |         at org.openqa.selenium.grid.node.local.LocalNode.getStatus(LocalNode.java:488)
+  |         at org.openqa.selenium.grid.node.StatusHandler.execute(StatusHandler.java:41)
+  |         at org.openqa.selenium.remote.http.Route$TemplatizedRoute.handle(Route.java:192)
+  |         at org.openqa.selenium.remote.http.Route.execute(Route.java:68)
+  |         at org.openqa.selenium.remote.tracing.SpanWrappedHttpHandler.execute(SpanWrappedHttpHandler.java:86)
+  |         at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:64)
+  |         at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:336)
+  |         at org.openqa.selenium.remote.http.Route.execute(Route.java:68)
+  |         at org.openqa.selenium.grid.node.Node.execute(Node.java:239)
+  |         at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:336)
+  |         at org.openqa.selenium.remote.http.Route.execute(Route.java:68)
+  |         at org.openqa.selenium.remote.AddWebDriverSpecHeaders.lambda$apply$0(AddWebDriverSpecHeaders.java:35)
+  |         at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  |         at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:64)
+  |         at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  |         at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:64)
+  |         at org.openqa.selenium.netty.server.SeleniumHandler.lambda$channelRead0$0(SeleniumHandler.java:44)
+  |         at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:515)
+  |         at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+  |         at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1130)
+  |         at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:630)
+  |         at java.base/java.lang.Thread.run(Thread.java:832)```
+[2021-02-09 11:05:30] barancev: "kills" is a wrong word, it sends the node down for some time, the hub log says
+  | ```13:57:54.183 INFO [GridModel.setAvailability] - Switching node 20342103-bfd0-4630-ab1c-f82ba2ee6cb8 (uri: http://172.25.16.1:5555) from UP to DOWN
+  | 14:02:54.194 INFO [GridModel.setAvailability] - Switching node 20342103-bfd0-4630-ab1c-f82ba2ee6cb8 (uri: http://172.25.16.1:5555) from DOWN to UP```
+[2021-02-09 11:05:37] Puja Jagani: I have seen the same issue when attempting to run concurrently couple of times
+[2021-02-09 11:05:48] Puja Jagani: I just saw the same behaviour without the latest changes
+[2021-02-09 11:08:23] barancev: ```if (!slot.isAvailable()) {
+  |   ActiveSession activeSession = slot.getSession();```
+  | must be a race condition
+  + :heavy_plus_sign: Puja Jagani
+[2021-02-09 11:08:57] barancev: the slot is not available already, but session id is still `null`
+[2021-02-09 11:10:50] barancev: I suppose it is "reserved"
+[2021-02-09 11:14:04] diemol: oh, now I see what you meant by breaking the UI, I cannot start the Grid, @AutomatedTester :slightly_smiling_face:
+[2021-02-09 11:22:18] diemol: ah ok, the Grid UI app expects a different version of eslint to be installed
+[2021-02-09 11:22:33] diemol: is there something I can help with?
+[2021-02-09 11:24:53] diemol: (I unblocked myself by disabling the Grid UI from the build, just FYI)
+[2021-02-09 11:33:48] AutomatedTester: @diemol am nearly done, just helping my kids with school
+    [2021-02-09 11:54:37] diemol: I can help with the Spanish homework
+    [2021-02-09 13:28:28] AutomatedTester: that was yesterday
+[2021-02-09 11:35:06] AutomatedTester: I was trying to make sure it it’s all updated but npm seems to be rather silly here
+[2021-02-09 11:35:26] AutomatedTester: Will be back at my computer shortly
+[2021-02-09 11:40:02] AutomatedTester: right back
+[2021-02-09 11:44:35] AutomatedTester: @diemol it's fixed
+[2021-02-09 11:54:44] diemol: thank you!
+[2021-02-09 12:06:22] diemol: I don’t know why, sometimes, the events sent from the queue through the bus reach the distributor, and in other cases they just don’t
+  + :exploding_head: Puja Jagani
+[2021-02-09 14:21:10] barancev: @diemol do we have a docker-compose file to start a fully distributed grid?
+[2021-02-09 14:39:55] simonstewart: Do you just want an easy way to start the Grid in a distributed way?
+[2021-02-09 14:46:50] barancev: yes. in docker environment
+[2021-02-09 15:03:23] barancev: https://www.screencast.com/t/adRI3qmf1xlp grid ui
+[2021-02-09 15:03:29] simonstewart: I was just wondering whether docker or distributed was what was needed
+[2021-02-09 15:03:38] barancev: 30 parallel sessions in a fully distributed grid
+[2021-02-09 15:04:15] barancev: I've already tried with a local grid, now want to try in docker environment
+[2021-02-09 15:06:11] simonstewart: That's very cool.
+[2021-02-09 15:06:35] simonstewart: Did you start the sessions simultaneously? Or serially?
+[2021-02-09 15:07:39] barancev: I've started them serially and they all waited on a randevouz and then run the main scenario (for about a minute) all together
+[2021-02-09 15:08:10] simonstewart: I guess we still have problems if we start them in parallel, then?
+[2021-02-09 15:08:22] simonstewart: Lovely to see the thing in action. I like the new UI
+[2021-02-09 15:08:41] barancev: yes, I remember, that's why I did not start them all at once
+[2021-02-09 15:10:53] simonstewart: One day, this will be wonderful :slightly_smiling_face:
+[2021-02-09 15:11:26] diemol: what a beautiful UI :smile:
+[2021-02-09 15:11:54] diemol: @barancev, yes, there is a docker-compose file, but I assume you want to use a jar generated by bazel, right?
+[2021-02-09 15:11:56] simonstewart: I notice that the browser icons jump around --- the ordering isn't stable
+[2021-02-09 15:12:19] simonstewart: @barancev there are targets under `//deploys/k8s` that might help
+[2021-02-09 15:12:50] barancev: @diemol yes, I want the jat generated by bazel
+[2021-02-09 15:13:04] simonstewart: Though they may need to be updated since I think I'm the only who uses them
+[2021-02-09 15:13:24] simonstewart: (Just as I suspect I'm the only one who's using browser pinning)
+[2021-02-09 15:13:33] barancev: browser icons take too much space, we have to make the layout more dense
+[2021-02-09 15:14:46] diemol: I kind of thought it so it could fit when different browser versions are shown
+[2021-02-09 15:14:56] diemol: but yeah, several things to improve in the UI
+[2021-02-09 15:19:13] barancev: https://www.screencast.com/t/vPfwF8Tv6E -- more UI features shown grid ui
+[2021-02-09 15:19:16] AutomatedTester: are we still going for a release tomorrow?
+[2021-02-09 15:20:55] diemol: @barancev, one second, let me get a docker compose file for you, we have one in the docker-selenium repo, but I am adapting it to mount a jar
+[2021-02-09 15:21:51] barancev: node performance: https://www.screencast.com/t/MAcyYEMPV 02.09.2021-18.20.28
+[2021-02-09 15:26:06] diemol: @AutomatedTester I don’t think we can release tomorrow
+[2021-02-09 15:30:00] diemol: @barancev, here you go
+  | https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-full-grid-dev.yml docker-compose-v3-full-grid-dev.yml
+[2021-02-09 15:30:45] diemol: it assumes the `selenium_server_deploy.jar` is on the same directory where the `docker-compose-v3-full-grid-dev.yml` file is
+[2021-02-09 15:31:48] simonstewart: @AutomatedTester nope, unless we resolve an issue starting simultaneous sessions in the distributed grid
+[2021-02-09 15:35:13] barancev: @diemol thanks!
+  + :+1: diemol
+[2021-02-09 15:43:33] diemol: Why do we use the cached thread pool for the bus?
+  | https://github.com/SeleniumHQ/selenium/blob/8e0956284ed9a3c7e6920aa5722ab6bb6e18c7[…]r/src/org/openqa/selenium/events/zeromq/UnboundZmqEventBus.java (https://github.com/SeleniumHQ/selenium/blob/8e0956284ed9a3c7e6920aa5722ab6bb6e18c7d8/java/server/src/org/openqa/selenium/events/zeromq/UnboundZmqEventBus.java#L79-L84) java/server/src/org/openqa/selenium/events/zeromq/UnboundZmqEventBus.java:79-84
+[2021-02-09 15:44:24] diemol: I ask because I see that listeners get the event several times
+[2021-02-09 16:10:38] barancev: @diemol @simonstewart what exception did you see attempting to start multiple sessions at once?
+[2021-02-09 16:10:42] AutomatedTester: the nodejs test suite is full of race conditions...
+[2021-02-09 16:13:37] diemol: there is no exception
+  | what I see is, one of the following:
+  | • Events go from the queue to the distributor, distributor creates the session and replies to the queue through the bus, but somehow the queue misses one or more of the requestIds, so you end up with a browser open and the client waiting for a response
+  | • No events reach the distributor from the queue, so no sessions are created at all
+  | • Every now and then, everything works well and I am able to run 8 sessions concurrently
+  + :heavy_plus_sign: Puja Jagani, simonstewart
+[2021-02-09 16:13:59] diemol: I haven’t been able to figure out if the problem is in the bus or in the queue
+[2021-02-09 16:14:10] barancev: well...so I hit a new one:
+  + :heavy_plus_sign: Puja Jagani
+[2021-02-09 16:14:10] barancev: ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:614)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:231)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:153)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:137)
+  | 	at Test1.chrome(Test1.java:134)
+  | 	at Test1.lambda$startMultipleAtOnceAndStopAll$1(Test1.java:199)
+  | 	at java.base/java.lang.Thread.run(Thread.java:832)
+  | Caused by: org.openqa.selenium.WebDriverException: Index 1 out of bounds for length 1
+  | Build info: version: '4.0.0-beta-1', revision: 'Unknown'
+  | System info: host: 'ALEXEI-PC-9', ip: '172.25.16.1', os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '15.0.1'
+  | Driver info: driver.version: RemoteWebDriver
+  | remote stacktrace: java.lang.IndexOutOfBoundsException: Index 1 out of bounds for length 1
+  | 	at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:64)
+  | 	at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:70)
+  | 	at java.base/jdk.internal.util.Preconditions.checkIndex(Preconditions.java:248)
+  | 	at java.base/java.util.Objects.checkIndex(Objects.java:359)
+  | 	at java.base/java.util.ArrayList.get(ArrayList.java:427)
+  | 	at zmq.socket.pubsub.Dist.distribute(Dist.java:162)
+  | 	at zmq.socket.pubsub.Dist.sendToMatching(Dist.java:138)
+  | 	at zmq.socket.pubsub.XPub.xsend(XPub.java:253)
+  | 	at zmq.SocketBase.send(SocketBase.java:718)
+  | 	at org.zeromq.ZMQ$Socket.send(ZMQ.java:3205)
+  | 	at org.zeromq.ZMQ$Socket.sendMore(ZMQ.java:3180)
+  | 	at org.openqa.selenium.events.zeromq.UnboundZmqEventBus.fire(UnboundZmqEventBus.java:210)
+  | 	at org.openqa.selenium.grid.sessionqueue.local.LocalNewSessionQueue.offerLast(LocalNewSessionQueue.java:164)
+  | 	at org.openqa.selenium.grid.sessionqueue.GetNewSessionResponse.add(GetNewSessionResponse.java:116)
+  | 	at org.openqa.selenium.grid.sessionqueue.local.LocalNewSessionQueuer.addToQueue(LocalNewSessionQueuer.java:77)
+  | 	at org.openqa.selenium.grid.sessionqueue.AddToSessionQueue.execute(AddToSessionQueue.java:46)
+  | 	at org.openqa.selenium.remote.http.Route$TemplatizedRoute.handle(Route.java:192)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:68)
+  | 	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:336)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:68)
+  | 	at org.openqa.selenium.grid.sessionqueue.NewSessionQueuer.execute(NewSessionQueuer.java:138)
+  | 	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:336)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:68)
+  | 	at org.openqa.selenium.remote.AddWebDriverSpecHeaders.lambda$apply$0(AddWebDriverSpecHeaders.java:35)
+  | 	at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  | 	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:64)
+  | 	at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  | 	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:64)
+  | 	at org.openqa.selenium.netty.server.SeleniumHandler.lambda$channelRead0$0(SeleniumHandler.java:44)
+  | 	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:515)
+  | 	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+  | 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1130)
+  | 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:630)
+  | 	at java.base/java.lang.Thread.run(Thread.java:832)
+  | 
+  | 	at java.base/jdk.internal.reflect.NativeConstructorAccessorImpl.newInstance0(Native Method)
+  | 	at java.base/jdk.internal.reflect.NativeConstructorAccessorImpl.newInstance(NativeConstructorAccessorImpl.java:64)
+  | 	at java.base/jdk.internal.reflect.DelegatingConstructorAccessorImpl.newInstance(DelegatingConstructorAccessorImpl.java:45)
+  | 	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:500)
+  | 	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:481)
+  | 	at org.openqa.selenium.remote.W3CHandshakeResponse.lambda$errorHandler$0(W3CHandshakeResponse.java:59)
+  | 	at org.openqa.selenium.remote.HandshakeResponse.lambda$getResponseFunction$0(HandshakeResponse.java:30)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.lambda$createSession$1(ProtocolHandshake.java:124)
+  | 	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:195)
+  | 	at java.base/java.util.Spliterators$ArraySpliterator.tryAdvance(Spliterators.java:958)
+  | 	at java.base/java.util.stream.ReferencePipeline.forEachWithCancel(ReferencePipeline.java:127)
+  | 	at java.base/java.util.stream.AbstractPipeline.copyIntoWithCancel(AbstractPipeline.java:502)
+  | 	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:488)
+  | 	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:474)
+  | 	at java.base/java.util.stream.FindOps$FindOp.evaluateSequential(FindOps.java:150)
+  | 	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:234)
+  | 	at java.base/java.util.stream.ReferencePipeline.findFirst(ReferencePipeline.java:543)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:126)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:73)
+  | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:163)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:599)
+  | 	... 6 more```
+[2021-02-09 16:14:31] diemol: ah yes, sometimes that one, which I cannot reproduce
+  | @Puja Jagani has seen it  too
+[2021-02-09 16:20:13] barancev: do we share `UnboundZmqEventBus` instance by multiple threads?
+[2021-02-09 16:22:49] barancev: wow! sessionqueuer process uses 10% CPU, it's doing something really hard
+[2021-02-09 16:33:21] barancev: I guess the answer is "yes", `AddToSessionQueue.execute` is called by netty server in a thread, so multiple threads share `NewSessionQueuer` instance and hense they share `UnboundZmqEventBus` instance
+[2021-02-09 16:33:40] barancev: but ZMQ.Socket is not thread safe iirc
+[2021-02-09 16:34:26] simonstewart: It's entirely possible we don't use zmq correctly.
+[2021-02-09 16:35:35] * barancev is reading the docs...
+[2021-02-09 16:37:05] barancev: ```Thread safety
+  | A ØMQ context is thread safe and may be shared among as many application threads as necessary, without any additional locking required on the part of the caller.
+  | Individual ØMQ sockets are not thread safe except in the case where full memory barriers are issued when migrating a socket from one thread to another.
+  | In practice this means applications can create a socket in one thread with * ZMQ.Context.socket(SocketType) and then pass it to a newly created thread as part of thread initialization.```
+[2021-02-09 16:38:21] barancev: and later:
+[2021-02-09 16:38:30] barancev: ```Thread safety
+  | ØMQ sockets are not thread safe. Applications MUST NOT use a socket from multiple threads except after migrating a socket from one thread to another with a "full fence" memory barrier.
+  | ØMQ sockets are not Thread.interrupt safe. Applications MUST NOT interrupt threads using ØMQ sockets.```
+[2021-02-09 16:39:39] barancev: so we simply need an executor to fire events
+[2021-02-09 16:40:10] diemol: so I guess this should be a single thread executor?
+  | https://github.com/SeleniumHQ/selenium/blob/8e0956284ed9a3c7e6920aa5722ab6bb6e18c7[…]r/src/org/openqa/selenium/events/zeromq/UnboundZmqEventBus.java (https://github.com/SeleniumHQ/selenium/blob/8e0956284ed9a3c7e6920aa5722ab6bb6e18c7d8/java/server/src/org/openqa/selenium/events/zeromq/UnboundZmqEventBus.java#L79-L84) java/server/src/org/openqa/selenium/events/zeromq/UnboundZmqEventBus.java:79-84
+[2021-02-09 16:40:18] barancev: a single thread executor I mean
+[2021-02-09 16:41:15] barancev: yes, single thread executor instead of pool executor
+[2021-02-09 16:41:44] simonstewart: That'll be in the `BoundZmqEventBus`, then
+[2021-02-09 16:42:17] simonstewart: Maybe we just need to change line 63....
+[2021-02-09 16:42:39] simonstewart: And, it turns out, `UnboundZmqEventBus`
+[2021-02-09 16:46:51] barancev: @diemol try to change the executor and see if it helps with your issue (lost events) too
+[2021-02-09 16:47:22] diemol: will do
+[2021-02-09 16:52:49] diemol: now I least I see al messages being processed by the same thread
+  | I need to do more testing
+  | Taking a break for dinner with the family
+[2021-02-09 16:55:29] diemol: I just ran 8 tests concurrently, 4 times in a row and it went well
+  | but maybe I just got lucky, will try more later
+[2021-02-09 17:06:23] AutomatedTester: The JS Firefox CDP stuff is nearly done
+[2021-02-09 17:06:46] AutomatedTester: There is Injection Magic in this code
+[2021-02-09 19:50:00] barancev: we use `Runtime.consoleAPICalled` in devtools to listen to console events, but there is also `Log.messageAdded`. which one is better? what's the difference?
+[2021-02-09 19:51:33] barancev: sorry, it's `Log.entryAdded`
+[2021-02-09 19:52:26] barancev: can it be used to access browser error log? isn't it worth to expose it too?
+[2021-02-09 19:53:43] barancev: found this explanation of difference: https://github.com/ChromeDevTools/devtools-protocol/issues/5#issuecomment-332223303 Comment on #5 Console/Log are missing from 1.2
+[2021-02-09 19:56:12] simonstewart: That'll be why :slightly_smiling_face:
+[2021-02-09 19:56:17] simonstewart: We want things from `console`
+[2021-02-09 19:58:04] barancev: yes, but things from the browser error log can be interesting too, e.g. messages about invalid CSS declarations
+[2021-02-09 20:00:16] barancev: hmm... it's not easy to extract the message from a `ConsoleEvent` object...
+[2021-02-09 20:01:01] barancev: https://www.screencast.com/t/SaHVhamF4a8W 02.09.2021-23.00.53
+[2021-02-09 20:02:51] simonstewart: Agreed. It's not easy :slightly_smiling_face:
+[2021-02-09 20:04:06] barancev: note that type and value are private fields, but even if we add getters:
+  | ```String message = ((RemoteObject) event.getArgs().get(0)).getValue().toString();````
+[2021-02-09 20:04:57] simonstewart: What are you trying to do?
+[2021-02-09 20:05:24] barancev: I'm trying to watch the console messages
+[2021-02-09 20:05:24] simonstewart: Oh. The `RemoteObject` thing is a nightmare.
+[2021-02-09 20:05:37] simonstewart: You need to send a ton of messages to the browser to deserialise that
+[2021-02-09 20:06:33] simonstewart: We do need to write that code at some point, though, since it'll be needed to deserialise a ton of things from the browser
+[2021-02-09 20:07:34] simonstewart: I just found out why my tests have been failing _all day_
+[2021-02-09 20:07:49] barancev: ```    CompletableFuture<ConsoleEvent> future = new CompletableFuture<>();
+  |     devTools.getDomains().events().addConsoleListener(future::complete);
+  |     driver.findElement(By.id("button")).click(); // should log something to console
+  |     ConsoleEvent event = future.get(5, TimeUnit.SECONDS);
+  |     String message = ((RemoteObject) event.getArgs().get(0)).getValue().toString();```
+[2021-02-09 20:07:52] simonstewart: The order in which NICs are returned isn't necessarily stable
+[2021-02-09 20:08:17] simonstewart: Not all NICs are capable of handling a server socket
+[2021-02-09 20:08:21] simonstewart: *sigh*
+[2021-02-09 20:08:46] simonstewart: @barancev that looks reasonable
+[2021-02-09 20:09:42] barancev: yes, but.. `((RemoteObject) event.getArgs().get(0)).getValue().toString()` looks like a piece of shit, sorry my French :slightly_smiling_face:
+[2021-02-09 20:09:51] simonstewart: Hahaha!
+[2021-02-09 20:10:07] simonstewart: And I think `RemoteObject` is from a specific version of the CDP
+[2021-02-09 20:10:32] barancev: it's from idealized.runtime.model furtunately
+[2021-02-09 20:10:47] simonstewart: Really, `ConsoleEvent.toString()` should be good enough
+[2021-02-09 20:11:28] barancev: `event.getTimestamp()` and `event.getMessage()` -- that would be reasonable
+[2021-02-09 20:13:08] barancev: or, `event.getMessages()` that returns a string list
+[2021-02-09 20:15:38] barancev: it's just console!
+[2021-02-09 20:16:44] simonstewart: Indeed.
+[2021-02-09 20:16:47] simonstewart: I like that
+[2021-02-09 20:16:51] simonstewart: Let's do it :slightly_smiling_face:
+[2021-02-09 20:17:02] barancev: deal
+[2021-02-09 20:27:30] barancev: I was a bit too optimistic, actually it's like this:
+  | ```String message = ((RemoteObject) ((List<?>) event.getArgs().get(0)).get(0)).getValue().toString();```
+[2021-02-09 20:28:41] AutomatedTester: :face_vomiting:
+[2021-02-09 20:28:48] AutomatedTester: sorry...
+[2021-02-09 20:29:05] AutomatedTester: I hate CDP...
+[2021-02-09 20:31:03] barancev: fortunately we wrap it to something less disgusting
+[2021-02-09 20:32:28] barancev: I was going to write a couple of tests for devtools, and faced this nightmare
+[2021-02-09 20:34:05] barancev: done. now it's as beautiful as
+  | ```assertThat(event.getMessages()).containsExactly("Hello, world!");```
+[2021-02-09 20:34:36] diemol: so the `newSingleThreadExecutor` didn’t help much, every now and then, I am still loosing events or getting the stacktrace
+  | ```java.lang.IndexOutOfBoundsException: Index 1 out of bounds for length 1
+  | 	at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:64)
+  | 	at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:70)
+  | 	at java.base/jdk.internal.util.Preconditions.checkIndex(Preconditions.java:248)```
+[2021-02-09 20:39:59] diemol: I also see this is getting created every time a session request comes in, so the bus is also getting shared across these threads
+  | https://github.com/SeleniumHQ/selenium/blob/ec807f83a7decca651b9f7a1877bd75257cb97[…]nqa/selenium/grid/sessionqueue/local/LocalNewSessionQueuer.java (https://github.com/SeleniumHQ/selenium/blob/ec807f83a7decca651b9f7a1877bd75257cb9726/java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueuer.java#L73-L77) java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueuer.java:73-77
+    [2021-02-10 05:03:56] Puja Jagani: Thank you Diego for looking into the Event bus related fixes. I will pull in the latest changes and look at area today.
+    [2021-02-10 05:23:24] Puja Jagani: this*
+    [2021-02-10 08:21:28] Puja Jagani: Please have a look https://github.com/SeleniumHQ/selenium/pull/9161 . I tried locally and it worked fine for 6-7 runs. I am hoping I didn't get lucky. Can you check on your end as well please? #9161 [grid] Make event bus listener for Queuer and LocalQueue thread-safe
+    [2021-02-10 08:46:16] diemol: I had a brief look and I don’t think we need to add locks there because every session request has its own instance. For example, the knowRequests array will always have one item.
+    [2021-02-10 09:24:02] Puja Jagani: Oh yes! Sorry, my bad. Thank you. Pushing the global instance change.
+    [2021-02-10 13:55:03] diemol: No worries, I will have a look
+    [2021-02-10 14:20:30] Puja Jagani: Thank you :slightly_smiling_face: Let me know if you see any new/recurring errors on your end. I can take a look.
+    [2021-02-10 22:55:33] diemol: Thank you, @Puja Jagani! That PR seemed to improve things :slightly_smiling_face:
+    [2021-02-11 03:23:19] Puja Jagani: Thank you for helping merge it in. Special thanks for the queuer related help from the start :slightly_smiling_face: Apologies for the blunders from my end:see_no_evil:
+    [2021-02-11 09:10:12] diemol: No need to apologise! :slightly_smiling_face:
+[2021-02-09 20:50:35] barancev: uhhu... js exception conversion is not as easy as it seems too
+[2021-02-09 20:54:36] diemol: I will keep checking the Grid stuff tomorrow :confused:
+[2021-02-09 20:55:54] simonstewart: @barancev if it was easy, it'd be done already :slightly_smiling_face:
+[2021-02-09 20:55:59] simonstewart: It's monstrous
+[2021-02-09 21:16:06] simonstewart: Just pushed a few changes.
+[2021-02-09 21:16:19] simonstewart: The major one is a (currently ignored) `StressTest` for the Grid
+[2021-02-09 21:23:51] simonstewart: When that goes green, we ship the beta
+  + :+1: diemol
+[2021-02-09 22:17:32] diemol: We now have Edge (dev) in docker-selenium :) Release - 4.0.0-beta-1-prerelease-20210209
+  + :heart: simonstewart
+[2021-02-09 22:31:54] simonstewart: I have a simple test case that causes the zmq event bus to fail in ways we sometimes see in production. This is good
+[2021-02-09 23:25:46] titusfortner: what was decided regarding how many versions of Chrome will be supported? 4?
+[2021-02-09 23:27:13] simonstewart: N and N-1
+    [2021-02-10 08:51:43] AutomatedTester: CDP support for Firefox needs to be `v85` .
+    [2021-02-10 08:52:27] simonstewart: Indeed. I pointed that out later too, but it's always worth remembering that.
+[2021-02-09 23:27:26] simonstewart: That's been the policy of the project for a long time
+[2021-02-09 23:29:22] titusfortner: :thumbsup:
+[2021-02-09 23:30:05] titusfortner: I've just seen more versions in the alpha codes I've been looking at so wanted to verify
+[2021-02-09 23:31:42] simonstewart: Firefox uses an older version of the CDP, so we need to support that
+[2021-02-09 23:37:34] titusfortner: right now Ruby is adjusting values in the `build.desc` and it seems to automagically work. :)
+  | Haven't figured out FF ones yet, not sure how easy that's going to be based on the libraries we're using, though. Haven't dug into it, just making sure I have things properly set for beta release
+[2021-02-09 23:38:05] simonstewart: As long as Firefox CDP works by 4.0, we'll be fine
+[2021-02-09 23:38:37] titusfortner: :thumbsup:
+[2021-02-09 23:42:39] simonstewart: Hurrah! The `StressTest` now fails in a consistent, but disappointing, way.

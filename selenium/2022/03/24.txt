@@ -1,0 +1,228 @@
+[2022-03-24 03:24:09] mabu: :wave: Hi everyone!
+[2022-03-24 09:27:03] baflQA: Hey there. I just updated to Se4, and found some quite a breaking change in the WebDriverListener handling :wink: Previously, I had an implementation of
+  | ```AbstractWebDriverEventListener```
+  | that was implementing
+  | ```beforeFindBy```
+  | method. Inside this method, I was checking if an element that I am looking for is available in the current search context, if not I was switching to the default frame, and iterating over all the found frames to check if an element is present in some other frame. This way Iframes became kind of transparent for my test logic. It was something like this
+  | ```@Override
+  |     public void beforeFindBy(By by, WebElement webElement, WebDriver driver) {
+  |         logger.debug("Looking for: '{}' element", by);
+  |         handleIframes(by, webElement, driver);
+  |     }
+  | 
+  |     private void handleIframes(By by, WebElement element, WebDriver driver) {
+  |         if (isNull(element) && !isElementFound(by, driver)) { //search within the context of the element or element is found in the current iFrame
+  |             driver.switchTo().defaultContent();
+  |             lookUpForElement(by, driver);
+  |         }
+  |     }
+  | 
+  |     private boolean lookUpForElement(By by, WebDriver driver) {
+  |         if (isElementFound(by, driver)) {
+  |             return true;
+  |         }
+  |         //no element found in the current context
+  |         try {
+  |             WebDriverWait webDriverWait = new WebDriverWait(driver, 5);
+  |             List<WebElement> iframes = driver.findElements(By.tagName("iframe"));
+  |             boolean isFound;
+  |             for (int i = 0; i < iframes.size(); i++) {
+  |                 webDriverWait.until(frameToBeAvailableAndSwitchToIt(i)); //so search inside the iframe
+  |                 isFound = lookUpForElement(by, driver);
+  |                 if (isFound) return true;
+  |             }
+  |         } catch (NoSuchFrameException noSuchFrameException) {
+  |             //do nothing, most probably there is no iFrame
+  |         }
+  |         return false;
+  |     }
+  | 
+  | private boolean isElementFound(By by, WebDriver driver) {
+  |         return !driver.findElements(by).isEmpty();
+  |     }```
+  | and now, after migration to Se4, I've migrated this listener to WebDriverListener implementation, and implemented this logic to all the beforeFindElement(s) methods. Which causes infinite loop of calls to beforeFindElements implementations, and as a result StackOverflowException will be thrown. In Se3, calling the findElements from within beforeFindBy listener method was not executing beforeFindBy method again. In Se4 it does call beforeFindElements method when calling it from this method itself. I think that I can add some flags to control this method execution, but anyway - was that intended change? is that desired behavior?
+[2022-03-24 10:48:35] Tom Barber: Hi folks, I filed an issue, but I figured I'd ask around to see if anyone has any experience with such things.
+  | 
+  | https://github.com/SeleniumHQ/docker-selenium/issues/1528
+  | 
+  | I launched Selenium Grid using the new Helm Chart. It all comes up okay, I can access the console etc. Then from outside the Kubernetes cluster I then try and launch a RemoteWebDriver
+  | 
+  | ```String loc = "http://<ip>:31510";
+  | WebDriver driver = new RemoteWebDriver(new URL(loc), new ChromeOptions());
+  | driver.get("http://google.com");```
+  | The Grid service creates a session, I can see it in the UI, I can launch a VNC session against it and see a browser, but something fails to connect cause then it just times out:
+  | ```Caused by: java.io.UncheckedIOException: java.io.IOException: Stream closed
+  | 	at org.openqa.selenium.remote.http.netty.NettyHttpHandler.makeCall(NettyHttpHandler.java:80)```
+  | But I'm not sure what layout should look like and what's failing to talk to what.
+  | 
+  | I assume if your Client is outside Kubernetes looking in, the only thing it needs to connect to is the Hub and that all the other networking is done internally?
+[2022-03-24 11:44:13] Tom Barber: So debugging my way through the NettyHttpHandler the Post to the session gets fired, which I can see in the UI obviously.
+  | 
+  | Then there is caught exception: "java.util.concurrent.ExecutionException: java.lang.ClassNotFoundException: io.netty.handler.codec.compression.Brotli" Then it tries to do it again but then says Stream closed
+[2022-03-24 11:44:33] Tom Barber: But I don't see the runtime exception anywhere in the logs, maybe I'm just looking in the wrong place
+[2022-03-24 11:45:47] Tom Barber: Thats on my side obviously but I'm not sure why its not dragged in, I'll try and stick it in a pom
+[2022-03-24 12:18:02] Tom Barber: woop problem solved with :
+  | 
+  | ```    <dependency>
+  |       <groupId>io.netty</groupId>
+  |       <artifactId>netty-handler</artifactId>
+  |       <version>4.1.69.Final</version>
+  |     </dependency>```
+  | in my pom.xml
+[2022-03-24 12:42:28] titusfortner: @baflQA interesting, can you put this into a github issue so we can investigate it further?
+    [2022-03-24 21:23:52] baflQA: damn, I'm not able to reproduce that with a simple project...
+    [2022-03-25 10:06:34] baflQA: ok, I think that I was able to reproduce that... but that's super complicated...
+[2022-03-24 12:46:29] baflQA: interesting, indeed :wink: spend half of the night yesterday figuring that out :joy:  I will try to prepare some standalone project demonstrating this behavior in the afternoon, and will file a nice issue
+[2022-03-24 14:04:24] Rachida: Uploaded file: https://uploads.kiwiirc.com/files/50a30c4f271697c6c15a4b89fd285a52/pasted.txt
+[2022-03-24 14:04:24] Rachida: Uploaded file: https://uploads.kiwiirc.com/files/50a30c4f271697c6c15a4b89fd285a52/pasted.txt
+[2022-03-24 14:28:25] Kumar: I have a test case to save attachment Id and pass it in another test case.the id is mentioned in the href link like- 
+  | <a href = “/url?attachmentId=1235” target= _blank”>
+  | 
+  | Could you please help how can I extract id using rel xpath?
+[2022-03-24 14:32:34] titusfortner: you locate the link first, then you call `getAttribute("href")`  on the link, then you use some String manipulation / regular expressions to get the number from the result
+[2022-03-24 14:50:39] Kevin Tran: How would I add a header to network requests in ruby?
+  | 
+  | I tried this and it doesn't perform how I thought it would:
+  | 
+  | ```    require 'selenium-webdriver'
+  |     driver = Selenium::WebDriver.for :chrome
+  |     driver.intercept do |request, &continue|
+  |       request.headers['test_header_config'] = 'PeaceProject1'
+  |       continue.call(request)
+  |     end
+  |     driver.navigate.to (http://driver.navigate.to) "https://www.google.com"```
+  | Upon checking in the actual browser, the new header `test_header_config` does not appear in any of the requests.
+[2022-03-24 15:02:44] titusfortner: @Kevin Tran I just tried your code and it is working for me
+[2022-03-24 15:03:07] titusfortner: well, I tried similar code, let me actually try your code
+[2022-03-24 15:11:55] titusfortner: it works in selenium specs with a localhost server, it isn't working for me on a live website
+[2022-03-24 15:13:30] Kevin Tran: Hmm, so this code should theoretically work. Guess I found a bug then. lol.
+[2022-03-24 15:18:44] titusfortner: ok, I got something working, let me try another thing
+[2022-03-24 15:24:07] titusfortner: I can only change the request header when I alter the request url
+[2022-03-24 15:25:50] titusfortner: So, this works:
+  | ```driver.intercept do |request, &continue|
+  |   uri = URI(request.url)
+  |   if uri.path.include?('watir_logo')
+  |     uri.path = '/watir/watir_logo/master/Icon/Icon.png'
+  |     request.url = uri.to_s
+  |     request.headers["foo"] = "bar"
+  |   end
+  |   continue.call(request)
+  | end
+  | driver.navigate.to (http://driver.navigate.to) "http://watir.com/"```
+  | but this doesn't:
+  | ```driver.intercept do |request, &continue|
+  |   uri = URI(request.url)
+  |   if uri.path.include?('watir_logo')
+  |     request.headers["foo"] = "bar"
+  |   end
+  |   continue.call(request)
+  | end
+  | driver.navigate.to (http://driver.navigate.to) "http://watir.com/"```
+[2022-03-24 15:27:25] titusfortner: someone who knows devtools better would have to come up with a theory for why :slightly_smiling_face:
+[2022-03-24 15:28:26] Kevin Tran: Hmm, interesting.
+[2022-03-24 15:28:51] Kevin Tran: Well, at least now I have a workaround for this issue. Thank you!
+  + :+1: titusfortner
+[2022-03-24 16:13:00] Raghu: trying to create .har file. this link was not as useful https://www.selenium.dev/documentation/webdriver/bidirectional/bidi_api/ Did anyone work on creating a .har file in Selenium with Chrome driver ? BiDirectional API
+    [2022-04-12 06:53:37] ananth.n Rohit: Hi,
+      | has any one implemented using chrome dev protocol. It would be good feature to have. Any pointers around exporting HAR file using CDP/Selenium would be highly appreciated.
+    [2022-05-11 04:01:17] Veena: @ananth.n Rohit have you got solution?
+    [2022-05-11 04:03:08] ananth.n Rohit: No
+[2022-03-24 16:26:12] Ganesh: Hi titusfortner, How are you doing? I am a new bee to Selenium, Can you guide me how to generate and download har file using Selenium java from chrome without using proxy server(I found some tutorials using BrowserMob but none of them help). Actually one of my friend has suggested that you can help me out here so was texting you.
+[2022-03-24 16:44:13] titusfortner: Selenium allows you to intercept requests, but I'm honestly not sure what all goes into actually building/saving a har file. @christian-bromann how hard was this to implement in crmuxdriver? (I looked at the code and didn't understand any of it). Would this be something we should request for the webdriver-bidi spec (which hasn't gotten to any of the intercept details yet)
+[2022-03-24 16:45:52] christian-bromann: This stuff only works running Chrome /Firefox locally. Building this from scratch based on CDP network data is not trivial.
+[2022-03-24 16:48:56] titusfortner: well, even via RemoteWebDriver, Selenium has access to executeCDP method, it should provide access to all of this?
+[2022-03-24 16:50:19] titusfortner: regardless, Chrome/Firefox both support downloading/saving HAR for a page, so theoretically it is something we could request of the spec? @AutomatedTester what do you think?
+[2022-03-24 16:50:36] titusfortner: is this within scope?
+[2022-03-24 16:50:53] titusfortner: I know some Sauce users really liked this functionality
+[2022-03-24 16:59:08] TestNJLV: Hi, running into an object identification issue with Sel IDE
+[2022-03-24 16:59:10] TestNJLV: Tried using Wait and Assert Element Present commands
+[2022-03-24 16:59:11] TestNJLV: In both cases, the test fails and this is what I observe"Ajax Wait timed out after 30000ms"
+[2022-03-24 16:59:13] TestNJLV: However, when I click on Find Target in page, the object is identified.
+[2022-03-24 16:59:26] TestNJLV: However, when I click on Find Target in page, the object is identified.
+[2022-03-24 16:59:27] TestNJLV: Anyone faced similiar issues before?
+[2022-03-24 17:00:16] G12m0: Hey, Is there is any way to find out all the dynamic loaded elements in the webpage?
+    [2022-03-24 18:18:21] Todd Tarsi: Hmm… Not sure. That seems tricky. Maybe you could add an event listener for DOMContentLoaded, grab document.body.innerHTML, wait N seconds, and grab it again, and then use any XML diffing tool to figure things out?
+      + :eyes: G12m0
+[2022-03-24 17:20:57] Ganesh: Thank you titusfortner[m]...
+[2022-03-24 18:41:31] Alan: Hello, in selenium grid 4, is there a way to modify `moz:shutdownTimeout` with environment variables or other methods? Currently running it on docker
+[2022-03-24 19:23:14] Sebastian Barboza: Hi
+[2022-03-24 19:24:07] Sebastian Barboza: Im kinda new to the robot framework world and I have a problem, can someone help me here?
+[2022-03-24 19:26:15] Sebastian Barboza: ```*** Settings ***
+  | Library  Selenium2Library
+  | Variables  variablesAWS.py
+  | 
+  | *** Variables ***
+  | ${link}     =  ${varPath}
+  | 
+  | 
+  | *** Keywords ***
+  | Include Browser Drivers
+  |     Append To Environment Variable  PATH:/usr/local/bin/chromedriver.exe
+  | 
+  | *** Test Cases ***
+  | Test de Ingreso a AWS
+  |     Log To Console    Test de Ingreso a AWS
+  |     Log To Console    ${link}
+  | 
+  |     ${chrome_options}    Evaluate    sys.modules['selenium.webdriver'].ChromeOptions()    sys, selenium.webdriver
+  |     Create Webdriver     Chrome      chrome     chrome_options=${chrome_options}
+  |     Go To     ${link}
+  |     sleep   7s
+  | 
+  |     #Iniciar Sesion
+  |     click element  Xpath://*[@id="aws-page-content"]/main/div[2]/div/div/div[2]/div[2]/div/a/span
+  |     sleep   4s
+  | 
+  |     #Seleccionar IAM User
+  |     click element  Xpath://*[@id="aws-signin-general-user-selection-iam"]
+  |     sleep   4s
+  | 
+  |     #Ingresar Datos
+  |     #Insertar ID
+  |     input text     Xpath://*[@id="resolving_input"]   ${ID}
+  |     sleep   4s
+  | 
+  |     #Iniciar Sesion
+  |     click element  Xpath://*[@id="next_button"]
+  |     sleep   4s
+  | 
+  |     #Insertar Nombre de Usuario
+  |     input text     Xpath://*[@id="username"]  ${Username}
+  |     sleep   4s
+  | 
+  |     #Insertar Contraseña
+  |     click element   Xpath://*[@id="password"]
+  |     input text   Xpath://*[@id="password"]   ${Password}
+  |     sleep   4s
+  |     click element   id://*[@id="input_signin_button"]
+  |     sleep   4s```
+  | Im trying to automatise the AWS login and this is my code
+    [2022-03-25 14:16:40] Brandon Wolfe: Hey @Sebastian Barboza, first of all Selenium2Library is very old and has not been updated for 4-5 years.
+      | 
+      | It was made as a stop gap for an issue that has long since past, you can just use SeleniumLibrary (without the 2) https://github.com/robotframework/SeleniumLibrary
+      | 
+      | 2nd if you still have an issue I think this problem is more on the Robotframework side than the selenium side and you would get a better answer on their forums here: https://forum.robotframework.org/
+[2022-03-24 19:27:30] Sebastian Barboza: But when I run it I get a White screen and this [file: file] [file: file]
+[2022-03-24 19:52:34] Sankar: Hello Everyone - I successfuly able to insitall "helm install selenium-grid docker-selenium/chart/selenium-grid/." But there is no route create. How do i create a route? Which service should i point? With Selenium 3.x I used to point route to hub service. I dont see a hub service anymore. Any help is highly appreciated. thank you!
+[2022-03-24 20:37:58] diemol: Sankar, the router is the entry point, but the readme also shows how to deploy with a hub
+  + :raised_hands: Sankar
+    [2022-03-25 03:18:57] Sankar: Diemol  Thank you so much! I was able to assign a route and successfully above to get UI. But nodes are not able to register. UI is showing error "There has been an error while loading the Nodes from the Grid. Response not successful:Received status code 500"
+    [2022-03-25 03:20:31] Sankar: Log from Openshift chrome pod "Started Selenium node : http://ip:5555"  Sending registration event...
+[2022-03-24 20:38:28] diemol: @Alan where does `moz:shutdownTimeout` come from?
+    [2022-03-24 20:53:10] Alan: when we are running a test we see it under capabilities
+      | ```Capabilities:
+      | {
+      |   "acceptInsecureCerts": true,
+      |   "browserName": "firefox",
+      |   "browserVersion": "96.0.3",
+      | ...
+      |   "moz:geckodriverVersion": "0.30.0",
+      |   "moz:headless": false,
+      |   "moz:profile": "/tmp/rust_mozprofilei3uydG",
+      |   "moz:shutdownTimeout": 60000,
+      |   "moz:useNonSpecCompliantPointerOrigin": false,
+      |   "moz:webdriverClick": true,
+      |   "pageLoadStrategy": "normal",```
+    [2022-03-24 21:14:05] diemol: I don't think it comes from Selenium, it might come directly from GeckoDriver, have you checked their docs?
+    [2022-04-01 18:38:28] Alan: Ah, didn’t know that came from the geckodriver, will look into it from that end, thanks
+[2022-03-24 21:19:02] whimboo: @Alan: this are vendor prefixed capabilities that you can ignore

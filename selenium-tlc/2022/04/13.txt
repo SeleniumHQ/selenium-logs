@@ -1,0 +1,510 @@
+[2022-04-13 08:39:27] christian-bromann: @whimboo it seems with latest geckodriver it is not possible to set ` --remote-debugging-port` is there a new option for it or is it just blocked?
+[2022-04-13 08:40:06] whimboo: @christian-bromann: nothing has been chnaged and our wdspec tests still pass.
+[2022-04-13 08:41:21] christian-bromann: mhm .. with these caps:
+  | ```"capabilities": {
+  |     "alwaysMatch": {
+  |         "browserName": "firefox",
+  |         "acceptInsecureCerts": true,
+  |         "moz:firefoxOptions": {
+  |             "args": [
+  |                 "-remote-debugging-port",
+  |                 "63208"
+  |             ]
+  |         }
+  |     },
+  |     "firstMatch": [
+  |         {}
+  |     ]
+  | }```
+  | I get now
+  | ```{
+  |     "value": {
+  |         "error": "invalid argument",
+  |         "message": "Argument --remote-debugging-port can't be set via capabilities",
+  |         "stacktrace": ""
+  |     }
+  | }```
+[2022-04-13 08:45:48] whimboo: ah yes that is expected. you do not want to do that. use the `webSocketUrl` capability set to `true`
+    [2022-04-13 12:14:15] whimboo: @christian-bromann: does that work for you?
+    [2022-04-13 12:25:20] christian-bromann: nope, tried this
+      | ```{
+      |   capabilities: {
+      |     alwaysMatch: { browserName: 'firefox', webSocketUrl: true },
+      |     firstMatch: [ {} ]
+      |   },
+      |   desiredCapabilities: { browserName: 'firefox', webSocketUrl: true }
+      | }
+      | {
+      |   acceptInsecureCerts: false,
+      |   browserName: 'firefox',
+      |   browserVersion: '99.0.1',
+      |   'moz:accessibilityChecks': false,
+      |   'moz:buildID': '20220411174855',
+      |   'moz:debuggerAddress': 'localhost:9222',
+      |   'moz:geckodriverVersion': '0.31.0',
+      |   'moz:headless': false,
+      |   'moz:processID': 60715,
+      |   'moz:profile': '/var/folders/3_/pzc_f56j15vbd9z3r0j050sh0000gn/T/rust_mozprofilelNtz4j',
+      |   'moz:shutdownTimeout': 60000,
+      |   'moz:useNonSpecCompliantPointerOrigin': false,
+      |   'moz:webdriverClick': true,
+      |   pageLoadStrategy: 'normal',
+      |   platformName: 'mac',
+      |   platformVersion: '21.2.0',
+      |   proxy: {},
+      |   setWindowRect: true,
+      |   strictFileInteractability: false,
+      |   timeouts: { implicit: 0, pageLoad: 300000, script: 30000 },
+      |   unhandledPromptBehavior: 'dismiss and notify'
+      | }```
+    [2022-04-13 12:25:25] christian-bromann: thanks for checking in
+    [2022-04-13 12:25:54] christian-bromann: I used the old marionette interface to attach Puppeteer to it
+    [2022-04-13 12:26:39] christian-bromann: I have no data that shows whether people used these features so for now it is important to get FF running again
+    [2022-04-13 12:26:46] christian-bromann: https://github.com/webdriverio/webdriverio/pull/8211 #8211 Fix running Firefox (https://github.com/webdriverio/webdriverio/pull/8211)
+    [2022-04-13 12:27:17] whimboo: which marionette features do you mean?
+    [2022-04-13 12:27:26] whimboo: Marionette is not designed to work with Puppeteer
+    [2022-04-13 12:28:13] christian-bromann: wasn't there a team at FF (around the time when David left) that build some sort of CDP copy in FF?
+    [2022-04-13 12:28:25] christian-bromann: which worked with Puppeteer at least for Nightly
+    [2022-04-13 12:29:11] whimboo: Yes, but that is not Marionette. Our CDP support is based on the RemoteAgent component which is now also used for WebDriver BiDi
+    [2022-04-13 12:29:39] whimboo: And remote Agent is started by passing in `webSocketUrl`
+    [2022-04-13 12:29:46] whimboo: and that is what you are doing now
+    [2022-04-13 12:29:59] christian-bromann: but this only works in Nightly right?
+    [2022-04-13 12:30:14] whimboo: so check the returned session capabilities, and you will see the port to connect to
+    [2022-04-13 12:30:34] christian-bromann: I received these ones:
+      | ```{
+      |   acceptInsecureCerts: false,
+      |   browserName: 'firefox',
+      |   browserVersion: '99.0.1',
+      |   'moz:accessibilityChecks': false,
+      |   'moz:buildID': '20220411174855',
+      |   'moz:debuggerAddress': 'localhost:9222',
+      |   'moz:geckodriverVersion': '0.31.0',
+      |   'moz:headless': false,
+      |   'moz:processID': 60715,
+      |   'moz:profile': '/var/folders/3_/pzc_f56j15vbd9z3r0j050sh0000gn/T/rust_mozprofilelNtz4j',
+      |   'moz:shutdownTimeout': 60000,
+      |   'moz:useNonSpecCompliantPointerOrigin': false,
+      |   'moz:webdriverClick': true,
+      |   pageLoadStrategy: 'normal',
+      |   platformName: 'mac',
+      |   platformVersion: '21.2.0',
+      |   proxy: {},
+      |   setWindowRect: true,
+      |   strictFileInteractability: false,
+      |   timeouts: { implicit: 0, pageLoad: 300000, script: 30000 },
+      |   unhandledPromptBehavior: 'dismiss and notify'
+      | }```
+    [2022-04-13 12:31:31] whimboo: Oh right. so you want the `moz:debuggerAddress` capability for now maybe but not required. even with `webSocketUrl` you will get the `moz:debuggerAddress` returned
+    [2022-04-13 12:32:11] whimboo: that one you can use to communicate via CDP
+    [2022-04-13 12:32:31] christian-bromann: ah dang .. didn't see that one
+    [2022-04-13 12:32:35] christian-bromann: cheers
+      + :+1: Element Bridge
+    [2022-04-13 12:32:45] whimboo: And yes we still have a team and I'm part of it since the beginning :)
+    [2022-04-13 12:32:56] christian-bromann: that is good to hear
+    [2022-04-13 12:33:12] whimboo: hopefully soon we can enable bidi on release channels
+    [2022-04-13 12:33:44] christian-bromann: I am rooting for the bidi team :partyparrot:
+[2022-04-13 10:00:14] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting later today at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @barancev @p0deje @Puja Jagani @AutomatedTester @titusfortner @diemol and everyone else who wants to join!
+[2022-04-13 11:02:46] diemol: @harsha509 are you able to build the Grid?
+  | `bazel build grid`
+  | You have an M1 too, right?
+  | I am getting this
+  | ```Use --sandbox_debug to see verbose messages from the sandbox
+  | ERROR[runfiles.bash]: cannot look up runfile "nodejs_darwin_amd64/bin/nodejs/bin/node"  (RUNFILES_DIR="/private/var/tmp/_bazel_diegomolina/ae15f1782fc85d342a512e89362d4d56/sandbox/darwin-sandbox/970/execroot/selenium/bazel-out/host/bin/external/npm/react-scripts/bin/react-scripts.sh.runfiles", RUNFILES_MANIFEST_FILE="")
+  | 
+  | >>>> FAIL: The node binary 'nodejs_darwin_amd64/bin/nodejs/bin/node' not found in runfiles.```
+[2022-04-13 11:06:58] harsha509: :wave: @diemol
+  + :wave: diemol
+[2022-04-13 11:07:16] harsha509: yes am able to build the grid
+[2022-04-13 11:07:51] harsha509: `sriharsha@Sris-MacBook-Pro selenium % bazel build grid
+  | INFO: Analyzed target //:grid (1437 packages loaded, 67957 targets configured).
+  | INFO: Found 1 target...
+  | INFO: From Action javascript/grid-ui/build:
+  | Creating an optimized production build...
+  | Compiled successfully.
+  | 
+  | File sizes after gzip:
+  | 
+  |   235.51 kB  build/static/js/main.ce9bd9df.js
+  |   227 B      build/static/css/main.ce2bf04a.css
+  | 
+  | The project was built assuming it is hosted at /ui/.
+  | You can control this with the homepage field in your package.json.
+  | 
+  | The build folder is ready to be deployed.
+  | 
+  | Find out more about deployment here:
+  | 
+  |   https://cra.link/deployment
+  | 
+  | Target //java/src/org/openqa/selenium/grid:executable-grid up-to-date:
+  |   bazel-bin/java/src/org/openqa/selenium/grid/selenium
+  | INFO: Elapsed time: 153.722s, Critical Path: 97.07s
+  | INFO: 516 processes: 34 internal, 383 darwin-sandbox, 99 worker.
+  | INFO: Build completed successfully, 516 total actions` Deployment | Create React App
+[2022-04-13 11:09:17] diemol: hm, then I do not know what is wrong with my setup
+[2022-04-13 11:09:37] diemol: which Node version do you have installed?
+[2022-04-13 11:10:40] harsha509: node 14.19.x
+[2022-04-13 11:10:47] harsha509: Let me try with latest LTS
+[2022-04-13 11:11:20] diemol: I have 16.4.2
+[2022-04-13 11:16:38] diemol: ok, not sure what happened, but I changed the line `node_version = "16.4.2"` in `WORKSPACE` to `node_version = "16.4.1"`
+  | and then it worked
+  | reverted the change and still works
+[2022-04-13 11:16:40] diemol: ¯\_(ツ)_/¯
+[2022-04-13 12:27:45] diemol: Here is a proposed agenda for today
+  | https://docs.google.com/document/d/18InWY44S0C_ECkRkRo8GKictu8BEtsahRsFh17tmUR0/edit?usp=sharing
+  + :+1: Puja Jagani
+[2022-04-13 13:30:20] Slackbot: Reminder: :wave: Friendly reminder :slightly_smiling_face: Our next TLC meeting starts in 30 minutes :hourglass_flowing_sand: At 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @barancev @p0deje @Puja Jagani @AutomatedTester @titusfortner @diemol and everyone else who wants to join!
+[2022-04-13 14:01:09] titusfortner: I added a bunch of stuff to the agenda just now because I didn't finish what I was doing yesterday.
+[2022-04-13 14:01:42] titusfortner: Ok, who is here? Diego are you running it today, or am I?
+[2022-04-13 14:02:06] diemol: Hi, yeah
+[2022-04-13 14:02:12] diemol: Let's start, who is around?
+  + :wave: Puja Jagani, titusfortner
+[2022-04-13 14:02:56] titusfortner: David is on holiday, right?
+[2022-04-13 14:03:02] diemol: Let me paste the agenda
+[2022-04-13 14:03:05] diemol: Yes, he is
+[2022-04-13 14:03:16] Puja Jagani: Yes, David is on vacation
+[2022-04-13 14:03:39] diemol: April 13, 2022
+  | 
+  | • Ticket Status
+  |     ◦ 99 open Issues
+  |     ◦ 19 outstanding PRs
+  | • Release Process Status
+  | • Chrome Version Support Status (Chrome 101 released 4/26) — do we need a better patch release process?
+  | • PLC Updates from last meeting
+  | • Tagging patch releases
+  | • Selenium 4.2 Requirements
+  | • Selenium 4.3 Plans
+  + :+1: titusfortner, Puja Jagani
+[2022-04-13 14:04:36] titusfortner: Nice work on keeping the issues below 100!
+  + :heavy_plus_sign: Puja Jagani, diemol, Luis Correia
+    [2022-04-13 14:08:29] Todd Tarsi: *cries in 356 issues*
+[2022-04-13 14:05:19] titusfortner: Looks like half of the PRs are Python (which tbh I think means the amount of Python users is going up relative to the other languages)
+[2022-04-13 14:05:26] diemol: One thing about PRs, we have many Python ones
+[2022-04-13 14:07:01] Puja Jagani: There are few C# ones too
+[2022-04-13 14:07:12] Puja Jagani: Is there a way we can help with both of those?
+[2022-04-13 14:08:31] titusfortner: one thing for the Python, we have someone who has made 3 PRs, we need to make sure that we are valuing the contributions so that they keep making them. :slightly_smiling_face:
+[2022-04-13 14:09:44] titusfortner: I know enough about Python to know it is not enough like Ruby :slightly_smiling_face:
+  | I don't think there is anything urgent in those PRs, though
+[2022-04-13 14:10:24] diemol: me neither, but would be nice to give feedback to the contributors
+  | seems @symonk is interested in helping us with Python
+[2022-04-13 14:10:34] Todd Tarsi: Hey guys, I have something for the agenda:
+  | 
+  | 1. I need a signing certificate so I can distribute Selenium IDE for MacOS via standard channels. I could pay out of pocket to enroll in the Apple developer program.
+    [2022-04-13 14:12:59] diemol: Maybe you can share this info in the #selenium-plc
+      | Give a bit of explanation why it is needed. So, just for visibility, and then probably @mmerrell will tell you to send an email to approvals@tix.sfconservancy.org
+    [2022-04-13 14:13:39] Todd Tarsi: Sounds good, I haven’t seen that channel before. Thanks @diemol!
+    [2022-04-13 14:14:22] diemol: :thumbsup:
+[2022-04-13 14:10:54] Todd Tarsi: This can wait ofc, but wanted to put it on there
+[2022-04-13 14:11:43] Puja Jagani: One was related to wheel input that helps fix a bug https://github.com/SeleniumHQ/selenium/pull/10463 Maybe that can be looked into
+[2022-04-13 14:13:57] Puja Jagani: I can try to look into the correctness but beyond that I don't know much about python
+[2022-04-13 14:14:40] diemol: Maybe one of your new team members? :slightly_smiling_face:
+[2022-04-13 14:15:16] Puja Jagani: @Harmandeep Singh Has worked with python. I am helping him ramp up with Selenium. Will ask him to provide some feedback :slightly_smiling_face:
+  + :+1: diemol
+[2022-04-13 14:15:31] diemol: Maybe next topic then?
+  + :+1: Puja Jagani
+[2022-04-13 14:15:39] diemol: • Release Process Status
+  |     ◦ Everything documented with multiple member access except .NET
+[2022-04-13 14:15:49] titusfortner: https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium
+  + :raised_hands: Puja Jagani
+[2022-04-13 14:16:15] titusfortner: Added the JS stuff yesterday based on what David said last meeting
+[2022-04-13 14:17:40] titusfortner: I'm going to see about having a working session with Jim coming up so we can at least do the boring build/release parts of .NET
+[2022-04-13 14:17:55] diemol: nice, for both things!
+[2022-04-13 14:18:28] titusfortner: yeah, made a lot of progress on this item in the past 2 months, much better shape
+[2022-04-13 14:19:10] titusfortner: Let's move to Chrome version support
+[2022-04-13 14:19:20] titusfortner: only Ruby supports v100 right now
+[2022-04-13 14:19:33] titusfortner: and it's a little weird that more people aren't complaining about JS & Python?
+[2022-04-13 14:21:01] titusfortner: but JS is 2 versions behind and Java/Python is still one behind. I've been doing the updates but not been doing patch releases.
+[2022-04-13 14:21:30] titusfortner: Are Python & JS tests in good enough shape that passing CI means we can do a patch release?
+[2022-04-13 14:21:57] MichaelMintz: Any update on taking advantage of the geckodriver 0.31.0 shadow dom support?
+[2022-04-13 14:22:02] diemol: I think Python is fine and I added Chrome to the GitHub CI workflow for JavaScript
+[2022-04-13 14:22:14] titusfortner: Hmm, looks like Java, Ruby & Python are failing in trunk right now https://github.com/SeleniumHQ/selenium/actions
+[2022-04-13 14:22:24] titusfortner: @MichaelMintz it should work with existing code
+[2022-04-13 14:22:38] diemol: Java is failing because of the jobs with Firefox beta and dev
+[2022-04-13 14:22:49] diemol: which need the change that whimboo told us
+[2022-04-13 14:23:13] titusfortner: Oh, Ruby is failing because Shadow Root tests are now passing
+  + :+1: Element Bridge
+[2022-04-13 14:23:15] titusfortner: lol
+[2022-04-13 14:23:52] MichaelMintz: ```element.shadow_root
+  | *** AssertionError: This only currently works in Chromium based browsers```
+[2022-04-13 14:24:10] MichaelMintz: That's for Firefox
+[2022-04-13 14:25:02] titusfortner: yeah, that's a bad way to do it, imo, when you know it will be supported
+[2022-04-13 14:25:23] diemol: should we follow the agenda and discuss extra topics at the end?
+[2022-04-13 14:25:40] titusfortner: well, this needs to be added to 4.2
+[2022-04-13 14:25:45] titusfortner: so yes
+[2022-04-13 14:25:47] MichaelMintz: https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/webelement.py#L556 webelement.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/webelement.py )
+[2022-04-13 14:26:27] titusfortner: Is there a reason we can't do a JS patch release today/tomorrow to get v99 & v100 Chrome devtools supported?
+[2022-04-13 14:27:15] diemol: That is what I wanted to mention, we could do Python and JS releases. Java will happen soon as well
+  + :+1: Puja Jagani
+[2022-04-13 14:27:16] titusfortner: And @diemol have you looked into if we can release the DevTools jar independently, or is that just more trouble than it's worth?
+[2022-04-13 14:27:41] diemol: feels like it is more trouble, as it is all under the selenium version being released
+[2022-04-13 14:27:50] titusfortner: sounds good
+[2022-04-13 14:27:58] MichaelMintz: Also, if you bypass that check, you later hit:
+  | ```shadow_root.find_element(By.CSS_SELECTOR, selector)
+  | *** selenium.common.exceptions.WebDriverException: Message: HTTP method not allowed```
+  | (for Firefox)
+[2022-04-13 14:28:09] diemol: when do you plan to work with Jim?
+[2022-04-13 14:28:32] MichaelMintz: (The above works in Chromium)
+[2022-04-13 14:28:34] titusfortner: I'm actually looking at making a trip to Tampa in 2 weeks
+[2022-04-13 14:28:42] titusfortner: still working out actual details
+[2022-04-13 14:29:10] titusfortner: At least for me, figuring out this stuff in person is much easier. :smile:
+[2022-04-13 14:29:28] diemol: for many of us :slightly_smiling_face:
+[2022-04-13 14:30:18] diemol: @harsha509 do you think we can do a JS release or is there something we should be careful with?
+[2022-04-13 14:30:23] titusfortner: Let me see if I can do a JS release now that I have the documentation and the powers
+[2022-04-13 14:30:39] MichaelMintz: I just returned from Florida, actually. Orlando.
+[2022-04-13 14:30:42] titusfortner: Yeah @harsha509 are you around to fix things if I mess it up?
+[2022-04-13 14:30:59] titusfortner: :smile:
+[2022-04-13 14:31:01] harsha509: It should be easy
+[2022-04-13 14:31:11] titusfortner: that's what everyone says, and yet...
+[2022-04-13 14:31:17] MichaelMintz: https://www.linkedin.com/posts/sabrinasirianni_sko22-intheflesh-dreamteam-activity-69[…]i4WF?utm_source=linkedin_share&utm_medium=member_desktop_web (https://www.linkedin.com/posts/sabrinasirianni_sko22-intheflesh-dreamteam-activity-6919367643493797888-i4WF?utm_source=linkedin_share&utm_medium=member_desktop_web) Sabrina Sirianni on LinkedIn: #SKO22 #intheflesh #dreamteam
+[2022-04-13 14:31:35] MichaelMintz: (I'm on the bottom)
+[2022-04-13 14:31:55] titusfortner: @MichaelMintz can we pause the conversations until after the meeting?
+  + :+1: MichaelMintz
+[2022-04-13 14:32:27] titusfortner: (I get distracted easily) :slightly_smiling_face:
+  + :slightly_smiling_face: MichaelMintz
+[2022-04-13 14:32:33] diemol: ok, but in general we should do releases at least to keep up with Chrome and with that get more feedback from users, smaller changelogs also are nice
+[2022-04-13 14:32:45] titusfortner: Yeah, I have been doing the Chrome updates
+[2022-04-13 14:33:24] titusfortner: so I'll see about trying to do patch releases if CI is up to date
+[2022-04-13 14:33:51] Puja Jagani: That sounds good to me. Frequent releases should be good.
+[2022-04-13 14:33:53] titusfortner: and I'll message in TLC to see if a language has a blocker or something that needs to get in
+[2022-04-13 14:34:04] titusfortner: monthly seems like a good minimum, tbh
+[2022-04-13 14:34:50] titusfortner: Actually can we skip ahead to the patch tagging piece of the agenda?
+[2022-04-13 14:35:15] titusfortner: It's really hard to figure out which patch release supports which version of devtools
+  + :sweat_smile: Puja Jagani
+[2022-04-13 14:35:25] titusfortner: in which language
+[2022-04-13 14:35:32] diemol: yes, good idea
+[2022-04-13 14:35:50] titusfortner: I think we should start tagging patch releases by language - `selenium-4.1.1-ruby`
+[2022-04-13 14:35:54] diemol: and mostly, sometimes you have commits that you are not sure if they have been released or not
+[2022-04-13 14:36:07] Puja Jagani: I have noticed that too
+[2022-04-13 14:36:21] diemol: the only problem I see with that is people who use the `latest` release in GitHub
+[2022-04-13 14:36:23] titusfortner: we already have a few tags that aren't "releases"
+[2022-04-13 14:36:32] diemol: which might be confusing
+[2022-04-13 14:36:43] diemol: but yeah, I found some tags for atoms
+[2022-04-13 14:36:49] titusfortner: for instance this — https://github.com/SeleniumHQ/selenium/releases/tag/atoms-20181002
+[2022-04-13 14:37:24] harsha509: `1. Change package version in javascript/node/selenium-webdriver/package.json to next release version
+  | 
+  | 2. bazel build javascript/node/selenium-webdriver
+  | 
+  | 3. cd bazel-bin/javascript/node/selenium-webdriver/selenium-webdriver
+  | 
+  | 4. `npm login`
+  | 
+  | and once login is successful
+  | 
+  | 5. npm publish
+  | (prompts for 2FA)`
+[2022-04-13 14:37:28] titusfortner: We still add assets of the patch release to the minor release version
+[2022-04-13 14:38:02] titusfortner: @harsha509 ooh, can you update this? https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium#javascript
+[2022-04-13 14:38:17] harsha509: Yup doing now!
+  + :+1: diemol
+[2022-04-13 14:38:20] titusfortner: I copied what David put in the channel
+[2022-04-13 14:38:43] titusfortner: and I wasn't sure if it was intended to be comprehensive, which is why I was going to try it :slightly_smiling_face:
+[2022-04-13 14:39:31] diemol: I do not dislike the idea of tagging per language
+[2022-04-13 14:40:09] titusfortner: When doing a patch release we:
+  | 1. Add language specific tag for patch version
+  | 2. Add assets as appropriate to the associated minor version release
+[2022-04-13 14:40:28] diemol: but this does not mean that a given language can move to a higher minor before all languages are moving there
+  | I mean, moving to a minor should be a thing of all doing it together
+[2022-04-13 14:41:23] titusfortner: that's right, this can only be for patch versions
+[2022-04-13 14:41:40] Puja Jagani: Minor should be done together ideally
+[2022-04-13 14:41:48] titusfortner: agreed
+[2022-04-13 14:42:07] diemol: but then it gets confusing, isn't it? why not all releases like that?
+[2022-04-13 14:43:24] titusfortner: I guess I'm looking at it as a way for us to do housekeeping
+[2022-04-13 14:43:53] titusfortner: in an ideal world we'd have the resources we need to do work on all the languages and make more-than-monthly minor releases
+  + :heavy_plus_sign: Puja Jagani
+[2022-04-13 14:44:00] titusfortner: and this wouldn't matter
+[2022-04-13 14:44:15] Puja Jagani: I think frequent releases will gain traction if patch releases don't have to be in sync given the present situation
+[2022-04-13 14:44:21] titusfortner: if we're going to be going 4, 5, 6 months between minor releases we need something, and this seems like the best something
+[2022-04-13 14:45:38] titusfortner: It sounds like the benefits outweigh the downsides (potential confusion)
+[2022-04-13 14:46:18] diemol: ok, well, we can start with patches and then decide what to do for 4.2.0
+[2022-04-13 14:46:20] titusfortner: maybe someone will come up with a good reason not to do this and we'll remove them :)
+[2022-04-13 14:46:29] diemol: which was 5 months ago :confused:
+[2022-04-13 14:46:54] titusfortner: Wait, I'm confused, what is the concern with 4.2?
+[2022-04-13 14:48:16] titusfortner: Here, I'm expecting github releases page to look like this:
+  | ```selenium-4.2.0
+  | selenium-4.1.2-ruby
+  | selenium-4.1.4-java
+  | selenium-4.1.3-python
+  | selenium-4.1.1-ruby
+  | selenium-4.1.0
+  | selenium-4.0.0```
+[2022-04-13 14:48:28] diemol: sounds good
+[2022-04-13 14:48:53] titusfortner: Ok, quick PLC recap
+[2022-04-13 14:49:10] titusfortner: It's in the governance docs that PLC is supposed to provide a monthly report on things
+[2022-04-13 14:49:36] titusfortner: and we discussed this yesterday with PLC, so wanted to bring TLC attention to it
+[2022-04-13 14:50:11] titusfortner: Ideally we'll get this stuff posted in https://www.selenium.dev/meetings/ Leadership Meetings
+[2022-04-13 14:50:33] titusfortner: (I still have to post the meeting from last month on there)
+[2022-04-13 14:51:10] titusfortner: This is what Marcus shared:
+  | • Need to plan a leadership meeting, ideally in person
+  | • Proposal to open PLC meetings to anyone
+  | • Plausible analytics subscription for website in progress
+  | • India Conference
+  | • Chicago Conference
+  | • Igalia contract for Safari needs update from TLC
+  | • Adding new PLC members (Needs consensus vote from TLC/Committers)
+[2022-04-13 14:52:29] titusfortner: SFC is encouraging us to do an in-person face-to-face meeting so we can all get on the same page with things.
+[2022-04-13 14:52:48] diemol: so, should we have a virtual meeting to get started?
+[2022-04-13 14:52:50] titusfortner: I'm hoping we can do that, but in the meantime I think we should have a real-time video meeting
+[2022-04-13 14:53:43] titusfortner: Slack chat is great for keeping up status and even voting on things, but I think we need to really share ideas for how the project moves forward and make sure that we have consensus on things
+[2022-04-13 14:55:20] Puja Jagani: Talking out loud and brainstorming will definitely help in my opinion
+[2022-04-13 14:55:23] titusfortner: @diemol can you help coordinate that? Not sure time/date that works for everyone, but it'll at least need to be after David gets back
+[2022-04-13 14:56:49] titusfortner: India Conference is virtual at the end of July https://seleniumconf.in/
+  | Chicago conference will be end of September or mid-October;
+  | we pretty much have to have it then or else we lose the deposit we put down pre-pandemic, which we'd rather not do :smile: Selenium Conference India
+[2022-04-13 14:56:55] diemol: I can do that
+[2022-04-13 14:57:34] titusfortner: One big issue that we'll want to be discussing in the upcoming meeting is adding people to PLC. We're down to 2 active members
+[2022-04-13 14:58:04] titusfortner: Until yesterday I thought the PLC members nominated new PLC members, but according to our governance all TLC/committers have a say in that
+[2022-04-13 14:59:02] titusfortner: Before we get focused on who specifically we should ask to join, I'm hoping we can think about things we'd like PLC to do and what kinds of people being on the PLC will push the project forward the best. We'll discuss more later, just wanted to put this out there
+[2022-04-13 14:59:15] titusfortner: I've got to run in a minute, sorry for speeding up the end here
+[2022-04-13 14:59:31] titusfortner: Last thing, @Puja Jagani on Virtual Authenticator
+[2022-04-13 14:59:38] titusfortner: is that something special for Chrome v101?
+[2022-04-13 14:59:47] titusfortner: did behavior change or did someone just run into the problem
+[2022-04-13 14:59:54] diemol: I think the rest of the topics are self explanatory
+[2022-04-13 14:59:57] Puja Jagani: It is not special for Chrome 101
+[2022-04-13 15:00:07] titusfortner: ok, so there's no specific rush to get it into 4.2
+[2022-04-13 15:00:10] Puja Jagani: It has been around since Chrome 67-70 range time
+[2022-04-13 15:00:12] Puja Jagani: Yes
+[2022-04-13 15:00:17] Puja Jagani: But good to have it eventually
+[2022-04-13 15:00:21] titusfortner: oh definitely
+[2022-04-13 15:01:02] titusfortner: I just want to get 4.2 released before the summer, and I keep seeing it move further away. :smile:
+[2022-04-13 15:01:38] titusfortner: I said I would write the blog post to go along with 10408
+[2022-04-13 15:01:46] titusfortner: but I still haven't
+[2022-04-13 15:01:59] titusfortner: @diemol do you have bandwidth to start that?
+[2022-04-13 15:02:32] titusfortner: I had like 4 things I wanted to do before jumping back into Selenium dev and those 4 things keep taking longer for me to do.
+[2022-04-13 15:02:41] diemol: I've been busy migrating some dependencies for the Grid UI, some breaking changes and deep reading into migration guides
+[2022-04-13 15:02:50] titusfortner: ooh fun
+[2022-04-13 15:03:41] symonk: Sorry busy in work today! Yep I am interesting in helping/contributing to `/py` a good bit going forward; debugging is kinda hard with python when bazel is involved which is quite painful (worked with David for using a remote debugging and `debugpy` but thats pretty painful for anyone coming along).  I hope to get a bit further on and spend some time going through the code; right now i'm just looking at low hanging fruit.  In the short term we should look to fix the flaky tests; I have an issue open for it that I hope to build out soon-ish, most py PRs are failing due to flaky tests
+    [2022-04-13 15:07:26] Puja Jagani: Thank you for your contributions and helping out! Appreciate it. I think if things are challenging for working with bazel and python for a new comer, it might be helpful to document that somewhere in the future
+    [2022-04-13 15:08:07] Puja Jagani: Thank you for bringing that to notice
+    [2022-04-13 15:09:17] Puja Jagani: @Harmandeep Singh If you are familiar with the the debugging setup. Can you please  add it to your todo to help document it? Thank you!
+    [2022-04-14 04:45:22] Harmandeep Singh: Don’t know much. But will revert back to this. And will document this too. Thanks
+    [2022-04-14 04:52:50] Puja Jagani: Thank you! Nothing urgent
+    [2022-05-05 08:58:53] Harmandeep Singh: @symonk Sorry for the delay. But I’ve talked with David on how to do the debugging stuff in python and it is quite easy.
+      | 
+      | I’ve tested this on VS Code. But similar stuff can be followed for different IDEs
+      | 
+      | First create a `launch.json` file in `.vscode`  folder and populate it with
+      | ```{
+      |     // Use IntelliSense to learn about possible attributes.
+      |     // Hover to view descriptions of existing attributes.
+      |     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+      |     "version": "0.2.0",
+      |     "configurations": [
+      |         {
+      |             "name": "Python: Attach using listen",
+      |             "type": "python",
+      |             "request": "attach",
+      |             "host": "127.0.0.1",
+      |             "port": 5678,
+      |             "justMyCode": false,
+      |             "DebugStdLib": true,
+      |         },
+      |     ]
+      | }```
+      | Now wherever you want a breakpoint we want to insure that the debugging server is connected to client.
+      | Hence for debugging add this code before breakpoint
+      | 
+      | ```import debugpy
+      | debugpy.listen(5678)
+      | debugpy.wait_for_client() # pause execution till the client is attached. 
+      | 
+      | breakpoint() # adds a breakpoint```
+      | example:
+      | If you are debugging tests.
+      | • run `bazel test //py:test-you-want`
+      | • go to `Run and Debug` in VS code
+    [2022-05-05 08:59:54] Harmandeep Singh: and select `Python: Attach using listen`  and we get a debugger linked to bazel.
+    [2022-05-05 09:02:37] symonk: sorry I missed this; Yea I also do the same but I wouldn't say it's "easy" :slightly_smiling_face: my pycharm at home is not the professional edition which kinda hurts as i use it and remote debugging is only available on pro :smile:
+    [2022-05-05 09:03:27] symonk: i read some stuff about bazel with `--run-under` and passing `pdb` but had no joy with that method
+    [2022-05-05 09:04:13] symonk: Thanks tho; we should add this in the python readme as it took me a while to get going also with Davids help
+    [2022-05-05 09:04:47] Harmandeep Singh: Aah! Sorry.
+    [2022-05-05 09:05:38] Harmandeep Singh: I’ll try to document this.
+    [2022-05-05 09:05:52] symonk: I'm happy to write it up into the readme for new users if you have other pressing issues :slightly_smiling_face:
+    [2022-05-05 09:06:11] Harmandeep Singh: That would be great. Thanks
+    [2022-05-05 09:06:14] symonk: we should make contributing as 'easy as possible' for 'drive-by' contributions and I think documenting this would be a great help
+    [2022-05-05 09:06:42] symonk: ok great I will use your info as a reference if that's ok
+    [2022-05-05 09:07:06] Harmandeep Singh: Yeah go ahead.
+    [2022-05-05 09:07:26] symonk: cool, will get it done before end of the day, got alot of work stuff on right now
+[2022-04-13 15:03:46] diemol: I mean, many of deps in JS are old. Like the clojure things are already deprecated ;/
+[2022-04-13 15:05:20] abdi: Hello,
+  | I have started selenium and jenkins recently. And I want to generate an allure execution report.
+  | In local I manage to generate a report but via Jenkins I have some issue. I have "ALLURE REPORT UNKNOWN", see the attached captures.
+  | So, I would like to know if someone could unblock me. Thank you :pray: [file: file] [file: file] [file: file]
+[2022-04-13 15:05:42] symonk: @abdi thats not a selenium issue; more an `allure` one; feel free to PM and i'll try help you resolve it
+[2022-04-13 15:05:44] diemol: @abdi that question is more suitable for #selenium
+[2022-04-13 15:06:04] titusfortner: and my 10am meeting is not a meeting I need to be at
+[2022-04-13 15:06:07] diemol: and ideally, share those fixes publicly so others can learn :slightly_smiling_face:
+  + :slightly_smiling_face: Puja Jagani
+[2022-04-13 15:06:18] titusfortner: :wave: @symonk
+[2022-04-13 15:08:23] abdi: great ok tkx
+[2022-04-13 15:16:08] titusfortner: @symonk what tests have been the blocker with bazel?
+[2022-04-13 15:17:03] symonk: largely having to debug the other process vs a traditional setup of just debugging the pytest run directly etc
+[2022-04-13 15:17:34] symonk: I opened https://github.com/SeleniumHQ/selenium/issues/10536 with common flakes, hope to look at it soon
+[2022-04-13 15:21:02] Puja Jagani: Is the meeting done for the day? or do we have any pending items?
+[2022-04-13 15:22:23] symonk: p.s abdi is sorted above; the root cause was just simply `allure-results` pathing in the jenkins plugin config, all good
+[2022-04-13 15:23:21] titusfortner: @Puja Jagani yeah the agenda had 4.2 and 4.3 stuff on it:
+  | https://docs.google.com/document/d/18InWY44S0C_ECkRkRo8GKictu8BEtsahRsFh17tmUR0/edit#
+[2022-04-13 15:24:10] titusfortner: The 3 big things are the JWP deprecation stuff in Java, the scroll wheel support in Java and the pointer event properties in .NET
+[2022-04-13 15:24:20] Puja Jagani: Hence, I was confused if we are done or no
+[2022-04-13 15:24:27] titusfortner: yeah, I ran off to a 10am meeting
+[2022-04-13 15:26:10] titusfortner: I need to look at the Java scroll wheel stuff you did.
+  | The .NET pointer event stuff is not idiomatic C# and I haven't tried to fix it
+  + :+1: Puja Jagani
+[2022-04-13 15:26:47] Puja Jagani: For scroll wheel, I can add some usage examples based on the tests to get started with the documentation
+[2022-04-13 15:27:14] titusfortner: I'm feeling a little weird about how to communicate the JWP deprecation stuff and I kind of feel like we might need more tests with different scenarios
+    [2022-04-13 15:31:03] Puja Jagani: I remember the reason for deprecation was data driven. Can that be leveraged?
+    [2022-04-13 15:31:11] Puja Jagani: What kind of tests are you thinking?
+    [2022-04-13 15:41:04] titusfortner: Because the solution is magic, it is "just working" for many people. We're not deprecating a method telling people not to use it. We're removing buggy functionality and their stuff is all of a sudden going to stop working. Possibly without warning? I know how I would approach this in Ruby, but there are a bunch of different scenarios (upconverting, downconverting, JWP/JWP) and we don't have tests for any of them
+    [2022-04-13 15:41:56] titusfortner: I'm just sad that there are so many things we've assumed were correct but didn't have any tests to prove it
+    [2022-04-14 04:51:33] Puja Jagani: Ahh I now understand this better. Yeah, ideally deprecating and then removing a functionality is better than one big breaking change. But the way things are, giving a warning seems like the way to go about since  the handling of JWP happens internally. Java has tests related to the handshake https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/ProtocolHandshakeTest.java. I am not too sure if that is helpful. ProtocolHandshakeTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/ProtocolHandshakeTest.java )
+    [2022-04-14 12:33:58] titusfortner: Yeah, I'm hoping we can give enough of a warning I guess. It's probably not going to be fun in one way or another. :slightly_smiling_face:
+      + :sweat: Puja Jagani
+[2022-04-13 15:27:19] titusfortner: Oh, that would be awesome
+[2022-04-13 15:27:57] Puja Jagani: Probably, rest of the team can help review the examples. I am going to highly rely on the tests
+[2022-04-13 15:28:22] titusfortner: not sure if you saw the scenarios I did for Ruby — https://github.com/SeleniumHQ/selenium/blob/trunk/rb/spec/integration/selenium/webdriver/action_builder_spec.rb#L273-L357 action_builder_spec.rb (https://github.com/SeleniumHQ/selenium/blob/trunk/rb/spec/integration/selenium/webdriver/action_builder_spec.rb )
+[2022-04-13 15:28:40] Puja Jagani: I have referred to that for some Java tests
+[2022-04-13 15:28:43] titusfortner: Ruby implemented methods differently than everyone else, but the scenarios should be the same
+[2022-04-13 15:28:51] Puja Jagani: Got it
+[2022-04-13 15:28:53] titusfortner: cool, yeah, haven't reviewed that one yet :disappointed:
+[2022-04-13 15:29:23] Puja Jagani: I also just realized, some tests are failing for the PR. Will go fix it first thing tomorrow.
+[2022-04-13 15:38:26] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:42:43] -> MichaelMintz replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:43:32] whimboo: @Puja Jagani: hi. Maybe we should have a follow-up regarding BiDi somewhat soon. Have you had the time to do some checks already?
+    [2022-04-14 05:34:23] Puja Jagani: :wave:  Yes, we should follow up on that.
+    [2022-04-14 05:35:08] Puja Jagani: I think the last conversation regarding how Selenium filters logs in different tabs.
+    [2022-04-14 05:38:06] Puja Jagani: When Selenium creates a CDP session, it attaches to the 'page' target and creates a session with that. The CDP session id is used to send all follow up commands including the ones related to logging.
+    [2022-04-14 05:40:50] Puja Jagani: We are not explicitly filtering out logs or mapping logs to tabs. We are just forwarding what we get from CDP's 'page' session and that seems to not bother about logs in other tabs. I am guessing that needs a separate CDP session.
+    [2022-04-14 05:41:13] Puja Jagani: Thank you for the nudge and restarting the conversation. :slightly_smiling_face:
+[2022-04-13 15:46:44] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:47:00] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:47:06] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:47:38] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:47:43] -> MichaelMintz replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:48:16] -> MichaelMintz replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:48:24] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:48:53] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:49:36] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:50:19] -> MichaelMintz replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:51:17] -> MichaelMintz replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 15:57:23] -> titusfortner replied in thread started 2022-04-11 13:49:53 (see 2022/04/11.txt)
+[2022-04-13 16:07:56] titusfortner: @whimboo https://github.com/mozilla/geckodriver/issues/2005 #2005 Can't locate shadow DOM element (https://github.com/mozilla/geckodriver/issues/2005)
+[2022-04-13 16:08:30] whimboo: @titusfortner: find element is not implemented yet
+[2022-04-13 16:09:18] whimboo: https://bugzilla.mozilla.org/show_bug.cgi?id=1700097 1700097 - Implement support for Find Element(s) From Shadow Root
+[2022-04-13 16:13:43] titusfortner: Also have this one — https://github.com/mozilla/geckodriver/issues/2006 #2006 Execute script should return Shadow Root object (https://github.com/mozilla/geckodriver/issues/2006)
+[2022-04-13 16:19:31] titusfortner: @MichaelMintz until users can do something with the shadow root in Firefox, I don't see a reason to remove the block in that method.
+[2022-04-13 16:24:16] titusfortner: @whimboo can you give an example of what an async script to get the shadow root looks like (my understanding of JS sync/async is... poor)
+    [2022-04-13 16:43:58] whimboo: should look exactly the same. just use the last argument as `resolve` and call `resolve(shadowRoot)`
+    [2022-04-13 16:53:39] titusfortner: you are still underestimating my lack of knowledge :slightly_smiling_face:
+      | I don't know what it means to use an argument as resolve
+      | What is the equivalent in async?
+      | ```execute_script('return arguments[0].shadowRoot;', custom_element)```
+[2022-04-13 16:25:22] MichaelMintz: The only thing they can do with Firefox is:
+  | ```element._execute("getShadowRoot")["value"]```
+  | But then they won't be able to access elements inside that shadow root.
+[2022-04-13 16:26:17] titusfortner: is there a use case for getting the value of a shadow root?
+[2022-04-13 16:26:37] titusfortner: oh
+[2022-04-13 16:26:44] titusfortner: you're just getting around the python limitation
+[2022-04-13 16:27:48] MichaelMintz: That's just for getting around the Python limitation. It might be useful for some things, but you won't have full access inside of it.
+[2022-04-13 16:30:26] titusfortner: what might it be useful for?
+[2022-04-13 16:30:44] titusfortner: If there isn't a use case then let's just leave it as is
+[2022-04-13 16:30:46] titusfortner: for now
+[2022-04-13 16:31:48] MichaelMintz: Sounds good

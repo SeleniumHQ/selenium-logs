@@ -1,0 +1,91 @@
+[2025-10-09 08:07:27] -> TomasHu replied in thread started 2025-09-21 05:22:01 (see 2025/09/21.txt)
+[2025-10-09 18:02:03] Dominique: Hi!
+  | I'm trying to setup selenium grid for the first time with appium for mobile browser testing in c#.
+  | 
+  |   `var options = new AppiumOptions();    options.PlatformName = "Android";`
+  |   `options.PlatformVersion = "16";`  
+  |   `options.BrowserName = "Chrome";`
+  |   `options.AutomationName = "Chromium";`
+  |   `options.AddAdditionalAppiumOption("chromedriverExecutable", @"C:\.some Path.\chromedriver.exe");`      
+  | 
+  |   `new RemoteWebDriver(options) throws an exceptions. is` 
+  | 
+  | ```OpenQA.Selenium.WebDriverException: 'The HTTP request to the remote WebDriver server for URL http://127.0.0.1:4444/wd/hub/session timed out after 60 seconds.'```
+  | In den Grid hub console I get this error:
+  | 
+  | ```18:46:58.839 WARN [SeleniumSpanExporter$1.lambda$export$3] - {"traceId": "e739aa1334ebdfde921057a26350f948","eventTime": 1760028418838699000,"eventName": "HTTP request execution complete","attributes": {"http.flavor": 1,"http.handler_class": "org.openqa.selenium.grid.sessionqueue.local.LocalNewSessionQueue","http.host": "127.0.0.1:4444","http.method": "POST","http.request_content_length": "326","http.scheme": "HTTP","http.status_code": 500,"http.target": "\u002fsession","http.user_agent": "selenium\u002f4.36.0 (.net windows)"}}```
+  | Appium server is started like this:
+  | 
+  | ```appium --config appium.yaml```
+  | appium.yaml:
+  | ```# appium.yml
+  | server:
+  |   port: 4723
+  |   use-drivers:
+  |     - chromium```
+  | grid node is started with like this:
+  | 
+  | ```java -jar selenium-server-4.36.0.jar node --config appium-node.toml```
+  | ```# appium-node.toml
+  | [server]
+  | port = 8888
+  | 
+  | [node]
+  | detect-drivers = false
+  | 
+  | [relay]
+  | url = "http://localhost:4723"
+  | status-endpoint = "/status"
+  | configs = [
+  |     "1", '{"platformName": "android", "appium:platformVersion": "16", "appium:deviceName": "emulator-5554", "appium:automationName": "Chromium", "appium:browserName": "chrome"}'
+  | ]```
+  | In the Grid UI the node is displayed:
+  | 
+  | 
+  | 
+  | Appium version 3.0.2
+  | Selenium version 4.36.0
+  | 
+  | Device is emulated.
+  | 
+  | I'm bit lost now :slightly_smiling_face:
+    [2025-10-09 18:09:19] Dominique: [file: file]
+    [2025-10-10 02:58:46] VietND96: question mark there is dedicated for capability `browserName`
+    [2025-10-10 06:41:19] Dominique: Yes, that's what I thought. There seems to be something wrong or missing in the configuration. But I have no idea what it is.
+    [2025-10-13 18:34:25] Scott Babcock: My Appium command line looks like this:
+      | ```C:\Program Files\nodejs\node.exe C:\Program Files\nodejs\node_modules\appium\build\lib\main.js --address x.x.x.x --port 7295 --allow-insecure chromedriver_autodownload --use-drivers uiautomator2```
+    [2025-10-13 18:39:36] Scott Babcock: My node configuration looks like this:
+      | ```{
+      |   "node": {
+      |     "detect-drivers": false,
+      |     "hub": "http:\u002f\u002fx.x.x.x:4446\u002fgrid\u002fregister"
+      |   },
+      |   "relay": {
+      |     "configs": [
+      |       "1",
+      |       "{\"appium:automationName\": \"UiAutomator2\", \"platformName\": \"ANDROID\"}",
+      |       "1",
+      |       "{\"appium:automationName\": \"UiAutomator2\", \"browserName\": \"chrome\", \"platformName\": \"ANDROID\"}"
+      |     ],
+      |     "port": 7295,
+      |     "host": "x.x.x.x"
+      |   }
+      | }```
+      | Note that I use JSON instead of YAML because the Selenium server command line supports this format and it's much easier for me to manipulate dynamically.
+    [2025-10-13 18:45:31] Scott Babcock: The capabilities I specify to acquire a driver session:
+      | ```{"appium:automationName": "UiAutomator2", "platformName": "Android", "browserName": "chrome"}```
+    [2025-10-13 18:49:06] Scott Babcock: Note that the relay options specify two configurations: one for automating native Android applications and the other for automating the Chrome browser.
+    [2025-10-13 18:56:51] Scott Babcock: Also note that my Appium command line use NodeJS to run the main script directly instead of using the `appium` wrapper. This avoids launching an extra process. I also specify the `--allow-insecure chromedriver_autodownload` to instruct Appium to automatically install a compatible `chromedriver` version if necessary.
+    [2025-10-13 18:59:26] Scott Babcock: The automatic download feature is definitely convenient, but it adds significant overhead. It's more efficient to pre-install the driver and tell Appium where it is via the `appium:chromedriverExecutable` capability.
+    [2025-10-13 19:02:06] Scott Babcock: If you need to support multiple versions, you can specify `appium:chromedriverExecuatableDir`, and you can also provide a set of browser-to-driver version mappings with `appium:chromedriverChromeMappingFile`.
+    [2025-10-13 19:03:30] Scott Babcock: There's a bunch of useful information here:
+      | https://github.com/appium/appium-uiautomator2-driver?tab=readme-ov-file#hybrid-mode
+    [2025-10-13 19:08:36] Scott Babcock: A key concept is that the relay configuration and driver request capabilities should both specify "UiAutomator2" as the automation name, not "Chromium".
+    [2025-10-13 19:11:41] Scott Babcock: Also, be sure to use the latest versions of Selenium (4.36.0) and Appium Java client (10.0.0). Previous version of the Java client are incompatible with the current Selenium release.
+    [2025-10-13 19:43:46] Scott Babcock: (I forgot that you're using C#, but all of the same concepts apply there.)
+    [2025-10-13 19:44:54] Scott Babcock: @Dominique Let me know how this comes out.
+    [2025-10-14 11:03:54] Dominique: @Scott Babcock THX!!! :pray:
+      | It works now!
+      | Using UiAutomator2 instead of Chromium for automationName made it!
+      | This was the point, I got wrong. Chromium driver does not work on Android, right?
+    [2025-10-14 18:44:50] Scott Babcock: In Appium, the UiAutomator2 engine serves as a proxy to 'chromedriver' on Android. Glad I was able to help!

@@ -1,0 +1,163 @@
+[2023-01-17 02:13:09] terry werk: Anyone have an example of applying a certificate to make the selenium server hub secure? A non docker example would be appreciated.
+[2023-01-17 10:07:36] miguel.suddya: Dammit
+  | ``````
+  | This is the message from router setup on k8s via helm chart
+  | ```
+  | Caused by: java.lang.OutOfMemoryError: Java heap space
+  | 10:01:16.514 WARN [SimpleDataFetcherExceptionHandler.logException] - Exception while fetching data (/grid) : java.io.IOException: Java heap space```
+  | this are the settings of the component
+  | ```components:
+  |   router:
+  |     resources:
+  |       requests:
+  |         cpu: "4"
+  |         memory: "6Gi"
+  |       limits:
+  |         cpu: "6"
+  |         memory: "8Gi"
+  |     extraEnvironmentVariables:
+  |       - name: SE_JAVA_OPTS
+  |         value: "-Xms4g"
+  |       - name: SE_JAVA_OPTS
+  |         value: "-Xmx8g"```
+  | how on earth could router fail with out of memory?
+[2023-01-17 10:09:10] diemol: The data is built in the Distributor, what resources have you allocated to it?
+[2023-01-17 10:19:46] miguel.suddya: ```distributor:
+  |   resources:
+  |     requests:
+  |       cpu: "1"
+  |       memory: "1Gi"
+  |     limits:
+  |       cpu: "2"
+  |       memory: "2Gi"
+  |   extraEnvironmentVariables:
+  |     - name: SE_JAVA_OPTS
+  |       value: "-Xmx2g"```
+[2023-01-17 10:20:48] diemol: the Distributor is what needs more resources, is the one creating sessions and keeping the state of the Grid
+[2023-01-17 10:21:05] miguel.suddya: I dont get it
+  | that's not the distributor, which is failing
+  | router is crashing with out of memory
+[2023-01-17 10:21:41] diemol: Is it crashing or only showing that error in the log?
+[2023-01-17 10:21:51] diemol: What version of Grid are you using?
+[2023-01-17 10:22:28] miguel.suddya: ```4.7.2-20221219```
+[2023-01-17 10:26:38] miguel.suddya: https://seleniumhq.slack.com/archives/C0ABCS03F/p1673950901156199
+  | well it fails with OOM and stops responding to any requests Is it crashing or only showing that error in the log?
+[2023-01-17 10:29:00] diemol: I am not sure what the main cause is, my assumption is that too many requests get queued and the Distributor cannot reply to them timely, so maybe the Router runs out of resources to keep them all alive? I would try to give the Distributor more resources, and lower the ones from the Router a bit (it does not need as much as the Distributor).
+    [2023-01-17 14:34:34] miguel.suddya: that did not help
+      | 
+      | funny enough, hub + nodes worked pretty stable
+      | 
+      | after I switched to distributed grid, things did not go well
+[2023-01-17 10:43:07] miguel.suddya: ok, thanks
+  | 
+  | I'll try
+[2023-01-17 11:08:05] baflQA: hey! I'm struggling with network intercepting yet another day. I have registered a very naive interceptor
+  | ```NetworkInterceptor networkInterceptor = new NetworkInterceptor(driver.get(), Route.matching(req -> false)
+  |                 .to(() -> req -> new HttpResponse()));```
+  | doing basically nothing. Or, to be more precise - it just forwards captured request. https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/devtools/NetworkInterceptor.java#L81
+  | After successful log in, the app is being downloaded. It has ~18MB, but ~3MB compressed size.
+  | Without an interceptor, the size of the response is ~3MB.
+  | With a dummy interceptor enabled, it's 18MB.
+  | It takes many page refresh to even get this response successfully, and it takes a lot of time to finally get it.
+  | There is something going on with the request when interception is enabled. Are there some known issues related to that?
+  | I'm using Se 4.7.2 with Chrome 109. NetworkInterceptor.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/devtools/NetworkInterceptor.java ) [file: file] [file: file]
+[2023-01-17 11:17:17] simonstewart: It’s not clear what you’re expecting to happen, but that interceptor will send back an empty response for every request, and I don’t think that’s what you’re expecting
+[2023-01-17 11:19:05] simonstewart: Looking closer, that router should be a no-op — it’ll never match a request
+[2023-01-17 11:24:13] baflQA: hey. I want to mock the response of some method. But the app is not loading when an interceptor is registered. That's why I have this no-op router. Just to prove that the presence of an interceptor causes issues.
+[2023-01-17 11:25:30] baflQA: The request for main.js javascript file is pending forever, it's gonna succeed after many refreshes. Seems like some kind of timeout or some other exception occurs on processing of 18MB
+[2023-01-17 11:25:36] baflQA: but can not find anything specific
+[2023-01-17 11:27:39] simonstewart: Do you see any logging from Selenium about that?
+[2023-01-17 11:42:40] baflQA: there are tons of logs :sweat_smile:
+  | I see that my request was paused
+  | ``` {"method":"Fetch.requestPaused"```
+  | then the request continues, my console is literally flooded with the response, but the request is still stuck in the network tab...
+  | but actually there might be some exception
+  | ```org.openqa.selenium.WebDriverException: org.openqa.selenium.TimeoutException: java.util.concurrent.TimeoutException
+  | Build info: version: '4.7.2', revision: '4d4020c3b7'
+  | System info: os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '13.1', java.version: '11.0.17'
+  | Driver info: driver.version: unknown
+  | 	at org.openqa.selenium.devtools.idealized.Network.lambda$prepareToInterceptTraffic$4(Network.java:230)
+  | 	at org.openqa.selenium.devtools.Connection.lambda$handle$6(Connection.java:290)
+  | 	at java.base/java.util.stream.ForEachOps$ForEachOp$OfRef.accept(ForEachOps.java:183)
+  | 	at java.base/java.util.stream.ReferencePipeline$2$1.accept(ReferencePipeline.java:177)
+  | 	at java.base/java.util.stream.ReferencePipeline$11$1.accept(ReferencePipeline.java:442)
+  | 	at java.base/java.util.HashMap$KeySpliterator.forEachRemaining(HashMap.java:1621)
+  | 	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:484)
+  | 	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:474)
+  | 	at java.base/java.util.stream.ForEachOps$ForEachOp.evaluateSequential(ForEachOps.java:150)
+  | 	at java.base/java.util.stream.ForEachOps$ForEachOp$OfRef.evaluateSequential(ForEachOps.java:173)
+  | 	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:234)
+  | 	at java.base/java.util.stream.ReferencePipeline.forEach(ReferencePipeline.java:497)
+  | 	at org.openqa.selenium.devtools.Connection.handle(Connection.java:259)
+  | 	at org.openqa.selenium.devtools.Connection.access$200(Connection.java:58)
+  | 	at org.openqa.selenium.devtools.Connection$Listener.lambda$onText$0(Connection.java:201)
+  | 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1128)
+  | 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:628)
+  | 	at java.base/java.lang.Thread.run(Thread.java:829)
+  | Caused by: org.openqa.selenium.TimeoutException: java.util.concurrent.TimeoutException
+  | Build info: version: '4.7.2', revision: '4d4020c3b7'
+  | System info: os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '13.1', java.version: '11.0.17'
+  | Driver info: driver.version: unknown
+  | 	at org.openqa.selenium.devtools.Connection.sendAndWait(Connection.java:162)
+  | 	at org.openqa.selenium.devtools.DevTools.send(DevTools.java:75)
+  | 	at org.openqa.selenium.devtools.v108.V108Network.createSeMessages(V108Network.java:136)
+  | 	at org.openqa.selenium.devtools.v108.V108Network.createSeMessages(V108Network.java:53)
+  | 	at org.openqa.selenium.devtools.idealized.Network.lambda$prepareToInterceptTraffic$4(Network.java:185)
+  | 	... 17 more
+  | Caused by: java.util.concurrent.TimeoutException
+  | 	at java.base/java.util.concurrent.CompletableFuture.timedGet(CompletableFuture.java:1886)
+  | 	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2021)
+  | 	at org.openqa.selenium.devtools.Connection.sendAndWait(Connection.java:151)
+  | 	... 21 more```
+[2023-01-17 11:43:05] baflQA: the devtools timeout seems to be 10s. Maybe it's not enough to process this kind of requests?
+[2023-01-17 11:43:38] baflQA: but why does it work after couple of requests then? when it takes ~20s to process the request https://seleniumhq.slack.com/files/U9BQ4R4J2/F04KX9H7RL0/with_interceptor.png [file: file]
+[2023-01-17 14:22:56] miguel.suddya: @diemol
+  | 
+  | just to be clear
+  | who is the boss in distributed selenium grid?
+[2023-01-17 14:54:07] diemol: What do you mean by boss?
+[2023-01-17 14:54:38] diemol: you can read more about the Grid and its roles here https://www.selenium.dev/documentation/grid/architecture/ Grid architecture
+[2023-01-17 15:42:07] Laibsch: (02:35:31) Laibsch: Hello, I am starting with selenium-based automation with https://github.com/Kalebu/alright  in a venv on Ubuntu Jammy.  Sometimes things work fine and then suddenly the same commands crash for me.  The error message I get is too generic for me to understand the problem.  Help much appreciated: https://paste.debian.net/hidden/9a8f3e41/ GitHub - Kalebu/alright: Python wrapper for WhatsApp web-based on selenium
+[2023-01-17 15:57:56] gregma: Morning all!  Is the new selenium inbuilt drivermanager live in 4.7.2?  I tried just doing a "wDriver = new EdgeDriver();" and got the ubiquitous "The path to the driver executable..." error.  Is it not setup to automatically download yet?
+[2023-01-17 16:30:10] arjan.blok: Does anybody know how I configure a relay for grid when I use the Helm charts to run Selenium Grid on kubernetes?
+[2023-01-17 18:11:24] punit67: Hi
+[2023-01-17 18:11:55] punit67: How to automate edge browser using selenium
+[2023-01-17 18:14:27] punit7: How to automate edge browser
+[2023-01-17 18:15:43] simonstewart: Have you ever used Selenium before? And which language are you using?
+[2023-01-17 18:20:50] punit36: Anyone here to help
+[2023-01-17 19:11:28] Dor Blayzer: Who can assist with this error? All of a sudden I get this when trying to create a new Chrome driver session. Nothing has changed in my code.
+  | After a short search on the internet, the suggested solutions didn't worked : adding remote debugging port or disable dev shm size [file: file]
+    [2023-01-18 07:23:40] Dor Blayzer: @titusfortner @jimevans maybe you guys know?
+    [2023-01-18 15:10:04] titusfortner: Did it work previously? Make sure you have the right driver version.
+    [2023-01-18 15:25:04] Dor Blayzer: Yes, happend during the working day yesterday
+    [2023-01-18 15:25:08] Dor Blayzer: That's the odd thing
+    [2023-01-18 15:25:26] titusfortner: Did you update to new version of Chrome yesterday?
+    [2023-01-18 15:25:42] titusfortner: 110 was released last week
+    [2023-01-18 15:25:54] Dor Blayzer: Nope
+    [2023-01-18 15:25:59] Dor Blayzer: Still on 109
+    [2023-01-18 15:28:45] titusfortner: And 109 driver?
+    [2023-01-18 15:29:14] Dor Blayzer: Yes
+    [2023-01-18 15:29:21] titusfortner: Any permissions change? Any options changes? Any dependency updates?
+    [2023-01-18 15:30:03] Dor Blayzer: Nothing on the code. Ran windows update, and tried reinstall Chrome couple of times
+    [2023-01-18 15:30:33] titusfortner: Try updating Chrome and driver to 110?
+    [2023-01-18 15:31:14] Dor Blayzer: You can do that on Chrome stable? Or you suggest using Chrome beta
+    [2023-01-18 15:31:41] titusfortner: Oh shoot
+    [2023-01-18 15:31:50] titusfortner: I'm one version ahead
+    [2023-01-18 15:31:53] titusfortner: Sorry
+    [2023-01-18 15:32:32] titusfortner: Did you, uh, restart the machine?
+    [2023-01-18 15:32:43] titusfortner: Sometimes processes get abandoned
+    [2023-01-18 15:34:08] Dor Blayzer: More than 8 times already :melting_face:
+    [2023-01-18 15:34:51] titusfortner: Not sure, then. Something had to change. I've seen that error referenced elsewhere, but I'm not sure I've seen the cause of it.
+    [2023-01-18 15:36:05] Dor Blayzer: I think I'll try system restore to 2 days back.
+      | I was able to make it to work for a few times when passing chromeOptions.AddArguments("--no-sandbox", "--remote-debugging-port=9221");
+    [2023-01-18 15:36:30] Dor Blayzer: But it always open the session on the same active open browser window
+    [2023-01-18 15:36:37] Dor Blayzer: And with cached data
+    [2023-01-18 15:38:11] titusfortner: Are you using headless mode?
+    [2023-01-18 15:38:40] Dor Blayzer: No
+    [2023-01-18 15:39:04] Dor Blayzer: I read that it will work. But I need to see the session
+    [2023-01-18 15:39:06] titusfortner: Good :)
+    [2023-01-18 15:40:49] titusfortner: Not sure what else to suggest
+    [2023-01-18 15:41:15] Dor Blayzer: Thanks for trying anyway
+    [2023-01-18 15:41:31] Dor Blayzer: Maybe it's a new anti virus issue on the machine
+[2023-01-17 19:36:05] simonstewart: @punit7, I tried to help: I needed to know the answers to your question before I could be specific
+[2023-01-17 19:37:16] simonstewart: If you’ve not seen it, you might find this a good starting point: https://www.selenium.dev/documentation/webdriver/drivers/remote_webdriver/

@@ -1,0 +1,29 @@
+[2025-09-04 14:34:24] Corey Goldberg: Question about finding elements by class names...
+  | Say you have a page that contains an element with a compound class name (i.e: `class="a b c"`).
+  | If you try to find an element by a class name that contains whitespace, most bindings throw an error that compound class names are not allowed. Python just throws an unhelpful `NoSuchElementException`. I was going to fix this, so it raises `InvalidSelectorException("Compound class names not allowed.")` instead.
+  | 
+  | However, when I looked into it, I realized there is really no such thing as finding an element by "class name". It's just a convenience that gets translated to a CSS selector before requesting it from the webdriver. So finding an element by class name `"foo"` really just tries to find it using CSS selector `".foo"`.
+  | 
+  | In the case of compound class names, couldn't we convert the whitespace to dots? Like if someone tries to find an element by class name `"a b c"` or `"a  b  c"`, instead of rejecting it, we can convert it to CSS selector `".a.b.c"`? That would then allow compound class names to be used.
+  | 
+  | It seems to me this would work. We would just need to be careful to only convert whitespace inside the string, since surrounding whitespace in a CSS selector is supported.
+  | 
+  | This is a very common issue that comes up with using Selenium. The answer is usually "Don't use compound class names, convert it to a CSS selector instead".
+[2025-09-04 14:42:45] simonstewart: Classnames can't have spaces in. We should have been throwing an exception and pointing people to the css selector
+[2025-09-04 14:43:16] simonstewart: Of course when we started, there was no api for accessing css selectors, which is why the classname locator exists
+[2025-09-04 14:44:46] Corey Goldberg: Why can't they have spaces though? Class names on elements do contain spaces to signify multiple classes. We could do the conversion and allow them to be used.
+[2025-09-04 14:46:49] simonstewart: ISTR that `getElementsByClassName` only supported one class name originally
+[2025-09-04 14:47:11] simonstewart: There was definitely some underlying reason why we only allowed one class name
+[2025-09-04 14:48:01] simonstewart: Also, IE6 would gleefully return an element with the `id` you were looking for if it appeared before an element with the class name in the DOM. That was a fun thing to hack around
+[2025-09-04 14:50:12] Corey Goldberg: If I have an element that contains `class="a b c"`, it seems reasonable that I can find it using class name `"a b c"`, and what I described would allow that (I think). Why do we need to to raise an exception and have the user convert it to CSS selector `".a.b.c"` when we can just convert it to `".a.b.c"` for them like we convert `"a"` to `".a"`?
+[2025-09-04 14:51:49] Corey Goldberg: As long as it works in all modern browsers, I think that would be a useful change
+[2025-09-04 15:59:51] Augustin Gottlieb Pequeno: Ruby PR up for review for 4.36.0:blush::
+  | 
+  | https://github.com/SeleniumHQ/selenium/pull/16211
+[2025-09-04 17:11:43] Navin Chandra: Should we merge the automated version PR - https://github.com/SeleniumHQ/selenium/pull/16264, the ruby failures are already present on trunk. This PR updates chrome to 140.
+  + :+1: Augustin Gottlieb Pequeno
+[2025-09-04 18:35:45] Augustin Gottlieb Pequeno: Yes, I'm guarding the ruby tests in firefox on my PR to have the pipeline green again
+  + :+1: diemol
+  + :thankyou: Navin Chandra
+[2025-09-04 18:37:07] Corey Goldberg: Here's a PR that fixes Python so it raises a better exception when you try to find an element by class name containing a space: https://github.com/SeleniumHQ/selenium/pull/16291   I still think a better solution is to change all drivers to allow whitespace in class names to accommodate compound classes.
+[2025-09-04 18:38:02] Corey Goldberg: I also re-enabled a bunch of element finding tests that were skipped and should now work.

@@ -1,0 +1,100 @@
+[2023-03-23 06:43:09] -> whimboo replied in thread started 2023-03-22 17:14:54 (see 2023/03/22.txt)
+[2023-03-23 06:46:33] whimboo: @titusfortner: the DOMTokenList support is now in Firefox Nightly so the value of `classList` will be returned correctly
+[2023-03-23 12:31:23] diemol: @titusfortner @Nikolay Borisenko do you know how we do logging in .NET? I am doing the change in Selenium Manager to use `json` output
+[2023-03-23 12:31:41] diemol: and I want to log some things to double check a few things
+[2023-03-23 12:36:14] Nikolay Borisenko: we don't have logging in .net binding at all )
+[2023-03-23 12:39:35] diemol: oh, interesting
+[2023-03-23 12:39:39] diemol: and challenging
+[2023-03-23 12:41:40] diemol: seems we use `Newtonsoft.Json;` to parse json, I will follow some existing code to do that bit
+[2023-03-23 12:47:04] Nikolay Borisenko: ah, you asked how we parse log messages from selenium manager..
+[2023-03-23 12:47:33] Nikolay Borisenko: yes, Newtonsoft.Json
+[2023-03-23 12:48:17] diemol: yeah, but I wanted to do some logging to make sure I was doing things correctly, but I can also debug the code
+[2023-03-23 13:02:43] jimevans: Unlike many other languages (Java, Python), .NET does not come with a "standard" logging facility. To emit logs of any detail, we'd need to add another dependency on a logging library. Due to historical reasons (pre-NuGet, pre-.NET (http://pre-.NET) Core), we have been loathe to add new dependencies because of dependency conflicts with other libraries (especially Newtonsoft.Json). This is also why the .NET bindings targeting .NET Framework use a merge process to embed the json dependency directly into the Selenium assembly, so that no additional external assembly is required for runtime. .NET Core and later users are more used to managing these dependency conflicts via NuGet packages, so we don't bother there.
+  + :+1: diemol
+[2023-03-23 13:03:50] diemol: @Nikolay Borisenko is it posible to run tests in Visual Studio and use the Selenium Manager binary present in the tree?
+[2023-03-23 13:04:25] titusfortner: No, this was the primary reason I suggested we cache selenium manager on the machine
+[2023-03-23 13:04:36] titusfortner: To make dotnet testing easier
+[2023-03-23 13:04:38] jimevans: It brings up a very good question as to whether and when to drop support for .NET Framework 4.x, which is rather old. But every time it gets brought up in any forum, there's always a hue and cry that "ZOMG, no, you _can't_ remove that support! We still use this decades-old framework and can't update it."
+    [2023-03-25 04:34:11] JWik: Tests actually run better in .net core due to performance improvements in general that’s not applied to .net framework. Folks should really consider upgrading. Wasn’t too bad going from 4.7 to .Net Core 3.1 then to .Net 6.0 was a breeze
+[2023-03-23 13:04:40] diemol: Seems not, maybe I need to copy them for testing
+[2023-03-23 13:05:50] titusfortner: Hmm, how many people still use it?
+[2023-03-23 13:06:07] jimevans: If it were me, I'd be happy moving every-damned-thing to .NET 6, and to hell with everyone else, but the Selenium user base is too wide and varied to unilaterally make that decision.
+    [2023-03-25 04:34:52] JWik: I will cast an Aye vote for this
+[2023-03-23 13:06:50] jimevans: @titusfortner You should know better than to ask me for metrics. I don't gather _actual_ data. I just react off how loudly people complain and moan whenever we change something like that.
+  + :laughing: titusfortner
+[2023-03-23 13:07:01] titusfortner: Is it like moving off Java 8 as far as impact goes?
+[2023-03-23 13:09:08] titusfortner: I think we have to start prioritizing maintainability more over backwards compatibility, and figure out what is most reasonable as best we can.
+[2023-03-23 13:09:28] jimevans: And, lesson learned, in my new independent .NET WebDriver Bidi client, the library provides events for logging which the user can hook up to and use whatever logging library they like.
+  + :+1: titusfortner, MichaelMintz
+[2023-03-23 13:13:40] titusfortner: Well, we're still considering rewriting the bindings as async for bidi, so we aren't going to be backwards compatible forever
+[2023-03-23 13:13:59] Nikolay Borisenko: > is it posible to run tests in Visual Studio and use the Selenium Manager binary present in the tree?
+  | yes, if VS builds test project, then we should import Selenium.WebDriver.targets file in Tests.csproj file
+[2023-03-23 13:14:41] titusfortner: I wonder how big the outcry to consolidate existing code to not support old   .net framework
+[2023-03-23 13:14:52] diemol: where do I actually need to put the binaries, I thought `C:\projects\seleniumhq\selenium\dotnet\src\webdriver` was fine, but it isn’t
+[2023-03-23 13:16:48] jimevans: @diemol For running out of VS, you should probably try `<project root>\build\cli\Release|Debug\<platform>`
+[2023-03-23 13:17:29] titusfortner: I'd be very happy making a large communication effort around selenium 5,that it is consolidating around core functionality and that includes support for only the latest versions
+[2023-03-23 13:17:47] jimevans: (If we don't provide a facility to specify the path to the binary, which would be a shame if we didn't)
+[2023-03-23 13:20:57] titusfortner: We did something so it wouldn't get bundled separately for each framework
+[2023-03-23 13:21:31] jimevans: In case I haven't mentioned it, I'm desperately longing for the day that the HTTP variant of the WebDriver protocol is vestigial, and can be removed. Maybe Selenium 6.
+[2023-03-23 13:21:37] titusfortner: Which I didn't understand (not saying a lot), but it works
+[2023-03-23 13:22:13] titusfortner: You see a world that is only webdriver bidi?
+[2023-03-23 13:22:20] jimevans: I do.
+[2023-03-23 13:22:32] whimboo: @jimevans: that is kinda optimistic! :D but it all depneds on the versioning of Selenium though
+[2023-03-23 13:22:36] titusfortner: Does that still need drivers?
+[2023-03-23 13:23:13] diemol: I wonder in which `<platform>` directory I need to put those binaries
+[2023-03-23 13:23:27] whimboo: IMO it would need at least properly written clients that correctly setup the browser for automation
+[2023-03-23 13:24:15] whimboo: and especially to keep it up working for new and deprecated features
+[2023-03-23 13:24:54] jimevans: @titusfortner That's an interesting question. My current implementation uses the current drivers, but only insofar as it uses them to launch the browsers. I have no desire to dig into what's required to set up a temporary profile for, say Firefox, and clean it up on exit. Done that before in a previous version of Selenium; not fun.
+  + :100: titusfortner
+[2023-03-23 13:25:40] whimboo: browser specific runners would be good to have but it would need a copy of it for each language binding
+[2023-03-23 13:26:55] titusfortner: My pitch is for selenium 5 to be less about a tech change and more about communicating a regrouping and reframing of the project to clarify how to best leverage it in the current market. Figure out how to improve our ecosystem participation and scale down what we're directly maintaining.
+[2023-03-23 13:27:18] titusfortner: Bidi is the next tech that warrants a major version change I think
+[2023-03-23 13:32:07] jimevans: So currently, my bidi library implementation expects a running browser with a valid open websocket connection. A companion module (temporary, for demo purposes, and not intended to be production long-term) in that solution handles launching the browser and setting up the websocket (using the current drivers to do so). Ideally, if the browser drivers could provide me a bidi-only connection without using the HTTP endpoints to start and quit the browser, I'd use those. There's currently a bidi-only solution for Chrome, which doesn't use chromedriver, but another nodeJS-based project. Nothing like this exists for Firefox; I could launch the browser directly with an active socket connection, but that would require the whole "create and manage a proper anonymous profile" dance, which I don't want, and shouldn't have to worry about.
+[2023-03-23 13:36:09] jimevans: I should point out that the bidi library is of only limited utility right now.
+[2023-03-23 13:37:00] jimevans: The addition of the Network and Input modules, and their attendant implementations, will enable many more use cases.
+  + :+1: titusfortner
+[2023-03-23 13:41:09] jimevans: When I'm feeling particularly vindictive, I dream of cloning the Playwright API for .NET, and duplicating it using the bidi protocol instead of CDP (which would remove their nodeJS server that all of their non-JS language bindings use). I don't often get vindictive.
+[2023-03-23 13:42:18] jimevans: The point of an exercise would be proof-of-concept that automation API is and ought to be purely a matter personal taste.
+[2023-03-23 13:43:51] titusfortner: When we get bidi good enough, won't these other tools just switch over to it anyway?
+[2023-03-23 13:45:03] jimevans: Knowing the Playwright team, and given their history? I find that unlikely. They're stubborn, and are fully all-in on CDP. To the point where they'll clone and modify effing browser sources to make it work on browsers that don't support it.
+[2023-03-23 13:45:44] jimevans: Because they Know Best™, having developed the original Puppeteer implementation.
+[2023-03-23 13:45:57] jimevans: I hold those opinions in great disdain.
+[2023-03-23 13:48:42] jimevans: Mostly because they have refused to attempt to improve any existing solution by engaging with providers of those solutions instead of just deciding they Know Best™ and building their own solution. Part of this is the Google mindset (carried over into ex-Googlers) that "you must produce a new solution and ship it or you don't get recognition and promotion."
+  + :+1: titusfortner
+[2023-03-23 13:50:52] diemol: But they still add docs in their site showing how to use Selenium Grid with Playwright. And currently things are slightly broken because some changes to our HTTP client. I invited them to collaborate in the GitHub issue. We all know their reply :slightly_smiling_face:
+[2023-03-23 13:52:13] jimevans: It's supremely frustrating to people who work on the Web Platform at MSFT that the developer tools folks (including Playwright) refuse to engage. Or at least that's the backchannel chatter I'm getting from them.
+[2023-03-23 13:57:14] diemol: I loose sight of the issue tracker one day and it goes up to 160
+  + :smile: titusfortner
+[2023-03-23 13:57:23] diemol: :slightly_frowning_face:
+[2023-03-23 13:57:42] titusfortner: I closed a few yesterday
+[2023-03-23 13:59:36] jimevans: So yeah, I'm bullish on WebDriver BiDi. And whimboo being about to hear me rant about what I want to do with it from the local-end/client space is a great comfort to me.
+  + :joy: titusfortner, simonstewart
+[2023-03-23 14:02:17] jimevans: I just wish we could make faster progress on the spec. Land. All. The. Things! :smile:
+[2023-03-23 14:03:05] titusfortner: Isn't that always the case. Many moving parts needing to act in concert
+[2023-03-23 14:05:04] jimevans: In this case, it's a matter of getting eyes on the extant PRs in flight, and coming to consensus.
+[2023-03-23 14:05:31] jimevans: And people have other (work) priorities.
+  + :exploding_head: titusfortner
+[2023-03-23 14:12:58] simonstewart: We’d go faster on the spec if I had some bandwidth to look at it properly. “Life” is happening fast and painfully at the moment. Hoping that’ll settle down by the end of the summer in the northern hemisphere
+  + :hug: titusfortner
+[2023-03-23 14:38:32] whimboo: @jimevans: i'm happy to see clients for BiDi coming up! And to get feedback what's broken or is needed
+[2023-03-23 14:48:15] jimevans: whimboo: Always happy to share. My current playground implementation for .NET is publicly available at https://github.com/jimevans/webdriverbidi-net. It's only unit-tested at present. Once the Network and Input modules (and implementations) land, I'll start creating integration/smoke tests in another module in the test tree mirroring the scenarios in the roadmap doc (https://github.com/w3c/webdriver-bidi/blob/master/roadmap.md). I suppose I could do the "logging of console messages and JavaScript errors" one now. jimevans/webdriverbidi-net roadmap.md (https://github.com/w3c/webdriver-bidi/blob/master/roadmap.md )
+[2023-03-23 14:53:23] whimboo: sounds great. yes, i hope that input and network will get merged soon! Also cannot await these features to see picked up by clients
+[2023-03-23 14:54:11] whimboo: yes, at least on our side logging works also for specific browsing contexts only. One thing that we still have to do is to have arguments of type Node passed to console calls
+[2023-03-23 15:02:46] diemol: ok, now .NET also uses `--output json` in Selenium Manager. Pushing some ugly code in a few moments. Feel free to suggest improvements.
+  + :joy: titusfortner
+  + :fire: titusfortner
+  + :rocket: bonigarcia
+[2023-03-23 15:05:12] diemol: (running tests locally for now)
+[2023-03-23 17:21:57] diemol: btw, I think we have now what we wanted for 4.8.2 (and 4.8.3 for Python), so I will work on a release tomorrow
+  | please let me know if someone does NOT want a release :slightly_smiling_face:
+[2023-03-23 17:27:32] titusfortner: dooo it
+[2023-03-23 17:27:44] titusfortner: we'll fix any problems in post
+[2023-03-23 17:28:21] titusfortner: fwiw, none of the actions things are worth holding up 4.9 - https://github.com/SeleniumHQ/selenium/milestone/10
+[2023-03-23 17:29:01] titusfortner: JS, Python & .NET implementation of DriverFinder to set browser name, browser version & binary location is what we need.
+[2023-03-23 17:29:28] titusfortner: Unfortunately, none of the people I want to work with on it will be at Selenium Confefence :disappointed: :disappointed:
+[2023-03-23 17:30:06] diemol: yeah, but I won’t get to it before the conference
+[2023-03-23 17:30:19] diemol: so I guess 4.8.2 (and 4.8.3 for Python) is what we can do for now
+[2023-03-23 17:34:02] MichaelMintz: @diemol If you release it today, I'll get it tested for issues
+[2023-03-23 17:36:13] MichaelMintz: And the sooner, the better. I want to use the latest selenium Python at Selenium Conf, so I'll test it right away
+[2023-03-23 18:00:43] diemol: I have to prepare for a live stream later, so I can’t
+[2023-03-23 18:00:44] diemol: sorry

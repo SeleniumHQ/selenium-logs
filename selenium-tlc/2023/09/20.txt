@@ -1,0 +1,70 @@
+[2023-09-20 08:38:32] -> Nir Tal IL replied in thread started 2023-09-19 21:48:21 (see 2023/09/19.txt)
+[2023-09-20 08:39:35] -> Nikolay Borisenko replied in thread started 2023-09-19 21:48:21 (see 2023/09/19.txt)
+[2023-09-20 11:55:32] Nikolay Borisenko: Does somebody know how to fix it?
+  | ```bazel build //rust:selenium-manager
+  | 
+  | zstd/lib/dictBuilder\zdict.c(53): fatal error C1083: Cannot open include file: '../compress/zstd_compress_internal.h': No such file or directory```
+    [2023-09-20 12:22:55] Nikolay Borisenko: OK, known issue:
+      | https://github.com/bazelbuild/rules_rust/issues/2029 #2029 Cannot compile `zstd-sys`
+    [2023-09-20 12:23:41] AutomatedTester: @simonstewart can Daniel have a look at this issue?
+    [2023-09-20 12:25:10] simonstewart: We can ask.
+    [2023-09-20 12:29:20] simonstewart: Apparently it’s likely to be a path length limit. Try letting the limit be something a lot higher.
+    [2023-09-20 12:38:59] Nikolay Borisenko: WIndows 10+ has no path limitation
+    [2023-09-20 12:41:55] simonstewart: It definitely has a path length limit
+    [2023-09-20 13:01:58] dude-x: You have to manually enable long paths and use UNC paths I believe.
+    [2023-09-20 13:02:41] Nikolay Borisenko: long paths are enabled by default
+    [2023-09-20 13:03:13] Nikolay Borisenko: [file: file]
+    [2023-09-20 13:03:25] dude-x: Not according to the literature I read recently but that’s a good thing.
+    [2023-09-20 13:13:38] Nikolay Borisenko: @bonigarcia I remember you had the same issue. Is it still reproducible on your windows machine?
+    [2023-09-20 13:18:05] bonigarcia: yes, I still see that error
+    [2023-09-20 13:18:17] bonigarcia: ```
+      | C:\Users\boni\Documents\dev\selenium>bazel build //rust:selenium-manager
+      | Starting local Bazel server and connecting to it...
+      | INFO: Analyzed target //rust:selenium-manager (300 packages loaded, 8695 targets configured).
+      | INFO: Found 1 target...
+      | ERROR: C:/users/boni/_bazel_boni/wtrk7q45/external/crates__zstd-sys-2.0.7-zstd.1.5.4/BUILD.bazel:57:19: Running Cargo build script zstd-sys failed: (Exit 1): cargo_build_script_runner.exe failed: error executing command (from target @crates__zstd-sys-2.0.7-zstd.1.5.4//:zstd-sys_build_script)
+      | ....
+      | 
+      | Note: including file: C:\users\boni\_bazel_boni\wtrk7q45\execroot\selenium\bazel-out\x64_windows-opt-exec-2B5CBBC6\bin\external\crates__zstd-sys-2.0.7-zstd.1.5.4\zstd-sys_build_script_.exe.runfiles\crates__zstd-sys-2.0.7-zstd.1.5.4\zstd\lib\dictBuilder\../common/xxhash.h
+      | zstd/lib/dictBuilder\zdict.c(53): fatal error C1083: Cannot open include file: '../compress/zstd_compress_internal.h': No such file or directory
+      | exit code: 2
+      | 
+      | --stderr:
+      | 
+      | 
+      | error occurred: Command "C:/Program Files (x86)/Microsoft Visual Studio/2019/Community/VC/Tools/MSVC/14.29.30133/bin/HostX64/x64/cl.exe" "-nologo" "-MD" "-Z7" "-Brepro" "/nologo" "/DCOMPILER_MSVC" "/DNOMINMAX" "/D_WIN32_WINNT=0x0601" "/D_CRT_SECURE_NO_DEPRECATE" "/D_CRT_SECURE_NO_WARNINGS" "/bigobj" "/Zm500" "/EHsc" "/wd4351" "/wd4291" "/wd4250" "/wd4996" "/showIncludes" "/MD" "/Od" "/Z7" "/wd4117" "-D__DATE__=\"redacted\"" "-D__TIMESTAMP__=\"redacted\"" "-D__TIME__=\"redacted\"" "-I" "zstd/lib/" "-I" "zstd/lib/common" "-I" "zstd/lib/legacy" "-fvisibility=hidden" "-DZSTD_DISABLE_ASM=" "-DZSTD_LIB_DEPRECATED=0" "-DXXH_PRIVATE_API=" "-DZSTDLIB_VISIBILITY=" "-DZDICTLIB_VISIBILITY=" "-DZSTDERRORLIB_VISIBILITY=" "-DZSTD_LEGACY_SUPPORT=1" "-FoC:\\users\\boni\\_bazel_boni\\wtrk7q45\\execroot\\selenium\\bazel-out/x64_windows-fastbuild/bin/external/crates__zstd-sys-2.0.7-zstd.1.5.4/zstd-sys_build_script.out_dir\\zstd/lib/dictBuilder\\fastcover.o" "-c" "zstd/lib/dictBuilder\\fastcover.c" with args "cl.exe" did not execute successfully (status code exit code: 2).
+      | 
+      | 
+      | 
+      | Target //rust:selenium-manager failed to build
+      | INFO: Elapsed time: 74.929s, Critical Path: 10.45s
+      | INFO: 46 processes: 12 internal, 34 local.
+      | FAILED: Build did NOT complete successfully```
+    [2023-09-20 14:16:16] Nikolay Borisenko: Simon is right, I renamed this file to be shorter, and build passed.
+    [2023-09-20 14:24:46] bonigarcia: Which file?
+    [2023-09-20 14:25:19] Nikolay Borisenko: ```zstd_compress_internal.h```
+    [2023-09-20 14:25:50] Nikolay Borisenko: and also fixed references to this file
+      + :+1: bonigarcia
+    [2023-09-20 14:55:40] Scott Babcock: I tried every method to bypass this limit, and nothing helped. I finally used the suggestion from @titusfortner and added the `--stamp` option to skip the Rust build phase.
+    [2023-09-20 15:00:36] Scott Babcock: https://seleniumhq.slack.com/archives/CBH302726/p1694308421600129 After syncing with the latest `trunk` revisions, I can no longer build on my Windows 10 Pro machine.
+    [2023-09-20 15:19:40] Scott Babcock: I haven't opened an MSVC bug for this yet.
+    [2023-09-24 19:29:27] Scott Babcock: @Nikolay Borisenko https://developercommunity.visualstudio.com/t/MCVS-143732822-include-fails-on-Windo/10474131 MCVS 14.37.32822 #include fails on Windows 10 Pro when ...
+      + :+1: Nikolay Borisenko
+[2023-09-20 11:55:46] Nikolay Borisenko: I am on Windows
+[2023-09-20 12:21:07] AutomatedTester: https://x.com/AutomatedTester/status/1704470582362882056?s=20 David @automatedtester@mastodon.social on X
+[2023-09-20 13:02:40] simonstewart: Java 21 has shipped.
+  + :+1: dude-x
+[2023-09-20 13:36:56] diemol: Oh wow, so many new issues. The days where we had 150 open are gone :cry:
+  + :100: titusfortner, Puja Jagani
+    [2023-09-20 15:57:22] titusfortner: things have been especially a lot the past few weeks
+[2023-09-20 15:58:12] titusfortner: What's the general approach behind which methods are defined in the `WebDriver` interface?
+[2023-09-20 15:58:50] titusfortner: Should the print page methods be included?
+[2023-09-20 15:59:15] titusfortner: Oh, it has its own interface
+[2023-09-20 16:01:23] titusfortner: so not an oversight, an intentional choice, but that brings me back to a general question about how to think about which interfaces which methods belong in.
+[2023-09-20 17:34:40] simonstewart: The original design was to lead developers into doing the Right Thing.
+[2023-09-20 17:35:05] simonstewart: The original Selenium RC `selenium` interface had a huge list of methods when you hit the autocomplete button. It was utterly overwhelming
+  + :100: titusfortner
+[2023-09-20 17:35:41] simonstewart: So with the `WebDriver` api, the design choice was to pare it back to be as slim as possible, and only to contain methods that are available in every single possible driver
+[2023-09-20 17:37:23] simonstewart: So the questions I’d ask myself nowadays when adding anything to it would be: “Is this meaningful on a mobile browser?“, “Is this meaningful in a desktop browser?“, “Is this meaningful for HtmlUnit?“, “Is this meaningful for Appium?“, and “Is this something someone will need every day?”
+[2023-09-20 17:37:42] simonstewart: If the answer to all of those is “yes”, then I’d start to consider whether or not to add the method
+  + :+1: titusfortner, QualityWithMillan, Puja Jagani

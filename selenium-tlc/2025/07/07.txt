@@ -1,0 +1,21 @@
+[2025-07-07 11:12:59] -> AutomatedTester replied in thread started 2025-07-03 17:49:22 (see 2025/07/03.txt)
+[2025-07-07 13:36:01] Corey Goldberg: @AutomatedTester I think you have an old version of `twine` that's using an old version of `requests`. It looks like it is picking those versions up from your system Python. Can you try again with a virtual env? Activate a virtual env, `pip install -r py/requirements.txt` and try again. That should give you a newer version of twine, requests, and urllib3.
+[2025-07-07 14:16:27] AutomatedTester: I removed it from my local, let me try again now
+[2025-07-07 14:25:36] AutomatedTester: Python 4.34.1 has been released
+  + :tada: Corey Goldberg, MichaelMintz
+[2025-07-07 14:34:36] AutomatedTester: @Corey Goldberg next time you update `requirements.txt` can you just run this command so it updates deps all the way through? https://github.com/SeleniumHQ/selenium/blob/trunk/py/requirements_lock.txt#L5
+[2025-07-07 14:35:06] AutomatedTester: or I just got lucky that others updated when I ran it
+[2025-07-07 14:37:55] Corey Goldberg: @AutomatedTester I wrote a script for updating requirements.txt automatically... and it updates the lock file too: https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/update_py_dependencies.sh
+[2025-07-07 14:39:06] Corey Goldberg: I'm not sure why you needed to run it again
+[2025-07-07 15:03:36] AutomatedTester: Why is it creating a new venv? Bazel takes care of all of that
+[2025-07-07 16:05:09] Corey Goldberg: It creates a temporary venv so it can install dependencies and run `pip list --outdated` .... then it uses bazel to update the lock file. If you know how to do all that in bazel,  go ahead and update it.
+[2025-07-07 16:10:10] AutomatedTester: The bazel way should be good so I am trying to see what is missing. The requirements file should be explicit of all dependencies, even transitive ones and then the build files should call what they need
+[2025-07-07 16:10:51] AutomatedTester: we shouldn't be touching pip directly otherwise the wheels/tests are not going to be having the same thing
+[2025-07-07 16:20:01] Corey Goldberg: `bazel run //py:requirements.update` just generates a lock file from an existing `requirements.txt` file. You still have to update the dependencies in `requirements.txt` somehow... That's all my script does. There is a manual step after that you need to update any changed dependencies in `py/BUILD.bazel` to keep everything in sync (this is mentioned at the top of the script). To automate the whole update using bazel, it will need to install dependencies, update them (I don't know how to do this without pip), generate `requirements.txt` then update the lock file.  So the way I do it now does include all transitive dependencies, and keeps everything in sync, but it does require pip and a manual check of `py/BUILD.bazel`
+[2025-07-07 16:30:17] Corey Goldberg: Ideally, we would adopt PEP751 and start using the new `pylock.toml`spec for declaring dev/test dependencies, and get rid of `requirements.txt` and `requirements_lock.txt` altogether... but I'm not sure if bazel supports that yet.  https://packaging.python.org/en/latest/specifications/pylock-toml/#pylock-toml-spec
+[2025-07-07 18:16:06] AutomatedTester: If you do things with pip we lose hermetic builds which is why we should avoid it.  Bazel doesn’t support the above but we could always try find time to add it
+[2025-07-07 18:17:51] AutomatedTester: https://github.com/bazel-contrib/rules_python/issues/2787 (https://github.com/bazel-contrib/rules_python/issues/2787)
+[2025-07-07 18:18:05] AutomatedTester: Looks like it is a priority for this year
+[2025-07-07 18:57:25] Corey Goldberg: I'm not using pip as any part of the build.. I'm using it as an external tool to figure out which dependencies need to be updated in the build configuration.
+  | 
+  | If we don't want to use pip for this, then someone needs to update bazel's configuration so it can update its dependencies and generate a new `requirements.txt` file (I don't know how to do that). Otherwise, the only way to update dependencies is with pip or by checking PyPI for dependency updates and updating `py/BUILD.bazel`.

@@ -1,0 +1,276 @@
+[2024-09-09 06:15:59] -> Amar Deep Singh replied in thread started 2024-09-06 15:38:35 (see 2024/09/06.txt)
+[2024-09-09 07:49:23] -> Ed Sherwin Nonog replied in thread started 2024-09-03 11:42:25 (see 2024/09/03.txt)
+[2024-09-09 09:27:24] -> VietND96 replied in thread started 2024-09-03 11:42:25 (see 2024/09/03.txt)
+[2024-09-09 09:30:44] -> Ed Sherwin Nonog replied in thread started 2024-09-03 11:42:25 (see 2024/09/03.txt)
+[2024-09-09 13:22:44] Deepak Gunasekaran: on the recent chart versions we are getting following errors if we don't do name override for all the components . however i noticed that there is no option for overriding - patchObjectFinalizers.
+  | ```{{/*
+  | Patch scaledObjects finalizers job fullname
+  | */}}
+  | {{- define "seleniumGrid.keda.patchObjectsJob.fullname" -}}
+  | {{- tpl (include "seleniumGrid.component.name" (list "selenium-patch-scaledobjects-finalizers" $)) $ | trunc 63 | trimSuffix "-" -}}
+  | {{- end -}}```
+  | error i get :
+  | one or more objects failed to apply, reason: Job.batch "rabbit.dev (http://rabbit.dev).us-east-1.selenium.selenium-grid-selenium-patc" is invalid: spec.template.spec.containers[0].name: Invalid value: "rabbit.dev (http://rabbit.dev).us-east-1.selenium.selenium-grid-selenium-patc": must not contain dots. Retrying attempt #8
+  + :+1: Himanshu Thapliyal
+    [2024-09-10 02:57:56] VietND96: looks like a DNS name is used as release name when deploying chart?
+    [2024-09-10 03:35:39] Deepak Gunasekaran: Let me check
+    [2024-09-17 07:38:59] Himanshu Thapliyal: @VietND96  do we set it somewhere in values yaml ??
+      | How do we change it ?
+    [2024-09-17 07:39:37] Himanshu Thapliyal: We are not setting it anywhere at the moment.
+    [2024-09-17 07:42:44] VietND96: no, it is constructed from the release name when deploying chart
+      | 
+      | {{- printf "%s-%s" $root.Release.Name $component | trunc 63 | trimSuffix "-" -}}
+      + :+1: Himanshu Thapliyal, Deepak Gunasekaran
+    [2024-09-17 07:43:51] VietND96: I am wondering where this value come when you deployed chart
+      | rabbit.dev (http://rabbit.dev).us-east-1.selenium.selenium-grid
+    [2024-09-17 07:44:18] VietND96: can you share helm command that you used?
+    [2024-09-17 07:45:26] Himanshu Thapliyal: if its  constructed from {{- printf "%s-%s" $root.Release.Name $component | trunc 63 | trimSuffix "-" -}}
+      | then all users would be getting this? NO?
+      | 
+      | 
+      | helm command :  its being deployed using argo
+    [2024-09-17 07:46:56] VietND96: I think Argo also passing a name to deploy the chart
+    [2024-09-17 07:48:08] VietND96: For example in using Helm command, I give helm upgrade -i my-deploy [...] selenium-grid
+      | the resource with name will be my-deploy-selenium-patch-scaledobjects-finalizers
+    [2024-09-17 07:48:47] VietND96: so when I saw the name "rabbit.dev (http://rabbit.dev).us-east-1.selenium.selenium-grid-selenium-patc"
+      | I guess ArgoCD passing the DNS name when deploy the chart
+    [2024-09-17 07:49:48] VietND96: And when to resource YAML come to K8s cluster, it complaint the naming convention - must not contain dots.
+      + :white_check_mark: Deepak Gunasekaran
+    [2024-09-17 07:51:47] VietND96: In chart template func, I can add a function to remove dots in naming to protect resource name against any input
+      + :raised_hands: Deepak Gunasekaran
+    [2024-09-17 07:52:31] VietND96: however, you also can revisit ArgoCD to see which config that passing the release name to deploy chart
+    [2024-09-17 07:53:06] VietND96: to prevent a long name in resources
+    [2024-09-17 08:12:32] Himanshu Thapliyal: oh.
+      | i checked we are not setting this in argo configs anywhere, might be default ? I will try to use this parameter and come back.
+      | https://argo-cd.readthedocs.io/en/stable/user-guide/helm/#:~:text=helm%3A%0A%20%20%20%20%20%20releaseName%3A%20sealed%2Dsecrets
+      | ex:
+      | helm:
+      |       releaseName: selenium-grid
+    [2024-09-17 08:15:26] VietND96: yes, by default it could be the server or address where it is deployed to
+    [2024-09-17 09:08:16] VietND96: when releaseName is set properly, I think all nameOverride is not need anymore, it will be generated pretty
+      + :white_check_mark: Deepak Gunasekaran
+    [2024-09-17 11:53:59] Himanshu Thapliyal: i added the release name and remove nameOverride from whereever it was added earlier. Now all the pods have renamed
+      | ex: selenium-chrome-node to selenium-grid-selenium-chrome-node-f7c4bbcdb-t94gb
+      | 
+      | so release name is added as prefix.
+      | 
+      | but now the grid is down and all pods are throwing errors:
+      | 
+      | ex:
+      | router:
+      | 11:44:24.989 INFO [LoggingOptions.getTracer] - Using null tracer
+      | 11:44:25.907 INFO [RouterServer.execute] - Started Selenium Router 4.24.0 (revision 748ffc9bc3): http://selenium-grid-selenium-router.selenium:4444
+      | 11:44:53.201 WARN [SimpleDataFetcherExceptionHandler.logException] - Exception while fetching data (/grid) : java.net.ConnectException
+      | java.io.UncheckedIOException: java.net.ConnectException
+      | 	at org.openqa.selenium.remote.http.jdk.JdkHttpClient.execute0(JdkHttpClient.java:458)
+      | 	at org.openqa.selenium.remote.http.AddSeleniumUserAgent.lambda$apply$0(AddSeleniumUserAgent.java:42)
+      | 	at org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(Filter.java:55)
+      | 	at org.openqa.selenium.remote.http.jdk.JdkHttpClient.execute(JdkHttpClient.java:374)
+      | 	at org.openqa.selenium.remote.tracing.TracedHttpClient.execute(TracedHttpClient.java:54)
+      | 
+      | 
+      | 
+      | chromenode:
+      | 
+      | 11:51:28.366 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+      | 11:51:28.371 INFO [LoggingOptions.getTracer] - Using null tracer
+      | 11:51:28.451 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://selenium-event-bus:4442> and <tcp://selenium-event-bus:4443>
+      | 2024-09-17 11:51:28,452 INFO success: xvfb entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+      | 2024-09-17 11:51:28,452 INFO success: vnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+      | 2024-09-17 11:51:28,452 INFO success: novnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+      | 11:51:28.507 WARN [UnboundZmqEventBus.isSubAddressIPv6] - Could not determine if the address <tcp://selenium-event-bus:4442> is IPv6 or IPv4
+      | java.net.UnknownHostException: selenium-event-bus: Name or service not known
+      | 	at java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Native Method)
+      | 	at java.base/java.net.InetAddress$PlatformNameService.lookupAllHostAddr(InetAddress.java:934)
+      | 	at java.base/java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1543)
+      | 	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:852)
+      | 	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+      | 
+      | and so on
+    [2024-09-17 12:00:21] VietND96: can you check kubectl get svc?
+      | since these URL using svc name for components communication in cluster internally
+    [2024-09-17 12:02:10] Himanshu Thapliyal: yes [file: file]
+    [2024-09-17 12:03:31] VietND96: so this should be <tcp://selenium-grid-selenium-event-bus.selenium:4443>, any nameOverride still there?
+    [2024-09-17 12:04:04] Himanshu Thapliyal: no but let me check again
+    [2024-09-17 12:06:33] Himanshu Thapliyal: yes no other override..
+      | chrome node is giving this too:
+      | 12:05:50.149 WARN [UnboundZmqEventBus.isSubAddressIPv6] - Could not determine if the address <tcp://selenium-event-bus:4442> is IPv6 or IPv4
+      | 
+      | i restarted all apps .
+      | router is up now  and grid url too but rest failing
+    [2024-09-17 12:06:43] Himanshu Thapliyal: wait
+    [2024-09-17 12:08:43] VietND96: check the values ensure Node connecting to event bus svc name correct, it can register to Hub
+    [2024-09-17 12:22:26] Himanshu Thapliyal: all other pods are up ..chrome node is still pointing to older svc for event bus etc.... checking what's missing, though only nameoveride was disabled
+    [2024-09-17 12:24:53] VietND96: if autoscaling is enable, the scaledJob or scaledObject could be retained old config, so lets kubectl describe that resource to see
+    [2024-09-17 12:27:36] Himanshu Thapliyal: yes all hpa/scaledobjects are unhappy:
+      |  example from chrome node:
+      | 
+      | 
+      | 
+      | Name:         selenium-grid-selenium-chrome-node
+      | Namespace:    selenium
+      | Labels:       app.kubernetes.io/component=selenium-grid-4.24.0-20240907 (http://app.kubernetes.io/component=selenium-grid-4.24.0-20240907)
+      |               app.kubernetes.io/instance=selenium-grid (http://app.kubernetes.io/instance=selenium-grid)
+      |               app.kubernetes.io/managed-by=helm (http://app.kubernetes.io/managed-by=helm)
+      |               app.kubernetes.io/version=4.24.0-20240907 (http://app.kubernetes.io/version=4.24.0-20240907)
+      |               app_component=selenium-distributor
+      |               app_contacts=DLCOETestEngineering
+      |               app_environment=dev
+      |               application=selenium-grid
+      |               business_unit=pdo
+      |               component.autoscaling=selenium-grid
+      |               deploymentName=selenium-grid-selenium-chrome-node
+      |               function=automation
+      |               helm.sh/chart=selenium-grid-0.35.2
+      |               network_environment=dev
+      |               region=us-east-1
+      |               scaledobject.keda.sh/name=selenium-grid-selenium-chrome-node
+      |               spotinst.io/restrict-scale-down=true (http://spotinst.io/restrict-scale-down=true)
+      |               system_risk_class=1
+      | Annotations:  argocd.argoproj.io/tracking-id (http://argocd.argoproj.io/tracking-id):
+      |                 itpmservices.dev.us-east-1.selenium.selenium-grid:keda.sh/ScaledObject:selenium/selenium-grid-selenium-chrome-node
+      |               helm.sh/hook: post-install,post-upgrade,post-rollback
+      |               helm.sh/hook-weight: 1
+      | API Version:  keda.sh/v1alpha1
+      | Kind:         ScaledObject
+      | Metadata:
+      |   Creation Timestamp:  2024-09-17T11:44:52Z
+      |   Finalizers:
+      |     finalizer.keda.sh
+      |   Generation:        2
+      |   Resource Version:  357875991
+      |   UID:               f0adb01b-c710-4ff7-99eb-84ca43d12fc0
+      | Spec:
+      |   Advanced:
+      |     Horizontal Pod Autoscaler Config:
+      |       Name:                             selenium-grid-selenium-chrome-node
+      |     Restore To Original Replica Count:  true
+      |     Scaling Modifiers:
+      |   Max Replica Count:  600
+      |   Min Replica Count:  1
+      |   Polling Interval:   10
+      |   Scale Target Ref:
+      |     Kind:  Deployment
+      |     Name:  selenium-grid-selenium-chrome-node
+      |   Triggers:
+      |     Metadata:
+      |       Browser Name:          chrome
+      |       Platform Name:         linux
+      |       Session Browser Name:  chrome
+      |       Trigger Index:         1
+      |       Unsafe Ssl:            true
+      |       URL:                   http://selenium-grid-selenium-router.selenium:4444/graphql
+      |     Type:                    selenium-grid
+      | Status:
+      |   Conditions:
+      |     Message:  ScaledObject is defined correctly and is ready for scaling
+      |     Reason:   ScaledObjectReady
+      |     Status:   True
+      |     Type:     Ready
+      |     Message:  Scaling is not performed because triggers are not active
+      |     Reason:   ScalerNotActive
+      |     Status:   False
+      |     Type:     Active
+      |     Message:  No fallbacks are active on this scaled object
+      |     Reason:   NoFallbackFound
+      |     Status:   False
+      |     Type:     Fallback
+      |     Status:   Unknown
+      |     Type:     Paused
+      |   External Metric Names:
+      |     s0-seleniumgrid-chrome
+      |   Health:
+      |     s0-seleniumgrid-chrome:
+      |       Number Of Failures:  0
+      |       Status:              Happy
+      |   Hpa Name:                selenium-grid-selenium-chrome-node
+      |   Original Replica Count:  1
+      |   Scale Target GVKR:
+      |     Group:            apps
+      |     Kind:             Deployment
+      |     Resource:         deployments
+      |     Version:          v1
+      |   Scale Target Kind:  apps/v1.Deployment
+      | Events:
+      |   Type     Reason              Age                From           Message
+      |   ----     ------              ----               ----           -------
+      |   Normal   KEDAScalersStarted  40m                keda-operator  Started scalers watch
+      |   Normal   ScaledObjectReady   40m                keda-operator  ScaledObject is ready for scaling
+      |   Warning  KEDAScalerFailed    40m                keda-operator  error requesting selenium grid endpoint: Post "http://selenium-grid-selenium-router.selenium:4444/graphql": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+      |   Normal   KEDAScalersStarted  40m (x2 over 40m)  keda-operator  Scaler selenium-grid is built.
+    [2024-09-17 12:34:07] VietND96: how about kubectl describe cm selenium-grid-selenium-event-bus-config
+    [2024-09-17 12:37:29] Himanshu Thapliyal: *% kubectl describe cm selenium-grid-selenium-event-bus -n selenium*
+      | 
+      | Name:         selenium-grid-selenium-event-bus
+      | Namespace:    selenium
+      | Labels:       app.kubernetes.io/component=selenium-grid-4.24.0-20240907 (http://app.kubernetes.io/component=selenium-grid-4.24.0-20240907)
+      |               app.kubernetes.io/instance=selenium-grid (http://app.kubernetes.io/instance=selenium-grid)
+      |               app.kubernetes.io/managed-by=helm (http://app.kubernetes.io/managed-by=helm)
+      |               app.kubernetes.io/version=4.24.0-20240907 (http://app.kubernetes.io/version=4.24.0-20240907)
+      |               app_component=selenium-distributor
+      |               app_contacts=DLCOETestEngineering
+      |               app_environment=dev
+      |               application=selenium-grid
+      |               argocd.argoproj.io/instance=itpmservices.dev.us-east-1.selenium.selenium-grid (http://argocd.argoproj.io/instance=itpmservices.dev.us-east-1.selenium.selenium-grid)
+      |               business_unit=pdo
+      |               created_by=deepak.gunasekaran_gartner.com (http://gunasekaran_gartner.com)
+      |               function=automation
+      |               helm.sh/chart=selenium-grid-0.35.2 (http://helm.sh/chart=selenium-grid-0.35.2)
+      |               network_environment=dev
+      |               region=us-east-1
+      |               spotinst.io/restrict-scale-down=true (http://spotinst.io/restrict-scale-down=true)
+      |               system_risk_class=1
+      | Annotations:  argocd.argoproj.io/tracking-id (http://argocd.argoproj.io/tracking-id): itpmservices.dev (http://itpmservices.dev).us-east-1.selenium.selenium-grid:/ConfigMap:selenium/selenium-grid-selenium-event-bus
+      | 
+      | Data
+      | ====
+      | SE_EVENT_BUS_HOST:
+      | ----
+      | selenium-grid-selenium-event-bus.selenium
+      | SE_EVENT_BUS_PUBLISH_PORT:
+      | ----
+      | 4442
+      | SE_EVENT_BUS_SUBSCRIBE_PORT:
+      | ----
+      | 4443
+      | 
+      | BinaryData
+      | ====
+      | 
+      | Events:  <none> [file: file]
+    [2024-09-17 12:38:27] Himanshu Thapliyal: event bus is missing -config in name?? is that an issue?
+    [2024-09-17 12:39:27] VietND96: no, it's correct, ENV var also correct
+    [2024-09-17 12:41:51] VietND96: via ArgoCD, any option to clear previous deployment and deploy a fresh?
+    [2024-09-17 12:43:22] Himanshu Thapliyal: yes from chrome i did just now...
+    [2024-09-17 12:43:32] Himanshu Thapliyal: or you want everything redployed?
+    [2024-09-17 12:44:01] Himanshu Thapliyal: i can comment the complete file and it will clear all things. uncomment again and all things will be back
+    [2024-09-17 12:46:10] VietND96: using above file with comment out nameOverride, and redeploy a fresh setup
+    [2024-09-17 12:47:35] Himanshu Thapliyal: nameOverride is already commented ......
+    [2024-09-17 12:52:54] VietND96: Yes I saw, I mean something like undeploy all previous resource and redeploy to see browser node can pick up correct value from configmap or not
+    [2024-09-17 12:58:12] Himanshu Thapliyal: ok
+    [2024-09-17 13:14:15] Himanshu Thapliyal: cleaned up and then
+      | redeployed all. issue remains same for chrome node:
+      | 
+      | sharing logs here [file: file] [file: selenium-grid-selenium-chrome-node.log]
+    [2024-09-17 13:46:57] Deepak Gunasekaran: @Himanshu Thapliyal did. we clean up all including scaled objects ?
+    [2024-09-17 13:47:28] Deepak Gunasekaran: i see
+    [2024-09-17 13:47:36] Himanshu Thapliyal: yes @Deepak Gunasekaran all
+    [2024-09-17 13:55:45] VietND96: The error in node is still something like could not determine IPv4 or IPv6?
+    [2024-09-17 14:01:03] Himanshu Thapliyal: yes same..i attached logs above ...
+      | 
+      | 
+      | Starting Selenium Grid Node...
+      | 13:59:02.987 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+      | 13:59:02.992 INFO [LoggingOptions.getTracer] - Using null tracer
+      | 13:59:03.069 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://selenium-event-bus:4442> and <tcp://selenium-event-bus:4443>
+      | 2024-09-17 13:59:03,070 INFO success: xvfb entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+      | 2024-09-17 13:59:03,070 INFO success: vnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+      | 2024-09-17 13:59:03,070 INFO success: novnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+      | 13:59:03.151 WARN [UnboundZmqEventBus.isSubAddressIPv6] - Could not determine if the address <tcp://selenium-event-bus:4442> is IPv6 or IPv4
+      | java.net.UnknownHostException: selenium-event-bus: Name or service not known
+    [2024-09-18 08:17:19] Himanshu Thapliyal: no luck till now. checked all values are correct as needed.
+      | 
+      | anything else that we can check to troubleshoot?
+    [2024-09-18 08:26:10] Deepak Gunasekaran: ava.net.UnknownHostException: selenium-event-bus: Name or service not known
+    [2024-09-18 08:44:53] Deepak Gunasekaran: not sure why it is still looking for the name - selenium-event-bus , it should be  selenium-grid-selenium-event-bus
+[2024-09-09 17:53:08] -> Codesmartass replied in thread started 2024-09-08 00:07:21 (see 2024/09/08.txt)

@@ -1,0 +1,88 @@
+[2025-02-25 06:11:11] Lana Begunova: _Hello_ :wave: _I have a question about Selenium 4 Browsing Context._
+  | 
+  | Does `browsingContext.captureScreenshot()` in the BiDi protocol capture the (1) *viewport/viewable area* or (2) *full page*?
+  | 
+  | I tried it on Firefox and Chrome. In both cases it screenshots only the viewable area. I used `browsingContext.setViewport(1024,6144)` to extend the vertical height of the image. It worked - captured all the way down to the fold at y-coord 6144. But I’m not sure it’s the best way to capture the ‘full page’. Seems hacky.
+  | 
+  | Is there a way to make a true ‘full page’ screenshot with `captureScreenshot()`? Preferably without (a) any scrolling to the bottom of the page with JS Executor or Actions class, (b) using 3rd party libraries like Ashot, or (c) headless mode.
+  | 
+  | Ref: https://github.com/SeleniumHQ/seleniumhq.github.io/blob/f759639a12b7d0c0b9b4391ccd8cae3ed8358261/examples/java/src/test/java/dev/selenium/bidirectional/webdriver_bidi/BrowsingContextTest.java#L248-L252 BrowsingContextTest.java (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/f759639a12b7d0c0b9b4391ccd8cae3ed8358261/examples/java/src/test/java/dev/selenium/bidirectional/webdriver_bidi/BrowsingContextTest.java)
+[2025-02-25 10:33:56] simonstewart: @Lana Begunova, I think that depends on what the `BoxClipRectangle` is set to: https://w3c.github.io/webdriver-bidi/#command-browsingContext-captureScreenshot
+[2025-02-25 10:35:30] simonstewart: TL;DR, the remote end steps like exactly what we used to do in Firefox for capturing a full page screenshot.
+    [2025-02-26 23:51:57] Lana Begunova: `getFullPageScreenshotAs()`? As in below:
+      | 
+      | https://github.com/SeleniumHQ/selenium/blob/040420dda6955b008b780b82941ac9722d9318c9/java/test/org/openqa/selenium/firefox/RemoteFirefoxDriverTest.java#L53 RemoteFirefoxDriverTest.java (https://github.com/SeleniumHQ/selenium/blob/040420dda6955b008b780b82941ac9722d9318c9/java/test/org/openqa/selenium/firefox/RemoteFirefoxDriverTest.java)
+    [2025-02-27 00:09:22] Lana Begunova: For all remote browsers, in addition to Firefox? I got a 3-yr-old note saying that with *`getFullPageScreenshotAs()`* “*We can take a screenshot of the full-page using FirefoxDriver — only FirefoxDriver.*“ Unsure if it meant local or remote then.
+      | 
+      | Does it mean that BiDi browser context *`captureScreenshot()`* is for local execution only for now?
+[2025-02-25 10:35:47] simonstewart: So you might want to get the document dimensions and pass those as the `rect` being captured
+  + :white_check_mark: Lana Begunova
+[2025-02-25 11:17:39] Nikolay Borisenko: there is special `origin` parameter exactly for this purpose. C# example: `var screenshot = await context.CaptureScreenshotAsync(new() { Origin = Origin.Document });`
+  + :white_check_mark: Lana Begunova
+[2025-02-25 12:24:37] -> ganesh97 replied in thread started 2025-02-24 13:53:59 (see 2025/02/24.txt)
+[2025-02-25 13:45:54] Theo: Does anyone else use Selenium Grid in a Github Actions Workflow? I'm curious as to what others workflows are like as the server will be post-checkout if used on a job separate from the test run
+    [2025-02-25 14:32:31] Velo: Doesn’t sound like you are using service containers but this is the idiomatic way (https://docs.github.com/en/actions/use-cases-and-examples/using-containerized-services/about-service-containers#creating-service-containers) of doing this in GitHub
+    [2025-02-25 14:36:15] Velo: Those are scoped on a per job basis
+    [2025-02-26 09:50:57] Theo: Thanks, yeah it's all running on physical Mac minis currently
+    [2025-02-26 13:11:26] Velo: Wait now I think I may have been confused, I thought you were asking on starting selenium grid via jobs
+    [2025-02-26 13:14:32] Theo: Yep, here's what a section of my "test" job looks like
+      | ```      - name: Start Selenium Grid (if it's down)
+      |         run: sh scripts/start-selenium-grid.sh
+      |         working-directory: testing/app-at
+      | 
+      |       - name: Get Selenium Grid status variables
+      |         run: |
+      |           echo "READY=$(cURL 'http://localhost:4444/status' | jq '.value.ready')" >> $GITHUB_ENV
+      |           echo NODE_COUNT=$(cURL 'http://localhost:4444/status' | jq '.value.nodes' | jq 'length') >> $GITHUB_ENV
+      | 
+      |       - name: Confirm Grid is up
+      |         if: ${{ env.READY == 'true' }}
+      |         run: echo "Selenium Grid is Ready"
+      |       - name: Restart if Grid is not ready
+      |         if: ${{ env.READY != 'true' }}
+      |         run: |
+      |           echo "Selenium Grid wasn't ready, restarting"
+      |           sh scripts/generate-selenium-grid-config-files.sh && sh scripts/iOS/start-grid-node1.sh && sh scripts/start-selenium-grid.sh
+      |         working-directory: testing/app-at
+      |       - name: Grace time for Grid to restart
+      |         if: ${{ env.READY != 'true' }}
+      |         run: |
+      |           sleep 15
+      |           echo "READY=$(cURL 'http://localhost:4444/status' | jq '.value.ready')" >> $GITHUB_ENV
+      |           echo NODE_COUNT=$(cURL 'http://localhost:4444/status' | jq '.value.nodes' | jq 'length') >> $GITHUB_ENV
+      |           echo "Will check again if ready"
+      | 
+      |       - name: Exit if Grid is still down
+      |         if: ${{ env.READY != 'true' }}
+      |         run: echo "Selenium Grid READY status still returned false" && exit 1```
+    [2025-02-26 13:15:43] Theo: start-selenium-grid.sh
+      | ```#!/usr/bin/env bash
+      | 
+      | SELENIUM_GRID_FILE_PATH="utils/selenium-server-4.26.0.jar"
+      | SELENIUM_GRID_HUB="CC2RMCRRFN.local"
+      | REPORT_FOLDER=_reports
+      | HOST_IP=`ipconfig getifaddr en0`
+      | REPORT_FOLDER=_reports
+      | 
+      | sh scripts/selenium-grid-check-existance.sh
+      | 
+      | # make node_modules/appium
+      | # make node_modules/wd
+      | 
+      | mkdir -p ${REPORT_FOLDER}
+      | 
+      | # pkill -f java # Can't kill it like this as it will destroy the nodes prior.
+      | # sleep 1
+      | if ! pgrep -f 'jar hub' >/dev/null; then
+      |     nohup java -jar ${SELENIUM_GRID_FILE_PATH} hub --session-request-timeout 600 > ${REPORT_FOLDER}/selenium_grid.log &
+      |     sleep 45 # extra time for nodes to connect
+      |     echo Selenium Grid has been initialised
+      | else
+      |     echo "Selenium Grid is already up, will just print the status below"
+      |     cURL 'http://localhost:4444/status'
+      | fi```
+    [2025-02-26 16:49:09] Velo: Ahhh I see, yea if you’re running your grid on each job then my suggestion totally depends on if you are using self hosted runners with dind/kubernetes capabilities.   
+      | 
+      | If you can I would toss this into a seperate workflows directory or repo. call this action on each job so you can remove the boilerplate code
+      + :thankyou: Theo
+[2025-02-25 21:52:45] -> Manos Kousteris replied in thread started 2025-02-19 18:23:50 (see 2025/02/19.txt)

@@ -1,0 +1,45 @@
+[2025-02-14 06:55:31] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 14:28:49] -> p0deje replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 15:51:28] -> p0deje replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 15:52:29] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 15:53:02] -> p0deje replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 16:19:24] jimevans: I need help understanding what artifacts we push to Maven Central. In one of my project's pom.xml, I'm specifying `4.21.0` as the version of Selenium that we're dependent on. Yet, when I execute my build (`mvn package`), I see Maven attempting to retrieve Selenium artifacts with versions `4.28.0-SNAPSHOT` and `4.29.0-SNAPSHOT`. I'm not _nearly_ enough of a Maven expert to understand what's going on here. Does anyone know why this version resolution would be happening? I mean, I'll keep digging, but I'm hopeful someone understands Maven dependency resolution better than I do, and can answer off the top of their head.
+    [2025-02-14 16:48:20] simonstewart: Do you have a BOM for your project? The version may be set in that
+    [2025-02-14 16:52:06] jimevans: Not in this particular project, that I know of. Or, rather, the Selenium version is specified in _exactly_ one place, and that's in the top-level `pom.xml`, and I've verified it's correct there.
+    [2025-02-14 16:58:36] simonstewart: You could do a `mvn dependency:tree` to try and figure out what’s pulling it in
+    [2025-02-14 16:59:20] simonstewart: Maven works by “closeness” rather than constraint solving, so that suggests that something in your dependency graph is setting a lower-bound in its dependencies
+    [2025-02-14 16:59:28] simonstewart: Or there’s a BOM that overrides the setting you give
+    [2025-02-14 16:59:48] simonstewart: Those would be my initial guesses
+    [2025-02-14 18:18:29] Scott Babcock: You could try enforcing the version you need in a <dependencyManagement> block in your POM
+    [2025-02-14 18:21:14] jimevans: @Scott Babcock You mean like this:
+      | ```<dependencyManagement>
+      |     <dependencies>
+      |         <dependency>
+      |             <groupId>org.seleniumhq.selenium</groupId>
+      |             <artifactId>selenium-java</artifactId>
+      |             <version>${selenium.version}</version>
+      |         </dependency>
+      | </dependencyManagement>```
+      | Where the `selenium.version` property is set with:
+      | ```<selenium.version>4.21.0</selenium.version>```
+      | Like that?
+    [2025-02-14 23:08:35] Scott Babcock: Yes, that's the idea. The dependency tree output should also be informative, potentially revealing the dependency that's responsible for specifying the unexpected version that's vexing you.
+    [2025-02-14 23:12:26] jimevans: Well, the problem is largely academic at this point, as it seems to have been resolved somewhere in our chewing-gum-and-bailing-wire dependency management here at work (there's a local Nexus installation that pretends to be Maven Central because something, something, security theater).
+    [2025-02-14 23:14:12] jimevans: But thanks everyone for the input.
+[2025-02-14 20:18:12] -> p0deje replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 20:23:26] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 20:35:04] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-13 15:27:15 (see 2025/02/13.txt)
+[2025-02-14 21:19:19] Swastik Baranwal: how does one run unit tests in `py/test/unit`?
+[2025-02-14 21:19:41] Swastik Baranwal: `pytest file_path/filename.py` doesn't work
+    [2025-02-14 21:21:46] shbenzer: build bazel, then run `bazel test //py:unit` I believe
+    [2025-02-15 04:22:33] Sandeep Suryaprasad: `//py:test-chrome-test/selenium/webdriver/common/sometest.py`
+    [2025-02-15 06:36:47] Swastik Baranwal: It's some remote test
+    [2025-02-15 10:42:34] simonstewart: `bazel query //py:all` will tell you what you can run. You can then execute it using `bazel test`
+    [2025-02-15 11:05:54] Swastik Baranwal: I can't find a target for this file https://github.com/SeleniumHQ/selenium/blob/trunk/py%2Ftest%2Fselenium%2Fwebdriver%2Fremote%2Fremote_downloads_tests.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py%2Ftest%2Fselenium%2Fwebdriver%2Fremote%2Fremote_downloads_tests.py)
+    [2025-02-19 00:11:00] titusfortner: Should be this - https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel#L547 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel?email_source=slack)
+    [2025-02-19 10:46:52] simonstewart: @titusfortner is right: that’s what generates the target. You can see that it’s got a name of `test-remote`, and the `srcs` glob looks for all the `.py` files under `test/selenium/webdriver/{common,support}/`
+      | 
+      | The rule is a `py_test_suite` target, which we can see is loaded from  (https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel#L9)`//py:defs.bzl`. That, in turn, is loaded from  (https://github.com/SeleniumHQ/selenium/blob/trunk/py/defs.bzl#L4)`//py/private:suite.bzl`. This pattern of putting common definitions in a `lang/defs.bzl` file is something that’s pretty common in bazel projects, and all these normally do is export symbols defined elsewhere. Finally, we get to see the actual definition of the  (https://github.com/SeleniumHQ/selenium/blob/trunk/py/private/suite.bzl#L7-L39)`py_test_suite` macro (https://github.com/SeleniumHQ/selenium/blob/trunk/py/private/suite.bzl#L7-L39). You can see in the loop over `srcs` on line 20 that the test name is created by concatenating the name given to the macro and the name of the src file.
+      | 
+      | Breaking apart the name of the file you’re looking for, we see (after a little de-mangling): `py/test/selenium/webdriver/remote/remote_downloads_tests.py` which is here (https://github.com/SeleniumHQ/selenium/blob/trunk/py/test/selenium/webdriver/remote/remote_downloads_tests.py).
+    [2025-02-19 10:47:38] simonstewart: I realise that’s a long explanation for something that seems simple, but I’m trying to explain how we can map from test name to the file.

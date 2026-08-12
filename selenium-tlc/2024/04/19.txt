@@ -1,0 +1,268 @@
+[2024-04-19 03:34:09] -> simonstewart replied in thread started 2024-04-18 16:25:41 (see 2024/04/18.txt)
+[2024-04-19 12:37:52] diemol: It seems the browser tests for JS are failing now, could this be the bzlmod change? https://github.com/SeleniumHQ/selenium/actions/runs/8753256441/job/24022895884
+    [2024-04-19 15:06:56] p0deje: Not really, it was failing from time to time before migration too
+    [2024-04-19 15:07:11] p0deje: There is something in rules_js that causes it, I need to dig into it
+    [2024-04-19 15:32:04] diemol: Thank you
+[2024-04-19 13:42:21] AutomatedTester: Anyone else getting build errors from protobuf?
+    [2024-04-19 15:07:27] p0deje: What errors? Can you elaborate?
+    [2024-04-19 15:07:49] p0deje: protobuf is something that was left w/o migrating to bzlmod, so maybe I didn’t test it properly
+    [2024-04-19 15:43:56] AutomatedTester: The Python targets are failing for me because of protobuf
+    [2024-04-19 15:44:42] AutomatedTester: ```ERROR: /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/protobuf~/BUILD.bazel:457:10: Linking external/protobuf~/protoc [for tool] failed: (Exit 1): cc_wrapper.sh failed: error executing CppLink command (from target @@protobuf~//:protoc)
+      |   (cd /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/sandbox/darwin-sandbox/228/execroot/_main && \
+      |   exec env - \
+      |     PATH=/bin:/usr/bin:/usr/local/bin \
+      |     PWD=/proc/self/cwd \
+      |     ZERO_AR_DATE=1 \
+      |   external/bazel_tools~cc_configure_extension~local_config_cc/cc_wrapper.sh @bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/protoc-2.params)
+      | # Configuration: 2e460343d80df3f44548acd6ca5c327970b609b861c0daecf498634fd98628d3
+      | # Execution platform: @@local_config_platform//:host
+      | 
+      | Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+      | clang: error: invalid linker name in argument '-fuse-ld=ld64.lld:'
+      | INFO: Elapsed time: 63.063s, Critical Path: 11.94s
+      | INFO: 1063 processes: 836 internal, 223 darwin-sandbox, 4 worker.
+      | ERROR: Build did NOT complete successfully```
+    [2024-04-19 15:49:21] AutomatedTester: I didn't try add a linker because I assumed bazel would handle that for me (one the complaints about Rust)
+    [2024-04-19 16:14:12] p0deje: Just to confirm, can you please `bazel clean --expunge`?
+    [2024-04-19 16:17:05] p0deje: Any specific targets?
+      | ```$ bazel build py/...
+      | INFO: Found 1123 targets...
+      | INFO: Elapsed time: 19.095s, Critical Path: 12.43s
+      | INFO: 4256 processes: 634 disk cache hit, 3590 internal, 32 darwin-sandbox.
+      | INFO: Build completed successfully, 4256 total actions```
+    [2024-04-19 21:30:32] AutomatedTester: Yep, had tried that
+    [2024-04-19 21:31:09] AutomatedTester: `bazel test //py:unit`
+    [2024-04-19 22:03:31] p0deje: I’ll try to reproduce later, AFK now
+    [2024-04-19 22:46:02] AutomatedTester: No rush, if you need anything from me just will do it on Monday
+    [2024-04-20 00:02:33] p0deje: Yeah, I’ll probably need to understand what’s missing from your environment. In my case and on CI the unit tests pass with some warnings:
+      | ```$ bazel test //py:unit
+      | INFO: Invocation ID: 78ad417c-5e1f-4b89-80e0-32fa3b8e2967
+      | INFO: Analyzed 15 targets (56 packages loaded, 1665 targets configured).
+      | INFO: From Compiling src/google/protobuf/compiler/cpp/helpers.cc [for tool]:
+      | external/protobuf~/src/google/protobuf/compiler/cpp/helpers.cc:197:25: warning: unused function 'VerifyInt32TypeToVerifyCustom' [-Wunused-function]
+      | inline VerifySimpleType VerifyInt32TypeToVerifyCustom(VerifyInt32Type t) {
+      |                         ^
+      | 1 warning generated.
+      | INFO: From Building external/protobuf~/java/core/liblite_runtime_only.jar (91 source files) [for tool]:
+      | external/protobuf~/java/core/src/main/java/com/google/protobuf/UnsafeUtil.java:293: warning: [removal] AccessController in java.security has been deprecated and marked for removal
+      |           AccessController.doPrivileged(
+      |           ^
+      | INFO: From Compiling src/google/protobuf/stubs/strutil.cc [for tool]:
+      | external/protobuf~/src/google/protobuf/stubs/strutil.cc:506:11: warning: 'sprintf' is deprecated: This function is provided for compatibility reasons only.  Due to security concerns inherent in the design of sprintf(3), it is highly recommended that you use snprintf(3) instead. [-Wdeprecated-declarations]
+      |           sprintf(dest + used, (use_hex ? "\\x%02x" : "\\%03o"),
+      |           ^
+      | /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/stdio.h:180:1: note: 'sprintf' has been explicitly marked deprecated here
+      | __deprecated_msg("This function is provided for compatibility reasons only.  Due to security concerns inherent in the design of sprintf(3), it is highly recommended that you use snprintf(3) instead.")
+      | ^
+      | /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/cdefs.h:218:48: note: expanded from macro '__deprecated_msg'
+      |         #define __deprecated_msg(_msg) __attribute__((__deprecated__(_msg)))
+      |                                                       ^
+      | 1 warning generated.
+      | INFO: From Compiling src/google/protobuf/generated_message_tctable_lite.cc [for tool]:
+      | external/protobuf~/src/google/protobuf/generated_message_tctable_lite.cc:347:14: warning: unused function 'Offset' [-Wunused-function]
+      | inline void* Offset(void* base, uint32_t offset) {
+      |              ^
+      | 1 warning generated.
+      | INFO: From Linking external/protobuf~/libprotoc_lib.a [for tool]:
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'enum.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/enum.o(enum.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/enum.o(enum.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'enum_field.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/enum_field.o(enum_field.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/enum_field.o(enum_field.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'extension.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/extension.o(extension.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/extension.o(extension.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'field.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/field.o(field.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/field.o(field.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'file.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/file.o(file.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/file.o(file.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'generator.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/generator.o(generator.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/generator.o(generator.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'generator.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/generator.o(generator.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/2/generator.o(generator.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'helpers.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/2/helpers.o(helpers.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/helpers.o(helpers.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'helpers.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/helpers.o(helpers.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/helpers.o(helpers.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'map_field.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/map_field.o(map_field.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/map_field.o(map_field.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'message.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/message.o(message.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/message.o(message.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'message_field.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/message_field.o(message_field.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/message_field.o(message_field.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'primitive_field.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/primitive_field.o(primitive_field.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/primitive_field.o(primitive_field.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'service.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/service.o(service.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/service.o(service.o)'
+      | /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool: warning duplicate member name 'string_field.o' from 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/0/string_field.o(string_field.o)' and 'bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/_objs/protoc_lib/1/string_field.o(string_field.o)'
+      | INFO: From Linking external/protobuf~/protoc [for tool]:
+      | ld: warning: ignoring duplicate libraries: '-lm', '-lpthread'
+      | INFO: Found 15 test targets...
+      | INFO: Elapsed time: 9.271s, Critical Path: 7.05s
+      | INFO: 1095 processes: 1001 disk cache hit, 52 internal, 42 darwin-sandbox.
+      | INFO: Build completed successfully, 1095 total actions
+      | //py:unit-test/unit/selenium/webdriver/chrome/chrome_options_tests.py    PASSED in 2.0s
+      | //py:unit-test/unit/selenium/webdriver/common/cdp_module_fallback_tests.py PASSED in 2.5s
+      | //py:unit-test/unit/selenium/webdriver/common/common_options_tests.py    PASSED in 2.0s
+      | //py:unit-test/unit/selenium/webdriver/common/print_page_options_tests.py PASSED in 2.0s
+      | //py:unit-test/unit/selenium/webdriver/edge/edge_options_tests.py        PASSED in 1.9s
+      | //py:unit-test/unit/selenium/webdriver/firefox/firefox_options_tests.py  PASSED in 1.9s
+      | //py:unit-test/unit/selenium/webdriver/remote/error_handler_tests.py     PASSED in 1.4s
+      | //py:unit-test/unit/selenium/webdriver/remote/new_session_tests.py       PASSED in 2.3s
+      | //py:unit-test/unit/selenium/webdriver/remote/remote_connection_tests.py PASSED in 1.4s
+      | //py:unit-test/unit/selenium/webdriver/remote/subtyping_tests.py         PASSED in 1.1s
+      | //py:unit-test/unit/selenium/webdriver/safari/safari_options_tests.py    PASSED in 1.2s
+      | //py:unit-test/unit/selenium/webdriver/support/color_tests.py            PASSED in 1.2s
+      | //py:unit-test/unit/selenium/webdriver/virtual_authenticator/virtual_authenticator_options_tests.py PASSED in 1.8s
+      | //py:unit-test/unit/selenium/webdriver/webkitgtk/webkitgtk_options_tests.py PASSED in 2.1s
+      | //py:unit-test/unit/selenium/webdriver/wpewebkit/wpewebkit_options_tests.py PASSED in 2.3s
+      | 
+      | Executed 15 out of 15 tests: 15 tests pass.```
+      | Let’s start with what OS you’re using :slightly_smiling_face:
+    [2024-04-20 00:21:58] simonstewart: There should be a way to get a prebuilt protoc
+    [2024-04-20 03:35:44] p0deje: I assumed there is so I left it inside WORKSPACE https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE#L5-L11 WORKSPACE (https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE )
+    [2024-04-22 08:28:00] AutomatedTester: I have done a `brew upgrade` and checked my xcode is up to date.
+      | 
+      | I still get the error
+      | 
+      | ```davidburns in ~/development/selenium on trunk λ bazel test //py:unit
+      | INFO: Analyzed 15 targets (360 packages loaded, 8778 targets configured).
+      | INFO: From Compiling adler32.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling zutil.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling uncompr.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling compress.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling crc32.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling trees.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling deflate.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling inftrees.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling gzclose.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling gzlib.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling gzread.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling inflate.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling inffast.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling infback.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling gzwrite.c [for tool]:
+      | warning: unknown warning option '-Wno-deprecated-non-prototype' [-Wunknown-warning-option]
+      | 1 warning generated.
+      | INFO: From Compiling src/google/protobuf/stubs/strutil.cc [for tool]:
+      | external/protobuf~/src/google/protobuf/stubs/strutil.cc:506:11: warning: 'sprintf' is deprecated: This function is provided for compatibility reasons only.  Due to security concerns inherent in the design of sprintf(3), it is highly recommended that you use snprintf(3) instead. [-Wdeprecated-declarations]
+      |           sprintf(dest + used, (use_hex ? "\\x%02x" : "\\%03o"),
+      |           ^
+      | /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/stdio.h:188:1: note: 'sprintf' has been explicitly marked deprecated here
+      | __deprecated_msg("This function is provided for compatibility reasons only.  Due to security concerns inherent in the design of sprintf(3), it is highly recommended that you use snprintf(3) instead.")
+      | ^
+      | /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/cdefs.h:215:48: note: expanded from macro '__deprecated_msg'
+      |         #define __deprecated_msg(_msg) __attribute__((__deprecated__(_msg)))
+      |                                                       ^
+      | 1 warning generated.
+      | INFO: From Compiling src/google/protobuf/generated_message_tctable_lite.cc [for tool]:
+      | external/protobuf~/src/google/protobuf/generated_message_tctable_lite.cc:347:14: warning: unused function 'Offset' [-Wunused-function]
+      | inline void* Offset(void* base, uint32_t offset) {
+      |              ^
+      | 1 warning generated.
+      | INFO: From Building external/protobuf~/java/core/liblite_runtime_only.jar (91 source files) [for tool]:
+      | external/protobuf~/java/core/src/main/java/com/google/protobuf/UnsafeUtil.java:293: warning: [removal] AccessController in java.security has been deprecated and marked for removal
+      |           AccessController.doPrivileged(
+      |           ^
+      | INFO: From Compiling src/google/protobuf/compiler/cpp/helpers.cc [for tool]:
+      | external/protobuf~/src/google/protobuf/compiler/cpp/helpers.cc:197:25: warning: unused function 'VerifyInt32TypeToVerifyCustom' [-Wunused-function]
+      | inline VerifySimpleType VerifyInt32TypeToVerifyCustom(VerifyInt32Type t) {
+      |                         ^
+      | 1 warning generated.
+      | ERROR: /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/protobuf~/BUILD.bazel:457:10: Linking external/protobuf~/protoc [for tool] failed: (Exit 1): cc_wrapper.sh failed: error executing CppLink command (from target @@protobuf~//:protoc)
+      |   (cd /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/sandbox/darwin-sandbox/228/execroot/_main && \
+      |   exec env - \
+      |     PATH=/bin:/usr/bin:/usr/local/bin \
+      |     PWD=/proc/self/cwd \
+      |     ZERO_AR_DATE=1 \
+      |   external/bazel_tools~cc_configure_extension~local_config_cc/cc_wrapper.sh @bazel-out/darwin_arm64-opt-exec-ST-13d3ddad9198/bin/external/protobuf~/protoc-2.params)
+      | # Configuration: 2e460343d80df3f44548acd6ca5c327970b609b861c0daecf498634fd98628d3
+      | # Execution platform: @@local_config_platform//:host
+      | 
+      | Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+      | clang: error: invalid linker name in argument '-fuse-ld=ld64.lld:'
+      | INFO: Elapsed time: 40.147s, Critical Path: 10.23s
+      | INFO: 1063 processes: 836 internal, 223 darwin-sandbox, 4 worker.
+      | ERROR: Build did NOT complete successfully
+      | //py:unit-test/unit/selenium/webdriver/chrome/chrome_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/common/cdp_module_fallback_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/common/common_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/common/print_page_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/firefox/firefox_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/remote/error_handler_tests.py  NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/remote/new_session_tests.py    NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/remote/remote_connection_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/remote/subtyping_tests.py      NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/safari/safari_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/support/color_tests.py         NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/virtual_authenticator/virtual_authenticator_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/webkitgtk/webkitgtk_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/wpewebkit/wpewebkit_options_tests.py NO STATUS
+      | //py:unit-test/unit/selenium/webdriver/edge/edge_options_tests.py FAILED TO BUILD
+      | 
+      | Executed 0 out of 15 tests: 1 fails to build and 14 were skipped.```
+    [2024-04-22 08:28:37] AutomatedTester: I am on M2 Mac with OSX Ventura (13.0 (22A380))
+    [2024-04-22 14:27:40] p0deje: Let me try to prepare Bzlmod revert and we can test if it’s related
+    [2024-04-22 14:41:38] p0deje: Can you try pulling from `protoc` branch and see if https://github.com/SeleniumHQ/selenium/commit/6bfeacc9f23ef3b2e86d172377e9fb8fc16c52bb helps?
+    [2024-04-23 09:55:13] AutomatedTester: It doesn't help. I've had a little time to start looking around and found https://github.com/bazelbuild/bazel/issues/20838 #20838 clang: error: invalid linker name in argument '-fuse-ld=ld64.lld:'
+    [2024-04-23 12:41:18] AutomatedTester: I asked for help on the bazel slack https://bazelbuild.slack.com/archives/CKU1D04RM/p1713876061682759
+    [2024-04-24 11:19:53] AutomatedTester: ok... so this is not coming from `rules_proto`
+    [2024-04-24 11:22:52] AutomatedTester: argh... I wish I was better with querying bazel
+    [2024-04-24 11:24:07] simonstewart: Has anyone told you the magic of `bazel query --output=build //external:rules_proto`?
+    [2024-04-24 11:25:39] AutomatedTester: takk
+    [2024-04-24 11:26:22] simonstewart: I don’t think I’ve ever seen it properly documented, but it’s so incredibly useful
+    [2024-04-24 11:27:13] AutomatedTester: I was trying to do magic with `deps()` and other things I know and it was like
+    [2024-04-24 11:27:24] AutomatedTester: "Computer says no"
+    [2024-04-24 11:28:46] simonstewart: Bloody software
+    [2024-04-25 12:57:05] AutomatedTester: The issue here is from `rules_closure` having an external dep on `rules_proto` which is not using the prebuilts... (I think) and `rules_closure` might be abandon-ware from Google?
+    [2024-04-25 12:58:45] AutomatedTester: ```davidburns in ~/development/selenium on trunk λ bazel query --output=build //external:rules_proto
+      | # /Users/davidburns/development/selenium/WORKSPACE:32:27
+      | http_archive(
+      |   name = "rules_proto",
+      |   generator_name = "",
+      |   generator_function = "rules_closure_dependencies",
+      |   urls = ["https://mirror.bazel.build/github.com/bazelbuild/rules_proto/archive/97d8af4dc474595af3900dd85cb3a29ad28cc313.tar.gz", "https://github.com/bazelbuild/rules_proto/archive/97d8af4dc474595af3900dd85cb3a29ad28cc313.tar.gz"],
+      |   sha256 = "602e7161d9195e50246177e7c55b2f39950a9cf7366f74ed5f22fd45750cd208",
+      |   strip_prefix = "rules_proto-97d8af4dc474595af3900dd85cb3a29ad28cc313",
+      | )
+      | # Rule rules_proto instantiated at (most recent call last):
+      | #   /Users/davidburns/development/selenium/WORKSPACE:32:27                                                                               in <toplevel>
+      | #   /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/io_bazel_rules_closure/closure/repositories.bzl:187:20  in rules_closure_dependencies
+      | #   /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/io_bazel_rules_closure/closure/repositories.bzl:1043:17 in rules_proto
+      | # Rule http_archive defined at (most recent call last):
+      | #   /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/bazel_tools/tools/build_defs/repo/http.bzl:369:31 in <toplevel>```
+    [2024-04-25 13:18:16] simonstewart: I’ll look at that tomorrow. The fix should be easy enough.
+    [2024-04-26 01:47:33] simonstewart: https://github.com/SeleniumHQ/selenium/pull/13879 #13879 Ensure rules_proto comes from the module file
+    [2024-04-26 01:47:57] simonstewart: Until we migrate the atoms to TypeScript, I think we’re stuck with google closure
+    [2024-04-26 01:48:53] p0deje: Can we avoid rules_closure_dependencies altogether?
+    [2024-04-26 01:49:19] p0deje: Ah, it’s Closure, not Proto, nevermind then!
+    [2024-04-26 01:50:45] p0deje: I wonder how hard is it to convert from Closure to TS using https://github.com/angular/clutz?tab=readme-ov-file#gents---closure-to-typescript-converter
+    [2024-04-26 01:53:11] simonstewart: I think @AutomatedTester tried it before without success
+    [2024-04-26 06:28:01] AutomatedTester: I didn’t get far because I was put off by the aspect dev stuff.
+      | 
+      | There is a lot of dead code in the atoms that if we cleaned up would make the migration simpler
+    [2024-04-26 06:33:16] simonstewart: The aspect migration has now been done.
+    [2024-04-26 06:33:44] simonstewart: I shall share the horror stories once we’re all in the same place again
+    [2024-04-26 10:13:47] AutomatedTester: Closure is still screwing the pooch for me...
+      | 
+      | I have the latest `HEAD` and have done `bazel clean --expunge` and then `bazel test //py:unit` and still get the linker error
+    [2024-04-26 10:15:41] simonstewart: Just having dinner. Once I’m done, want to pair on it?
+    [2024-04-26 10:16:08] AutomatedTester: yep sounds good but also... I don't want to take you from your family
+    [2024-04-26 10:16:44] simonstewart: My work day is split into two bits anyway so I have some overlap with my team back home.
+[2024-04-19 16:34:00] diemol: We now have JS nightly https://github.com/SeleniumHQ/selenium/pkgs/npm/selenium-webdriver
+  + :+1: p0deje, harsha509
+  + :astonished: titusfortner
+  + :clap: Pallavi
+[2024-04-19 16:34:17] diemol: Next trick is figuring out how to use it in the examples

@@ -1,0 +1,76 @@
+[2022-08-23 08:47:19] Puja Jagani: Java CI's last attempt chrome tests failed https://github.com/SeleniumHQ/selenium/runs/7961721586?check_suite_focus=true. Locally I saw the same failure, when I ran the `JavascriptEnabledDriverTest` with `--runs_per_test=20` . Essentially, test runs were done in parallel. When the same test runs are done sequentially it was fine. I don't see any changes that might caused this now. @diemol Any insights about how to make the CI green in this case?
+    [2022-08-23 11:01:52] Puja Jagani: cc: @titusfortner Any thoughts on this?
+    [2022-08-23 11:20:37] diemol: I think he is still flying, probably he will reply tomorrow
+    [2022-08-23 12:07:15] titusfortner: Not at my laptop yet to look. I didn't think we were doing anything in parallel, though, is that new?
+    [2022-08-23 12:07:47] Puja Jagani: No rush, we can discuss this after the summit :slightly_smiling_face:
+    [2022-08-23 12:14:37] Puja Jagani: The failure is new
+[2022-08-23 09:18:28] diemol: Not sure, I usually ask @titusfortner for help in these cases. He’s much better than me spotting these issues.
+    [2022-08-23 11:01:32] Puja Jagani: Thank you! I will start a thread with him
+[2022-08-23 12:31:11] diemol: Last time we had less than 90 issues open was end of July 2015 :exploding_head:
+  + :raised_hands: Puja Jagani, MichaelMintz, simonstewart
+[2022-08-23 12:31:39] titusfortner: We got into the 70s earlier this year, didn't we?
+[2022-08-23 12:32:14] diemol: well, consistently below 90 I mean :slightly_smiling_face:
+[2022-08-23 13:14:35] MichaelMintz: Could be a coincidence, but it's also the first time I'm fixing bugs for the selenium mothership. Only 2 so far though. :slightly_smiling_face:
+[2022-08-23 13:37:10] titusfortner: 2015 was shortly after we moved to github, so issue count was on the way up at that time. This is the first time that we are actually managing the issue tracker the way it needs to be; for a project like this it could only happen with all the templates and labels Diego put together. :thumbsup:
+  + :grimacing: diemol
+  + :100: Puja Jagani
+[2022-08-23 21:37:17] titusfortner: What more needs to be done with this after Simon's update? https://github.com/SeleniumHQ/selenium/issues/10730 #10730 [:rocket: Feature]: Replace HTTP Client in Java (https://github.com/SeleniumHQ/selenium/issues/10730)
+[2022-08-23 21:55:47] titusfortner: Oh and because these sometimes get lost:
+  | https://github.com/SeleniumHQ/selenium/commit/9b012df78dbbfd84d8fef06308f40fbf6a29455b#r81909451
+[2022-08-23 21:56:16] diemol: We need to look at that comment, I will talk with Simon about it tomorrow
+[2022-08-23 21:56:41] diemol: But we need to release the client as part of the Selenium release I’d say
+[2022-08-23 21:57:21] diemol: so people can use it with Maven and friends, but I think we need to upload the jar too, so it can be used with Grid
+[2022-08-23 21:57:32] diemol: docs and a blog post too
+  + :100: titusfortner
+[2022-08-23 21:57:38] titusfortner: ah, ok, right, yes, makes sense
+[2022-08-23 22:29:26] Mark Gunlogson: Hello ya’ll. I’m not sure where to put this rant, and raising my concerns with the affected companies was unsuccessful, so I figured I would try my luck here.
+  | 
+  | We are building internal tools that parse Selenium W3C protocol. As part of development, we’ve run validation tests against major device/browser grid providers, and in the process found protocol implementation problems with their grids. It is frustrating to build our own tools to also violate the W3C spec so they work with these third parties. I think these variances will “infect” the rest of Selenium ecosystem as it has our tools, and propose a couple possible solutions.
+  | 
+  | This is not an exhaustive or current list, but here are some examples of issues in W3C protocol implementations we found:
+  | 
+  | • *Saucelabs redirects -* Certain Selenium/Appium endpoints sent us 302 redirects that must be followed to reach the real server, presumably for load balancing. This is not called out in the spec and is not something all HTTP clients will have enabled by default.
+  | • *Saucelabs origin IP -* They also seem to be load balancing grid access by source IP+Port hash on some endpoints. This is a problem when running tests from client devices with multiple internet gateways. HTTP is not supposed to be stateful in this way, but the spec does not explicitly warn against doing this. They are essentially using origin IP as part of the client identifier, instead of only the Session ID.
+  | • *Saucelabs headers* (cookies?) *-* We never pinned down exactly why, but Saucelabs requires all headers from Selenium client to be sent back to Saucelabs. Our original implementation filtered headers not defined in the W3C spec. Our speculation is that something in their infrastructure sends cookies to the Selenium clients and expects them to be returned on subsequent calls. As before, I do not see this defined in the W3C spec and not all HTTP clients will be configured to forward cookies. I propose defining a fixed set of allowed headers in the spec, although I’m sure there’s other solutions.
+  | • *BrowserStack Session IDs -* They send back Session ID’s that are not valid UUID’s. They appear to be at first glance but are actually 4 characters longer than specified.
+    [2022-08-24 07:08:06] Puja Jagani: Thank you for sharing your points. I will pass on this message to BrowserStack core team and see how it goes.
+    [2022-08-24 13:19:42] Mark Gunlogson: thanks for the response!
+      | 
+      | I didn’t call out specific issues just to complain, I wanted to make the point that these are pervasive in the ecosystem, even among the largest providers.
+      | 
+      | IMO the root of the issue is that Selenium client libraries are too permissive in what they accept. We’ve all seen our share of bugs and most of these issues are invisible when using official Selenium clients
+    [2022-08-25 17:00:26] enriquegh: Hey @Mark Gunlogson I work in Support at Sauce Labs. Titus and I had a look at your feedback (thank you btw!) and had some questions and if you're open to it, would be happy to talk more about them
+      | 
+      | Saucelabs redirects -
+      | As Titus mentioned this is something that while out of spec it is meant to ensure that you get a session back as soon as possible without just flat out denying your request if you are over concurrency or if something is taking too long to boot.
+      | 
+      | I like what Titus brought up around adding this in some way to the spec. Hopefully that happens and then Sauce can move to that implementation.
+      | 
+      | That being said, I will pass this on to our teams
+      | 
+      | Saucelabs origin IP -
+      | If I'm understanding this right you started a session with `ip_a` and then sent another command from `ip_b` and we denied/stopped the command from the latter?
+      | 
+      | I tried this by starting a session in one IP, sent a POST url from another and it worked. I then also logged into a third server and did a POST url from there.
+      | I might be not understanding the setup correctly though so happy to look further into it if you're open to it
+      | 
+      | Saucelabs headers (cookies?) -
+      | So for this what I tried was looking into the response headers we return and see if those are getting sent back on the request but didn't see anything special.
+      | 
+      | We do not require any sort of cookie for our OnDemand requests but maybe there are specific variables to make this go wrong.
+      | 
+      | Again I am happy to chat more on this and see what we can do about it!
+      | 
+      | Didn't find any ticket from you in our system or around these topics but nonetheless I'd love to chat more with you over a ticket or over Slack whatever works best for you.
+    [2022-08-25 17:57:55] Mark Gunlogson: Thanks for the reply,
+      | I’ll DM you, we’ve only seen most of these issues in specific situations involving real devices
+    [2022-08-25 18:16:09] Mark Gunlogson: also, @titusfortner I agree that adding redirect forwarding to the spec is acceptable. Simply mentioning “all selenium clients must follow up to X redirects on any request” is sufficient. Most HTTP clients have an option to follow redirects automatically
+[2022-08-23 22:31:22] Mark Gunlogson: as far as solutions, I can see a few ways to prevent this in the future:
+  | • tighten up what client libraries will accept. Most of the issues we found are detectable from the client end
+  | • build a set of W3C validation tests that can be run against official Grid and other implementations
+  | • Make the W3C spec more specific on what is allowed. This may not help in all cases, as some of the issues we found (like SessionId not being a valid UUID) are already blatant violations of the spec
+[2022-08-23 23:27:33] titusfortner: I'll parse this further, but on the first point, sauce sends redirects if you send more session requests than you have sessions available rather than sending back an error, which is technically the w3c compliant approach. There was discussion in w3c about using tokens as a response instead, but no one has implemented it.
+    [2022-08-24 07:54:48] titusfortner: Ah, we actually did start work on this: https://github.com/w3c/webdriver/pull/1561
+      | But then we found issues and paused it:
+      | https://github.com/w3c/webdriver/pull/1576 #1561 Add Get Session and Async New Session (https://github.com/w3c/webdriver/pull/1561) #1576 Revert "Add Get Session and Async New Session" (https://github.com/w3c/webdriver/pull/1576)
+      + :+1: Mark Gunlogson

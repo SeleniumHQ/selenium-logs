@@ -1,0 +1,132 @@
+[2024-03-12 00:08:46] titusfortner: @whimboo answered that a few weeks ago, it's in an issue somewhere
+[2024-03-12 00:09:03] titusfortner: I stop actively working on Selenium for 3 weeks and I can't remember anything
+[2024-03-12 09:26:16] whimboo: @p0deje: they are not the same. there are some fundamental differences. deved offers more APIs and permissions as usual builds have like beign able to install not signed extensions for testing purposes and otherss
+[2024-03-12 10:42:38] AutomatedTester: I'm ok with it. I am assuming you mean as a bazel task?
+[2024-03-12 12:24:01] titusfortner: Right, we don't need to test both.
+  | My takeaway from the last conversation was to test beta, and remove dev
+  | https://github.com/SeleniumHQ/selenium/issues/11305 (https://github.com/SeleniumHQ/selenium/issues/11305) #11305 [:rocket: Feature]: Expand CI Coverage
+[2024-03-12 12:54:41] simonstewart: To be honest, the Java tests are _already_ testing both, so I’m not convinced that the other languages need to jump through that hoop
+[2024-03-12 12:54:56] simonstewart: Especially since @titusfortner has been keeping us honest and making sure we have similar tests in all the languages
+[2024-03-12 13:49:54] titusfortner: Probably the single biggest improvement to Java tests in rbe build is to add chrome beta tests and remove Firefox dev tests
+[2024-03-12 14:37:20] p0deje: Ok I’m not adding firefox-dev to Ruby tests for now
+[2024-03-12 14:37:28] p0deje: We can try adding chrome-beta in the follow-up
+  + :+1: titusfortner
+[2024-03-12 16:21:19] p0deje: @simonstewart What’s the reason to exclude `remote` tests in RBE? Those are for testing browser via Grid, right?
+  | https://github.com/SeleniumHQ/selenium/blob/eae850739a77b5d98bb5ca22803cc4d99107ae74/.bazelrc#L122 .bazelrc (https://github.com/SeleniumHQ/selenium/blob/eae850739a77b5d98bb5ca22803cc4d99107ae74/.bazelrc )
+    [2024-03-12 16:26:25] simonstewart: We skip the “remote tests for every browser” but we do have some tests that exercise the server in various configs
+    [2024-03-12 16:28:40] p0deje: And why do we skip remote tests for every browser? Should I do the same in Ruby?
+    [2024-03-12 16:35:27] p0deje: Looking at logs, those seem to be only excluded in `--config remote`, not `--config remote-ci`
+    [2024-03-12 16:35:28] p0deje: https://github.com/SeleniumHQ/selenium/actions/runs/8250567496/job/22565508090?pr=13683#step:16:8588
+    [2024-03-12 16:38:25] simonstewart: We skip them because we have a minimal set of tests that verify things work and running all them brings no additional value.
+    [2024-03-12 16:38:47] simonstewart: The remote-ci config inherits from the remote one.
+    [2024-03-12 16:40:21] p0deje: Yes. it inherits, but test_tag_filters overwrite each other https://github.com/bazelbuild/bazel/issues/7322#issuecomment-1878674299 Comment on #7322 Change `build_tag_filters` and `test_tag_filters` options to accumulate uses
+    [2024-03-12 16:41:00] p0deje: So later we call https://github.com/SeleniumHQ/selenium/blob/eae850739a77b5d98bb5ca22803cc4d99107ae74/scripts/github-actions/ci-build.sh#L17 and it enables remote tests ci-build.sh (https://github.com/SeleniumHQ/selenium/blob/eae850739a77b5d98bb5ca22803cc4d99107ae74/scripts/github-actions/ci-build.sh )
+    [2024-03-12 16:43:40] p0deje: And so remote tests get executed:
+      | ```//java/test/org/openqa/selenium/devtools:ChangeUserAgentTest    (cached) PASSED in 16.2s
+      | //java/test/org/openqa/selenium/devtools:ChangeUserAgentTest-chrome (cached) PASSED in 13.9s
+      | //java/test/org/openqa/selenium/devtools:ChangeUserAgentTest-chrome-remote (cached) PASSED in 17.9s
+      | //java/test/org/openqa/selenium/devtools:ChangeUserAgentTest-remote (cached) PASSED in 24.4s
+      | //java/test/org/openqa/selenium/devtools:ChangeUserAgentTest-spotbugs (cached) PASSED in 6.7s```
+    [2024-03-12 16:46:33] simonstewart: Well, that’s unfortunate.
+    [2024-03-12 16:46:43] simonstewart: But at least it’s passing :slightly_smiling_face:
+    [2024-03-12 16:47:02] p0deje: By the way, what’s the purpose of `exclusive-if-local` tag?
+    [2024-03-12 16:48:07] simonstewart: It’s documented here: https://bazel.build/reference/be/common-definitions
+      | > • `exclusive-if-local` will force the test to be run in the “exclusive” mode if it is executed locally, but will run the test in parallel if it’s executed remotely.
+    [2024-03-12 17:03:38] p0deje: Hmm, then why do we filter those tests out on CI?
+    [2024-03-12 17:09:04] simonstewart: From memory, I think because those tests are all ones we don’t support on the RBE anyway
+    [2024-03-12 17:09:48] simonstewart: Also, there’s a nasty bug where even if they’re being run remotely, they still execute sequentially, which is less than ideal
+    [2024-03-12 17:09:55] simonstewart: Or they did. Maybe that’s been fixed by now….
+    [2024-03-12 17:19:59] p0deje: Ok, I’ll try enabling those back later
+    [2024-03-15 00:48:33] p0deje: > Also, there’s a nasty bug where even if they’re being run remotely, they still execute sequentially, which is less than ideal
+      | Oh, it’s still there unfortunately
+    [2024-03-15 00:49:27] p0deje: https://github.com/bazelbuild/bazel/issues/17834 :disappointed: #17834 tags=["exclusive-if-local"] limits concurrency when running remotely
+[2024-03-12 17:56:37] Scott Babcock: Who's the Bazel SME? I'm moved a test class from one package to another, and now Bazel fails with a dependency issue. There are probably two BUILD.bazel files that need to be revised, but I'm not familiar with this build system and the documentation I've found hasn't been very helpful.
+    [2024-03-12 17:58:48] simonstewart: ’Sup?
+    [2024-03-12 17:58:55] simonstewart: Myself and @p0deje probably know the most
+    [2024-03-12 17:59:42] Scott Babcock: This regards https://github.com/SeleniumHQ/selenium/pull/13680 #13680 Add JSON serialization for ShadowRoot
+    [2024-03-12 18:00:22] Scott Babcock: *WebElementToJsonConverter* needs access to *ShadowRoot*, which is package private.
+    [2024-03-12 18:00:28] simonstewart: Hmmm… moving something from the `internal` package to the base `remote` package is something we’d like to avoid
+    [2024-03-12 18:01:24] Scott Babcock: The companion *JsonToWebElementConverter* is already in `remote`
+    [2024-03-12 18:01:42] Scott Babcock: It also needed access to *ShadowRoot*
+    [2024-03-12 18:02:45] simonstewart: Ugh.
+    [2024-03-12 18:03:06] Scott Babcock: We either need *ShadowRoot* to be `public`, or we need to move *WebElementToJsonConverter*
+    [2024-03-12 18:03:06] simonstewart: I wish we could do away with that class…. Oh well. C’est la vie
+    [2024-03-12 18:03:46] simonstewart: Lemme kick of the CI builds for that
+    [2024-03-12 18:04:00] simonstewart: Presumably the RBE one will fail with the error you’re running into, and we can debug from there
+    [2024-03-12 18:04:31] Scott Babcock: Yeah, the integration of shadow DOM into the protocol isn't great
+    [2024-03-12 18:05:10] simonstewart: Well, the whole thing of decanting backwards and forwards from json blobs to meaningful objects could be more graceful
+    [2024-03-12 18:05:22] simonstewart: The spec I’m not too worried about :slightly_smiling_face:
+    [2024-03-12 18:06:30] simonstewart: (I’ve a browser window with the GH Action open. When it returns, I will too)
+      + :+1: Scott Babcock
+    [2024-03-12 18:19:09] simonstewart: Let’s start unpicking this
+    [2024-03-12 18:19:35] simonstewart: So the test is failing to compile because of lack of access to `WrappedElement`
+    [2024-03-12 18:20:10] Scott Babcock: Yeah, Bazel dependency management is black art to me.
+    [2024-03-12 18:20:36] simonstewart: It’s not so scary once you’ve used it a little, but it takes a little getting used to
+    [2024-03-12 18:20:37] simonstewart: So!
+    [2024-03-12 18:20:46] simonstewart: The build file for the test is here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/BUILD.bazel
+      + :white_check_mark: Scott Babcock
+    [2024-03-12 18:21:09] simonstewart: It looks like the `WebElementToJsonConverterTest` falls into the `small-tests` target
+    [2024-03-12 18:21:55] simonstewart: Thanks to these lines (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/BUILD.bazel#L12-L14), which should be clear enough once you realise that `REMOTE_TESTS` is defined here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/BUILD.bazel#L5-L7)
+    [2024-03-12 18:22:54] simonstewart: So, let’s see which bazel target contains `WrappedElement`
+    [2024-03-12 18:23:27] simonstewart: If you’re using IJ and the Bazel plugin, open the class, right click and select “Open corresponding BUILD file”
+    [2024-03-12 18:23:39] simonstewart: Which will take you to this one: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/BUILD.bazel
+    [2024-03-12 18:24:00] simonstewart: *Sigh* this file is complicated because we didn’t have Bazel to show us the cycles in our build graph Back In The Day
+    [2024-03-12 18:24:02] simonstewart: We’ll cope :slightly_smiling_face:
+    [2024-03-12 18:25:07] simonstewart: Ha! Wrong tree. Sorry
+    [2024-03-12 18:25:23] simonstewart: This one! https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/BUILD.bazel
+    [2024-03-12 18:25:50] simonstewart: `WrappedWebElement` is defined in the `helpers` target: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/BUILD.bazel#L46
+    [2024-03-12 18:26:59] Scott Babcock: So add that to the deps in `remote`?
+    [2024-03-12 18:27:11] simonstewart: So the way that Bazel works is that it builds a graph of dependencies. We’ve configured the java tree to insist that everything you depend on be listed in each target. So we can take a look at the target that’s failing to build: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/BUILD.bazel#L9-L39
+    [2024-03-12 18:27:39] simonstewart: And, sure enough, `small-tests` is lacking the dep on `//java/test/org/openqa/selenium:helpers` in its `deps`
+    [2024-03-12 18:28:09] Scott Babcock: (which is still in the BUILD file in `internal`
+    [2024-03-12 18:28:51] simonstewart: `WebElementToJsonConverterTest` is in the remote package now. Looks like you moved it
+    [2024-03-12 18:28:55] simonstewart: Or, it was moved
+    [2024-03-12 18:29:18] Scott Babcock: I moved it so it could get access to `ShadowRoot`
+    [2024-03-12 18:30:00] simonstewart: Which is fine. Tests should be in the same package as the prod code they exercise
+    [2024-03-12 18:30:58] Scott Babcock: BTW - Since there aren't any tests left in `internal`, can the entire `java_test_suite` rule be eliminated?
+    [2024-03-12 18:31:09] simonstewart: If there are no tests left, yes
+    [2024-03-12 18:31:16] simonstewart: Here’s the patch we need to get things compiling:
+    [2024-03-12 18:31:22] simonstewart: ```diff --git a/java/test/org/openqa/selenium/remote/BUILD.bazel b/java/test/org/openqa/selenium/remote/BUILD.bazel
+      | index 91d95e58f9..5f889931ed 100644
+      | --- a/java/test/org/openqa/selenium/remote/BUILD.bazel
+      | +++ b/java/test/org/openqa/selenium/remote/BUILD.bazel
+      | @@ -29,6 +29,7 @@ java_test_suite(
+      |          "//java/src/org/openqa/selenium/json",
+      |          "//java/src/org/openqa/selenium/remote",
+      |          "//java/src/org/openqa/selenium/support",
+      | +        "//java/test/org/openqa/selenium:helpers",
+      |          "//java/test/org/openqa/selenium/testing:annotations",
+      |          artifact("org.assertj:assertj-core"),
+      |          artifact("com.google.guava:guava"),```
+    [2024-03-12 18:31:51] Scott Babcock: *WebElementToJsonCOnverterTest* was the only test class in that package.
+      + :+1: simonstewart
+    [2024-03-12 18:31:57] simonstewart: We just needed to follow the error messages, and realise that dependencies need to be explicitly listed (rather than inferred as gradle/maven do)
+    [2024-03-12 18:32:38] simonstewart: Which in the java world is an unusual thing to do
+    [2024-03-12 18:33:23] Scott Babcock: OK, I think this whirlwind tour of Bazel dependency management will enable me to get into even more trouble. Thanks!
+    [2024-03-12 18:33:40] simonstewart: Someone who’s familiar with it is normally lurking on these channels.
+    [2024-03-12 18:33:53] simonstewart: There’s also a Bazel slack, which I’m on as part of the paid work
+    [2024-03-12 18:34:04] simonstewart: So if I’m rubbish at responding here, that’s a good place to find me
+    [2024-03-12 18:34:48] Scott Babcock: Ah... I totally forgot about that avenue. I'm even logged in.
+    [2024-03-12 18:35:57] Scott Babcock: OK... now for the long, drawn out process of syncing on my underpowered Windoze laptop.
+    [2024-03-12 18:36:24] simonstewart: “How bad can it be?”
+    [2024-03-12 18:36:50] Scott Babcock: Oh, now you've gone and said it! :scream:
+    [2024-03-12 18:37:25] Scott Babcock: Thanks again! Now I can actually add a unit test for this as well.
+    [2024-03-12 18:38:04] simonstewart: Happy hacking!
+      + :raised_hands: Scott Babcock
+    [2024-03-12 19:11:43] p0deje: @simonstewart Can we have gazelle generate/update dependencies instead for Java?
+    [2024-03-12 21:03:44] Scott Babcock: I pushed the BUILD file changes and added a unit test.
+    [2024-03-12 22:01:43] Scott Babcock: Reviewing the diffs, I noticed that IJ had optimized the imports of *WebElementToJsonConverterTest*. I reversed this change.
+    [2024-03-13 11:26:23] simonstewart: There is a gazelle plugin for Java, but it doesn’t understand the semantics of `java_export` and if we used it, Bad Things would happen
+    [2024-03-13 11:26:47] simonstewart: @Scott Babcock, you can run `./scripts/format.sh` to reformat the code base according to our coding guidelines
+    [2024-03-13 15:37:10] Scott Babcock: ```ERROR: Skipping '/scripts:google-java-format': invalid package name '/scripts': package names may not start with '/'
+      | WARNING: Target pattern parsing failed.
+      | ERROR: invalid package name '/scripts': package names may not start with '/'
+      | INFO: Elapsed time: 82.683s
+      | INFO: 0 processes.
+      | FAILED: Build did NOT complete successfully (0 packages loaded)
+      | ERROR: Build failed. Not running target```
+    [2024-03-13 15:38:27] Scott Babcock: I think I ran that in the wrong shell. I'll switch to PowerShell and try again.
+    [2024-03-13 16:44:31] Scott Babcock: That script blew chunks. My toolset might be out-of-date.
+    [2024-03-13 18:45:11] Scott Babcock: The joy of running on Windows, I suppose.
+[2024-03-12 19:24:00] Nikolay Borisenko: Hi @jimevans, this is my sandbox to play with BiDi: https://github.com/nvborisenko/webdriver-bidi. I have no clear vision why I am sharing it, in aby case hoping it is useful.
+[2024-03-12 19:38:27] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/13608 - nobody for reviewing?

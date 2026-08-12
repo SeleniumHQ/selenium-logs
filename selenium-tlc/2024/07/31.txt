@@ -1,0 +1,124 @@
+[2024-07-31 06:45:53] -> Augustin Gottlieb Pequeno replied in thread started 2024-07-30 16:05:36 (see 2024/07/30.txt)
+[2024-07-31 07:13:44] -> Puja Jagani replied in thread started 2024-07-29 21:39:02 (see 2024/07/29.txt)
+[2024-07-31 07:15:24] -> Augustin Gottlieb Pequeno replied in thread started 2024-07-29 21:39:02 (see 2024/07/29.txt)
+[2024-07-31 07:15:38] -> Augustin Gottlieb Pequeno replied in thread started 2024-07-29 21:39:02 (see 2024/07/29.txt)
+[2024-07-31 07:16:15] -> Puja Jagani replied in thread started 2024-07-29 21:39:02 (see 2024/07/29.txt)
+[2024-07-31 07:29:57] -> Augustin Gottlieb Pequeno replied in thread started 2024-07-29 21:39:02 (see 2024/07/29.txt)
+[2024-07-31 07:32:21] -> Puja Jagani replied in thread started 2024-07-29 21:39:02 (see 2024/07/29.txt)
+[2024-07-31 12:49:33] -> diemol replied in thread started 2024-07-30 16:05:36 (see 2024/07/30.txt)
+[2024-07-31 14:12:38] -> Augustin Gottlieb Pequeno replied in thread started 2024-07-30 16:05:36 (see 2024/07/30.txt)
+[2024-07-31 14:14:15] -> diemol replied in thread started 2024-07-30 16:05:36 (see 2024/07/30.txt)
+[2024-07-31 15:23:47] diemol: The build is failing because we try to download MSEdgDriver 127 for Linux but Microsoft did not publish one.
+  + :+1: Augustin Gottlieb Pequeno
+[2024-07-31 15:46:34] diemol: OK, so it seems there are some published but not with the version shown here https://edgeupdates.microsoft.com/api/products
+    [2024-07-31 15:47:16] diemol: and that’s why Selenium Manager is failing for Edge on Linux
+    [2024-07-31 16:43:14] bonigarcia: I've been analyzing this issue and found something that can be done on our side.
+    [2024-07-31 16:43:20] bonigarcia: There is another flavor of the Edge updates API:
+    [2024-07-31 16:43:24] bonigarcia: https://edgeupdates.microsoft.com/api/products?view=enterprise
+    [2024-07-31 16:43:32] bonigarcia: It is recommended in some docs of MS, like here: https://learn.microsoft.com/en-us/mem/configmgr/apps/deploy-use/deploy-edge Deploy and update Microsoft Edge, version 77 and later - Configuration Manager
+    [2024-07-31 16:43:38] bonigarcia: That endpoint provides more complete results. In fact, SM was already using that endpoint for managing specific Edge versions (e.g., 127.0.2651.8 or whatever).
+    [2024-07-31 16:44:09] bonigarcia: I've been testing to use that endpoint always from SM, and it fixes the current problems; for example, when there is no published stable release for Edge (which is supposed to be version 127), at least SM is able to manage version 126. Example:
+    [2024-07-31 16:44:48] bonigarcia: ```./selenium-manager --browser edge --os linux --debug
+      | 
+      | [2024-07-31T16:36:57.996Z DEBUG] Clearing cache at: C:\Users\boni\.cache\selenium
+      | [2024-07-31T16:36:58.147Z DEBUG] Sending stats to Plausible: Props { browser: "edge", browser_version: "", os: "linux", arch: "amd64", lang: "", selenium_version: "4.23-nightly" }
+      | [2024-07-31T16:36:58.187Z DEBUG] msedgedriver not found in PATH
+      | [2024-07-31T16:36:58.196Z DEBUG] edge not found in PATH
+      | [2024-07-31T16:36:58.196Z DEBUG] edge not found in the system
+      | [2024-07-31T16:36:58.197Z DEBUG] Checking edge releases on https://edgeupdates.microsoft.com/api/products/?view=enterprise
+      | [2024-07-31T16:36:58.305Z DEBUG] Required browser: edge 126.0.2592.102
+      | [2024-07-31T16:36:58.306Z DEBUG] Downloading edge 126.0.2592.102 from https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_126.0.2592.102-1_amd64.deb
+      | [2024-07-31T16:37:21.678Z DEBUG] edge 126.0.2592.102 is available at C:\Users\boni\.cache\selenium\edge\linux64\126.0.2592.102\msedge
+      | [2024-07-31T16:37:21.679Z DEBUG] Reading msedgedriver version from https://msedgedriver.azureedge.net/LATEST_RELEASE_126_LINUX
+      | [2024-07-31T16:37:21.870Z DEBUG] Required driver: msedgedriver 126.0.2592.123
+      | [2024-07-31T16:37:21.871Z DEBUG] Downloading msedgedriver 126.0.2592.123 from https://msedgedriver.azureedge.net/126.0.2592.123/edgedriver_linux64.zip
+      | [2024-07-31T16:37:23.285Z INFO ] Driver path: C:\Users\boni\.cache\selenium\msedgedriver\linux64\126.0.2592.123\msedgedriver
+      | [2024-07-31T16:37:23.285Z INFO ] Browser path: C:\Users\boni\.cache\selenium\edge\linux64\126.0.2592.102\msedge```
+    [2024-07-31 16:44:53] diemol: but there are not artifacts on the Linux entry
+    [2024-07-31 16:45:10] diemol: Ah ok, so you just form the url and it works
+    [2024-07-31 16:45:48] diemol: The main problem is that MS did not publish a driver binary for the version they mention
+    [2024-07-31 16:45:49] bonigarcia: yes, that endpoint at least contain one downlodable artifact per Linux etc
+    [2024-07-31 16:46:42] bonigarcia: yes, ideally the first URL should work. If you manually go to the download website, you can download Edge 127 for Linux now
+    [2024-07-31 16:46:54] bonigarcia: https://www.microsoft.com/en-us/edge/download Download Microsoft Edge
+    [2024-07-31 16:47:28] bonigarcia: But that release (127.x) is not listed here: https://edgeupdates.microsoft.com/api/products nor here: https://edgeupdates.microsoft.com/api/products?view=enterprise
+    [2024-07-31 16:47:42] bonigarcia: but using the second one, at least SM finds something
+    [2024-07-31 16:47:53] bonigarcia: it is not ideal, but well
+    [2024-07-31 16:48:20] diemol: is it downloading 126 or 127?
+    [2024-07-31 16:48:47] bonigarcia: SM?
+    [2024-07-31 16:49:13] bonigarcia: using https://edgeupdates.microsoft.com/api/products?view=enterprise, it will download 126
+    [2024-07-31 16:52:56] bonigarcia: I have the required changes to use https://edgeupdates.microsoft.com/api/products?view=enterprise locally. I can do a PR if we want. Although it is not ideal, It will fix things
+    [2024-07-31 16:55:20] diemol: I don’t know if it is a good solution because users won’t get the latest browser version
+    [2024-07-31 16:56:15] bonigarcia: when the API response is stable, it should work the same way, I believe
+    [2024-07-31 16:56:41] bonigarcia: but maybe we prefer to fail like we do now
+    [2024-07-31 16:56:55] bonigarcia: for that reason I have not created the PR, since it is something to discuss
+    [2024-07-31 16:57:17] diemol: I think we should fail, it is MS issue
+    [2024-07-31 16:57:24] bonigarcia: ok
+    [2024-07-31 16:57:41] diemol: I am just digging into it because the build is also failing
+    [2024-07-31 17:02:25] Augustin Gottlieb Pequeno: quick question guys, because I was just following the conversation, since I was looking at the ruby build and some issues with the devtool versions test that I mentioned earlier today
+      | 
+      | We will let the build fail until MS release the edge version needed, this means that the pipelines will be blocked until the new release because the RBE check will be failing for the time being right?
+    [2024-07-31 17:02:59] diemol: I am fixing the Edge on Linux issue now.
+      + :+1: Augustin Gottlieb Pequeno
+    [2024-07-31 17:03:39] diemol: We have 3 issues right now:
+      | • Edge on Linux
+      | • Ruby failing
+      | • .NET failing
+      | I am working on the 1st one and there is a PR for the 3rd one
+    [2024-07-31 17:04:34] Augustin Gottlieb Pequeno: Great I will keep looking at the second one :blush: just wanted to check if I was not doing double work or a fix we cannot check :sweat_smile:
+      | 
+      | thank you for the explanation!
+    [2024-07-31 17:07:14] diemol: Thank you!
+    [2024-07-31 17:29:08] diemol: It seems that they are all running now in the CI, but locally the Ruby tests still fail for me
+    [2024-07-31 17:30:49] diemol: I think it is an issue with my local Ruby
+    [2024-07-31 17:31:08] diemol: This is working well
+      | https://github.com/SeleniumHQ/selenium/actions/runs/10184815808/job/28172988894
+    [2024-07-31 17:37:57] Augustin Gottlieb Pequeno: Okey I’m having the same issue, which Ruby version are you using? I switched to Jruby because I was tracking the last error message on the RBE format that said:
+      | 
+      | ERROR: /home/runner/.bazel/external/rules_ruby~~ruby~bundle/BUILD:7:18: Running bundle install (@@rules_ruby~~ruby~bundle//:bundle) failed: (Exit 16): bundle_install_bundle.sh failed: error executing BundleInstall command (from target @@rules_ruby~~ruby~bundle//:bundle) 
+      |   (cd /home/runner/.bazel/sandbox/linux-sandbox/267/execroot/_main && \
+      |   exec env - \
+      |     JRUBY_OPTS=--dev \
+      | PATH=/bin:/usr/bin:/usr/local/bin \
+      |   bazel-out/k8-fastbuild/bin/external/rules_ruby~~ruby~bundle/bundle_install_bundle.sh)
+    [2024-07-31 17:38:18] Augustin Gottlieb Pequeno: And the Jruby version for the format pipeline is 9.4.5.0
+    [2024-07-31 17:38:38] diemol: This is my error
+      | ```(19:26:17) ERROR: /Users/diegomolina/projects/github.com/seleniumhq/selenium/rb/lib/selenium/devtools/BUILD.bazel:35:15: RunBinary rb/lib/selenium/devtools/v85.rb failed: (Exit 1): cdp-generate.sh failed: error executing RunBinary command (from target //rb/lib/selenium/devtools:cdp-v85)
+      |   (cd /private/var/tmp/_bazel_diegomolina/ae15f1782fc85d342a512e89362d4d56/execroot/_main && \
+      |   exec env - \
+      |     BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 \
+      |     HOME=/home/dev \
+      |     JRUBY_OPTS=--dev \
+      |     PATH=/bin:/usr/bin:/usr/local/bin \
+      |   bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh bazel-out/k8-fastbuild/bin/common/devtools/chromium/v85/browser_protocol.json bazel-out/k8-fastbuild/bin/common/devtools/chromium/v85/js_protocol.json bazel-out/k8-fastbuild/bin/rb/lib/selenium/devtools/v85.rb v85)
+      | # Configuration: 9493e0af1a7fb34af3ffad024665d40c2cdcd42087dd7f3453838dd54bba3873
+      | # Execution platform: //common/remote-build:platform
+      | Execution result: https://gypsum.cluster.engflow.com/actions/executions/ChCU622ZPIBJ5oTc4GgFgY1REgdkZWZhdWx0GiUKICdScL5htiI89cDg9GnsxOk6eLOneb3Nz3R4gYouM60aEJoD
+      | bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh: line 54: /mnt/engflow/worker/work/1/exec/bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh.runfiles/rules_ruby~~ruby~ruby/dist/bin/ruby: cannot execute binary file: Exec format error
+      | bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh: line 54: /mnt/engflow/worker/work/1/exec/bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh.runfiles/rules_ruby~~ruby~ruby/dist/bin/ruby: Success
+      | (19:26:17) ERROR: /Users/diegomolina/projects/github.com/seleniumhq/selenium/rb/lib/selenium/devtools/BUILD.bazel:35:15: RunBinary rb/lib/selenium/devtools/v127.rb failed: (Exit 1): cdp-generate.sh failed: error executing RunBinary command (from target //rb/lib/selenium/devtools:cdp-v127)
+      |   (cd /private/var/tmp/_bazel_diegomolina/ae15f1782fc85d342a512e89362d4d56/execroot/_main && \
+      |   exec env - \
+      |     BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 \
+      |     HOME=/home/dev \
+      |     JRUBY_OPTS=--dev \
+      |     PATH=/bin:/usr/bin:/usr/local/bin \
+      |   bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh bazel-out/k8-fastbuild/bin/common/devtools/chromium/v127/browser_protocol.json bazel-out/k8-fastbuild/bin/common/devtools/chromium/v127/js_protocol.json bazel-out/k8-fastbuild/bin/rb/lib/selenium/devtools/v127.rb v127)
+      | # Configuration: 9493e0af1a7fb34af3ffad024665d40c2cdcd42087dd7f3453838dd54bba3873
+      | # Execution platform: //common/remote-build:platform
+      | Execution result: https://gypsum.cluster.engflow.com/actions/executions/ChCJiEN_t6ZJ-543T-xMvbTTEgdkZWZhdWx0GiUKIHYxLBSBXTAJPWwnuvFuOnWsVZ1RQd0vJcv7cdjLY7FkEJoD
+      | bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh: line 54: /mnt/engflow/worker/work/0/exec/bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh.runfiles/rules_ruby~~ruby~ruby/dist/bin/ruby: cannot execute binary file: Exec format error
+      | bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh: line 54: /mnt/engflow/worker/work/0/exec/bazel-out/k8-opt-exec-ST-a934f86a68ba/bin/rb/lib/selenium/devtools/cdp-generate.sh.runfiles/rules_ruby~~ruby~ruby/dist/bin/ruby: Success```
+    [2024-07-31 17:38:56] diemol: ```ruby --version
+      | ruby 3.3.4 (2024-07-09 revision be1089c8ec) [arm64-darwin23]```
+    [2024-07-31 17:39:06] diemol: But in theory, Ruby builds are hermetic
+    [2024-07-31 17:39:19] diemol: You should not need Ruby to be installed, but it seems to not be true
+    [2024-07-31 17:40:13] Augustin Gottlieb Pequeno: I have found that you need the version, have you tried the rake task update? That is in the rake file under the rb folder
+    [2024-07-31 17:40:30] diemol: What command is that?
+    [2024-07-31 17:42:37] Augustin Gottlieb Pequeno: Rake update, and you can run it inside the rb folder
+    [2024-07-31 17:43:39] diemol: Did that now, running tests again
+    [2024-07-31 17:44:22] diemol: Same error
+    [2024-07-31 18:04:08] Augustin Gottlieb Pequeno: odd, I can see her all the ruby tests working, even though locally I have issues with devtools: https://github.com/SeleniumHQ/selenium/actions/runs/10184831557
+    [2024-07-31 18:04:21] Augustin Gottlieb Pequeno: I will keep investigating tomorrow, to see if its my local setup
+    [2024-07-31 19:14:23] diemol: @p0deje @titusfortner do you have an idea how to solve this?
+[2024-07-31 15:55:17] diemol: I hope https://github.com/SeleniumHQ/selenium/commit/9d01f114587e25862395d97944c2fa38268bb110 fixes it
+[2024-07-31 15:58:59] diemol: seems it made it worse

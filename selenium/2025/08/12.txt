@@ -1,0 +1,207 @@
+[2025-08-12 04:58:40] Aravind: *Hi Team,*
+  | 
+  | I need to log in with a Google account while running automation scripts. I’ve tried using a Chrome profile for Google login.
+  | However, on Mac, the Chrome profile is not being picked up when running the scripts, and the login screen for manually entering the email and password is not appearing. If I attempt the manual login multiple times, Google blocks the login and shows CAPTCHA verification.
+  | 
+  | Could someone please help me with this?
+  | 
+  | Also, when I try in a different browser, the same Chrome profile doesn’t work.
+  | 
+  | ```chromeOptions.addArguments("user-data-dir=" + System.getProperty("user.dir") + "/src/test/resources/Data/chrome-profile");
+  | WebDriverManager.chromedriver().setup();
+  | driver = new ChromeDriver(chromeOptions);```
+[2025-08-12 14:28:41] Corey Goldberg: @Aravind We can probably try to help you use a logged in profile and evade CAPTCHA, but this is probably an XY problem. There is really no reason you should ever be automating access to Google's web UI. They (understandably) have strong bot protection, their UI often changes (your automation will be flaky), and they provide API's for accessing everything. Is there a reason you can't use their API? (maybe some kind of integrated authentication with an app you are testing?)
+    [2025-08-12 14:32:19] titusfortner: Hah, I don't recall hearing that term before (XY Problem), but I refer to the concept frequently, so thanks for saying it. :slightly_smiling_face:
+    [2025-08-12 14:34:44] Corey Goldberg: yea, it's also helpful to give a link: https://xyproblem.info/   I see it all the time.
+      + :100: titusfortner
+    [2025-08-12 14:35:47] titusfortner: I can think of a number of failed Products that came from a form of this
+    [2025-08-13 13:42:34] luke: Hmm never heard of this.
+    [2025-08-13 13:42:37] luke: But sounds cool
+[2025-08-12 15:31:19] Benjamin Klingeleers: Hey guys, i have a question regarding keda. It seems like my pods are scaling down seconds after being created. I have set gracefultermination and use the drain in the pre stop but im still losing sessions
+    [2025-08-12 15:33:41] VietND96: Are you using ArgoCD to deploy?
+    [2025-08-12 15:35:43] Benjamin Klingeleers: No not using argo
+    [2025-08-12 15:36:16] VietND96: Helm CLI only? and deploy to which environment?
+    [2025-08-12 15:36:41] Benjamin Klingeleers: I deployed with kustomize and flux
+      | 
+      | Can show the manifests if that helps
+    [2025-08-12 15:37:10] VietND96: ok, so you composed your own YAML
+    [2025-08-12 15:37:27] Benjamin Klingeleers: Yes, based on the docs i found here https://www.selenium.dev/blog/2022/scaling-grid-with-keda/ Scaling a Kubernetes Selenium Grid with KEDA
+    [2025-08-12 15:38:00] VietND96: which KEDA version is used?
+    [2025-08-12 15:38:15] Benjamin Klingeleers: ```keda-2.17.2```
+    [2025-08-12 15:40:00] VietND96: yes, that's fine, can you share YAML of node deployment and scaled object also
+    [2025-08-12 15:40:32] Benjamin Klingeleers: ```apiVersion: apps/v1
+      | kind: Deployment
+      | metadata:
+      |   name: selenium-node-chrome
+      | spec:
+      |   replicas: 0
+      |   selector:
+      |     matchLabels:
+      |       app: selenium-node-chrome
+      |   template:
+      |     metadata:
+      |       labels:
+      |         app: selenium-node-chrome
+      |     spec:
+      |       terminationGracePeriodSeconds: 1800
+      |       affinity:
+      |         nodeAffinity:
+      |           requiredDuringSchedulingIgnoredDuringExecution:
+      |             nodeSelectorTerms:
+      |               - matchExpressions:
+      |                   - key: internal/task
+      |                     operator: DoesNotExist
+      |       containers:
+      |       - name: selenium-node-chrome
+      |         lifecycle:
+      |           preStop:
+      |             exec:
+      |               command: ["/bin/sh", "-c", "curl --request POST 'localhost:5555/se/grid/node/drain' --header 'X-REGISTRATION-SECRET;'; tail --pid=$(pgrep -f '[n]ode --bind-host false --config /opt/selenium/config.toml') -f /dev/null; sleep 30s"]
+      |         image: selenium/node-chromium:4.34.0
+      |         readinessProbe:
+      |           httpGet:
+      |             path: /status
+      |             port: 5555
+      |           initialDelaySeconds: 10
+      |           periodSeconds: 10
+      |         livenessProbe:
+      |           httpGet:
+      |             path: /status
+      |             port: 5555
+      |           initialDelaySeconds: 30
+      |           periodSeconds: 20
+      |         resources:
+      |           requests:
+      |             memory: 1Gi
+      |             cpu: 800m
+      |           limits:
+      |             memory: 2Gi
+      |             cpu: 1000m
+      |         ports:
+      |         - containerPort: 5555
+      |         volumeMounts:
+      |         - name: devshm
+      |           mountPath: /dev/shm
+      |         env:
+      |         - name: SE_EVENT_BUS_HOST
+      |           value: selenium-hub
+      |         - name: SE_EVENT_BUS_PUBLISH_PORT
+      |           value: "4442"
+      |         - name: SE_EVENT_BUS_SUBSCRIBE_PORT
+      |           value: "4443"
+      |         - name: SE_NODE_MAX_INSTANCES
+      |           value: "5"
+      |         - name: SE_NODE_MAX_SESSIONS
+      |           value: "5"
+      |         - name: SE_NODE_OVERRIDE_MAX_SESSIONS
+      |           value: 'true'
+      |         - name: SE_NODE_PLATFORM_NAME
+      |           value: Linux
+      |       volumes:
+      |       - name: devshm
+      |         emptyDir:
+      |           medium: Memory```
+    [2025-08-12 15:40:45] Benjamin Klingeleers: ```apiVersion: keda.sh/v1alpha1 (http://keda.sh/v1alpha1)
+      | kind: ScaledObject
+      | metadata:
+      |   name: selenium-grid-chrome
+      | spec:
+      |   scaleTargetRef:
+      |     name: selenium-node-chrome
+      |   minReplicaCount: 0
+      |   maxReplicaCount: 80
+      |   pollingInterval: 1
+      |   cooldownPeriod: 1
+      |   triggers:
+      |     - type: selenium-grid
+      |       metadata:
+      |         url: "http://selenium-hub.test-automation.svc.cluster.local:4444/graphql"
+      |         browserName: "chrome"
+      |         nodeMaxSessions: "5"
+      |         activationThreshold: "0"```
+    [2025-08-12 15:43:14] VietND96: cooldownPeriod: 1
+      | this would trigger the scale down after 1s once see the queue back to 0
+    [2025-08-12 15:43:51] Benjamin Klingeleers: Ah so it scales down before a session can reach it?
+    [2025-08-12 15:48:14] VietND96: yes, that config in keda means, whenever scaler see queue in Grid is 0, it start random terminate pods, preStop to wait for session to be complete, but I'm not sure it is correct in your deployment...so immediately pod terminated
+      | so, temporary remove it and retry
+    [2025-08-12 15:48:51] VietND96: https://keda.sh/docs/2.14/concepts/scaling-deployments/#cooldownperiod
+    [2025-08-12 15:53:01] Benjamin Klingeleers: Alright thanks i'll try that.
+      | 
+      | So the keda scaling is based on the queue only and does not account active sessions right? So i guess the workflow is:
+      | 
+      | • Queue rises
+      | • Pods get created
+      | • Sessions are assigned to pods
+      | • Queue reaches 0
+      | • Scale down again, and pods finish their assigned tasks
+      | Is that correct?
+    [2025-08-12 15:56:42] VietND96: KEDA has 2 scale type, Deployment and Job
+      | with Deployment, the sequence as your describe
+      | • Queue rises
+      | • Pods get created
+      | • Sessions are assigned to pods
+      | • Queue reaches 0
+      | • wait for cool down period
+      | • Scale down again, and pods finish their assigned tasks (or not, due to a test session might take longer than cooldown period)
+      | About Job, it would be better to control when session finish and scale down, based on Node drain after session count
+    [2025-08-12 15:57:51] Benjamin Klingeleers: Where can i find docs for the job setup? Might be interesting to check that out
+    [2025-08-12 16:17:17] VietND96: you can refer to this yaml extract from helm chart deploy
+      | https://github.com/SeleniumHQ/docker-selenium/releases/download/4.34.0-20250727/k8[…]_basicAuth_secureServer_autoScaling_scaledJob_existingKEDA.yaml (https://github.com/SeleniumHQ/docker-selenium/releases/download/4.34.0-20250727/k8s_prefixSelenium_basicAuth_secureServer_autoScaling_scaledJob_existingKEDA.yaml)
+    [2025-08-12 16:17:36] VietND96: yaml for resource ScaledJob
+    [2025-08-13 08:31:28] Benjamin Klingeleers: Thanks! I tried the solution with removing the cooldownPeriod and i still lose a lot of sessions.
+      | 
+      | Here is an example script that i made
+      | 
+      | ```from selenium import webdriver
+      | from selenium.webdriver import ChromeOptions
+      | import time
+      | 
+      | # Configure Chrome options for Selenium Grid
+      | options = ChromeOptions()
+      | options.set_capability('platformName', 'Linux')
+      | 
+      | # Connect to your Selenium Grid
+      | driver = webdriver.Remote(
+      |     options=options,
+      |     command_executor='http://selenium.xxxx.internal/wd/hub'
+      | )
+      | 
+      | try:
+      |     # Go to Google
+      |     driver.get("https://www.google.com")
+      | 
+      |     # First screenshot
+      |     driver.save_screenshot("google_first.png")
+      |     print("First screenshot saved as google_first.png")
+      | 
+      |     # Wait 90 seconds
+      |     time.sleep(90)
+      | 
+      |     # Second screenshot
+      |     driver.save_screenshot("google_second.png")
+      |     print("Second screenshot saved as google_second.png")
+      | 
+      | finally:
+      |     # Clean up
+      |     driver.quit()```
+      | Wanted to test if it would wait with killing the pod until the script is done.
+      | 
+      | ```python3 script.py
+      | First screenshot saved as google_first.png
+      | selenium.common.exceptions.InvalidSessionIdException: Message: Unable to find session with ID: 72247e090dfbadf86ddaa36b7a4ed37c
+      | Build info: version: '4.34.0', revision: '2a4c61c498'
+      | System info: os.name: 'Linux', os.arch: 'aarch64', os.version: '6.1.144', java.version: '21.0.8'
+      | Driver info: driver.version: unknown; For documentation on this error, please visit: https://www.selenium.dev/documentation/webdriver/troubleshooting/errors#invalidsessionidexception
+      | Stacktrace:
+      | org.openqa.selenium.NoSuchSessionException: Unable to find session with ID: 72247e090dfbadf86ddaa36b7a4ed37c```
+    [2025-08-13 10:55:35] Benjamin Klingeleers: Managed to fix it by improving my pre stop command, thanks for the help, much appreciated :pray:
+    [2025-08-13 16:46:15] VietND96: Yes, to protect session against random termination, preStop command is the key
+      | But did you find which config makes scale down happen very fast? It should be at the KEDA layer. The period should be the average of a session execution.
+    [2025-08-14 07:05:21] Benjamin Klingeleers: Hey, haven't tested which config makes it happen so fast yet. I do encounter a new issue now :disappointed:
+      | 
+      | ```Run 3: Could not start a new session. Response code 500. Message: Could not start a new session. java.io.IOException: HTTP/1.1 header parser received no bytes ```
+    [2025-08-14 07:11:49] Benjamin Klingeleers: Also getting quite some errors like this in the selenium grid logs:
+      | ```:10:09.435 WARN [GridModel.setSession] - Grid model and reality have diverged. Unable to find node 09577011-92e0-4bfc-9803-4eeb015434ca```
+    [2025-08-14 08:13:24] Benjamin Klingeleers: All errors are gone when i remove the concurrent sessions and just do 1 session/pod
+[2025-08-12 22:46:42] Corey Goldberg: :star-struck: sick... Google issued a $250k bounty for this Chrome bug (insane sandbox escape exploit). Keep hunting for those bugs fellas! https://issues.chromium.org/issues/412578726 (https://issues.chromium.org/issues/412578726)
+  + :eyes: Nicolas, Swastik Baranwal, Bojte Tamas

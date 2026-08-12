@@ -1,0 +1,75 @@
+[2025-09-21 05:22:01] hg: Hi,
+  | Just if any one cares, regarding https://www.selenium.dev/blog/2025/selenium_manager_usage_whats_behind_chrome_127.0.6533.99/ , on our our test suits when we tried moving to chrome 128 , we had a lot of new issues on our tests and general instability on about 60 of our 700+ tests.
+  | We waited to 129 , 130 , 131 , 132 and on 133 we decided to put on a lot of work and rework on 60+ tests to make them work with chrome 133 (and still 127 produced more stable behavior).
+  | So our take on the post , chrome 128 introduced a lot of new issues , my guess it made other users it stick with 127. A Curious Case of Selenium Manager Usage: What's Behind Chrome 127.0.6533.99?
+  + :eyes: Andrei Solntsev
+    [2025-09-21 14:40:26] bonigarcia: This is very interesting. Thanks a lot for your input, @hg! It would also be interesting to discover which instabilities were introduced with Chrome 128. Can you give examples of the Selenium logic failing with Chrome 128+ but working with Chrome 127? Thanks again!
+    [2025-09-21 15:37:09] titusfortner: Yes, more details on this would be interesting, thanks!
+    [2025-09-22 12:23:27] Corey Goldberg: Probably unrelated, but we had a recent issue that a user was stuck on version 128 and no newer versions worked.. but I think it was just an issue with his app:
+      | https://github.com/SeleniumHQ/selenium/issues/16331
+    [2025-09-25 04:39:24] hg: https://github.com/SeleniumHQ/selenium/issues/16331
+      | 
+      | Url not being changed (navigate command is being ignored) is one main example.
+      | 
+      | https://groups.google.com/g/selenium-users/c/wZvVWnEXCTk/m/gF85oP2QAQAJ?utm_medium=email&utm_source=footer&pli=1
+      | 
+      | This is the issue which has bit more info (since then also "regular" chrome stopped working)
+      | 
+      | We ended adding alot (i mean alot) of explicit waits , but even with those , there is still instability.
+      | 
+      | Many tests run on asp.net (http://asp.net) web form pages , which includes a lot of postback (post to same URL) we think/believe this is the main culprit.
+      | 
+      | We failed to create a simple Tests/app that easily introduce this issue.
+    [2025-10-07 13:33:08] TomasHu: Yeah, same story — but for us, it’s working up to ChromeDriver version` 128.0.6613.119.`
+      | As mentioned in this issue https://github.com/SeleniumHQ/selenium/issues/16331
+      | ,
+      | (note: the issue is just a working example where you can reproduce the problem — I can make it work about 98% of the time by adding extra waits, but that’s not the purpose of this issue.
+      | Also, newly created websites built with different technologies (like Nuxt or Vue.js) are affected as well for us (random failures unable to reproduce with consistency )  with 128 and lower 100% pass
+      | 
+      | 
+      | (navigate command is being ignored while the page is busy with POST is the main case  as well IMO)
+    [2025-10-07 15:20:31] TomasHu: from my issue `(Tests work on the latest browsers with Playwright, cause there is no need for ChromeDriver)`  So that rules out the possibility that the issue was caused by the application.
+    [2025-10-07 15:33:17] TomasHu: Hi@hg,  please can you try it with the exact same `chromedriver/chromium` as we are using? , cause we are having all tests passed without issues with this version, I'm really not sure if there can be  a difference that we are not using Windows/Mac but Linux (Ubuntu) and Selenium with Python
+    [2025-10-07 15:38:14] TomasHu: Migrating all tests to Playwright would take us months, so I hope we’ll figure this out. I still kind of think it’s related to the usage of the 127.x versions.
+      | I’m not a novice — I’ve been working in automation with Selenium for over 10 years, and I’ve never experienced issues like the ones we’re facing now.
+    [2025-10-07 15:52:08] titusfortner: I don't think there is a universal issue at v127
+      | 
+      | We aren't seeing an uptick of `127`, we are seeing a huge number of  `127.0.6533.99` . This only gets recorded if this is exactly what is put in the browserVersion field of the capabilities. Every instance of this is coming from .NET and Selenium 4.24
+      | https://plausible.io/manager.selenium.dev?f=is,props:browser_version,127.0.6533.99&period=91d
+      | 
+      | This looks to me like someone crated a .NET app, bundled Selenium version 4.24 with it, and a bunch of people are using it whatever it is. (So probably an AI integration of some kind)
+      | 
+      | @Nikolay Borisenko & @bonigarcia does this make sense for how you understand the .NET app ecosystem and how we would record this. Plausible · manager.selenium.dev
+    [2025-10-07 15:54:32] Corey Goldberg: Version 4.24 version is reporting 20-30x the number of users as any version before or after it (almost all using 127.0.6533.99)
+    [2025-10-07 15:56:05] titusfortner: not quite, there's a long tail there, you can see it more easily in the browser_version property
+    [2025-10-07 15:57:13] Corey Goldberg: Look at the difference in these:
+      | version 4.24:
+      | https://plausible.io/manager.selenium.dev?f=is,props:selenium_version,4.24&period=28d&keybindHint=F
+      | version 4.35:
+      | https://plausible.io/manager.selenium.dev?f=is,props:selenium_version,4.25&period=28d&keybindHint=F
+    [2025-10-07 15:58:01] titusfortner: 3.5M visitors with 18.3M events.
+      | @bonigarcia /@diemol do you know what represents an event vs unique visitor? As I understand it, it goes off of a hash of the IP address for that day, So I guess it is the same machine clearing the cache in between runs so it uses the same browser/version 4x+ / day?
+    [2025-10-07 15:58:26] titusfortner: (since Selenium Manager is supposed to cache on the same machine which will have the same IP address) so only recording 1x/day
+    [2025-10-07 16:05:58] titusfortner: @TomasHu Are you using CfT or pre-installed Chromium for these?
+    [2025-10-08 06:54:24] TomasHu: pre-installed Chromium https://github.com/Tomas-H/chromedriver-bug/tree/main?tab=readme-ov-file#driver-setup
+    [2025-10-08 07:15:42] TomasHu: but for latest versions of Chrome/Chromium, we've tried both -same problem
+    [2025-10-08 12:49:03] Corey Goldberg: @TomasHu I'm still not convincved it's not just an issue with your app's compatibility with Chrome 128+, rather than an issue with chromedriver.
+      | I just ran your test with Chrome 141, and can reproduce the issue easily. If I add a 100ms sleep before navigating to the problematic page, it works 100% of the time. That leads me to believe your app doesn't allow you to load that page immediately, not that chromedriver cancels navigation.
+    [2025-10-08 12:53:30] Corey Goldberg: It also works 100% of the time if you re-load the page inside the loop where you are waiting for the URL to change.
+    [2025-10-08 13:32:11] titusfortner: I've seen an issue like this with clicks that don't load the next page right away and the synchronization code gets messed up, but I haven't seen it with direct navigations. That's interesting.
+      | @Corey Goldberg does python have action listener classes to allow users to automatically take specific actions before any of a given Selenium command? I can't remember seeing it. I know Ruby, Java and .NET all do.
+      | But even if you can't do it directly in Selenium, it should be easy enough to abstract out the navigation to add the wait or another form of verification
+    [2025-10-08 13:46:07] Corey Goldberg: We don't have that in Python
+    [2025-10-08 13:48:57] Corey Goldberg: you can add something like this in your framework:
+      | ```def get_with_wait(self, url, wait_time=.5, tries=10):
+      |     self.driver.get(url)
+      |     for _ in range(tries):
+      |         if self.driver.current_url != url:
+      |             time.sleep(wait_time)
+      |             self.driver.get(url)
+      |         else:
+      |             break
+      |     if self.driver.current_url != url:
+      |         raise Exception("can't load page")```
+      | ... or write a subclass of `Chrome` class that overrides `get()` with similar logic
+    [2025-10-09 08:07:27] TomasHu: I see and I can handle this by waiting for the deletion as well. But I’ve never seen this before — `self.driver.get(url)` has always been triggered successfully, no matter what was happening on the page.

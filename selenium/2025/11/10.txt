@@ -1,0 +1,171 @@
+[2025-11-10 09:56:45] tamar: Hi everyone,
+  | I’m experimenting with Selenium’s `WebDriverDecorator` and running into a strange issue.
+  |  I created two custom wrappers (`FirstWrapper` and `SecondWrapper`) that both extend `WebDriverDecorator`.
+  |  Each one adds a small logging or event-handling layer around the WebDriver.
+  | When I wrap the driver *twice* — first with `FirstWrapper` and then with `SecondWrapper` — the setup looks like this:
+  | ```
+  | WebDriver base = new ChromeDriver();
+  | WebDriver decorated1 = new FirstWrapper().decorate(base);
+  | WebDriver decorated2 = new SecondWrapper().decorate(decorated1);
+  | driver = decorated2;```
+  | Then in my test, I use a `WebDriverWait`. When the condition times out, I catch the exception and just log it — but this causes an *infinite loop* or recursive call when the driver is accessed after the `TimeoutException`.
+  | Here’s the simplified test:
+  | ```
+  | @Test
+  | public void testExampleDomainTitle() {
+  |     driver.get("https://example.com");
+  |     try {
+  |         WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(5));
+  |         wait.until(ExpectedConditions.elementToBeClickable(By.id("123")));
+  |     } catch (Exception e) {
+  |         System.out.println(e);
+  |         // Accessing driver here (even indirectly) triggers infinite recursion
+  |     }
+  | }```
+  | It looks like the recursion happens when Selenium tries to resolve the wrapped driver inside the exception handling logic.
+  | Has anyone else experienced this behavior when *nesting multiple WebDriver decorators*?
+  |  Is there a recommended pattern for safely chaining decorators without causing recursive calls?
+  | I can share my GitHub repo if needed.
+  |  Thanks in advance for your help! :pray:
+    [2025-11-10 10:32:26] Andrei Solntsev: What means "accessing driver here"? How exactly do you access the driver?
+    [2025-11-10 10:47:59] tamar: Thanks for asking!
+      | By “accessing the driver here”, I mean the line:
+      | ```
+      | wait.until(ExpectedConditions.elementToBeClickable(By.id("123")));```
+      | The infinite loop happens internally in Selenium when a `TimeoutException` is thrown. Here’s the relevant part of Selenium’s code:
+      | ```
+      | protected RuntimeException timeoutException(String message, Throwable lastException) {
+      |     WebDriver exceptionDriver = this.driver;
+      |     TimeoutException ex = new TimeoutException(message, lastException);
+      |     ex.addInfo("Driver info", exceptionDriver.getClass().getName());
+      | 
+      |     while(exceptionDriver instanceof WrapsDriver) {
+      |         exceptionDriver = ((WrapsDriver)exceptionDriver).getWrappedDriver();
+      |     }
+      | 
+      |     if (exceptionDriver instanceof RemoteWebDriver) {
+      |         RemoteWebDriver remote = (RemoteWebDriver)exceptionDriver;
+      |         if (remote.getSessionId() != null) {
+      |             ex.addInfo("Session ID", remote.getSessionId().toString());
+      |         }
+      | 
+      |         if (remote.getCapabilities() != null) {
+      |             ex.addInfo("Capabilities", remote.getCapabilities().toString());
+      |         }
+      |     }
+      | 
+      |     throw ex;
+      | }```
+      | The problem occurs because this loop tries to unwrap all `WrapsDriver` layers to reach the base `RemoteWebDriver`.
+      |  Since my driver is wrapped twice with custom decorators and the wrappers don’t eventually return the base driver properly, this loop never ends — causing the recursion when a timeout occurs.
+    [2025-11-10 11:05:06] Andrei Solntsev: Hm… Then I guess the bug is in your wrappers - they generate an object with invalid “getWrappedDriver” implementation.
+    [2025-11-10 11:28:45] tamar: Hi, thanks for your reply!
+      | Could you clarify how you would implement the wrappers correctly so that `getWrappedDriver()` always returns the base driver without causing infinite loops in Selenium?
+      | I’d like to understand the proper pattern for chaining multiple `WebDriverDecorator` wrappers safely.
+      | Thanks in advance!
+    [2025-11-10 11:53:18] Andrei Solntsev: Maybe you just show your implementation? At least method `getWtappedDriver`.
+    [2025-11-10 14:13:32] titusfortner: does it work if you wrap the driver with each instead of wrapping the first wrapper in the second?
+    [2025-11-10 15:05:13] Andrei Solntsev: Indeed, this is a bug. @titusfortner :slightly_smiling_face:
+    [2025-11-10 15:07:47] Andrei Solntsev: I’ve registered a ticket with minimal reproducible example: https://github.com/SeleniumHQ/selenium/issues/16573
+    [2025-11-10 15:29:14] titusfortner: right, but what if you wrap the driver multiple times instead of wrapping a decorated? Does it work as intended or not?
+    [2025-11-10 15:29:34] titusfortner: I'm not saying it's not a bug, I'm asking if there's a valid workaround at this point
+    [2025-11-10 17:27:16] Andrei Solntsev: I don’t understand. It doesn’t make sense for me…
+      | 
+      | If I understand correctly:
+      | ```Webdriver origin = new ChromeDriver();
+      | Webdriver logging = ,,,wrap(origin); // add interceptor that logs calls
+      | Webdriver auth = …wrap(logging); // add interceptor that performs authentication```
+      | I need BOTH logging and authentication.
+      | I cannot enable only one of them.
+      + :+1: titusfortner
+    [2025-11-10 17:40:53] titusfortner: Oh, you're right, sorry, I was thinking you'd only need one at a time, which doesn't make sense. Disregard
+      + :handshake: Andrei Solntsev
+    [2025-11-10 22:07:34] Andrei Solntsev: @titusfortner @tamar Here is the fix: https://github.com/SeleniumHQ/selenium/pull/16575
+    [2025-11-18 10:32:36] tamar: @Andrei Solntsev @titusfortner
+      |  Thanks again for the detailed explanations and for confirming that this is indeed a bug.
+      | Since this issue is blocking my work and I urgently need a reliable way to chain multiple WebDriver decorators, I wanted to ask for your recommendation:
+      | *What is the best temporary solution until the official fix is merged (or if the PR will not be merged into the support packages)?*
+      | • Should I copy the `WebDriverDecorator` code into my own framework and apply the fix myself?
+      | • Is there a recommended minimal patch I can apply locally to avoid the infinite recursion?
+      | • Or is there another workaround you suggest for safely nesting decorators in the meantime?
+      | Any guidance would be greatly appreciated — I need a stable solution urgently.
+      |  Thank you!
+    [2025-11-18 11:09:55] Andrei Solntsev: I personally did this trick few times: just committed a fixed version of WebDriverDecorator to my project.
+      | 
+      | Take the fixed version from my PR.
+    [2025-11-18 11:19:44] tamar: OK thanks
+    [2025-11-18 11:39:22] Andrei Solntsev: But the best solution would be to gets my P R merged, of cause :)   @titusfortner
+    [2025-11-18 14:01:17] titusfortner: My recent layoff has been taking up all my Selenium time. :confused:
+    [2025-11-18 14:01:25] titusfortner: Being unemployed in the US is so much work
+      + :muscle: Andrei Solntsev
+    [2025-11-18 14:01:28] titusfortner: :joy:
+    [2025-11-18 14:01:44] titusfortner: But seriously, some changes in the works, hopefully more opportunities soon
+    [2025-12-21 08:18:07] tamar: @titusfortner @Andrei Solntsev Hi everyone,
+      | Thanks again for your help with this issue. I wanted to ask:
+      | *Is there already a Selenium release that includes the fix for the double-wrapped WebDriver issue (#16573/#16575)?*
+      | If so, could you please let me know which version contains the fix?
+      |  If not, is there an estimated timeline for when it might be released?
+      | Thanks in advance!
+    [2025-12-21 08:19:50] Andrei Solntsev: Yes, it was released some time ago: 4.39.0
+    [2025-12-21 08:22:03] tamar: Thanks
+[2025-11-10 12:27:20] Deepak: Dear community - would it be possible to list out. the disadvantage of playwright not using the real browsers - Many of us are having this question .  Inputs from experts would help us to make clear decision https://seleniumhq.slack.com/archives/C0ABCS03F/p1762180603777009?thread_ts=1761237352.290299&cid=C0ABCS03F Any known differences in behavior between the browsers that customers use and playwright browsers?
+    [2025-11-10 14:27:09] titusfortner: There are known real world instances where functionality between Safari and Webkit is substantively different. This may impact your application and tests. It's possible for there to be differences between open source and production versions of Chrome/Firefox.
+      | Playwright versions are tied to specific browser versions, and many companies have more specific needs around that.
+      | There are times when for regulatory compliance you need to be able to say you tested on Safari and not Webkit, etc.
+      | How much any of this will affect your team at your company is impossible for us to know.
+      + :+1: Deepak
+    [2025-11-10 14:30:11] Corey Goldberg: Does PW allow you to use any browser on your system or only the browsers they bundle?
+      + :+1: Deepak
+    [2025-11-10 14:30:30] titusfortner: The ones they bundle
+    [2025-11-10 14:30:47] titusfortner: It is also possible to connect to an open chrome session
+      + :+1: Deepak
+    [2025-11-10 14:34:50] Corey Goldberg: So I guess that's a limitation... if you need to certify your app works with a specific version (or range) of Chrome... only testing against the latest Chromium build isn't what you want.
+      + :white_check_mark: Deepak
+    [2025-11-11 07:17:53] Deepak: We are using selenium for Decades , now there is a push from some of the community inside our org to consider PW. I am preparing a Deck - "Why we should stick to selenium".  your thoughts are really helpful. Thankyou @titusfortner, @Corey Goldberg @simonstewart @AutomatedTester.
+      | @titusfortner if possible could you please provide some examples of substantial difference in functionality between Safari and web kit ?
+    [2025-11-11 10:33:53] simonstewart: Playwright's "safari" isn't safari, it's a fork of webkit that no-one else uses. The same applies for their "firefox".
+      + :pray: Deepak
+    [2025-11-11 11:40:51] Deepak: [no preview available]
+    [2025-11-11 11:41:25] Deepak: tried have some comparison though one is a framework , other is a library which expects framework to be built around it
+    [2025-11-11 13:49:29] Pallavi: David did a community event- https://www.selenium.dev/blog/2025/selenium-community-live-episode2/ and the actual talk - https://www.youtube.com/live/0W_rYPxVIgA?si=s91knSnJ0GMvavYp. .. might help with some inputs. Selenium Community Live - Episode 2 - YouTube
+      + :this: titusfortner
+    [2025-11-12 00:50:24] Deepak: Thanks @Pallavi. I am looking for real examples where we had substantial difference between the forked and real browsers for my documentation
+    [2025-11-12 03:08:28] Deepak: going over the David's speech
+    [2025-11-12 06:05:57] diemol: Deepak, please keep everything in the thread. I don’t see the need to share specific messages on the channel.
+      + :white_check_mark: Deepak
+    [2025-11-12 09:02:19] Mike V: @Deepak  that should only be part of your argument. Other factors that will matter to them.
+      | 1. What is the LOE to redo regression with PW
+      | 2. Migration will slow our time to market for x amount of time.
+      | 3. Is there a skill set mismatch (between supporting devs and qa)
+      | 4. Are there integration point mismatches (and will we have less integration options in the future). think ci/cd tools, security tools, some monitoring software, mobile cloud vendors, plugins that might be used with 3rd party apps (like usability, SAP, Salesforce applications) etc.
+      | i’m sure there’s more.. but it’s late and i need to get some sleep. but the point is. you labeled out the technical deltas. Don’t forget about the business and financial impacts.
+      + :white_check_mark: Deepak
+    [2025-11-12 19:58:24] simonstewart: I would also highlight that any greenfield project that aims to compare the two needs to do the same work twice: once for each library. The reason being that your current experience with Selenium is necessarily affected by the years of experience you have with it and any workarounds and hacks that may have accumulated over time. Those may not be necessary any more.
+      + :+1: Deepak
+    [2025-11-13 04:30:36] Deepak: Thank you @Mike V , very true  , I have included this perspective as well
+      + :heart: Mike V
+    [2025-11-13 04:32:12] Deepak: Thats right @simonstewart . Thank you !
+    [2025-11-14 19:08:17] teilo: FWIW when we had to do shadow dom stuff playright was waaay easier (https://playwright.dev/docs/locators#locate-in-shadow-dom). (so now we have 2 ways to test stuff :slightly_smiling_face: )
+    [2025-11-14 19:09:58] teilo: it was a while ago and I know Selenium has improved in this area but I have not really looked at it but think we still would have the same troubles.  As we have something working we don't want to spend time on a migration.
+    [2025-11-15 01:30:41] simonstewart: Can you share what you like about the playwright approach?
+    [2025-11-17 10:18:47] teilo: the main thing is you do not need to care about the difference between the regular and shadow dom.
+      | ie you do not have to get an element to get the shadow root to then get the actual element you want.  you can just go straight to part 3 and get element.
+      | https://playwright.dev/docs/locators#locate-in-shadow-dom
+      | 
+      | e.g. Selenium (java)
+      | 
+      | ```WebElement element = webDriver.findElement(By...);
+      | SearchContext sc = element.getShadowRoot();
+      | WEbElement theThingIWant = sc.findElement(By...)
+      | // now I can use theTHing I want e.g.
+      | theThingIWant.click()```
+      | Playwright
+      | 
+      | ```Locator locator = page.locator(...)
+      | // now I can use theThing I want e.g.
+      | locator.click()```
+      | at least 3 lines of code where one would do.  This gets very messy if you have multiple layers of shadow dom.
+      | 
+      | I recall some mention from the devs a while back about the simple filtering too, which is IIUC just a nicer fluent style API rather than anything lacking in Selenium.
+    [2025-11-17 10:20:47] AutomatedTester: Yea, thats where the opinions between frameworks comes out. Selenium wanted it so that you can copy locators into devtools and find the elements. Playwright doesnt. In this regard WebdriverIO is the same as playwright
+    [2025-11-17 10:22:02] teilo: Oh and Playright exposes `blur`  (which if you have validation happening is much nicer than finding something else to focus that's in the same area so you do not scroll)

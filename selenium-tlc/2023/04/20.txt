@@ -1,0 +1,153 @@
+[2023-04-20 00:09:42] -> p0deje replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 01:36:23] -> p0deje replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 02:34:34] -> titusfortner replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 05:58:02] -> whimboo replied in thread started 2023-04-19 14:17:48 (see 2023/04/19.txt)
+[2023-04-20 05:58:52] -> whimboo replied in thread started 2023-04-19 14:17:48 (see 2023/04/19.txt)
+[2023-04-20 06:00:40] -> whimboo replied in thread started 2023-04-19 14:17:48 (see 2023/04/19.txt)
+[2023-04-20 07:56:44] -> simonstewart replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 07:57:02] -> simonstewart replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 07:57:29] -> simonstewart replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 08:52:59] -> luke replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 11:57:13] diemol: Only a couple of things open in https://github.com/SeleniumHQ/selenium/milestone/10
+[2023-04-20 11:57:44] diemol: @p0deje @titusfortner do you think we can close those today or should we move them to a patch release or even 4.10
+[2023-04-20 12:05:49] diemol: I’ll update dependencies in the meantime
+[2023-04-20 13:46:10] -> titusfortner replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 13:52:51] -> titusfortner replied in thread started 2023-04-19 18:15:23 (see 2023/04/19.txt)
+[2023-04-20 14:21:28] p0deje: @bonigarcia Is there any way to handle slashes in selenium-manager? https://github.com/SeleniumHQ/selenium/issues/11884
+    [2023-04-20 15:29:11] bonigarcia: yes, I think that can be handled in the Rust side
+    [2023-04-20 15:36:10] p0deje: I think it would be great if Selenium Manager could handle both forward and backward slashes properly, so the following would work
+    [2023-04-20 15:36:51] p0deje: • common\manager\windows\selenium-manager.exe --browser chrome --output json --browser-path “C:\Program Files\Google\Chrome\Application\chrome.exe”
+      | • common\manager\windows\selenium-manager.exe --browser chrome --output json --browser-path “C:/Program Files/Google/Chrome/Application/chrome.exe”
+    [2023-04-20 17:11:23] bonigarcia: Sure, it can be done
+      + :partyparrot: p0deje
+[2023-04-20 14:22:28] p0deje: @diemol Some Rust tests also fail on Windows now https://github.com/SeleniumHQ/selenium/actions/runs/4754059194/jobs/8447846440
+    [2023-04-20 17:40:49] diemol: just seeing this, running the workflow manually
+    [2023-04-20 17:41:11] p0deje: maybe new msedgedriver was released?
+    [2023-04-20 17:41:37] diemol: looks like it?
+    [2023-04-20 17:52:11] diemol: well, we are not packing a new build of Selenium Manager for this release, so not urgent
+    [2023-04-20 17:52:19] diemol: however, @bonigarcia do you know what this might be?
+      | https://github.com/SeleniumHQ/selenium/actions/runs/4757257092/jobs/8453902222#step:12:238
+    [2023-04-21 12:06:56] bonigarcia: I've been looking into it all this morning. I've discovered two problems.
+    [2023-04-21 12:07:03] bonigarcia: First, I found a problem related to the metadata hosted by msedgedriver. When requesting the following URL:
+      | https://msedgedriver.azureedge.net/LATEST_STABLE
+    [2023-04-21 12:07:12] bonigarcia: The content of that URL, at this moment, says 112.0.1722.54 (which is supposed to be the latest version of msedgedriver).
+    [2023-04-21 12:07:20] bonigarcia: The problem is that, then, the win64 driver for that version does not exist:
+      | https://msedgedriver.azureedge.net/112.0.1722.54/edgedriver_win64.zip
+    [2023-04-21 12:07:31] bonigarcia: It seems to be a temporal glitch in the msedgedriver online metadata. But to make selenium-manager more robust to this problem, I implemented an alternative logic:
+    [2023-04-21 12:07:46] bonigarcia: 1. Request that URL (https://msedgedriver.azureedge.net/LATEST_STABLE) and get the major version (e.g., 112 now)
+      | 2. With that major version, request the specific URL (e.g., https://msedgedriver.azureedge.net/LATEST_RELEASE_112_WINDOWS)
+    [2023-04-21 12:08:08] bonigarcia: That driver version is more consistent. And with that, this problem is fixed.
+    [2023-04-21 12:08:55] bonigarcia: But this problem is hiding another issue.
+    [2023-04-21 12:09:20] bonigarcia: The previous URL (https://msedgedriver.azureedge.net/LATEST_STABLE) was requested by Selenium Manager as a fallback when the browser version is not discovered. And that led us to the second problem, which seems related to Bazel.
+    [2023-04-21 12:09:38] bonigarcia: For some reason, the commands executed in Windows through selenium-manager (when the binary is compiled with Bazel) do not work. See, for example:
+    [2023-04-21 12:09:43] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/4764155717/jobs/8468533670
+    [2023-04-21 12:10:24] bonigarcia: ```---- ok_test::case_1 stdout ----
+      | CLI test browser=chrome -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out chrome version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%LOCALAPPDATA%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "REG QUERY HKCU\\Software\\Google\\Chrome\\BLBeacon /v version"
+      | DEBUG	Output: ""
+      | WARN	The version of chrome cannot be detected. Trying with latest driver version
+      | DEBUG	Reading chromedriver version from https://chromedriver.storage.googleapis.com/LATEST_RELEASE
+      | DEBUG	Required driver: chromedriver 112.0.5615.49
+      | DEBUG	Running command: "chromedriver --version"
+      | DEBUG	Output: "ChromeDriver 112.0.5615.49 (bd2a7bcb881c11e8cfe3078709382934e3916914-refs/branch-heads/5615@{#936})"
+      | DEBUG	Running command: "where chromedriver"
+      | DEBUG	Output: "C:\\SeleniumWebDrivers\\ChromeDriver\\chromedriver.exe"
+      | DEBUG	Found chromedriver 112.0.5615.49 in PATH: C:\SeleniumWebDrivers\ChromeDriver\chromedriver.exe
+      | INFO	C:\SeleniumWebDrivers\ChromeDriver\chromedriver.exe
+      | 
+      | thread 'ok_test::case_1' panicked at 'assertion failed: !output.contains(\"Trying with latest driver version\")', rust/tests/cli_tests.rs:66:5
+      | stack backtrace:
+      | note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+      | 
+      | ---- ok_test::case_4 stdout ----
+      | CLI test browser=edge -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out edge version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%LOCALAPPDATA%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "REG QUERY HKCU\\Software\\Microsoft\\Edge\\BLBeacon /v version"
+      | DEBUG	Output: "\r\n"
+      | WARN	The version of edge cannot be detected. Trying with latest driver version
+      | DEBUG	Reading msedgedriver latest version from https://msedgedriver.azureedge.net/LATEST_STABLE
+      | DEBUG	Latest msedgedriver major version is 112
+      | DEBUG	Reading msedgedriver version from https://msedgedriver.azureedge.net/LATEST_RELEASE_112_WINDOWS
+      | DEBUG	Required driver: msedgedriver 112.0.1722.48
+      | DEBUG	Running command: "msedgedriver --version"
+      | DEBUG	Output: "Microsoft Edge WebDriver 112.0.1722.48 (d0924f8b9cb98fefc118ffd258a343383cf7cecc)"
+      | DEBUG	Running command: "where msedgedriver"
+      | DEBUG	Output: "C:\\SeleniumWebDrivers\\EdgeDriver\\msedgedriver.exe"
+      | DEBUG	Found msedgedriver 112.0.1722.48 in PATH: C:\SeleniumWebDrivers\EdgeDriver\msedgedriver.exe
+      | INFO	C:\SeleniumWebDrivers\EdgeDriver\msedgedriver.exe
+      | 
+      | thread 'ok_test::case_4' panicked at 'assertion failed: !output.contains(\"Trying with latest driver version\")', rust/tests/cli_tests.rs:66:5
+      | stack backtrace:
+      | note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+      | 
+      | ---- ok_test::case_7 stdout ----
+      | CLI test browser=firefox -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out firefox version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Mozilla Firefox\\\\firefox.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Mozilla Firefox\\\\firefox.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "REG QUERY HKCU\\Software\\Mozilla /f firefox"
+      | DEBUG	Output: ""
+      | WARN	The version of firefox cannot be detected. Trying with latest driver version
+      | DEBUG	Required driver: geckodriver 0.33.0
+      | DEBUG	Running command: "geckodriver --version"
+      | DEBUG	Output: "geckodriver 0.33.0 (a80e5fd61076 2023-04-02 18:31 +0000)\n\nThe source code of this program is available from\ntesting/geckodriver in https://hg.mozilla.org/mozilla-central.\n\nThis program is subject to the terms of the Mozilla Public License 2.0.\nYou can obtain a copy of the license at https://mozilla.org/MPL/2.0/."
+      | DEBUG	Running command: "where geckodriver"
+      | DEBUG	Output: "C:\\SeleniumWebDrivers\\GeckoDriver\\geckodriver.exe"
+      | DEBUG	Found geckodriver 0.33.0 in PATH: C:\SeleniumWebDrivers\GeckoDriver\geckodriver.exe
+      | INFO	C:\SeleniumWebDrivers\GeckoDriver\geckodriver.exe```
+    [2023-04-21 12:10:46] bonigarcia: I created a new branch that restores the old way to run the Rust tests using cargo, and it works as expected:
+    [2023-04-21 12:11:12] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/4764443996
+    [2023-04-21 12:11:35] bonigarcia: Maybe it is the way related in which Bazel compiles the Windows binary, but I don't know the cause.
+    [2023-04-21 12:13:37] bonigarcia: I even tried to restore the old commands that selenium-manager executed on Windows (before making them compatible with win32 and win64). But still, these commands are not executed properly when Bazel builds the binary:
+    [2023-04-21 12:13:42] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/4764320635
+    [2023-04-21 15:15:28] diemol: But bazel is not building the binary, it is only executing the tests, right?
+    [2023-04-21 15:24:28] p0deje: It’s doing everything
+    [2023-04-21 15:24:51] p0deje: @bonigarcia can you share the branch? I can try to see what’s wrong with bazel
+    [2023-04-21 15:25:14] diemol: Ah ok. I misread everything, you are right.
+    [2023-04-21 15:26:50] bonigarcia: You can see the branch from the execution above
+    [2023-04-21 18:20:24] p0deje: Ah, it’s in trunk
+    [2023-04-22 08:28:00] bonigarcia: The branch which restores the use of `cargo test` I think it was called `se_mgr_cargo`
+    [2023-04-22 15:52:00] p0deje: I’m trying to fix Bazel - it works locally after permitting access to certain env variables (https://github.com/SeleniumHQ/selenium/commit/7869fdc345f3d36fa8c07374d50eeed7d3522b80)
+    [2023-04-22 15:52:07] p0deje: But it still fails on CI :disappointed:
+[2023-04-20 14:25:19] titusfortner: I just committed what works for me in Ruby with current SM code
+[2023-04-20 14:25:36] titusfortner: @diemol I made a PR for the other 4.9 blocker
+[2023-04-20 14:28:38] diemol: thanks!
+[2023-04-20 14:34:51] titusfortner: @diemol I think we can delete this now that we throw errors: https://github.com/SeleniumHQ/selenium/blob/d8474fb16b7d3c94316eeadf84af0d57349cd777/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L[…]90 (https://github.com/SeleniumHQ/selenium/blob/d8474fb16b7d3c94316eeadf84af0d57349cd777/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L684-L690) RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/d8474fb16b7d3c94316eeadf84af0d57349cd777/java/src/org/openqa/selenium/remote/RemoteWebDriver.java )
+[2023-04-20 14:35:23] titusfortner: Like, we can probably remove all of `checkNonW3CCapabilities`?
+[2023-04-20 14:35:36] titusfortner: not sure what was/wasn't in the PR that simon made
+[2023-04-20 14:35:42] diemol: We throw errors?
+[2023-04-20 14:35:44] diemol: Where?
+[2023-04-20 14:36:09] titusfortner: https://github.com/SeleniumHQ/selenium/pull/11922 #11922 [java] log exception message
+[2023-04-20 14:36:31] titusfortner: I got a warning that it was invalid, then I got the error, which seems redundant.
+[2023-04-20 14:36:40] titusfortner: I guess we can look at it more for next release
+[2023-04-20 14:37:00] titusfortner: I thought when Simon removed JWP support that we actually no longer allow non-w3c values in capabilities :slightly_smiling_face:
+[2023-04-20 14:37:24] titusfortner: Oh, the driver is throwing the error, not Selenium
+[2023-04-20 14:38:06] diemol: I’d prefer to check that for 4.10
+[2023-04-20 14:38:25] diemol: oh, that is the PR you just sent
+[2023-04-20 14:44:46] titusfortner: Yeah, that PR is a one line change to what gets logged
+[2023-04-20 14:45:21] titusfortner: figuring out what else we can remove if we aren't supporting JWP we can wait until 4.10
+[2023-04-20 14:57:01] diemol: Java deps updated, will update JS deps for the Grid UI after the release
+  + :+1: titusfortner
+[2023-04-20 17:42:34] diemol: Ruby linter is failing
+    [2023-04-20 17:47:35] p0deje: I’ve pushed a fix
+    [2023-04-20 17:50:40] diemol: thank you
+    [2023-04-20 17:56:29] titusfortner: sorry
+    [2023-04-20 17:56:41] p0deje: no worries!
+[2023-04-20 17:43:12] diemol: and seems Ruby is failing with remote Edge, we should add the same fix as Chrome
+    [2023-04-20 17:46:26] diemol: fixed
+    [2023-04-20 17:57:17] titusfortner: Oh, remote, right

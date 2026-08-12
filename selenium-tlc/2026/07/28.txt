@@ -1,0 +1,83 @@
+[2026-07-28 10:05:08] -> AutomatedTester replied in thread started 2026-07-27 12:45:01 (see 2026/07/27.txt)
+[2026-07-28 16:57:54] Mohab Mohie: Hello there,
+  | I'm doing some proposed work to solve one of the older tickets @titusfortner opened regarding non unified logging... would appreciate some guidance :pray: 
+  | The work is AI generated but I'm running a tight harness to direct and review everything myself. One PR is open now with the purpose of unifying the logging mechanism. Another is in progress with the purpose of unifying all callers to use the unified logging mechanism.
+    [2026-07-28 16:59:08] Mohab Mohie: https://github.com/SeleniumHQ/selenium/pull/17832 (https://github.com/SeleniumHQ/selenium/pull/17832) #17832 [java] Make selenium.debug/webdriver.verbose configure the real logger
+    [2026-07-28 17:00:43] Mohab Mohie: Ps. I want to help if I can. And I'm happy to receive guidance and criticism. If the direction I'm steering things is far from what's on mind I don't mind closing the PR and picking up something "less ambitious".
+      + :+1: titusfortner
+    [2026-07-28 17:40:21] titusfortner: I'm trying to review issues and PR's in between the code. I'm working on. I'll take a look shortly. We definitely appreciate your help.
+      + :pray: Mohab Mohie
+    [2026-07-29 09:14:40] Mohab Mohie: I broke it down as advises. This one holds the mechanism only plus addressing all Qodo raised comments
+      | https://github.com/SeleniumHQ/selenium/pull/17841 (https://github.com/SeleniumHQ/selenium/pull/17841) #17841 [java] Make selenium.debug/webdriver.verbose configure the real logger
+    [2026-07-29 19:56:06] titusfortner: fyi I am reviewing this, but I'm generating some examples for comparison, once i get them sorted I'll publish the review
+    [2026-07-31 19:53:37] titusfortner: @Mohab Mohie ok, you got a very thorough review :smile:
+    [2026-08-01 17:14:37] Mohab Mohie: Thank you @titusfortner. I implemented the needed updates as per my understanding of your comments and resolved the qodo conversations.
+      | Will await feedback, and once this PR reaches a satisfactory state will start work on migrating existing calling points across to use the new mechanism. I think this part will need engagement since I'll be doing best-effort / guess work to standsrdize the logging levels, which are currently not adhering to the same ruler, and which may lead to extra log messages (but never downgraded).
+    [2026-08-02 18:27:42] titusfortner: @Puja Jagani / @diemol / @Andrei Solntsev do any of you have opinions on the 4 considerations I put in this comment?
+      | github.com/SeleniumHQ/selenium/pull/17841#… (https://github.com/SeleniumHQ/selenium/pull/17841#issuecomment-5146890545) Comment on #17841 [java] Make selenium.debug/webdriver.verbose configure the real logger (Mechanism Only)
+      + :eyes: Andrei Solntsev
+    [2026-08-04 03:13:49] Mohab Mohie: :up:
+    [2026-08-04 07:12:20] Andrei Solntsev: @titusfortner Honestly, I don't understand what a huge complexity is going on with logging.
+      | 
+      | This should be very simple:
+      | 1. Delete all methods like "isDebugging", "getDebugLevel" etc 
+      | 2. Always write logs with a constant level, like "log.error(msg)", "log.info (http://log.info)(msg)", "log.debug(msg)".
+      | 3. By default, "info" logs are written to console/file/... and "debug" logs are swallowed.
+      | 4. When user wants to debug a problem, she enables debug logs with some log4j/slf4j/log back parameter like "Java -Dlog.level=DEBUG" - and can see the debug logs
+      + :+1: titusfortner
+    [2026-08-04 11:45:39] titusfortner: That all lines up with the direction of the proposed code
+    [2026-08-04 11:49:30] Andrei Solntsev: Glad to hear!
+      | But I still see method "getDebugLevel()" in the code...
+    [2026-08-04 12:15:40] titusfortner: First step is figuring out what we're doing with existing usage of the toggle that is there
+    [2026-08-04 12:17:07] titusfortner: the decision as set will make it so we can remove that code and replace it with standard logging, though we still need to figure out if we want to log some things at FINE and some things at FINEST
+      + :+1: Mohab Mohie
+    [2026-08-04 15:01:50] Andrei Solntsev: And what’s the problem?
+      | 
+      | Just log with the neede level:
+      | 
+      | `log.log(FINE, "msg");`
+      | `log.log(FINEEST, "msg");`
+    [2026-08-04 16:55:22] titusfortner: the only "problem" is what we should do with users who are using the existing system property toggle
+    [2026-08-04 17:11:36] Andrei Solntsev: Let's just say it loudly in release notes.
+      | 
+      | You mentioned that most probably it's used only by Selenium maintainers to debug Selenium code.
+    [2026-08-04 18:54:02] titusfortner: `SE_DEBUG` is only used by maintainers; I added it recently.
+      | `selenium.debug`/`webdriver.verbose` System properties have been public for a long time
+    [2026-08-04 20:45:57] Andrei Solntsev: I think we can keep the backward compatibility.
+      | 
+      | 1. Change “getDebugLogLevel” to always return TRACE:
+      | ```  public static Level getDebugLogLevel() {
+      |     return Level.FINE;
+      |   }```
+      | 2. On startup (of first call of logging code):
+      | 
+      | ```if (isDebugging()) { // takes into account selenium.debug/webdriver.verbose settings
+      | 
+      |   // Get the root logger
+      |   Logger rootLogger = Logger.getLogger("");
+      | 
+      |   // Change default level from INFO to FINE (DEBUG)
+      |   rootLogger.setLevel(Level.FINE);
+      | 
+      |   for (java.util.logging.Handler handler : rootLogger.getHandlers()) {
+      |       handler.setLevel(Level.FINE);
+      |   }
+      | }```
+    [2026-08-04 22:07:00] titusfortner: That assumes that the user has no other logging set
+      | That's the hassle - not overriding what they have already
+    [2026-08-04 22:07:35] titusfortner: we definitely shouldn't override the root logger in a project that may happen to have this system property set and forgotten about...
+[2026-07-28 21:22:06] -> Nikolay Borisenko replied in thread started 2026-07-24 12:50:16 (see 2026/07/24.txt)
+[2026-07-28 21:22:22] -> Nikolay Borisenko replied in thread started 2026-07-24 12:50:16 (see 2026/07/24.txt)
+[2026-07-28 21:22:46] -> Nikolay Borisenko replied in thread started 2026-07-24 12:50:16 (see 2026/07/24.txt)
+[2026-07-28 21:49:28] -> titusfortner replied in thread started 2026-07-24 12:50:16 (see 2026/07/24.txt)
+[2026-07-28 21:55:51] -> Nikolay Borisenko replied in thread started 2026-07-24 12:50:16 (see 2026/07/24.txt)
+[2026-07-28 22:03:50] Nikolay Borisenko: @titusfortner please help me to find a PR/Issue about where exactly discussion is welcomed for "internal BiDi" and where I can put comments
+    [2026-07-28 22:36:39] titusfortner: I'm not sure what you mean exactly. If it is related to this: github.com/SeleniumHQ/selenium/blob/…/17670-bidi-implementation-boundaries.md (https://github.com/SeleniumHQ/selenium/blob/trunk/docs/decisions/17670-bidi-implementation-boundaries.md)
+      | Then it has already been decided
+      | 
+      | But if it is related to the BIDI implementation ADR PR...
+      | your comment on that sent me down a long path of reevaluation. I've completely rewritten it and I'll push the new framing shortly
+    [2026-07-28 22:40:19] Nikolay Borisenko: still without implemetantion details, just intention
+      | OK, thx, waiting for the implementation (not obvious in .NET)
+    [2026-07-28 22:42:48] Nikolay Borisenko: fully dependent on what exactly selenium wants to achieve. I will leave a comment, please tag me
+[2026-07-28 22:33:24] -> titusfortner replied in thread started 2026-07-24 12:50:16 (see 2026/07/24.txt)

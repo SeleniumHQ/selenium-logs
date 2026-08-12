@@ -1,0 +1,193 @@
+[2023-12-22 09:35:01] diemol: whimboo, I was checking the issue with Firefox 121, and then got this locally:
+  | ``` ~diegomolina/.cache/selenium/geckodriver/mac-arm64/0.33.0/geckodriver --port 9515 --log trace
+  | 1703237272641	geckodriver	INFO	Listening on 127.0.0.1:9515
+  | 1703237290450	webdriver::server	DEBUG	-> POST /session {
+  |   "capabilities": {
+  | 		"alwaysMatch": {
+  | 			"browserName": "firefox"
+  | 		},
+  |     "firstMatch": [{}]
+  |   }
+  | }
+  | 1703237290451	geckodriver::capabilities	DEBUG	Trying to read firefox version from ini files
+  | 1703237290452	geckodriver::capabilities	DEBUG	Found version 121.0
+  | 1703237290467	mozrunner::runner	INFO	Running command: MOZ_CRASHREPORTER="1" MOZ_CRASHREPORTER_NO_REPORT="1" MOZ_CRASHREPORTER_SHUTDOWN="1" MOZ_NO_REMOTE="1" "/App ... "--marionette" "-foreground" "-no-remote" "-profile" "/var/folders/85/m0jdxw2j3yn9mrn_2dpnbsmm0000gn/T/rust_mozprofilefpESHi"
+  | 1703237290530	geckodriver::marionette	DEBUG	Waiting 60s to connect to browser on 127.0.0.1
+  | 1703237290530	geckodriver::browser	TRACE	Failed to open /var/folders/85/m0jdxw2j3yn9mrn_2dpnbsmm0000gn/T/rust_mozprofilefpESHi/MarionetteActivePort
+  | 1703237290530	geckodriver::marionette	TRACE	Retrying in 100ms
+  | 1703237290634	geckodriver::browser	DEBUG	Browser process stopped: signal: 9 (SIGKILL)
+  | 1703237290640	webdriver::server	DEBUG	<- 500 Internal Server Error {"value":{"error":"unknown error","message":"Process unexpectedly closed with status signal","stacktrace":""}}```
+[2023-12-22 09:35:28] diemol: This was done using an HTTP client
+  | ```* Preparing request to http://localhost:9515/session
+  | * Current time is 2023-12-22T09:28:10.449Z
+  | * Enable automatic URL encoding
+  | * Using default HTTP version
+  | * Enable SSL validation
+  | * Enable cookie sending with jar of 2 cookies
+  | * Connection 1 seems to be dead!
+  | * Closing connection 1
+  | * Hostname localhost was found in DNS cache
+  | *   Trying 127.0.0.1:9515...
+  | * Connected to localhost (127.0.0.1) port 9515 (#2)
+  | 
+  | > POST /session HTTP/1.1
+  | > Host: localhost:9515
+  | > User-Agent: insomnia/8.5.1
+  | > Content-Type: application/json; charset=utf-8
+  | > Accept: */*
+  | > Content-Length: 102
+  | 
+  | | {
+  | |   "capabilities": {
+  | | 		"alwaysMatch": {
+  | | 			"browserName": "firefox"
+  | | 		},
+  | |     "firstMatch": [{}]
+  | |   }
+  | | }
+  | 
+  | * Mark bundle as not supporting multiuse
+  | 
+  | < HTTP/1.1 500 Internal Server Error
+  | < content-type: application/json; charset=utf-8
+  | < cache-control: no-cache
+  | < content-length: 110
+  | < date: Fri, 22 Dec 2023 09:28:10 GMT```
+[2023-12-22 09:36:38] diemol: I still see the `firefox-bin` in the Firefox directory, it feels that something is different with this new Firefox version.
+[2023-12-22 09:51:16] whimboo: @diemol: yes that is exactly the problem
+[2023-12-22 09:51:32] whimboo: `firefox-bin` should not be used
+[2023-12-22 09:51:58] whimboo: the underlying issue is covered by https://bugzilla.mozilla.org/show_bug.cgi?id=1871447 1871447 - On MacOS Firefox no longer starts when called via Firefox.app/Contents/Mac/firefox-bin
+[2023-12-22 09:52:07] diemol: Please note my example from above, I did not use Selenium. I used an HTTP client and sent the payload to GeckoDriver.
+[2023-12-22 09:52:38] diemol: The payload is not specifying any binary.
+[2023-12-22 09:52:39] whimboo: yes, i'm patching geckodriver as well at the moment
+[2023-12-22 09:53:00] whimboo: but that will not help if webdriver clients set the binary capability on their own
+[2023-12-22 09:53:15] diemol: I also replied to the issue as well.
+[2023-12-22 09:59:57] whimboo: how does selenium manager work? does it install the browser binary and specify the location?
+[2023-12-22 10:05:03] diemol: If the browser is not there, it will install it and give back the location of it.
+  | If the browser is already installed, it gets the location of it.
+  | I did not test it, but @titusfortner said it was working (per the issue comment)
+[2023-12-22 10:24:14] whimboo: k, so what is the location it returns? is it the app bundle or the `firefox-bin` executable?
+[2023-12-22 10:25:23] diemol: let me check
+[2023-12-22 10:28:37] diemol: This is the debug trace:
+  | ```./common/manager/macos/selenium-manager --browser firefox --output json --debug
+  | {
+  |   "logs": [
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240800,
+  |       "message": "geckodriver not found in PATH"
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240800,
+  |       "message": "firefox detected at /Applications/Firefox.app/Contents/MacOS/firefox"
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240800,
+  |       "message": "Running command: /Applications/Firefox.app/Contents/MacOS/firefox -v"
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240800,
+  |       "message": "Output: \"Mozilla Firefox 121.0\""
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240800,
+  |       "message": "Detected browser: firefox 121.0"
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240801,
+  |       "message": "Valid geckodriver versions for firefox 121: [\"0.33.0\", \"0.32.2\", \"0.32.1\", \"0.32.0\", \"0.31.0\"]"
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240801,
+  |       "message": "Required driver: geckodriver 0.33.0"
+  |     },
+  |     {
+  |       "level": "DEBUG",
+  |       "timestamp": 1703240801,
+  |       "message": "geckodriver 0.33.0 already in the cache"
+  |     },
+  |     {
+  |       "level": "INFO",
+  |       "timestamp": 1703240801,
+  |       "message": "Driver path: /Users/diegomolina/.cache/selenium/geckodriver/mac-arm64/0.33.0/geckodriver"
+  |     },
+  |     {
+  |       "level": "INFO",
+  |       "timestamp": 1703240801,
+  |       "message": "Browser path: /Applications/Firefox.app/Contents/MacOS/firefox"
+  |     }
+  |   ],
+  |   "result": {
+  |     "code": 0,
+  |     "message": "/Users/diegomolina/.cache/selenium/geckodriver/mac-arm64/0.33.0/geckodriver",
+  |     "driver_path": "/Users/diegomolina/.cache/selenium/geckodriver/mac-arm64/0.33.0/geckodriver",
+  |     "browser_path": "/Applications/Firefox.app/Contents/MacOS/firefox"
+  |   }
+  | }%```
+[2023-12-22 10:29:12] diemol: The relevant part is
+  | ```  "result": {
+  |     "code": 0,
+  |     "message": "/Users/diegomolina/.cache/selenium/geckodriver/mac-arm64/0.33.0/geckodriver",
+  |     "driver_path": "/Users/diegomolina/.cache/selenium/geckodriver/mac-arm64/0.33.0/geckodriver",
+  |     "browser_path": "/Applications/Firefox.app/Contents/MacOS/firefox"
+  |   }```
+  | I just added the whole thing in case something is wrong from your point of view
+[2023-12-22 10:30:28] whimboo: thanks. I will talk to the browsertime folks then and hopefully we can ship a fix before Christmas
+[2023-12-22 10:32:45] diemol: Is that path correct, whimboo?
+[2023-12-22 10:33:08] diemol: It would be good to know how the browsertime folks are launching Firefox
+[2023-12-22 10:38:49] diemol: @AutomatedTester @titusfortner @symonk @dude-x How do we deprecate in Python?
+[2023-12-22 10:38:58] diemol: I want to deprecate the `FirefoxBinary` class
+    [2023-12-22 13:18:15] titusfortner: You just log a warning and note it in the doc strings where applicable
+    [2023-12-22 13:38:37] Ed Manlove: There is also a new functionality using decorators to deprecate. Some examples are shown here (https://peps.python.org/pep-0702/#example) and further reading of the intro to this PEP (Python Enhancement Proposal - for those who aren't familiar with the naming of core Python development processes) gives some background for this fairly recent enhancement and other methods for publishing deprecated code within Python.
+      | 
+      | Enhancing how deprecations are revealed within the Python bindings is important for me as an ecosystem project maintainer. Having deprecations that come out of the coding, building and testing process - some which we need to enhance on our end - helps us to continue building on top of Selenium and our end users. PEP 702 – Marking deprecations using the type system | peps.python.org
+      + :eyes: titusfortner
+[2023-12-22 10:39:44] whimboo: @diemol: yes that looks good.
+[2023-12-22 10:40:13] whimboo: for browsertime thre is a temporary fix https://github.com/sitespeedio/browsertime/pull/2043 Fix Firefox 121 start issue on Mac. by soulgalore · Pull Request #2043 · sitespeedio/browsertime
+[2023-12-22 10:40:52] diemol: Right, so they are using those helper classes
+[2023-12-22 10:42:40] whimboo: so what exactly should they use? Switch to the Selenium manager?
+[2023-12-22 10:43:22] diemol: Yes, that is what I commented in that PR.
+[2023-12-22 10:43:47] diemol: If they have a specific binary they want, set the binary path, else let Selenium Manager handle it.
+[2023-12-22 10:48:44] whimboo: great. thanks
+[2023-12-22 10:49:01] whimboo: so hopefully most Selenium users will already use selenium manager then
+[2023-12-22 10:49:15] whimboo: and that the impact might not be that dramatic
+[2023-12-22 10:54:18] diemol: I believe people will be impacted if they use those really old helper classes.
+[2023-12-22 11:03:03] whimboo: good to know. is there a guide to switch from the helper classes to the Selenium Manager that I could reference?
+[2023-12-22 11:05:19] whimboo: @diemol: if you or someone from the Selenium team could add a hint on https://github.com/mozilla/geckodriver/issues/2144 I would appreciate Geckodriver can't start Firefox 121 on Mac when `Contents/MacOS/firefox-bin` is used · Issue #2144 · mozilla/geckodriver
+[2023-12-22 11:06:43] diemol: There is no migration guide. The instruction is either let Selenium Manager handle it, or set the browser binary path in the browser options.
+[2023-12-22 11:09:20] whimboo: so I can basically reference https://www.selenium.dev/blog/2022/introducing-selenium-manager/ Introducing Selenium Manager
+[2023-12-22 11:10:07] whimboo: or maybe better https://www.selenium.dev/documentation/selenium_manager/#automated-browser-management Selenium Manager (Beta)
+[2023-12-22 11:13:30] diemol: Yes, I can also comment in the issue if you wish.
+[2023-12-22 13:37:47] titusfortner: Sorry for breaking the nightly release again, I fixed it for tonight.
+[2023-12-22 15:13:29] -> p0deje replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:13:48] -> p0deje replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:18:11] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:18:29] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:19:06] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:20:15] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:20:49] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:23:09] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:23:38] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:23:50] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:28:06] -> titusfortner replied in thread started 2023-12-20 21:48:52 (see 2023/12/20.txt)
+[2023-12-22 15:34:40] titusfortner: I think we can do everything in 3 mostly automated steps.
+  | 1. Update all files - pinned browser, driver, SM versions, authors file, copyright, CDP, maven dependencies. This should require a PR and verify passing CI.
+  | 2. Version and changelog updates, requires manual updates to tidy the change logs.
+  | 3. Release - tag, build, release, create gh release, api docs, reset nightly versioning
+[2023-12-22 15:39:31] titusfortner: Can do # 2 while waiting for # 1, or one or both can be done previous day from release.
+  | Hmm, first and third could be done by CI. Hmm could do # 2 manually first then have a CI build that does 1, runs tests and if they pass does 3? 
+  | 
+  | Do we want the CI to be able to do everything?
+[2023-12-22 15:46:33] titusfortner: Hmm, actually... I think we could have a private release repo only accessible to TLC, that has a workfkow that checks out selenium repo and does all the things...
+[2023-12-22 15:47:36] titusfortner: The problem will be when something breaks, because something always breaks :joy:
+[2023-12-22 16:37:12] diemol: We do version bumps in CI in docker selenium
+[2023-12-22 16:41:34] titusfortner: Well, makes sense to me to do changelog updates with the version updates, and that requires manual work regardless
+[2023-12-22 16:41:55] titusfortner: So the one thing I was thinking we don't need to automate :laughing:
+[2023-12-22 16:42:10] titusfortner: (via CI)
+[2023-12-22 16:56:22] -> simonstewart replied in thread started 2023-12-18 21:07:06 (see 2023/12/18.txt)

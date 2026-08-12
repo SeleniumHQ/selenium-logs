@@ -1,0 +1,357 @@
+[2022-06-22 05:51:20] diemol: maybe you can share the setup link?
+[2022-06-22 07:49:41] diemol: FYI, I will be adding the new CDP version in the next hours
+[2022-06-22 08:55:12] -> bonigarcia replied in thread started 2022-06-21 18:20:55 (see 2022/06/21.txt)
+[2022-06-22 10:00:19] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting later today at at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2022-06-22 10:13:08] diemol: CDP 103 has been added in all bindings
+  + :raised_hands: Puja Jagani
+[2022-06-22 10:13:33] diemol: I will see if I can release the gem for Ruby
+[2022-06-22 10:24:54] diemol: v103 for the Ruby gem was pushed https://rubygems.org./gems/selenium-devtools/versions/0.103.0
+  + :tada: titusfortner, Puja Jagani
+[2022-06-22 10:58:17] Puja Jagani: Just a heads up. The OpenTelemetry version bump is has caused an error when starting the Grid. I am looking into it.
+[2022-06-22 11:14:44] diemol: really? I was testing it and it did not seem to show something, let me check again
+[2022-06-22 11:15:14] Puja Jagani: I got the fix. The tracing.txt needed updating.
+[2022-06-22 11:15:26] Puja Jagani: Just double checking few things before pushing
+[2022-06-22 11:15:57] diemol: what error were you seeing?
+[2022-06-22 11:16:37] Puja Jagani: It was due to a version mismatch when trying to run https://github.com/SeleniumHQ/selenium/blob/3e8f94c307e0bbc0b1d9409e97b83679be1ec430/java/src/org/openqa/selenium/grid/commands/tracing.txt#L16 tracing.txt (https://github.com/SeleniumHQ/selenium/blob/3e8f94c307e0bbc0b1d9409e97b83679be1ec430/java/src/org/openqa/selenium/grid/commands/tracing.txt )
+    [2022-07-10 14:54:05] Ian: Hi Puja,  is below code working out of MacOS (from your tracing.txt)?
+      | `java -Dotel.traces.exporter=jaeger   -Dotel.exporter.jaeger.endpoint=http://localhost:14250    -Dotel.resource.attributes=service.name=selenium-standalone    -jar selenium.jar   --ext $(coursier fetch -p      io.opentelemetry:opentelemetry-exporter-jaeger:1.12.0     io.grpc:grpc-netty:1.45.0)    standalone` 
+      | I'm working on Windows, seems --ext is not the Java parameter
+      | `PS D:\code\selenium\driver\sample> java --ext`
+      | `Unrecognized option: --ext`
+      | `Error: Could not create the Java Virtual Machine.`
+      | `Error: A fatal exception has occurred. Program will exit.`   
+      | But if I try to start the selenium-server-4.3.0.jar, will met below exception
+      | `Caused by: io.opentelemetry.sdk.autoconfigure.spi.ConfigurationException: OTLP gRPC Trace Exporter enabled but opentelemetry-exporter-otlp not found on classpath. Make sure to add it as a dependency to enable this feature.`
+      | So, do we have the possible to start the Grid with any opentelemetry implementation? (jaeger or otlp)
+      | 
+      | I also tried to trigger the selenium run locally with opentelemetry-agent, but the traces is splitting by per http request, so I guess have to work with Grid for retrieving traces stack within one transaction.
+    [2022-07-10 14:55:55] Puja Jagani: Thank you for providing the details. I am on vacation. I will have a look on Wednesday when I am back and share more updates.
+    [2022-07-10 15:00:14] Ian: No worries, thanks for your following.
+    [2022-07-14 05:26:25] Puja Jagani: ```java -Dotel.traces.exporter=jaeger -Dotel.exporter.jaeger.endpoint=http://localhost:14250 -Dotel.resource.attributes=service.name=selenium-standalone -jar selenium-server-4.3.0.jar --ext $(coursier fetch -p io.opentelemetry:opentelemetry-exporter-jaeger:1.15.0 io.grpc:grpc-netty:1.45.0) standalone```
+    [2022-07-14 05:26:36] Puja Jagani: :wave:  The above command worked for me as it is
+    [2022-07-14 05:27:00] Puja Jagani: On macOS
+    [2022-07-14 05:27:51] Ian: Got. But any way to start without coursier？
+    [2022-07-14 05:28:18] Puja Jagani: Can you help me understand more on this? `"I also tried to trigger the selenium run locally with opentelemetry-agent, but the traces is splitting by per http request, so I guess have to work with Grid for retrieving traces stack within one transaction."` Specially regarding breaking up per http request. So there is one trace per http request.
+    [2022-07-14 05:29:06] Puja Jagani: Essentially, what coursier is doing providing path to the dependencies the Grid need for OpenTelemetry and exporting traces.
+    [2022-07-14 05:29:21] Puja Jagani: As long as the path is passed, it should be fine
+    [2022-07-14 05:30:00] Ian: --ext is not the parameter of java… So not sure the normal command
+    [2022-07-14 05:31:15] Puja Jagani: Example: When I do coursier fetch, I get the dependencies, if I those are passed in --ext, it works fine [file: file]
+    [2022-07-14 05:31:19] Puja Jagani: Ahh hang on
+    [2022-07-14 05:32:39] Puja Jagani: The dependencies need to be on the classpath
+    [2022-07-14 05:34:04] Puja Jagani: --ext is selenium specific config parameter afaik
+    [2022-07-14 05:34:07] Ian: I want to use opentelemetry to track the e2e transactions. I also want to use agent to enforce the metrics automatically without manually set.  But the request can't bind with one traceId if I start webdriver locally, per request will have an unique traceid. So I just wonder if will combine together if agent with grid
+    [2022-07-14 05:37:34] Ian: Well. So the courier just append all relative jars there
+    [2022-07-14 05:38:56] Puja Jagani: Coursier is available for windows https://get-coursier.io/docs/cli-installation#windows. Without that as well, the dependencies just need to be present on the classpath.
+    [2022-07-14 05:41:48] Ian: In my microservice project. It can be binding within one transaction via agent ，e.g. the login scenario, I can see the stack with series of action including login via service A and fetch user info fromservice B，I just need start all microservice via agent and send to one otlp. Can I work on selenium as same result?
+    [2022-07-14 05:42:15] Puja Jagani: So there is once traceId per request, a trace is unique per request. Can you help me understand the "request can't bind with one traceId if I start webdriver locally"?
+    [2022-07-14 05:42:45] Puja Jagani: If a request goes through multiple parts of a system, then it will share the same traceId for that request
+    [2022-07-14 05:44:05] Puja Jagani: Thank you for the microservice analogy. I understand better now. Let me quickly share a hub and node tracing example. It might makes things clear. Give me few minutes.
+    [2022-07-14 05:44:50] Ian: If I start local selenium test on top of agent. E.g. open website Then click one button. i can see per request has unique traceid
+    [2022-07-14 05:45:14] Ian: But I assume that would be one trace id
+      | As expect
+    [2022-07-14 05:45:35] Puja Jagani: Yes, so that way, since Selenium uses http request, it will have one traceId per request
+    [2022-07-14 05:46:13] Puja Jagani: Tracing is for http requests and it does not group logical commands together.
+    [2022-07-14 05:46:30] Ian: But in jaeger. I see they are different traceid and among multiple points in chart
+    [2022-07-14 05:46:44] Puja Jagani: That is correct from Selenium client perspective.
+    [2022-07-14 05:46:50] Ian: So will that comine together if agent with grid?
+    [2022-07-14 05:46:58] Puja Jagani: I do not think so
+    [2022-07-14 05:47:36] Ian: Oh Then what's the objective to involve opentelemetry into selenium?
+    [2022-07-14 05:48:18] Puja Jagani: Tracing is to track journey for a request and to fulfill that request what steps the request goes through. It does not group based on similar operations. Maybe it can be tweaked to do that, based on sessionId, but I will need to think if that is the right way.
+    [2022-07-14 05:49:02] Ian: Well a bit different than my development project
+    [2022-07-14 05:49:29] Puja Jagani: Observability serves a lot of purposes, main use case is if for someone running Grid at scale in a distributed manner, it will help track failures.
+    [2022-07-14 05:49:42] Ian: Such as I mentioned login scenario. I can find out which service is slow or blocking by transaction level
+    [2022-07-14 05:50:06] Ian: To avoid manually set point in code
+    [2022-07-14 05:51:46] Puja Jagani: Yes, fair scenario to track latency. But that can be identified with multiple traces as well.
+    [2022-07-14 05:52:17] Puja Jagani: You might need to have custom opentelemetry instrumentation on top of selenium's telemetry
+    [2022-07-14 05:52:24] Ian: Another question is is that also fine without jaeger? All the samples on Internet is based on jaeger. I used to work with otlp and tempo as grafana stack in project. Not easy as jeager
+    [2022-07-14 05:55:23] Puja Jagani: It should ideally be able to export to any exporter than OpenTelemetry supports, just right flags need to be passed. Jaeger is just easy to visualize. But for a large scale collection, ideally the traces are exported to some sort of storage and then visualized querying the traces to analyse trends.
+    [2022-07-14 05:58:32] Puja Jagani: https://github.com/open-telemetry/opentelemetry-java/blob/main/sdk-extensions/autoconfigure/README.md Might give you an idea of other trace exporters available README.md (https://github.com/open-telemetry/opentelemetry-java/blob/main/sdk-extensions/autoconfigure/README.md )
+    [2022-07-14 06:00:09] Puja Jagani: For tracing, Zipkin is also popular
+    [2022-07-14 06:00:15] Ian: Zipkin is anothrt dialect :joy: let me try on otlp later…
+    [2022-07-14 06:00:27] Puja Jagani: :laughing: True
+    [2022-07-14 06:07:40] Ian: Many thanks:+1:  for your detailed response. For the e2e tracking, might not the scope of selenium, but it's friend to the whole project
+    [2022-07-14 06:20:35] Puja Jagani: I appreciate your idea of stitching selenium commands together from client side. That can be a future feature someday.
+    [2022-07-14 06:22:08] Ian: :+1:
+    [2022-07-14 06:23:04] Puja Jagani: Let me share an example of custom opentelemetry built on top of the tracer selenium provides, it mostly does what you suggested as far as I can remember
+    [2022-07-14 06:29:04] Puja Jagani: https://github.com/SeleniumHQ/selenium/issues/9943 The issue might be addressing what you suggested. Then user was kind enough to help add support for custom tracing. But that is more aligned with linking it to Grid and back. #9943 [:rocket: Feature]: OpenTelementry tracing: be able to link the default tracing with a custom tracing (https://github.com/SeleniumHQ/selenium/issues/9943)
+    [2022-07-14 06:30:24] Ian: Thanks! Will try while on my laptop later
+    [2022-07-14 06:44:41] Puja Jagani: Sure
+    [2022-07-14 14:57:54] Ian: Well, it's fine on my Windows PC with below command  `java -D"otel.traces.exporter"="jaeger" -D"otel.exporter.jaeger.endpoint"="http://192.168.31.112:14250" -D"otel.resource.attributes"="service.name=selenium-standalone" -D"webdriver.chrome.driver"="./chromedriver/chromedriver.exe" -jar selenium-server-4.3.0.jar  --ext $(coursier fetch -p io.opentelemetry:opentelemetry-exporter-jaeger:1.15.0 io.grpc:grpc-netty:1.45.0) standalone`
+    [2022-07-14 14:59:00] Ian: But there are three kinds scenarios, and two are fine but one failed by  opentelemetry agent
+    [2022-07-14 15:00:11] Ian: 1. Selenium without Agent , RemoteWebDriver with agent Grid,  work fine, I can see the request level metrics in Jaeger [file: file]
+    [2022-07-14 15:02:26] Ian: 2. Selenium with agent with local ChromeDriver, works fine.
+      | ```@BeforeEach
+      | void setupTest() throws MalformedURLException {
+      |   ChromeOptions options = new ChromeOptions();
+      |   driver = new ChromeDriver(options);
+      | }```
+      | ```OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+      | [otel.javaagent 2022-07-14 23:01:09:654 +0800] [main] INFO io.opentelemetry.javaagent.tooling.VersionLogger - opentelemetry-javaagent - version: 1.15.0
+      | 2022-07-14 23:01:19 [main] DEBUG i.g.b.wdm.cache.ResolutionCache.checkKeyInResolutionCache(186) - Resolution chrome=103 in cache (valid until 23:36:30 14/07/2022 CST)
+      | 2022-07-14 23:01:19 [main] DEBUG i.g.b.wdm.cache.ResolutionCache.checkKeyInResolutionCache(186) - Resolution chrome103=103.0.5060.53 in cache (valid until 21:36:16 15/07/2022 CST)
+      | 2022-07-14 23:01:19 [main] INFO  i.g.bonigarcia.wdm.WebDriverManager.resolveDriverVersion(1122) - Using chromedriver 103.0.5060.53 (resolved driver for Chrome 103)
+      | 2022-07-14 23:01:19 [main] DEBUG i.g.bonigarcia.wdm.WebDriverManager.manage(1078) - Driver chromedriver 103.0.5060.53 found in cache
+      | 2022-07-14 23:01:19 [main] INFO  i.g.bonigarcia.wdm.WebDriverManager.exportDriver(1177) - Exporting webdriver.chrome.driver as C:\Users\Ian\.cache\selenium\chromedriver\win32\103.0.5060.53\chromedriver.exe
+      | Starting ChromeDriver 103.0.5060.53 (a1711811edd74ff1cf2150f36ffa3b0dae40b17f-refs/branch-heads/5060@{#853}) on port 49344
+      | Only local connections are allowed.
+      | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+      | ChromeDriver was started successfully.
+      | 7月 14, 2022 11:01:27 下午 org.openqa.selenium.remote.ProtocolHandshake createSession
+      | 信息: Detected upstream dialect: W3C
+      | 7月 14, 2022 11:01:27 下午 org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+      | 信息: Found exact CDP implementation for version 103
+      | 
+      | Process finished with exit code 0```
+    [2022-07-14 15:04:24] Ian: 3. Selenium with agent, RemoteWebDriver with agent grid, exception
+      | ```@BeforeEach
+      | void setupTest() throws MalformedURLException {
+      |   ChromeOptions options = new ChromeOptions();
+      |   driver = new RemoteWebDriver(new URL("http:///192.168.31.112:4444"), options);
+      | }```
+    [2022-07-14 15:04:42] Ian: ```OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+      | [otel.javaagent 2022-07-14 23:03:21:220 +0800] [main] INFO io.opentelemetry.javaagent.tooling.VersionLogger - opentelemetry-javaagent - version: 1.15.0
+      | 2022-07-14 23:03:28 [main] DEBUG i.g.b.wdm.cache.ResolutionCache.checkKeyInResolutionCache(186) - Resolution chrome=103 in cache (valid until 23:36:30 14/07/2022 CST)
+      | 2022-07-14 23:03:28 [main] DEBUG i.g.b.wdm.cache.ResolutionCache.checkKeyInResolutionCache(186) - Resolution chrome103=103.0.5060.53 in cache (valid until 21:36:16 15/07/2022 CST)
+      | 2022-07-14 23:03:28 [main] INFO  i.g.bonigarcia.wdm.WebDriverManager.resolveDriverVersion(1122) - Using chromedriver 103.0.5060.53 (resolved driver for Chrome 103)
+      | 2022-07-14 23:03:28 [main] DEBUG i.g.bonigarcia.wdm.WebDriverManager.manage(1078) - Driver chromedriver 103.0.5060.53 found in cache
+      | 2022-07-14 23:03:28 [main] INFO  i.g.bonigarcia.wdm.WebDriverManager.exportDriver(1177) - Exporting webdriver.chrome.driver as C:\Users\Ian\.cache\selenium\chromedriver\win32\103.0.5060.53\chromedriver.exe
+      | 7月 14, 2022 11:03:29 下午 org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryTracer createTracer
+      | 信息: Using OpenTelemetry for tracing
+      | [otel.javaagent 2022-07-14 23:03:30:320 +0800] [main] WARN io.opentelemetry.api.GlobalOpenTelemetry - You are currently using the OpenTelemetry Instrumentation Java Agent; all GlobalOpenTelemetry.set calls are ignored - the agent provides the global OpenTelemetry object used by your application.
+      | java.lang.Throwable
+      | 	at io.opentelemetry.api.GlobalOpenTelemetry.set(GlobalOpenTelemetry.java:97)
+      | 	at io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdkBuilder.build(AutoConfiguredOpenTelemetrySdkBuilder.java:370)
+      | 	at io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk.initialize(AutoConfiguredOpenTelemetrySdk.java:31)
+      | 	at org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryTracer.createTracer(OpenTelemetryTracer.java:77)
+      | 	at org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryTracer.getInstance(OpenTelemetryTracer.java:59)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.createExecutor(RemoteWebDriver.java:202)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:161)
+      | 	at cn.ianzhang.selenium.opentelemetry.OpenTelemetryTest.setupTest(OpenTelemetryTest.java:35)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+      | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+      | 	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:725)
+      | 	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+      | 	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:149)
+      | 	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptLifecycleMethod(TimeoutExtension.java:126)
+      | 	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptBeforeEachMethod(TimeoutExtension.java:76)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(ExecutableInvoker.java:115)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker.lambda$invoke$0(ExecutableInvoker.java:105)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker.invoke(ExecutableInvoker.java:104)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker.invoke(ExecutableInvoker.java:98)
+      | 	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.invokeMethodInExtensionContext(ClassBasedTestDescriptor.java:506)
+      | 	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$synthesizeBeforeEachMethodAdapter$21(ClassBasedTestDescriptor.java:491)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeBeforeEachMethods$3(TestMethodTestDescriptor.java:171)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeBeforeMethodsOrCallbacksUntilExceptionOccurs$6(TestMethodTestDescriptor.java:199)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeBeforeMethodsOrCallbacksUntilExceptionOccurs(TestMethodTestDescriptor.java:199)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeBeforeEachMethods(TestMethodTestDescriptor.java:168)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:131)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:66)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+      | 	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+      | 	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+      | 	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+      | 	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:107)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:88)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:54)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:67)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:52)
+      | 	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:114)
+      | 	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:86)
+      | 	at org.junit.platform.launcher.core.DefaultLauncherSession$DelegatingLauncher.execute(DefaultLauncherSession.java:86)
+      | 	at org.junit.platform.launcher.core.SessionPerRequestLauncher.execute(SessionPerRequestLauncher.java:53)
+      | 	at com.intellij.junit5.JUnit5IdeaTestRunner.startRunnerWithArgs(JUnit5IdeaTestRunner.java:71)
+      | 	at com.intellij.rt.junit.IdeaTestRunner$Repeater$1.execute(IdeaTestRunner.java:38)
+      | 	at com.intellij.rt.execution.junit.TestsRepeater.repeat(TestsRepeater.java:11)
+      | 	at com.intellij.rt.junit.IdeaTestRunner$Repeater.startRunnerWithArgs(IdeaTestRunner.java:35)
+      | 	at com.intellij.rt.junit.JUnitStarter.prepareStreamsAndStart(JUnitStarter.java:235)
+      | 	at com.intellij.rt.junit.JUnitStarter.main(JUnitStarter.java:54)```
+    [2022-07-14 15:04:52] Ian: ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.
+      | Build info: version: '4.3.0', revision: 'a4995e2c09*'
+      | System info: host: 'IAN', ip: '192.168.31.112', os.name: 'Windows 11', os.arch: 'amd64', os.version: '10.0', java.version: '17.0.3'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}], desiredCapabilities=Capabilities {browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}}]
+      | Capabilities {}
+      | 
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:587)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:264)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:179)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:161)
+      | 	at cn.ianzhang.selenium.opentelemetry.OpenTelemetryTest.setupTest(OpenTelemetryTest.java:35)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+      | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+      | 	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:725)
+      | 	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+      | 	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:149)
+      | 	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptLifecycleMethod(TimeoutExtension.java:126)
+      | 	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptBeforeEachMethod(TimeoutExtension.java:76)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(ExecutableInvoker.java:115)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker.lambda$invoke$0(ExecutableInvoker.java:105)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+      | 	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker.invoke(ExecutableInvoker.java:104)
+      | 	at org.junit.jupiter.engine.execution.ExecutableInvoker.invoke(ExecutableInvoker.java:98)
+      | 	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.invokeMethodInExtensionContext(ClassBasedTestDescriptor.java:506)
+      | 	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$synthesizeBeforeEachMethodAdapter$21(ClassBasedTestDescriptor.java:491)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeBeforeEachMethods$3(TestMethodTestDescriptor.java:171)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeBeforeMethodsOrCallbacksUntilExceptionOccurs$6(TestMethodTestDescriptor.java:199)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeBeforeMethodsOrCallbacksUntilExceptionOccurs(TestMethodTestDescriptor.java:199)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeBeforeEachMethods(TestMethodTestDescriptor.java:168)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:131)
+      | 	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:66)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+      | 	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+      | 	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+      | 	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+      | 	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+      | 	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+      | 	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+      | 	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+      | 	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:107)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:88)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:54)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:67)
+      | 	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:52)
+      | 	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:114)
+      | 	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:86)
+      | 	at org.junit.platform.launcher.core.DefaultLauncherSession$DelegatingLauncher.execute(DefaultLauncherSession.java:86)
+      | 	at org.junit.platform.launcher.core.SessionPerRequestLauncher.execute(SessionPerRequestLauncher.java:53)
+      | 	at com.intellij.junit5.JUnit5IdeaTestRunner.startRunnerWithArgs(JUnit5IdeaTestRunner.java:71)
+      | 	at com.intellij.rt.junit.IdeaTestRunner$Repeater$1.execute(IdeaTestRunner.java:38)
+      | 	at com.intellij.rt.execution.junit.TestsRepeater.repeat(TestsRepeater.java:11)
+      | 	at com.intellij.rt.junit.IdeaTestRunner$Repeater.startRunnerWithArgs(IdeaTestRunner.java:35)
+      | 	at com.intellij.rt.junit.JUnitStarter.prepareStreamsAndStart(JUnitStarter.java:235)
+      | 	at com.intellij.rt.junit.JUnitStarter.main(JUnitStarter.java:54)
+      | Caused by: java.lang.IllegalStateException: Context has not been changed
+      | 	at org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryContext.createSpan(OpenTelemetryContext.java:62)
+      | 	at org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryContext.createSpan(OpenTelemetryContext.java:33)
+      | 	at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:39)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:569)
+      | 	... 77 more
+      | 
+      | 
+      | Process finished with exit code -1```
+    [2022-07-14 15:05:52] Ian: So, do you have any idea on the scenario 3? Both agent with Client and Grid will be failed to start on my local
+    [2022-07-15 05:24:05] Puja Jagani: From the client side, this issue might have the answer you need https://github.com/SeleniumHQ/selenium/issues/10251 #10251 [:bug: Bug]: Issues when using selenium-remote-driver and opentelemetry sdk (https://github.com/SeleniumHQ/selenium/issues/10251)
+    [2022-07-15 05:24:19] Puja Jagani: But that still does not solve the problem about using the Client and Grid with agent
+    [2022-07-15 05:24:30] Puja Jagani: I think we need to add that support in the Grid in someway
+    [2022-07-15 05:25:07] Puja Jagani: Can you please create an issue with the details to help reproduce it? I will really appreciate that. So I can take a look later as time permits.
+    [2022-07-15 06:00:33] Ian: Great! It would be wonderfull if selenium play the parts of whole e2e scenarios. Will address the issue later.
+    [2022-07-15 06:09:35] Puja Jagani: I appreciate the input. It will only helps us handle different scenarios that are useful to the user. I think the autoconfigure part of OpenTelemetry might need reworking from Selenium side.
+    [2022-07-15 17:52:30] Ian: Just raise the issue for E2E scenarios, any missed please let me know  https://github.com/SeleniumHQ/selenium/issues/10882   .  Still failed if both start with agent on Selenium WebDriver and Grid, but it can be ignored if Grid can take over all tracing. #10882 [:rocket: Feature]: Provide end to end Observability on Selenium via agent automatically  (https://github.com/SeleniumHQ/selenium/issues/10882)
+[2022-06-22 11:16:46] Puja Jagani: It was unable to find a method
+[2022-06-22 11:17:05] diemol: ah ok, I always forget to update those
+[2022-06-22 11:17:08] diemol: thank you
+  + :blush: Puja Jagani
+[2022-06-22 13:10:29] diemol: OK, so what do we need for a release?
+  | I'd say Java is ready.
+[2022-06-22 13:30:19] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting in 30 minutes :hourglass_flowing_sand: at at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2022-06-22 13:34:39] diemol: I have this agenda from last time, it is almost the same one https://docs.google.com/document/d/18InWY44S0C_ECkRkRo8GKictu8BEtsahRsFh17tmUR0/edit#
+  | but I think the main topic is the 4.3 release
+[2022-06-22 13:45:57] diemol: is anyone around for the meeting?
+  + :wave: harsha509, Puja Jagani
+[2022-06-22 13:53:07] titusfortner: ish. Today is madness in the Fortner household. At the very least I'll need to leave in a bit to take parents to airport
+[2022-06-22 14:16:29] diemol: Pff, not many people around
+[2022-06-22 14:16:50] diemol: well, I guess we can skip this one and wait for people's comments wrt 4.3
+[2022-06-22 14:17:14] Puja Jagani: For 4.3, I think we good to go from Java end. Right?
+[2022-06-22 14:17:26] diemol: yes :slightly_smiling_face:
+  + :tada: Puja Jagani
+[2022-06-22 14:21:40] symonk: I'm here sorry, tad late
+[2022-06-22 14:22:43] diemol: maybe let's do an overall update for bindings wrt 4.3
+[2022-06-22 14:23:19] diemol: @AutomatedTester @symonk, how does Python look like?
+[2022-06-22 14:23:27] diemol: @harsha509, JS?
+[2022-06-22 14:23:34] diemol: @titusfortner, Ruby?
+[2022-06-22 14:23:47] diemol: (optional @jimevans) @titusfortner, C#?
+[2022-06-22 14:23:48] symonk: tons of stuff to do to remove deprecations and a lot of questions around it, so much that it would probably hold up 4.3 if you wanted to ship soon
+[2022-06-22 14:24:02] symonk: (substancially)
+[2022-06-22 14:24:32] symonk: did java implement `/status` btw?
+    [2022-06-23 04:44:41] Puja Jagani: @diemol I can help implement it. Just want to make sure it is not in progress from your end.
+    [2022-06-23 08:02:11] diemol: I am not working on it, @Puja Jagani
+      | thanks
+    [2022-06-23 08:24:13] Puja Jagani: Thank you
+[2022-06-22 14:24:39] diemol: not yet
+[2022-06-22 14:24:41] harsha509: am merging one PR for JS, reviewing it currently
+  | takes ~ 10 min and will update changelog!
+  + :+1: diemol
+[2022-06-22 14:25:18] diemol: I think we want to do a release to keep up with CDP (yes, not ideal to have that as a motivation, but :shrug: )
+[2022-06-22 14:25:41] diemol: Python has this CDP fallback feature in 4.3? right?
+[2022-06-22 14:25:59] symonk: yes its in `trunk` right now
+[2022-06-22 14:26:27] symonk: tldr: if we cannot import the module we parse all available versions in `/devtools/` and take the `max` version
+[2022-06-22 14:27:02] symonk: I have _alot_ of changes in trunk for python vs 4.2, I don't feel comfortably releasing it until CI is running python3.7
+[2022-06-22 14:27:09] symonk: after the problems from 4.1
+[2022-06-22 14:27:42] titusfortner: Can we run tests locally with 3.7?
+[2022-06-22 14:28:47] titusfortner: Just looked at Ruby code, and there are a couple things that would be nice to remove before 4.3 that should be "easy" but I won't have time to look at it until this afternoon
+[2022-06-22 14:29:43] diemol: releasing tomorrow also works, there is not a big hurry
+  | we just don't want to wait until next week, I'd say
+  + :+1: harsha509, titusfortner, Puja Jagani
+[2022-06-22 14:46:29] diemol: @Ravi Sawlani hey, want to chat about https://github.com/SeleniumHQ/selenium/pull/10796? #10796 [JS] kill chromium service on quit (https://github.com/SeleniumHQ/selenium/pull/10796)
+    [2022-06-23 04:51:53] Ravi Sawlani: Hey :wave:, In nightwatch we are creating driver for each test module and due to `driver.quit` is not killing the service creating new driver on same port fails.
+    [2022-06-23 07:58:17] diemol: Did you see my comment in the PR?
+    [2022-06-23 07:58:54] Ravi Sawlani: yes so to fix it we this we would need a create a new driver instance for every session
+    [2022-06-23 07:59:15] diemol: exactly, so the PR is not the right fix
+    [2022-06-23 07:59:43] diemol: I believe Firefox is creating a driver per session, not sure why Chrome based browsers are not
+    [2022-06-23 08:00:38] Ravi Sawlani: Okay I will search about this and see if I can fix it in a way you suggested.
+    [2022-06-23 08:01:53] Ravi Sawlani: Thank you:smile:

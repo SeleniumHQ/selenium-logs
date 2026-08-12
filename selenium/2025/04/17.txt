@@ -1,0 +1,55 @@
+[2025-04-17 01:43:28] -> VietND96 replied in thread started 2025-04-15 19:21:38 (see 2025/04/15.txt)
+[2025-04-17 08:49:20] -> Max Bradley replied in thread started 2025-04-16 14:33:42 (see 2025/04/16.txt)
+[2025-04-17 13:50:33] -> Max Bradley replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 13:58:51] -> VietND96 replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 14:00:53] -> VietND96 replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 14:07:51] -> Max Bradley replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 14:24:34] -> VietND96 replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 14:24:48] -> VietND96 replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 14:30:51] -> Max Bradley replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 14:31:17] -> Max Bradley replied in thread started 2025-04-10 12:18:27 (see 2025/04/10.txt)
+[2025-04-17 16:34:14] eco: Hello, Selenium support! I do not know how to assert that element is absent from html-code? I have variable `el_base` that actually is div that may contain my element <p> or not, so I know its entire html and can actually check it with python just seeking substring in html-code of `el_base`, but I thought Selenium should also check if element is absent. Could you say me method for that? I know only `find_element` that actually waste my time becaus of implictily_wait, and I know a way only temporary set implicitly_wait to zero and after work of `find_element(BY.xpath, 'xpath of my absent element)` set implicitly_wait back to its value, but actually that is a crutch. I think I also can run javascript, but seeking substring with python is better.
+  | I need a legal way to check element is absent. Is it still possible to say Selenium to check element is absent and do not face with waiting?
+  | ```xpath_rel = "//div[contains(@class, 'container')]/p[contains(@class, 'description') and contains(text(), 'Send message')]"
+  | #check element is absent
+  | el_rel = el_base.find_elements(By.XPATH, xpath_rel) # this causes implicitly_wait
+  | qnty_el = len(el_rel)
+  | assert qnty_el == 0, 'Error, Send form is present.'```
+    [2025-04-17 17:25:55] Corey Goldberg: I suggest never using implicit waits. To verify an element is not present, use `find_element` and catch `selenium.common.exceptions.NoSuchElementException`.  You can also use explicit waits and catch `TimeoutException` if you want to verify it's not present after some amount of time.
+    [2025-04-17 17:34:25] eco: ok, I will use your advice to review my entire work with selenium next time, but now, I got solution that fits for me, and this is python method `html.fromstring` from lxml library:
+      | ```# Check if at least one sub-element matching the given XPath exists inside the base element.
+      | # Returns True if the XPath matches any element within el_base's inner HTML.
+      | # Returns False if no elements match the XPath within el_base.
+      | def is_sub_element_inside_by_xpath(el_base, xpath_snippet: str) -> bool:
+      |     html_content = el_base.get_attribute("innerHTML")
+      |     tree = html.fromstring(html_content)
+      |     elements = tree.xpath(xpath_snippet)
+      |     return len(elements) > 0```
+      | I call it here:
+      | ```xpath_rel = "//div[contains(@class, 'container')]/p[contains(@class, 'description') and contains(text(), 'Send message')]"
+      | el_rel_found = is_sub_element_inside_by_xpath(el_base, xpath_rel)
+      | assert el_rel_found == False, 'Error, Send form is present.'```
+    [2025-04-17 17:37:55] Corey Goldberg: There's really no need to do all that. It's built into selenium. You are needlessly parsing the DOM again.
+    [2025-04-17 17:39:50] eco: I thought implicit wait is a way to find web-page is loaded when I actually do not know how long it would be loading. Sometimes my web-page is loading for 5 seconds, sometimes 12. Can I still use explicit wait here ?
+    [2025-04-17 17:41:47] Corey Goldberg: You can always replace implicit wait with explicit wait. However, it's only necessary to use waits if the element you are finding is dynamically loaded. If it appears on initial page load, you don't need waits at all.
+    [2025-04-17 17:43:12] eco: yes, my pages are loading dynamically with some framework like vuejs or so
+    [2025-04-17 17:43:41] Corey Goldberg: So use explicit wait.
+    [2025-04-17 17:50:47] eco: I load my page and after that I wait till login form is loaded dynamically. And I set implicit wait straight after getting page:
+      | ```driver.get('https://example.com/login')
+      | driver.implicitly_wait(IMLPICITLY_WAIT)  # set wait time 15 sec
+      | WebDriverWait(driver, 60).until(EC.title_contains('Login Page'))```
+      | So I need not to set implicit wait (the default is zero already) and use explicit like this ?
+      | ```driver.get('https://example.com/login')
+      | WebDriverWait(driver, 60).until(EC.title_contains('Login Page'))```
+    [2025-04-17 17:52:18] Corey Goldberg: Yes, use that and don't set set implicit wait at all
+    [2025-04-17 17:54:06] eco: thank you, still works fine.
+    [2025-04-17 17:54:06] Corey Goldberg: However, that wait seems a little odd. You are waiting for the page title, which will appear on the initial pageload, so I doubt it's actually waiting for anything.
+    [2025-04-17 17:55:08] Corey Goldberg: Unless loading the initial page automatically redirects to login page... then that would work
+    [2025-04-17 17:58:44] eco: actually if I open `view-source:https://example.com/login` this gives me empty title tag : <title></title>
+      | So, javascript fills it after page is loaded, and I caught assertion errors sometimes. So, that line
+      | WebDriverWait(driver, 60).until(EC.title_contains('Login Page'))
+      | was born after some executions.
+    [2025-04-17 18:01:42] Corey Goldberg: OK ... yea, what you are doing should work
+[2025-04-17 17:28:03] -> Corey Goldberg replied in thread started 2025-04-16 14:33:42 (see 2025/04/16.txt)
+[2025-04-17 17:41:32] -> titusfortner replied in thread started 2025-04-16 14:33:42 (see 2025/04/16.txt)
+[2025-04-17 20:55:33] -> Max Bradley replied in thread started 2025-04-16 14:33:42 (see 2025/04/16.txt)

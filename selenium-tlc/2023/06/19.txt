@@ -1,0 +1,145 @@
+[2023-06-19 09:36:53] simonstewart: I’ve got some time to work on Selenium today.
+[2023-06-19 09:37:10] simonstewart: I think the first thing I’m going to try and do is move the java builds to use engflow.
+[2023-06-19 09:37:14] simonstewart: In CI
+[2023-06-19 09:37:35] simonstewart: After that, I’m going to carry on doing some .net hacking. I think we were heading in the right direction last time I tried….
+[2023-06-19 09:42:45] simonstewart: I can also move us over to Chrome for Testing if people would like.
+[2023-06-19 09:55:10] diemol: Java builds using EngFlow would be great, it is the slowest build these days
+[2023-06-19 10:36:39] simonstewart: I think we can tweak this build quite a lot. The EngFlow builds don’t need X, or the browsers installed, the disk cache is irrelevant (though the repository cache is useful), and there’s a little nastiness around how the `rules_nodejs` wants to set up NPM stuff.
+[2023-06-19 10:40:35] simonstewart: Let’s just get the thing running first, I think :slightly_smiling_face:
+[2023-06-19 10:41:35] diemol: There were some issues with Firefox tests that got solved when whimboo added fluxbox, and that needs X
+[2023-06-19 10:41:49] diemol: Even with headless
+[2023-06-19 10:41:53] simonstewart: When you’re using the RBE, the local X server isn’t being used
+[2023-06-19 10:42:03] simonstewart: It’s the one in the RBE that matters, and that has fluxbox and X on it
+[2023-06-19 10:42:29] diemol: ah, the X configured on GitHub actions, got it
+[2023-06-19 10:42:37] * simonstewart nods
+[2023-06-19 12:08:56] whimboo: simonstewartAutomatedTester Hello. I have a question regarding the roadmap planning from last week. we have created this feature / roadmap spreadsheel and I would like to know who from the Selenium project could organize filling out the priorities? It would be good to know that sooner than later so that we can finalize the next items on the roadmap. Puppeteer already did their work. thanks!
+    [2023-06-19 12:12:54] simonstewart: David and I will have a crack at it this week
+    [2023-06-19 14:10:58] AutomatedTester: yea, it's on my todo for this week
+    [2023-06-19 14:49:05] whimboo: that's great. thanks a lot folks
+[2023-06-19 13:54:44] diemol: Do we know what is the default read timeout for the http client in Python, .NET, Ruby, and JS?
+[2023-06-19 14:00:50] titusfortner: Would be worth documenting. The various timeouts interact in non obvious ways sometimes
+[2023-06-19 14:12:23] AutomatedTester: @titusfortner one of my colleagues has raised and issue due to a PR that you raised. https://github.com/SeleniumHQ/selenium/issues/12225 #12225 [:bug: Bug]: Performance issue in case of performance logs enabled in chrome
+[2023-06-19 14:12:43] AutomatedTester: Before I get @Tamsil Amani to look, did you want to have a look and get it sorted?
+  + :+1: Tamsil Amani
+    [2023-06-19 14:51:17] titusfortner: What code is causing an issue? Using the with log method, it will generate the log in the location requested
+    [2023-06-19 14:51:54] titusfortner: It's porting the whole process output to the file instead of relying on the driver
+    [2023-06-19 14:51:59] titusfortner: Which is a good thing
+    [2023-06-19 15:47:34] AutomatedTester: Not saying it’s not a good thing but there is perf degradation because of it that need’s looking into
+    [2023-06-19 15:48:42] titusfortner: Can they raise a bug report so we can evaluate it?
+    [2023-06-19 15:49:25] AutomatedTester: You mean the one I put in my initial message to you?
+    [2023-06-19 15:50:06] titusfortner: Hah, yes, like that. I looked at it on my phone and thought that was something else :smile:
+    [2023-06-19 15:50:07] AutomatedTester: https://seleniumhq.slack.com/archives/CBH302726/p1687183943651759 (https://seleniumhq.slack.com/archives/CBH302726/p1687183943651759) @titusfortner one of my colleagues has raised and issue due to a PR that you raised. https://github.com/SeleniumHQ/selenium/issues/12225
+      + :+1: titusfortner
+    [2023-06-19 18:49:02] titusfortner: Ooh, yes, this is an issue we need to figure out. thanks for getting it pointed out. The solution isn't obvious and it does/will affect all the languages
+[2023-06-19 14:25:48] -> AutomatedTester replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 14:28:58] simonstewart: @titusfortner a run building the entire java tree and running every test in it with an empty cache took about 35m: https://github.com/SeleniumHQ/selenium/actions/runs/5311264435
+  + :heart: diemol, titusfortner
+    [2023-06-19 14:30:20] simonstewart: Of which 510s was spent hanging as _something_ happened when running the format script: https://github.com/SeleniumHQ/selenium/actions/runs/5311264435/jobs/9614256066#step:14:41
+    [2023-06-19 14:34:10] simonstewart: Ah! I think it compiled an entire ruby version. Fixing that now
+    [2023-06-19 14:36:25] simonstewart: Yup. That was the issue. This is moving a lot faster now
+    [2023-06-19 14:52:36] titusfortner: How do you keep it from compiling ruby?
+    [2023-06-19 14:53:21] simonstewart: I force it to use jruby, and then don’t run the ruby tests
+      + :+1: titusfortner
+    [2023-06-19 14:56:06] titusfortner: The only actual major issue I have with bazel at this point is needing to load everything even if you aren't planning on executing everything
+    [2023-06-19 14:56:33] simonstewart: At some point, that should get better
+    [2023-06-19 14:56:55] simonstewart: With Bazel 7, they’re introducing `bzlmod`, which should improve the smarts of the workspace
+    [2023-06-19 14:57:16] titusfortner: Nice!
+    [2023-06-19 14:58:26] simonstewart: But if we had pre-compiled versions of ruby, that would also help mitigate the problem
+[2023-06-19 14:36:56] simonstewart: Ha! Running the format script is helpful: https://github.com/SeleniumHQ/selenium/actions/runs/5313162981/jobs/9618668109
+    [2023-06-19 14:38:23] simonstewart: Pushed a fix
+    [2023-06-19 14:43:49] diemol: Would be great to run that in a more proactive way. Should we run that script in PRs so it auto formats the code before merging?
+    [2023-06-19 14:45:38] simonstewart: We do it in the RBE CI build: https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/github-actions/ci-build.sh ci-build.sh (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/github-actions/ci-build.sh )
+    [2023-06-19 14:46:21] simonstewart: I’m working on being able to replace the existing java ci build with EngFlow, and I think that’ll help speed things up
+      + :+1: titusfortner
+[2023-06-19 14:39:50] -> diemol replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 14:51:57] simonstewart: Well, of course the easy thing isn’t the thing I’m going to do here
+[2023-06-19 14:54:37] Luis Correia: it never is, innit?
+[2023-06-19 15:27:40] simonstewart: @titusfortner what commands are steps should we run to make the ruby code look good?
+[2023-06-19 15:27:54] simonstewart: It’d be nice to update the `scripts/format.sh` script to handle that too
+[2023-06-19 15:28:20] simonstewart: Same question for @AutomatedTester: what commands or steps should we run to make the Python code look good?
+    [2023-06-19 20:49:59] dude-x: Black is popular in that it has few options so you get consistency. Pyfmt is the other popular option. Then there are pep8 formatters. I have no preference really so I leave it to Dave to choose.
+    [2023-06-21 09:58:10] AutomatedTester: black is good. It's an option that people won't be angry about
+    [2023-06-21 09:59:35] simonstewart: Looks easy enough to wire up.
+    [2023-06-21 10:00:09] simonstewart: I’m thinking of wrapping `py_library` and `py_binary` to hook into `apple_rules_lint` to generate linting targets
+    [2023-06-21 10:00:15] simonstewart: Using black
+    [2023-06-21 10:00:37] AutomatedTester: ok
+    [2023-06-21 10:01:31] simonstewart: So if the python build passes, we’re be good, and if it fails we should have fix-up targets available
+[2023-06-19 15:28:46] simonstewart: In both cases, it’d be really nice to just depend on tooling we can handle and download via bazel, so people don’t need to install something weird locally
+[2023-06-19 15:29:10] simonstewart: @diemol I notice that the RBE builds have just started attempting to run all the remote driver tests too, and it’s not happy
+[2023-06-19 15:29:25] simonstewart: Did you tweak something there recently?
+[2023-06-19 15:29:43] titusfortner: ```cd rb
+  | bundle exec rubocop -A```
+[2023-06-19 15:29:45] diemol: Not really
+[2023-06-19 15:30:22] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/ci-ruby.yml#L25-L32 ci-ruby.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/ci-ruby.yml )
+[2023-06-19 15:30:30] diemol: have not touched bazel files in a while, except when some medium tests were using browser drivers
+[2023-06-19 15:30:30] titusfortner: we can probably tweak that to do the auto-correct
+[2023-06-19 15:30:54] diemol: why is RBE not happy? It can’t run remote tests?
+[2023-06-19 15:30:59] titusfortner: As for Python, I still don't really understand all the tox/mypy/black things :smile:
+[2023-06-19 15:31:00] simonstewart: https://github.com/SeleniumHQ/selenium/actions/runs/5313376927/jobs/9619188838
+[2023-06-19 15:31:25] simonstewart: I’m really hoping we can just run everything through Bazel (or have it be a script that has dependencies added by bazel)
+[2023-06-19 15:31:31] diemol: Sadly the .NET build is broken again https://github.com/SeleniumHQ/selenium/actions/runs/5313614157/jobs/9619741693#step:14:42
+[2023-06-19 15:31:40] simonstewart: No idea if I have “rubocop” installed
+[2023-06-19 15:32:13] titusfortner: it's required in developer gemset
+[2023-06-19 15:32:14] simonstewart: @diemol lemme check we haven’t landed the dotnet rules update too soon
+  + :+1: diemol
+[2023-06-19 15:32:22] titusfortner: so `bundle install` includes it
+    [2023-06-19 15:39:34] simonstewart: @p0deje beat me to it: `bazel test //rb:lint`
+    [2023-06-19 15:39:56] titusfortner: That doesn't autocorrect
+    [2023-06-19 15:40:00] titusfortner: just shows the failures
+    [2023-06-19 15:40:16] titusfortner: need to add `-A` argument to it for autocorrect
+    [2023-06-19 15:40:35] simonstewart: Can I nerd snipe you into making it work like the google format stuff in `scripts/format.sh`?
+    [2023-06-19 15:42:19] titusfortner: I guess one issue is that not everything can be fixed with `-A`. Ruby PRs never get merged without the linter passing, so of all the languages I think we keep Ruby best in line using current practices. :smile:
+    [2023-06-19 15:42:35] titusfortner: I can take a look at doing what can be done
+    [2023-06-19 15:42:44] simonstewart: Amazing. Thank you :slightly_smiling_face:
+    [2023-06-19 16:19:26] luke: One big issue that might crop up soon is the pivoting move to have all dev based gems out of the gemspec and into a gemfile. But it's a single PR as/when needed to fix it.
+    [2023-06-19 16:25:45] titusfortner: what's your concern?
+    [2023-06-20 07:59:48] luke: There is none. I just said it's an issue that might crop up?
+    [2023-06-20 11:04:50] titusfortner: You said it's a big issue, which I don't think it is, so I want to know what you are concerned might crop up as a result of what we are doing.
+    [2023-06-20 12:26:26] luke: ??? I said it's a big issue that might crop up soon once we pivot to the version that includes it.
+    [2023-06-20 12:26:54] luke: so as/when the pivot happens, the issue/s will come up.
+      | 
+      | In terms of the size it'll affect the full gemspec, so it'll trigger 10 or so issues.
+[2023-06-19 15:32:32] titusfortner: (from `rb` directory)
+[2023-06-19 15:34:35] diemol: @lucast gave me access to https://test.pypi.org/project/selenium/, please send me a message with your email if you also need access. I plan to push the Python nightly builds there.
+    [2023-06-19 21:05:37] dude-x: PyPi folks may require 2FA for that account so make sure that’s set up for your access.
+    [2023-06-20 11:44:32] diemol: :+1:
+[2023-06-19 15:34:36] simonstewart: @titusfortner I’ll try and hook this up without assuming someone has bundler installed locally
+[2023-06-19 15:36:16] simonstewart: @diemol I don’t think it’s the rules_dotnet bump. Our branch is still not merged
+[2023-06-19 15:37:35] diemol: I think something changed today, I was running CI for a Java PR and it was working. Then I updated the PR source branch with latest changes from `trunk` and it started failing. Will need to check.
+    [2023-06-19 15:42:17] simonstewart: I can try and look into it for an hour or so
+    [2023-06-19 15:42:27] simonstewart: I’ve been updating a pile of things in the workspace today
+    [2023-06-19 15:44:03] simonstewart: Ha! The toolchain resolution is failing because the rules_dotnet don’t know how to get the Apple silicon dotnet toolchain
+    [2023-06-19 15:45:00] simonstewart: Nor will it, because the last commit to the repo was 2 years ago
+    [2023-06-19 15:46:52] simonstewart: I think I need an Intel machine to work on this
+    [2023-06-19 15:47:00] simonstewart: Not sure I actually _have_ one of those any more
+    [2023-06-19 15:56:29] diemol: Does it need to be an Apple machine?
+    [2023-06-19 15:59:41] simonstewart: It needs a machine with an x86 CPU
+    [2023-06-19 16:04:00] simonstewart: Setting up a docker image, and forcing the CPU to be the Right Thing
+    [2023-06-19 16:04:43] diemol: What about GitPod? They are x86
+    [2023-06-19 16:13:43] simonstewart: Never used it
+    [2023-06-19 16:13:52] simonstewart: Where are the docs?
+    [2023-06-19 16:16:00] diemol: I’m on my phone. But there is a link ready to use on the main readme, search for GitPod there
+    [2023-06-19 16:16:25] simonstewart: Thanks
+    [2023-06-19 16:26:53] simonstewart: Huh. It looks like I need a Windows machine too
+    [2023-06-19 16:27:08] simonstewart: ```INFO: ToolchainResolution:     Type //third_party/dotnet/ilmerge:toolchain_type: target platform @local_config_platform//:host: Rejected toolchain //third_party/dotnet/ilmerge:ilmerger; mismatching values: windows```
+    [2023-06-19 16:48:22] diemol: We could have a call tomorrow in the morning and you can use my machine?
+    [2023-06-19 16:51:33] simonstewart: Works for me
+    [2023-06-19 16:51:36] simonstewart: Thank you
+    [2023-06-19 16:55:06] diemol: It could be anytime after 10am CET.
+    [2023-06-19 17:07:00] simonstewart: I shall DM you in the morning, and we can take it from there
+    [2023-06-19 17:07:05] simonstewart: Thank you!
+    [2023-06-19 17:07:21] diemol: Works for me, and thank you!
+[2023-06-19 16:24:36] -> AutomatedTester replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 16:25:59] -> dude-x replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 16:26:43] -> dude-x replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 16:27:06] -> titusfortner replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 16:36:57] -> Sandeep Suryaprasad replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 16:56:13] -> diemol replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 17:18:55] simonstewart: @Nikolay Borisenko or @jimevans how close does the publish_binary (https://github.com/bazelbuild/rules_dotnet/blob/fa1e285adf34fbf4fc59bbfc65b6d33795b4cc67/dotnet/private/rules/publish_binary/publish_binary.bzl) rule in `rules_dotnet` get to creating a nuget package. Pretty far away, I think. Right?
+    [2023-06-19 19:37:19] Nikolay Borisenko: it is not about nuget packages. `publish_binary` is about https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish dotnet publish command - .NET CLI
+    [2023-06-20 09:09:44] simonstewart: Well, there goes the easy answer to what I want to do :slightly_smiling_face:
+    [2023-06-20 09:09:49] simonstewart: Thank you, @Nikolay Borisenko
+[2023-06-19 17:34:44] -> Sandeep Suryaprasad replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 17:34:54] -> Sandeep Suryaprasad replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 17:35:58] -> Sandeep Suryaprasad replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)
+[2023-06-19 17:36:36] -> Sandeep Suryaprasad replied in thread started 2023-06-16 14:33:47 (see 2023/06/16.txt)

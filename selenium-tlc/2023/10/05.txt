@@ -1,0 +1,91 @@
+[2023-10-05 12:42:54] titusfortner: @p0deje So the Ruby tests run 35 independent executions now. Which means 35 different "Before suite" executions. When the server fails to start that's 60 seconds for each to timeout, plus all the retries. Is there a way to start the driver once, or is this a feature and not a bug as it were?
+[2023-10-05 12:43:47] titusfortner: I'd reduce the timeout, but with selenium manager now needing to see if it has to download everything each startup, it might actually need  the time?
+[2023-10-05 13:10:07] titusfortner: s/start the driver once/start the server once
+[2023-10-05 15:40:43] p0deje: that’s a feature because Bazel runs all the tests in parallel processes
+[2023-10-05 15:41:26] p0deje: unless we want to implement a mechanism to share a driver/server between processes (possible via DRB)
+[2023-10-05 15:42:00] simonstewart: The thought of that terrifies me :slightly_smiling_face:
+[2023-10-05 15:42:46] p0deje: indeed
+[2023-10-05 15:44:18] titusfortner: Can we set a limit to how long we let something run?
+[2023-10-05 15:44:50] titusfortner: Like, if we can't start a remote server, there's no point in trying 100 more times
+[2023-10-05 15:45:36] titusfortner: I guess we shouldn't optimize for the weird unlikely scenarios
+[2023-10-05 15:45:50] titusfortner: but I do want to know why we can't start the server on Windows in Github
+[2023-10-05 15:45:55] titusfortner: I can't reproduce on my VM
+[2023-10-05 15:54:30] simonstewart: The server should be killed when the test process its part of exits
+[2023-10-05 15:58:42] titusfortner: It makes sense, it's just frustrating for errors like this one
+[2023-10-05 16:07:18] titusfortner: How much of what we are running in CI build is duplicated in RBE?
+[2023-10-05 16:11:47] simonstewart: For java, everything other than generating the javadocs. Python does the common pieces, but not the browser-specific tests, dotnet runs more than the regular CI build, but not on Windows
+[2023-10-05 16:12:10] simonstewart: The java build tests the same matrix of browsers as the regular java ci build
+[2023-10-05 16:12:39] simonstewart: Next step will be the JS tests, I think
+[2023-10-05 16:12:59] simonstewart: Or getting all the python tests running nicely on the RBE
+[2023-10-05 16:13:17] titusfortner: Can we pause the duplicated tests in CI.yml ?
+[2023-10-05 16:13:19] simonstewart: Though I’m hoping that now we have infrastructure for that, someone else can come along and help
+[2023-10-05 16:13:42] simonstewart: We can probably remove things from the existing CI runs
+[2023-10-05 16:14:22] titusfortner: we're > 4 hours backed up again :disappointed:
+[2023-10-05 16:14:43] simonstewart: Suboptimal
+[2023-10-05 16:15:25] simonstewart: For CI java, everything after the `docs` job is redundant
+  + :+1: titusfortner
+[2023-10-05 16:15:46] titusfortner: I'm frustrated that we didn't have our tests running with the new http client already
+[2023-10-05 16:16:16] titusfortner: and I have no idea why Ruby can't start the server on windows on GH
+[2023-10-05 16:16:34] titusfortner: Built with Java 11 & no netty client code (which shouldn't affect things)
+[2023-10-05 16:16:52] simonstewart: For python, it’s already safe to delete the `unit-tests` job
+[2023-10-05 16:18:38] simonstewart: If you’re happy not running the .Net tests on Windows, you can remove the `ci-dotnet.yaml`, but you might want to reduce that to something that runs a sanity check that we can package the binaries (so just keep the `build` job and delete the `integration-tests` one)
+[2023-10-05 16:19:39] titusfortner: Would it make sense to run a subset of these tests on Windows/Mac?
+[2023-10-05 16:19:54] simonstewart: Maybe?
+[2023-10-05 16:20:00] simonstewart: Depends on the tradeoff we’re making
+  + :100: titusfortner
+[2023-10-05 16:20:25] titusfortner: one of the things I want to discuss with the team :smile:
+[2023-10-05 16:21:48] simonstewart: I notice that https://github.com/facebook/jest/pull/9351 has been merged, so we could update our version of jest and run all the JS tests with bazel
+[2023-10-05 16:22:18] titusfortner: well, JS tests aren't passing right now
+[2023-10-05 16:22:35] titusfortner: Sri is busy trying to live in the US :smile:
+[2023-10-05 16:22:39] simonstewart: That’ll make breaking them somewhere just a fine thing to do
+  + :rolling_on_the_floor_laughing: titusfortner
+[2023-10-05 16:24:46] titusfortner: I'm also not sure why spotbugs is complaining about these privately mappable `toJson` methods when I update to Java 11
+[2023-10-05 16:24:59] simonstewart: For giggles
+[2023-10-05 16:25:01] titusfortner: they definitely do get hit and spotbugs is confused about the reflection or something
+[2023-10-05 16:25:13] titusfortner: adding them to the excludes file
+[2023-10-05 16:25:14] simonstewart: Probably because they look like a method that’s never called, and so can be safely deleted
+[2023-10-05 16:25:15] titusfortner: but it's weird
+[2023-10-05 16:25:26] titusfortner: but it's the same method we have that are passing now :joy:
+[2023-10-05 16:25:33] simonstewart: Spotbugs is doing static analysis, not looking at coverage
+[2023-10-05 16:27:06] titusfortner: would running the small tests on windows/mac tell us something useful?
+[2023-10-05 16:27:30] simonstewart: I don’t think it’d be interesting on macOS
+[2023-10-05 16:27:48] titusfortner: yeah, I guess safari on macOS would be the interesting one
+[2023-10-05 16:27:53] titusfortner: but that'd take some work
+[2023-10-05 16:28:01] simonstewart: You might want a single test on Windows and macOS that fires up a browser and makes sure everything is wired up nicely
+[2023-10-05 16:28:17] titusfortner: right, that makes sense
+[2023-10-05 18:43:14] titusfortner: Ok, here we go:
+  | > Error: A JNI error has occurred, please check your installation and try again
+  | > 
+  | > Exception in thread "main" java.lang.UnsupportedClassVersionError: org/openqa/selenium/grid/Bootstrap has been compiled by a more recent version of the Java Runtime (class file version 55.0), this version of the Java Runtime only recognizes class file versions up to 52.0
+[2023-10-05 18:43:42] titusfortner: So Ruby is running with the wrong Java version
+[2023-10-05 18:45:51] titusfortner: but we should be running with 17
+[2023-10-05 18:48:34] titusfortner: ah
+  | ```Uses: titusfortner/selenium/.github/workflows/bazel.yml@refs/heads/java_11_rb (b8947ac4bab92736994a207dde4a07d10f2b070d)```
+[2023-10-05 18:49:02] titusfortner: but where is it getting Java 8?
+[2023-10-05 18:49:07] titusfortner: oh, maybe in the cache
+[2023-10-05 18:52:13] titusfortner: hmm, this should be new cache I ran it on my fork
+[2023-10-05 18:55:29] titusfortner: @p0deje any ideas why it's it's using a Runtime of Java 8 when running with Bazel?
+[2023-10-05 18:55:51] titusfortner: I'm not seeing anything obvious
+[2023-10-05 19:00:11] p0deje: Could it be because of https://github.com/SeleniumHQ/selenium/blob/8640ea8ae5731639e22272e6989648aff2c98e16/.bazelrc#L21? .bazelrc (https://github.com/SeleniumHQ/selenium/blob/8640ea8ae5731639e22272e6989648aff2c98e16/.bazelrc )
+[2023-10-05 19:01:41] p0deje: I don’t see anything else that could pull this
+[2023-10-05 19:03:06] p0deje: Unless it’s a cache thing, in which case you can just remove all your caches manually (or disable all a-la https://github.com/p0deje/setup-bazel#full-caching-enabled)
+[2023-10-05 19:03:12] titusfortner: no, that's it
+[2023-10-05 19:03:20] titusfortner: it's not caching, this was all brand new
+[2023-10-05 19:04:04] titusfortner: oh, no
+[2023-10-05 19:04:10] titusfortner: the code is using:
+  | ```build --javacopt="--release 11"```
+[2023-10-05 19:05:29] titusfortner: :confused:
+[2023-10-05 19:07:49] titusfortner: Github actions defaults to java 11, so it isn't that
+[2023-10-05 19:07:58] titusfortner: (which it shouldn't be because bazel)
+[2023-10-05 19:18:35] titusfortner: is it somehow getting the wrong grid...
+[2023-10-05 19:20:11] titusfortner: oh, its just windows
+[2023-10-05 19:20:51] titusfortner: Java 8 is the default JRE on Windows GitHub
+[2023-10-05 19:21:02] titusfortner: JDK?
+[2023-10-05 19:40:55] titusfortner: oh, no, it was just looking in a weird spot.. hmmm
+[2023-10-05 20:29:47] simonstewart: The runner is using Java 8
+[2023-10-05 20:29:57] simonstewart: That’s the thing that needs to be updated.
+[2023-10-05 20:38:09] Velo: should just be able to pass
+  | ```java-version: 17```
+  | into the bazel action for github actions
+[2023-10-05 21:09:17] titusfortner: yeah, that was the piece I was missing. Though I used 11. I guess that should be 17, though since we're testing with 17
+[2023-10-05 21:19:16] titusfortner: I merged the change to CI-Java where it removes duplicates but adds a single endpoint for Mac & Windows Local & Remote. It should speed everything up, though

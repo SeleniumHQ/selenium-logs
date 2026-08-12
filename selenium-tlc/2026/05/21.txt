@@ -1,0 +1,107 @@
+[2026-05-21 00:38:42] GitHub Workflows: Notification from action run `1422`, which ran against commit `b221fb88ccbe7b658119fb98418eea47c2807bea` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2026-05-21 02:46:21] -> p0deje replied in thread started 2026-05-20 13:47:41 (see 2026/05/20.txt)
+[2026-05-21 06:12:19] -> AutomatedTester replied in thread started 2026-05-20 13:47:41 (see 2026/05/20.txt)
+[2026-05-21 12:26:37] diemol: What does this error mean?
+  | https://github.com/SeleniumHQ/selenium/actions/runs/26225300606/job/77170715360?pr=17535
+[2026-05-21 12:41:16] AutomatedTester: I asked Copilot and it said its a space issue
+[2026-05-21 12:42:00] AutomatedTester: ```I'll retrieve the job logs to identify the failure and provide a solution.Let me get more complete logs for this job:Looking at the job logs, the failure is occurring in a disk space check at the very beginning of the CI workflow. The logs show:
+  | 
+  | ```
+  | Remaining disk space: {avail}GB
+  | if [ "$avail" -lt 5 ]; then
+  |   echo "::error::Low disk space: ${avail}GB remaining"
+  |   exit 1
+  | fi
+  | ```
+  | 
+  | **The Problem:**
+  | The job is failing because there is less than 5GB of disk space remaining on the runner. This is a runner capacity issue rather than a code problem.
+  | 
+  | **Solution:**
+  | 
+  | This is a GitHub Actions runner infrastructure issue. Here are the options to resolve it:
+  | 
+  | 1. **Request a larger runner** - If your build requires substantial disk space, consider using GitHub Actions larger runners which provide more disk space.
+  | 
+  | 2. **Optimize disk usage in the workflow** - Add cleanup steps to free up space before the heavy operations:
+  |    ```yaml
+  |    - name: Free up disk space
+  |      run: |
+  |        sudo rm -rf /usr/local/lib/android
+  |        sudo rm -rf /usr/share/dotnet
+  |        sudo rm -rf /opt/ghc
+  |    ```
+  | 
+  | 3. **Implement selective caching** - Ensure unnecessary build artifacts aren't being cached or can be cleaned up:
+  |    ```yaml
+  |    - name: Clean up workspace
+  |      run: |
+  |        rm -rf build/ dist/
+  |    ```
+  | 
+  | 4. **Contact GitHub Support** - If this is a persistent issue on standard runners, reach out to GitHub Support to investigate the runner's disk capacity.
+  | 
+  | The disk space check itself (in `.github/workflows/ci.yml`) is working as intended—it's preventing the build from proceeding when disk space is critically low. The real issue is that the runner doesn't have enough available space to complete your build.```
+[2026-05-21 12:52:15] diemol: Can you please tell copilot to do option 4 for us?
+[2026-05-21 12:56:52] simonstewart: How much disk do the runners have by default? We're unpacking 3GB of repo cache (https://github.com/SeleniumHQ/selenium/actions/runs/26225300606/job/77170715360?pr=17535#step:13:277) (which should be fine)
+    [2026-05-21 12:57:24] simonstewart: It really shouldn't be a problem: https://github.com/marketplace/actions/maximize-build-disk-space
+[2026-05-21 14:22:39] AutomatedTester: I asked claude... it thinks there are loads of improvements we can try
+[2026-05-21 14:23:28] simonstewart: With Bazel 9, we can limit the size of our cache directories more easily too
+[2026-05-21 14:23:53] AutomatedTester: Claude is clauding right now. will have a PR up for review shortly
+[2026-05-21 14:32:17] AutomatedTester: https://github.com/SeleniumHQ/selenium/pull/17538/
+[2026-05-21 14:33:32] titusfortner: weird, we had so much extra space when I investigated things in January
+[2026-05-21 14:34:07] AutomatedTester: well if this gives us a little more breathing room then awesome
+[2026-05-21 14:39:56] AutomatedTester: Java bindings need android for building?
+[2026-05-21 14:43:32] titusfortner: we ask for it in Module: `bazel_dep(name = "rules_android", version = "0.7.2")`
+[2026-05-21 14:43:41] titusfortner: don't see it actually used anywhere, though
+[2026-05-21 14:44:32] titusfortner: try removing it and see what happens :smile:
+[2026-05-21 14:45:07] AutomatedTester: same... about to remove, just querying to see if its a transitive dep
+[2026-05-21 14:46:04] titusfortner: was it carried over for the atoms for some reason?
+[2026-05-21 14:46:31] AutomatedTester: I think it was when we had the android driver and I removed the dead code recently and appear to have missed things
+[2026-05-21 14:46:44] AutomatedTester: I'm just double checking things
+[2026-05-21 14:47:07] AutomatedTester: I will finish after I fetch The Youngest from school
+[2026-05-21 14:48:38] AutomatedTester: there are transitive deps but means we can remove it from `MODULE.bazel`
+[2026-05-21 14:51:21] titusfortner: @simonstewart added it to module for the bazel 9 upgrade, but that must have come from somewhere else. I only see references in pnpm lockfile for esbuild requiring android. Not sure where that's generated from
+[2026-05-21 14:51:55] simonstewart: We needed it because `rules_jvm_external` needed it at the time. If you bump rje you should be able to do away with it completely
+[2026-05-21 14:56:18] titusfortner: we're on latest rje
+[2026-05-21 14:57:01] simonstewart: Damn right we are :slightly_smiling_face:
+[2026-05-21 14:58:02] titusfortner: I'm figuring out how to get our dependencies properly updated still
+[2026-05-21 14:58:44] titusfortner: package management is weird
+[2026-05-21 14:59:43] titusfortner: but rules_android is still in JVE on main branch? won't it still complain?
+[2026-05-21 15:01:59] simonstewart: `rules_jvm_external` should be handling its own deps. We shouldn't need `rules_android` in our dep list.
+[2026-05-21 15:02:07] simonstewart: It'll still be there transitively
+[2026-05-21 15:18:09] AutomatedTester: I'll sort it when I'm home in 35 minutes
+[2026-05-21 15:59:47] luke: Heya, can someone remind me of the page on selenium docs that shows everyone whos committed.
+[2026-05-21 15:59:56] luke: I know of the `AUTHORS` file in github. But I remember seeing a page on the docs site.
+[2026-05-21 16:00:10] titusfortner: https://github.com/SeleniumHQ/selenium/graphs/contributors
+[2026-05-21 16:00:22] luke: Sorry I meant the docs site, not on github
+[2026-05-21 16:03:58] titusfortner: Oh, it's not on docs, its on the website - https://www.selenium.dev/project/structure/ Selenium Project Structure
+[2026-05-21 16:51:01] AutomatedTester: according to claude `rules_kotlin` and `rules_jvm_external` while having transitive deps on `rules_android` they still probe for the android SDK in setting up `rules_android` so I've added the android SDK back
+[2026-05-21 17:14:27] AutomatedTester: also, looks like we were looking at the wrong drive on windows (TIL there are 2 drives available on windows)
+[2026-05-21 17:20:51] AutomatedTester: ``` Removing extra tools to free disk space...
+  | Space before: C: 32.8GB free, D: 147GB free
+  | Space after: C: 39.2GB free, D: 147GB free```
+[2026-05-21 18:31:59] AutomatedTester: I've landed these changes... hopefully it works for a while. There is still the `rules_android` as a transitive dep causing issues but I will go into the rules to fix when we hit an issue again
+[2026-05-21 19:02:13] diemol: There was a script that removed a bunch of things which we do not need. Not sure why we removed it.
+    [2026-05-21 19:30:23] titusfortner: Because it took a long time to run and I spent a bunch of time verifying we didn't need it (even for full runs it wasn't close to having an issue). Not sure what changed since January.
+    [2026-05-21 19:33:58] titusfortner: > GitHub has since formalized a *14 GB minimum storage guarantee* for standard runners
+      | Are we hitting this?
+    [2026-05-21 19:55:14] diemol: I don’t know. I did not check. @AutomatedTester did you check?
+    [2026-05-21 21:00:20] titusfortner: No, I verified there was plenty of space left on that job. Copilot was pushed down the wrong path in its answer
+    [2026-05-21 21:00:39] titusfortner: it was some kind of cache retrieval error
+[2026-05-21 19:37:57] titusfortner: Wait, I did the smart thing. I put a flag at the bottom of runs to say how much space was available
+[2026-05-21 19:38:41] titusfortner: The Check Disk Space job on https://github.com/SeleniumHQ/selenium/actions/runs/26225300606/job/77170715360?pr=17535
+  | 
+  | Says there is 141GB of space
+[2026-05-21 19:41:13] titusfortner: The copilot AI is very strict about only talking about any error it sees in the logs, and somehow it wants to talk about disk size even though that was not the issue with that run
+[2026-05-21 19:42:14] titusfortner: @Corey Goldberg what actual error were you seeing before related to disk size
+    [2026-05-21 19:56:12] Corey Goldberg: the runner was dying ...logs juts had an "out of disk space" error
+    [2026-05-21 20:00:45] Corey Goldberg: it was the Ubuntu runners when I tried to fix it. I re-added some minimal cleanup stuff in the workflow
+[2026-05-21 19:49:19] AutomatedTester: It was silently failing on windows
+[2026-05-21 20:59:13] titusfortner: I don't think it was failing on windows
+[2026-05-21 21:13:40] titusfortner: @bonigarcia I know you've done a lot with JUnit 5 have you looked into JUnit 6 yet?
+    [2026-05-22 07:37:02] bonigarcia: Yes, I have been using JUnit 6 in all my personal projects (WebDriverManager, etc.) since the GA (by the end of last 2025). Compared to JUnit 5, v6 does not include general API changes. Perhaps the most notorious change is the support for Java 17 and the removal of deprecated APIs
+[2026-05-21 21:21:19] AutomatedTester: It was, that's what @diemol raised
+[2026-05-21 21:22:36] AutomatedTester: https://seleniumhq.slack.com/archives/CBH302726/p1779366397288839 (https://seleniumhq.slack.com/archives/CBH302726/p1779366397288839) What does this error mean?
+  | https://github.com/SeleniumHQ/selenium/actions/runs/26225300606/job/77170715360?pr=17535
+[2026-05-21 22:55:27] titusfortner: @AutomatedTester as I said above if you look at the last step in the run Diego linked, it shows that there was 141GB of available space. The problem was not disk space it was cache retrieval. For some reason Copilot fixates on size when you ask it about the failure because if the step that failed doesn't have an error in the log, the agent ignores it,

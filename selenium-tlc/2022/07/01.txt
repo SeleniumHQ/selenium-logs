@@ -1,0 +1,78 @@
+[2022-07-01 16:03:54] Ian: Hi, I remember Selenium 4.X @Deprecated OperaXXX is caused by non-W3C support?
+[2022-07-01 16:04:09] titusfortner: Yes
+[2022-07-01 16:04:28] Ian: I found an interesting thing, let me show the code
+[2022-07-01 16:05:04] Ian: ```  @Test
+  |   public void operaOptionsTest() {
+  |      operaOptions = new OperaOptions();
+  | //    operaOptions.setExperimentalOption("w3c",true);
+  |     driver = new OperaDriver(operaOptions);
+  |     driver.get("https://www.bing.com"); 
+  |   }
+  | //in log --> 7月 02, 2022 12:01:49 上午 org.openqa.selenium.remote.ProtocolHandshake createSession
+  | 信息: Detected upstream dialect: OSS```
+[2022-07-01 16:05:45] Ian: ```@Test
+  | public void operaOptionsTest() {
+  |    operaOptions = new OperaOptions();
+  |   operaOptions.setExperimentalOption("w3c",true);
+  |   driver = new OperaDriver(operaOptions);
+  |   driver.get("https://www.bing.com");
+  | } // in log --> 7月 02, 2022 12:05:22 上午 org.openqa.selenium.remote.ProtocolHandshake createSession
+  | 信息: Detected upstream dialect: W3C```
+[2022-07-01 16:06:09] Ian: Inspired by --> https://github.com/operasoftware/operachromiumdriver/issues/96#issuecomment-985291083 Comment on #96 find_element returning dictionary instead of WebElement in python-selenium (https://github.com/operasoftware/operachromiumdriver/issues/96#issuecomment-985291083)
+[2022-07-01 16:09:00] Ian: As this issue mentioned,  the root cause is from Selenium binding legacy OperaOptions  https://github.com/operasoftware/operachromiumdriver/issues/100#issuecomment-1134277851 Comment on #100 Opera 87 - no operadriver? (https://github.com/operasoftware/operachromiumdriver/issues/100#issuecomment-1134277851)
+[2022-07-01 16:10:37] titusfortner: Interesting. There was an open issue in their tracker for supporting w3c that went unanswered
+[2022-07-01 16:11:01] Ian: Yes，I saw diemol's ticket, but seems Opera really did something
+[2022-07-01 16:11:36] titusfortner: Well, I think they copy chromedriver and just didn't toggle the default behavior to w3c true
+[2022-07-01 16:14:16] Ian: Might be this is just like such scenarios:  Opera--> We can't change Selenium's OperaOptions,   Selenium--> We can't change Opera Implementation ... But it might not "Opera doesn't support W3C"
+[2022-07-01 16:38:00] titusfortner: well, I'm not sure it is Selenium's responsibility to toggle user code to w3c => true
+[2022-07-01 16:38:23] titusfortner: and the operadriver team really should be able to explain that this is all that is necessary
+[2022-07-01 16:41:29] Ian: But seems ChromeOptions is not working on my machine for Opera
+[2022-07-01 16:41:32] Ian: ```@Test
+  | public void operaWithChromeOptionsTest() {
+  |   // ChromeDriver is 102.0.5005.61
+  |   // Opera is 88 based on Chrome/102.0.5005.115
+  |   chromeOptions = new ChromeOptions();
+  |   chromeOptions.setBinary("/${OPERA_HOME}/opera.exe");
+  |   driver = new ChromeDriver(chromeOptions);
+  |   driver.get("https://www.ianzhang.cn");
+  | }
+  | // org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: unknown error: Chrome failed to start: exited normally.
+  | //  (unknown error: DevToolsActivePort file doesn't exist)```
+[2022-07-01 16:43:36] Ian: But chromeOptions with deprecated OperaDriver is fine
+  | ```@Test
+  | public void operaWithChromeOptionsAndOperaDriverTest() {
+  |   chromeOptions = new ChromeOptions();
+  |   chromeOptions.setBinary("/${OPERA_HOME}/opera.exe");
+  |   driver = new OperaDriver(chromeOptions);
+  |   driver.get("https://www.ianzhang.cn");
+  | }```
+[2022-07-01 16:44:34] Ian: Just try on opera case,  it won't block me by non-usage.
+[2022-07-01 16:48:09] titusfortner: Ah, that's a separate issue
+[2022-07-01 16:48:21] titusfortner: Sigh
+[2022-07-01 16:49:09] titusfortner: We really shouldn't force that
+[2022-07-01 16:49:26] titusfortner: I guess we only fixed that for Remote WebDriver
+[2022-07-01 16:49:42] titusfortner: Can you file a bug for that?
+[2022-07-01 16:49:52] titusfortner: thanks for pointing it out
+[2022-07-01 16:58:30] titusfortner: Oh, interesting, I'm getting a different error
+[2022-07-01 16:58:39] titusfortner: >  Response code 500. Message: unknown error: unrecognized Chrome version: 1.0.0
+[2022-07-01 17:00:30] titusfortner: that's harder to fix
+[2022-07-01 17:05:54] titusfortner: looks like it might be a difference between Windows & Mac
+[2022-07-01 17:13:21] Ian: 500 --> looks like something on CDP
+[2022-07-01 17:13:36] Ian: it will open another command window for cdp
+[2022-07-01 17:13:46] Ian: but no such window with operadriver
+[2022-07-01 17:14:49] Ian: Can you file a bug for that? --> for which point?
+[2022-07-01 17:21:02] titusfortner: well, looks like it doesn't work at all on Mac right now :disappointed:
+[2022-07-01 17:21:08] titusfortner: something changed in the past 5 months
+[2022-07-01 17:21:42] titusfortner: Looks like it could work on Windows if we didn't require DevTools port as part of starting a session
+[2022-07-01 17:26:47] Ian: OperaDriver doesn't hasCdp interface,  but ChromeDriver has,  so might be exception is from this on Opera Browser with ChromeDriver
+[2022-07-01 17:28:58] titusfortner: yeah, I get a different error on Mac that doesn't like the reported "Chrome" version from Opera
+[2022-07-01 17:29:08] titusfortner: if it were just the hasCdp issue we could probably deal with it
+[2022-07-01 17:29:39] titusfortner: if chromedriver + Opera stopped working on Mac completely, we probably need to do something differently
+[2022-07-01 17:30:01] titusfortner: maybe we can get operadriver to support w3c: true by default and add the classes back
+[2022-07-01 17:30:29] titusfortner: @AutomatedTester curious what BS does? Sauce I don't think has ever supported Opera.
+[2022-07-01 17:38:49] Ian: issue raised https://github.com/SeleniumHQ/selenium/issues/10835 #10835 [:bug: Bug]: Opera Browser in Selenium 4 Usage (https://github.com/SeleniumHQ/selenium/issues/10835)
+  + :+1: titusfortner
+[2022-07-01 17:57:07] Ian: @titusfortner  saw your comment. Cause by resource issue, selenium could keep opera before next major version.  Otherwise set w3c into default opera parameter is a quick way.  
+  | But opera is not widely used in China. So it should no impact here even deleted. Just comment as still some issues asking for opera usage
+[2022-07-01 17:58:01] titusfortner: if operadriver people want to work with us, then we can put time into it
+[2022-07-01 17:58:27] titusfortner: part of the reason we removed it is because they didn't respond. We'll see if they reply to you there, or to me on one of the other issues :slightly_smiling_face:

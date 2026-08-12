@@ -1,0 +1,93 @@
+[2025-07-21 12:28:48] Marco Rotiroti: Hey everyone, I'm running into a problem using *Selenium 4 + Python + Edge with CDP (Chrome DevTools Protocol)* on a Selenium Grid setup.
+  | 
+  | On my local machine Windows 11 (Edge 138.0.3351.95), I'm able to inject an NTLM-authenticated session cookie via `execute_cdp_cmd("Network.setCookie", ...)` before visiting a protected page. This works using a local `webdriver.Edge()` instance. However, when running the same test on my custom Selenium Grid setup (via Docker), I get the following error:
+  | 
+  | ```selenium.common.exceptions.WebDriverException: Message: unknown command: session/.../goog/cdp/execute```
+  | Here is my setup and test.
+  | 
+  | *Docker Compose*
+  | ```services:
+  | 
+  |   selenium-edge:
+  |     build:
+  |       context: ./node-edge
+  |     container_name: selenium-edge
+  |     depends_on:
+  |       - selenium-hub
+  |     environment:
+  |       - SE_NODE_MAX_SESSIONS=2
+  |       - SE_NODE_SESSION_TIMEOUT=600
+  |       - SE_NODE_GRID_URL=http://localhost:4444
+  |       - SE_NODE_ENABLE_CDP=true
+  |       - SE_EVENT_BUS_HOST=selenium-hub
+  |       - SE_VNC_NO_PASSWORD=true
+  |       - SE_RECORD_VIDEO=true
+  |       - SE_VIDEO_FILE_NAME=auto
+  |     ports:
+  |       - '7900:7900'
+  |     networks:
+  |       - grid
+  |     shm_size: 2gb
+  |     volumes:
+  |       - ${pwd}/videos:/videos
+  | 
+  |   selenium-hub:
+  |     image: selenium/hub:latest
+  |     container_name: selenium-hub
+  |     ports:
+  |       - '4442:4442'
+  |       - '4443:4443'
+  |       - '4444:4444'
+  |     networks:
+  |       - grid
+  |     healthcheck:
+  |       test: [ "CMD", "curl", "-f", "http://localhost:4444/status" ]
+  |       interval: 20s
+  |       timeout: 10s
+  |       retries: 3
+  |       start_period: 30s
+  | 
+  |   selenium-test-runner:
+  |     build:
+  |       context: .
+  |     container_name: selenium-test-runner
+  |     depends_on:
+  |       - selenium-edge
+  |       - selenium-hub
+  |     volumes:
+  |       - ${pwd}/tests:/workspace/tests:cached
+  |     networks:
+  |       - grid
+  |     environment:
+  |       - NTLM_USERNAME=${NTLM_USERNAME}
+  |       - NTLM_PASSWORD=${NTLM_PASSWORD}
+  |     command: [ "sleep", "infinity" ] # Infinite loop to keep container alive doing nothing
+  | 
+  | networks:
+  |   grid:
+  |     name: grid
+  |     driver: bridge```
+  | *Pytest*
+  | ```def test_requests_ntlm(credentials):
+  |     options = get_default_options()
+  | 
+  |     ntlm = RequestsNTLM(credentials["username"], credentials["password"])
+  |     ntlm.login()
+  | 
+  |     # driver = webdriver.Edge(options=options) <-- this works when running on a local setup
+  |     driver = webdriver.Remote(
+  |         command_executor="http://selenium-hub:4444/wd/hub", options=options
+  |     )
+  | 
+  |     driver.maximize_window()
+  |     driver.execute_cdp_cmd("Network.setCookie", ntlm.session_cookie)
+  |     driver.get("https://www.example.com/signed")
+  |     driver.quit()```
+  | Is `execute_cdp_cmd` supposed to work via `RemoteWebDriver` with Edge on Grid or has anyone successfully injected cookies like this via CDP on a remote Edge browser?
+[2025-07-21 13:18:51] Corey Goldberg: @Marco Rotiroti I just tried to reproduce this, and you are right... `execute_cdp_cmd`` doesn't work with Edge when using it via `webdriver.Remote`. (It works fine with Chrome).
+[2025-07-21 13:23:23] Corey Goldberg: I just took a quick look at the code, and I think this might be a bug in the Python bindings. In `./py/selenium/webdriver/edge/remote_connection.py` we set the `vendor_prefix` to `goog`, and I think it should be `ms`. Can you enter a bug for this in the issue tracker? I will investigate it some more and can hopefully provide a fix.
+[2025-07-21 13:26:22] Corey Goldberg: Although, this would mean all driver methods would be broken for Remote Edge :face_with_raised_eyebrow:
+[2025-07-21 13:33:39] Corey Goldberg: I just tried some other methods and they work... so Edge uses some weird endpoint naming where `goog` is apparently OK for some endpoints. I'll look at this more closely later.
+[2025-07-21 13:54:46] Corey Goldberg: I opened an issue for this: https://github.com/SeleniumHQ/selenium/issues/16077
+  + :eyes: Marco Rotiroti
+[2025-07-21 17:59:58] -> Adam replied in thread started 2025-07-01 16:22:16 (see 2025/07/01.txt)

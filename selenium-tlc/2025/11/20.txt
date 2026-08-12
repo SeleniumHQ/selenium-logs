@@ -1,0 +1,223 @@
+[2025-11-20 14:32:38] Corey Goldberg: Do any of the bindings do any sort of validation on URL's before navigating?
+  | Chrome doesn't handle malformed URLs very well and usually either crashes or hangs.
+  | I want to fix this in Python:
+  | https://github.com/SeleniumHQ/selenium/issues/16619
+    [2025-11-20 14:40:01] diemol: I think this is a good idea. Beginners bump into this often.
+    [2025-11-20 14:40:12] diemol: None of them does any validation.
+    [2025-11-20 14:42:41] Corey Goldberg: OK.. I'll create a PR for Python bindings
+    [2025-11-20 16:31:38] titusfortner: Java validates it because it has to be a `URL`, right?
+    [2025-11-20 16:32:50] titusfortner: Oh
+    [2025-11-20 16:32:56] titusfortner: no, that's just for referfencing the grid
+    [2025-11-20 16:33:08] titusfortner: everything else is String
+    [2025-11-20 16:36:53] Corey Goldberg: it would be nice if the driver or browser returned a reasonable error instead of just crashing or refusing to navigate.. but I think doing some validation for scenarios we know won't work is better than what we do now.
+      + :100: titusfortner
+    [2025-11-20 16:37:24] titusfortner: Crashing is a bug
+    [2025-11-20 16:38:37] titusfortner: ```When asked to run the post-navigation checks, run the substeps of the first matching statement:
+      | response is a network error
+      | Return error with error code unknown error.```
+    [2025-11-20 16:40:06] titusfortner: BiDi spec has this note:
+      | ```If event received is "navigation failed" return error with error code unknown error.
+      | 
+      |  Are we surfacing enough information about what failed and why with an error here? What error code do we want? Is there going to be a problem where local ends parse the implementation-defined strings to figure out what actually went wrong?```
+    [2025-11-20 16:41:26] titusfortner: We can ask for a new error type? :slightly_smiling_face:
+    [2025-11-20 16:41:33] Corey Goldberg: hmm.. I just tried again with Chrome. it doesn't actually crash.. it just dumps a stacktrace, but the browser is still usable.
+    [2025-11-20 16:41:37] Corey Goldberg: ```Message: invalid argument
+      |   (Session info: chrome=142.0.7444.176)
+      | Stacktrace:
+      | Symbols not available. Dumping unresolved backtrace:
+      |         0x7ff7a1f9a235
+      |         0x7ff7a1cf2630
+      |         0x7ff7a1a814e5
+      |         0x7ff7a1a6df93
+      |         0x7ff7a1a6c30d
+      |         0x7ff7a1a6c9dc
+      |         0x7ff7a1a859ea
+      |         0x7ff7a1b2c8be
+      |         0x7ff7a1b02b0a
+      |         0x7ff7a1b2baba
+      |         0x7ff7a1acb0ed
+      |         0x7ff7a1acbf63
+      |         0x7ff7a1fc5d60
+      |         0x7ff7a1fbfe8a
+      |         0x7ff7a1fe1005
+      |         0x7ff7a1d0d71e
+      |         0x7ff7a1d14e1f
+      |         0x7ff7a1cfb7c4
+      |         0x7ff7a1cfb97f
+      |         0x7ff7a1ce18e8
+      |         0x7ffcd6f2259d
+      |         0x7ffcd8a6af78```
+    [2025-11-20 16:41:50] titusfortner: Oh, invalid argument is good
+    [2025-11-20 16:44:17] titusfortner: If I were writing a framework around it I would be rescuing that and giving more info about what was invalid, not sure Selenium should do that? I'm not sure Selenium should responsible for trying to fix things like this?
+    [2025-11-20 16:44:18] titusfortner: ```If URL is not an absolute URL or is not an absolute URL with fragment or not a local scheme, return error with error code invalid argument.```
+    [2025-11-20 16:44:50] Corey Goldberg: that only happens if you don't pass a URL scheme (like `example.com (http://example.com)`) If you pass a really malformed URL (like `<foo://example.com>`), it doesn't return anything
+    [2025-11-20 16:44:52] titusfortner: I guess we code to the spec, we just need to make sure we allow anything except that
+    [2025-11-20 16:47:00] titusfortner: technically <foo://example.com> is valid
+      + :raised_hands: Nikolay Borisenko
+      + :+1::skin-tone-2: Pallavi
+    [2025-11-20 16:47:12] titusfortner: and we shouldn't prevent users from doing it
+    [2025-11-20 16:47:53] titusfortner: ```for apps like Zoom (zoommtg://), Spotify (spotify://), or the Microsoft Store (ms-store://) work```
+    [2025-11-20 16:48:29] Corey Goldberg: yea.. I put a note in the issue.. those aren't registered URL schemes but some browsers will handle them
+    [2025-11-20 16:49:14] Corey Goldberg: Firefox does the right thing.. if it can't navigate, you get an error with `unknownProtocolFound`
+    [2025-11-20 16:49:18] titusfortner: it is considered a local scheme
+    [2025-11-20 16:49:31] titusfortner: so if you don't register it locally it should fail
+    [2025-11-20 16:49:39] titusfortner: but you could register something locally that might not fail
+    [2025-11-20 16:55:26] titusfortner: commented on issue
+    [2025-11-20 16:57:47] Nikolay Borisenko: <foo://example.com> is valid url. I am against any client side validation because it is very hard to implement. Moreover client side validation and remote side validation should be always be in sync, what we cannot guarantee. In any case it is better just to send message as is to remote end, and throw exact error provided by remote end.
+    [2025-11-20 17:00:59] Corey Goldberg: the problem is Chrome doesn't always provide an error. `<foo://example.com>` doesn't navigate or return anything. I guess we can't validate that though since the URL scheme could be anything
+    [2025-11-20 17:03:53] Nikolay Borisenko: :dart: it is not our problem
+      + :+1::skin-tone-2: Pallavi
+    [2025-11-20 17:08:04] Corey Goldberg: Also, genuinely malformed URLs that at least contain a ":" don't return an error (`foo:example.com (http://example.com)`). It should be fixed by Chrome, but we could validate whatever is sent is at least parseable as a URL (and let any schemes through). I'm not sure that's worth doing though
+    [2025-11-20 17:12:34] Nikolay Borisenko: > we could validate whatever is sent
+      | driver.executeScript(string script)
+      | can we validate that script is real JS script?
+    [2025-11-20 17:14:05] Corey Goldberg: I'm specifically talking about URL's because Chrome doesn't do the right thing
+    [2025-11-20 17:15:15] Nikolay Borisenko: @cibot , please leave links here how to report issues to chrome :)
+    [2025-11-20 17:17:08] Corey Goldberg: oddly, if you send `<https:example.com>` to Firefox, it just fixes it for you and navigates to `https://example.com` :slightly_smiling_face:  Chrome just does nothing
+    [2025-11-20 17:21:07] Nikolay Borisenko: forgive and live
+    [2025-11-20 17:21:39] dude-x: I think Python should do something sensible if Chromedriver complains.
+    [2025-11-20 17:22:23] titusfortner: I think the url parser does the right thing?
+    [2025-11-20 17:23:16] Corey Goldberg: I think it should just do this and let everything through that parses: https://github.com/SeleniumHQ/selenium/issues/16619#issuecomment-3559148943
+    [2025-11-20 17:26:30] Nikolay Borisenko: for me this is obvious decision: as soon as you want to validate url on client side, then please validate JS script on client side
+    [2025-11-20 17:27:40] dude-x: That seems sensible.
+    [2025-11-20 17:28:37] Corey Goldberg: if browsers didn't return an error when you passed invalid JavaScript, and it was easy to validate, I would agree. For URL's, both apply.
+    [2025-11-21 01:20:13] Ed Manlove: Added a note to the issue ticket. `about:blank` is a valid url one can navigate to within Chrome but fails the proposed check for valid url. It parses, has a scheme but has a path and no netloc. In general I think this is bad idea because then selenium will always be chasing these weird  browser accepted but not formally a url urls.
+    [2025-11-21 03:13:45] Corey Goldberg: I saw your note and updated the validation function. I guess we really can't validate much besides checking if it has a scheme. That would help with confusing behavior when trying to navigate to `example.com (http://example.com)` ... but I'm not sure that's even worth doing.
+    [2025-11-21 14:00:39] Ed Manlove: I understand the problem this tries to solve and see it useful. I do think there are other solutions. One is a bit of education, in documentation and error message. That is just informing users what is required, what may go wrong if it does not meet the requirement, and then information on possible issues and solutions at the point of error. I suspect that this is one of those basic introductory lesson that every new selenium user stumbles on .. then learns. Yes I am sure, as we all here have done, forgets and gets frustrated by why doesn't this work, many years after learning the initial lesson. But it is one one should learn early on.
+      | 
+      | Beyond education I see 'correct for bad urls' as a convenience functionality that I would lay at the hands of the third party frameworks - webdriverio, seleniumbase, robot framework, etc. Yes the could be some community shared pseudo code and community idea on how to solve. But I would leave this one in that domain.
+    [2025-11-21 14:03:58] Corey Goldberg: I agree... but the problem this tries to solve is that for certain invalid URL's, Chrome doesn't return any error (Firefox does), so there is no place to add a helpful message or give an explanation why something that looks reasonable just doesn't work.
+    [2025-11-21 14:06:52] Corey Goldberg: This validation would allow us to raise a useful exception rather than send a request through the driver that we know is never going to work and the browser/driver is not going to to tell us it doesn't work or why.
+[2025-11-20 16:00:48] diemol: I cannot join the meeting today, sorry
+[2025-11-20 18:15:09] Nikolay Borisenko: BiDi optional arguments and how we serialize it: https://github.com/w3c/webdriver-bidi/issues/1039
+[2025-11-20 18:16:03] Nikolay Borisenko: this is interesting topic, guys, how do you serialize `missing` and `null` value into json?
+[2025-11-20 18:20:58] Nikolay Borisenko: I can image in JS/TS it is `undefined` and `null` , and it is different values
+[2025-11-20 18:22:33] Nikolay Borisenko: @Corey Goldberg in python do you have separation between `undefined` and `null`
+[2025-11-20 18:23:50] Nikolay Borisenko: @Michael Render @Yevgeniy Shunevych in .NET/Java I think it is only `null`
+[2025-11-20 18:28:20] Michael Render: In .NET’s System.Text.Json, a property being required is orthogonal to whether it’s null. We can configure it to throw/have a default value when missing
+    [2025-11-20 18:30:03] Nikolay Borisenko: serialize, not deserialize
+    [2025-11-20 18:41:09] Michael Render: Oh.. we may need a custom converter, and less “simple” DTOs. We may need specific constructors or methods.
+      | 
+      | This is different from how we currently structure the BiDi DTOs.
+      | 
+      | It can be done, but it might not be what we usually do
+    [2025-11-20 18:42:30] Nikolay Borisenko: yes, this is problematic
+    [2025-11-20 18:44:32] Michael Render: We can make our own “reset viewport” command by making a different DTO with `[JsonIgnore(Condition = JsonIgnoreCondition.Never)]` directly on the Viewport property
+    [2025-11-20 18:44:56] Nikolay Borisenko: yes, we can apply workarounds
+    [2025-11-20 18:46:38] Nikolay Borisenko: like "-0" :smile:
+    [2025-11-20 18:52:18] Nikolay Borisenko: Mike, `nullableVariable.HasValue` if it is null?
+    [2025-11-20 18:55:03] Yevgeniy Shunevych: Not sure that I understand the problem. But if you don't want to serialize (skip) a property when it's `null` then mark the property with:
+      | `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`
+    [2025-11-20 18:55:52] Nikolay Borisenko: Verified, `nullableVariable.HasValue` treats `null` as no value
+    [2025-11-20 18:57:05] Nikolay Borisenko: @Yevgeniy Shunevych, the issue that remote end supports both "missing value in json" and "null value in json", and behaves differently
+    [2025-11-20 19:04:37] Yevgeniy Shunevych: Got it. Maybe use two similar DTO classes with different serialization attributes. And serialize the one you need.
+      | 
+      | Or without DTOs, dynamically directly build `JsonObject` with needed properties and serialize it.
+    [2025-11-20 19:08:59] Nikolay Borisenko: together we will find a workaround.
+    [2025-11-20 19:12:42] Nikolay Borisenko: not now, let's wait what bidi team says
+    [2025-11-20 20:35:20] Nikolay Borisenko: fuck, they are opiniated
+    [2025-11-20 20:36:09] Nikolay Borisenko: meaning we should introduce a concept of "nullable of nullable" type
+    [2025-11-20 22:02:02] Michael Render: We could add a `Maybe<T>` which works just like `Nullable<T>`, and make a `JsonConverterFactory` for it. I have never tried to exclude a property completely like that though, not sure how simple it is
+    [2025-11-20 22:03:50] Nikolay Borisenko: yes :disappointed: :disappointed: :disappointed:
+    [2025-11-20 22:04:19] Michael Render: We could also ask the STJ devs in the dotnet/runtime github discussions
+    [2025-11-20 22:05:19] Nikolay Borisenko: as I understand ``JsonConverterFactory`` is guy, how invoke converter's `ctor`
+    [2025-11-20 22:05:37] Nikolay Borisenko: the same to me, I have never used it
+    [2025-11-20 22:06:23] Michael Render: It’s used to add a converter to a generic type, as I understand
+    [2025-11-20 22:07:18] Nikolay Borisenko: I have no experience (
+    [2025-11-20 22:08:36] Nikolay Borisenko: technically it seems we should be able to track when some property is set explicitly to `null`
+    [2025-11-20 22:08:55] Nikolay Borisenko: I mean it is requirement
+    [2025-11-20 22:09:05] Nikolay Borisenko: but how to do it...
+[2025-11-20 18:30:57] Corey Goldberg: In Python, `None` gets serialized to `'null'` in json. I'm not really sure what you mean by undefined, because you can't create a dictionary entry without both key and value... so there would be nothing to serialize.
+[2025-11-20 18:34:40] Nikolay Borisenko: googled, python has no `undefined` and `null` , it is only `None`
+[2025-11-20 18:36:00] Nikolay Borisenko: ok, Corey, in bidi can you please execute `setViewport` command without `viewport` argument (it is optional), and see json?
+[2025-11-20 18:45:06] Nikolay Borisenko: [file: file]
+[2025-11-20 18:59:17] Nikolay Borisenko: please express your thoughts in that issue how you cannot implement it (or can)
+[2025-11-20 19:52:10] Corey Goldberg: @Nikolay Borisenko I just looked at the Python code. If you call `set_viewport()` or `set_viewport(viewport=None)`, we don't include viewport it in the json at all. Is that correct, or should it include it, serialized to `"viewport": null` ?
+[2025-11-20 19:54:45] Corey Goldberg: It's easy to do either way, but currently we don't include the parameters in the json unless the method is called with them
+[2025-11-20 19:58:20] Nikolay Borisenko: we (.net) do exactly as you
+[2025-11-20 19:58:50] Nikolay Borisenko: but! if you send `null` in json you will be surprised
+[2025-11-20 20:01:04] Corey Goldberg: in our Python code, it's not possible to send `"viewport": null` ... however, you can send `"viewport": "null"` (string "null")
+[2025-11-20 20:02:10] Nikolay Borisenko: not sure string "null" is eligible (not verified)
+[2025-11-20 20:02:31] Nikolay Borisenko: I believe remote end should raise error
+[2025-11-20 20:05:23] Nikolay Borisenko: > it's not possible to send `"viewport": null`
+  | and this is my *concern*.
+[2025-11-20 20:05:42] Nikolay Borisenko: fucking JS
+[2025-11-20 20:07:02] Corey Goldberg: well, we could send it, but we don't
+[2025-11-20 20:09:26] Nikolay Borisenko: according spec a client library should be able to send `"viewport": null` or send nothing
+[2025-11-20 20:09:59] Nikolay Borisenko: are you able to do it?
+[2025-11-20 20:16:46] Corey Goldberg: We can do either way. Right now we send nothing.. but we can't differentiate between when to send that or send nothing
+[2025-11-20 20:17:33] Nikolay Borisenko: and this is a case, we should be able to do both
+[2025-11-20 20:24:00] Nikolay Borisenko: time for workarounds [file: file]
+[2025-11-20 20:29:15] Nikolay Borisenko: fucking JS
+[2025-11-20 20:31:30] Corey Goldberg: If you change the current behavior in .NET, I'll do the same for Python... but I'm not going to change anything yet
+[2025-11-20 20:33:12] Nikolay Borisenko: we should react somehow while bidi s in beta
+[2025-11-20 20:38:19] Corey Goldberg: The only way I can think of to differentiate is if you call `set_viewport()`, we don't include viewport in the json, but if you call `set_viewport(viewport=None)`, we include `"viewport": null` in the json.
+    [2025-11-20 21:15:21] Nikolay Borisenko: really it works as you desccribed?
+    [2025-11-20 21:16:18] Nikolay Borisenko: so in python you can differentiate between "None" and "Undefined"?
+    [2025-11-20 21:17:34] Corey Goldberg: It doesn't work like that currently, but we could make the change. Right now, either way it doesn't send it.
+    [2025-11-20 21:17:47] Corey Goldberg: There's no such thing as undefined in Python
+    [2025-11-20 21:18:49] Nikolay Borisenko: seems you can adopt. Like in the github issue create a custom type?
+    [2025-11-20 21:21:44] dude-x: Is undefined a real value accepted by the api?
+    [2025-11-20 21:24:20] Corey Goldberg: We would have to default to some magic value, so if the method is called with no viewport, we don't include it, but if you call it with `viewport=None`, it will include it and get serialized to `null`. That's a weird design, but easy to do
+    [2025-11-20 21:24:37] dude-x: Many JSON serializers sometimes support nonstandard JSON like inf, NaN
+    [2025-11-20 21:25:18] dude-x: The JSON spec says undefined values for a key should not be included.
+    [2025-11-20 21:26:24] Nikolay Borisenko: yeap, and this is issue about it. In your world you have undefined and null as separates types. LOL... types...
+    [2025-11-20 21:26:37] dude-x: Yes they are types.
+    [2025-11-20 21:27:29] Nikolay Borisenko: in good world undefined and null is just null
+    [2025-11-20 21:27:54] Nikolay Borisenko: always null
+    [2025-11-20 21:28:02] dude-x: Other languages with one Null type will use some sort of sentinel to differentiate actually Null versus not set
+    [2025-11-20 21:28:45] dude-x: JS typically treats undefined as null so latest standards added functionality to care about null/ undefined.
+    [2025-11-20 21:29:23] Nikolay Borisenko: exactly, kind of workaround to differentiate. Others languages: Java, C#, Python?, Ruby
+    [2025-11-20 21:29:53] dude-x: Python you create a type like object or class Missing.
+    [2025-11-20 21:30:28] Nikolay Borisenko: workaround!
+    [2025-11-20 21:31:09] dude-x: It forces you to have a good spec for a data format or api.
+    [2025-11-20 21:31:18] Nikolay Borisenko: [file: file]
+    [2025-11-20 21:31:27] Nikolay Borisenko: seems so :(
+    [2025-11-20 21:32:02] dude-x: Yeah it’s a bug when undefined is a valid value for an external api.
+    [2025-11-20 21:33:56] Nikolay Borisenko: > Yeah it’s a bug when undefined is a valid value for an external api.
+      | express your mindset in that github issue!
+    [2025-11-20 21:34:34] Nikolay Borisenko: https://github.com/w3c/webdriver-bidi/issues/1039
+    [2025-11-20 21:40:58] dude-x: Ok!
+    [2025-11-20 21:41:37] dude-x: Python had a PEP to add a native construct for sentinel values but it was deferred.
+    [2025-11-20 21:49:27] dude-x: @Nikolay Borisenko he says missing and null is different. 
+      | 
+      | What happens if you don’t send viewport as a key? That’s a missing value.
+    [2025-11-20 21:50:45] dude-x: There are two arguments to be made: is viewport a required key/field?
+    [2025-11-20 21:51:18] dude-x: When it’s not set, does it mean set default or do not set if defaulted
+    [2025-11-20 21:53:00] Nikolay Borisenko: when client sends `null` explicitly - the browser resets viewport to default. When client "missing" this key, the browser don't change viewport, just look at others keys.
+    [2025-11-20 21:53:27] Corey Goldberg: Right now, in Python, if you call `set_viewport()` with no argument, it doesn't send it.. same thing if you call it with `set_viewport(viewport=None)` . The question is in the latter case should we be sending `"viewport": null`.
+    [2025-11-20 21:54:08] Nikolay Borisenko: Corey, we should support both, this is issue about.
+    [2025-11-20 21:57:05] Corey Goldberg: Right. That change would support support both. You either call it with an argument or not.  If you call it with `set_viewport(viewport=None)` we send it as `null`, if you call it with no argument, we don't send the `viewport`param
+    [2025-11-20 21:57:46] Nikolay Borisenko: then python is happy
+    [2025-11-20 21:58:14] dude-x: If I read the spec correctly a null viewport will set the layout view to the default
+    [2025-11-20 21:58:25] Corey Goldberg: That's not how it currently works, but I'm saying that would be an easy change
+    [2025-11-20 21:59:36] dude-x: So an explicit null might effect a state change.
+    [2025-11-20 21:59:43] Nikolay Borisenko: [file: file]
+    [2025-11-20 22:00:08] Corey Goldberg: We would just need to document it well, because as a user, I would expect not including the argument is the same as setting it to `None`
+    [2025-11-20 22:00:27] dude-x: Yes this is true.
+    [2025-11-20 22:01:55] Nikolay Borisenko: and this is ugly :(
+    [2025-11-20 22:01:58] dude-x: So if I set viewport to 1024x768, then call
+      | Viewport to null, it should reset to 800x600, as an arbitrary example.
+    [2025-11-20 22:02:23] Nikolay Borisenko: yes
+    [2025-11-20 22:02:44] Nikolay Borisenko: null in json
+    [2025-11-20 22:04:47] dude-x: So null in this case should reset to default.
+    [2025-11-20 22:06:12] Nikolay Borisenko: yeap
+    [2025-11-20 22:09:03] dude-x: Also if you call set viewport you have a number in mind.
+    [2025-11-20 22:10:42] Nikolay Borisenko: man, you can send `null` and you can send nothing. Browser will behave differently. `setViewport` is only on example, there are so many other.
+    [2025-11-20 22:12:23] dude-x: So missing and null have different behaviors?
+    [2025-11-20 22:12:47] dude-x: Then make that explicit.
+    [2025-11-20 22:12:59] Corey Goldberg: I just added https://github.com/SeleniumHQ/selenium/issues/16622
+    [2025-11-20 22:14:31] dude-x: Be explicit that the spec describes “otherwise not
+      | Value”’ as a single action and you observe two behaviors.
+    [2025-11-20 22:19:14] Corey Goldberg: The spec says its optional, right? but if you explicitly send `null` instead of numbers, it resets it. That's what the issue I created says to do.
+      + :+1: Nikolay Borisenko, dude-x
+    [2025-11-20 22:20:40] Nikolay Borisenko: Corey, exactly
+    [2025-11-20 22:22:15] Corey Goldberg: I'll implement it when I get some time. Now I'm afraid there are lots of places all over the API that we aren't handling `null` correctly.
+    [2025-11-20 22:23:14] Nikolay Borisenko: the same for .NET: https://github.com/SeleniumHQ/selenium/pull/16601
+      | here I started to fix and was stuck
+    [2025-11-20 22:24:56] Nikolay Borisenko: in spec we should find all `? prop: string / null` patterns (nullable of nullable) and fix it somehow
+[2025-11-20 21:10:39] dude-x: Undefined is not part of JSON.  It’s valid in JavaScript though.
+[2025-11-20 21:12:39] dude-x: If you have an object in JS and stringify an `undefined` property it would be omitted from the object.
+[2025-11-20 21:14:26] dude-x: Though [undefined] will turn into [null]
+[2025-11-20 23:52:45] jimevans: I do have a solution for this for .NET. It's not as elegant as I'd like it to be. It's a hack, and yes, it's a workaround, but in C#, it's possible using a custom JSON converter using System.Text.Json.
+[2025-11-20 23:55:31] jimevans: Other than the `browsingContext.setViewport` command, where are the other places where a property is marked optional (starts with a `?` in the CDDL), and still has a distinct behavior for `null`? A quick scan doesn't show me any others (all of the ones in the `emulation` module are not optional; `null` has a special meaning, the property is required).

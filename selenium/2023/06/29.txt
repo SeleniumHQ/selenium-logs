@@ -1,0 +1,71 @@
+[2023-06-29 01:53:45] martin: Hi Selenium Team
+  | 
+  | I try to run Selenium on airflow. I got the following error.  I have no idea, what does it mean. My airflow already install selenium 4.10. webdriver-manager-3.8.6. How to fix it?
+  | 
+  | ```[2023-06-26, 06:30:37 UTC] {taskinstance.py:1902} ERROR - Task failed with exception
+  | Traceback (most recent call last):
+  |   File "/ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/driver_finder.py", line 42, in get_path
+  |     path = SeleniumManager().driver_location(options) if path is None else path
+  |   File "/ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/selenium_manager.py", line 96, in driver_location
+  |     result = self.run(args)
+  |   File "/ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/selenium_manager.py", line 121, in run
+  |     raise WebDriverException(f"Unsuccessful command executed: {command}.\n{result}{stderr}")
+  | selenium.common.exceptions.WebDriverException: Message: Unsuccessful command executed: /ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/linux/selenium-manager --browser chrome --output json.
+  | error sending request for url (https://chromedriver.storage.googleapis.com/LATEST_RELEASE): error trying to connect: tcp connect error: Operation timed out (os error 110)```
+  | OR
+  | ```[2023-06-28, 08:14:52 UTC] {taskinstance.py:1902} ERROR - Task failed with exception
+  | Traceback (most recent call last):
+  |   File "/ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/driver_finder.py", line 42, in get_path
+  |     path = SeleniumManager().driver_location(options) if path is None else path
+  |   File "/ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/selenium_manager.py", line 96, in driver_location
+  |     result = self.run(args)
+  |   File "/ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/selenium_manager.py", line 121, in run
+  |     raise WebDriverException(f"Unsuccessful command executed: {command}.\n{result}{stderr}")
+  | selenium.common.exceptions.WebDriverException: Message: Unsuccessful command executed: /ebay/airflow/WorkingDir/.libs/selenium/webdriver/common/linux/selenium-manager --browser chrome --output json.
+  | error sending request for url (https://chromedriver.storage.googleapis.com/LATEST_RELEASE): error trying to connect: tcp connect error: Operation timed out (os error 110)```
+  | 
+  | 
+  | My code:
+  | 
+  | options = webdriver.ChromeOptions()
+  | options.add_argument('--no-sandbox')
+  | options.add_argument('--disable-dev-shm-usage')
+  | options.add_argument('--headless=new')
+  | options.add_argument('--disable-gpu')
+  | driver = webdriver.Chrome(service=ChromeService(ChromeDriverManager().install()), options=options)
+  | # driver = webdriver.Chrome(options=options)
+[2023-06-29 01:57:57] titusfortner: Selenium only uses Selenium Manager to find the drivers when it can't find the drivers another way, so webdriver-manager package is not being used properly
+  | I think that connect error means you are behind a proxy of some kind. You can add proxy information to the Options instance and it should enable Selenium Manager to automatically download the correct driver for you
+[2023-06-29 02:02:25] martin: Do you have proxy example?
+[2023-06-29 02:04:09] titusfortner: Hrmph, this is out of date code - https://www.selenium.dev/documentation/webdriver/drivers/options/#proxy Browser Options
+  + :+1: martin
+[2023-06-29 02:04:32] titusfortner: more like
+[2023-06-29 02:05:39] titusfortner: ```options = Options()
+  | options.proxy = {"httpProxy": "localhost:1234"}```
+[2023-06-29 02:05:56] titusfortner: I think; I haven't run that with Python
+[2023-06-29 02:06:25] titusfortner: sigh. so much documentation examples to update
+[2023-06-29 06:21:05] martin: How to set driver path and option at the same time
+  | 
+  | driver = webdriver.Chrome(options=options, executable_path=r'your\path\chromedriver.exe') will give me "unexpected argument" error
+[2023-06-29 06:25:30] martin: Or I should set driver path like options.binary_location = f"{ep_smoke_test_path}/chromedriver/chromedriver" ?
+[2023-06-29 08:12:11] Artur Signell: Is there a way to make ctrl-c/ctrl-v copying and pasting work with Headless Chrome? Google results are... inconclusive
+  | 
+  | Something like this works in normal mode but not in headless
+  | ```someField.focus();
+  | new Actions(getDriver()).keyDown(Keys.CONTROL).sendKeys("a").keyUp(Keys.CONTROL).perform();
+  | new Actions(getDriver()).keyDown(Keys.CONTROL).sendKeys("c").keyUp(Keys.CONTROL).perform();
+  | otherField().focus();
+  | new Actions(getDriver()).keyDown(Keys.CONTROL).sendKeys("v").keyUp(Keys.CONTROL).perform();```
+[2023-06-29 10:43:40] simonstewart: Keyboard shortcuts are not guaranteed to work in any driver. It’s safest to assume that they don’t work, and try to find an alternative approach
+[2023-06-29 10:43:43] CENTHIL MURUGAN CHELLAPPAN: Hello Team, Can you please help to overcome the Select a Certificate to Authenticate issue, I am using Selenium, Python and Chrome [file: file]
+    [2023-06-29 10:45:03] dude-x: That looks like a system dialog box and not HTML which chromedriver can’t handle.
+    [2023-06-29 10:45:51] CENTHIL MURUGAN CHELLAPPAN: Is there any workaround?
+    [2023-06-29 10:47:41] dude-x: Use pywinautogui or some other system level automation or use command line switches to preload certificate
+    [2023-06-29 10:49:35] CENTHIL MURUGAN CHELLAPPAN: ```options.add_argument("--certificate=/path/to/certificate_file") ```
+    [2023-06-29 10:49:45] CENTHIL MURUGAN CHELLAPPAN: will this work?
+    [2023-06-29 10:50:41] dude-x: Maybe. There’s a GitHub with known switches. Or check chromedriver page.
+    [2023-06-29 10:57:42] CENTHIL MURUGAN CHELLAPPAN: ok Let me check.. if any one knows any existing solution, Please help here
+    [2023-06-29 14:04:03] Coty Rosenblath: Another way to work around this issue is to run your tests through a proxy that will attach the appropriate certificate for you. The first answer to this StackOverflow question is an example. I’ve seen this approach used by a number of our customers. https://stackoverflow.com/questions/56017155/add-ssl-certificate-to-selenium-webdriver Add ssl certificate to selenium-webdriver
+    [2023-06-29 17:46:18] robin: The other option could be a library like Robot framework, which can simulate user actions for non-browser interactions.
+      + :+1: CENTHIL MURUGAN CHELLAPPAN
+[2023-06-29 13:30:23] Suvetha: is there any pagination syntax?

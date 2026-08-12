@@ -1,0 +1,31 @@
+[2024-10-22 18:27:26] Nikolay Borisenko: @VietND96 does it really work? https://github.com/SeleniumHQ/selenium/commit/6ea56518b53c1f7fb75434f552de04a386036bdc#diff-6097d5fb92c6d1746b67c0e6[…]48d5fae5de189f7112e58da9cfR25 (https://github.com/SeleniumHQ/selenium/commit/6ea56518b53c1f7fb75434f552de04a386036bdc#diff-6097d5fb92c6d1746b67c0e66c6d66f2f4b2e848d5fae5de189f7112e58da9cfR25) `fsutil 8dot3name set 0`
+    [2024-10-22 18:57:10] VietND96: yes, I saw CI - Java Windows passed in few runs
+    [2024-10-22 19:24:39] Nikolay Borisenko: very good, applied the same for dotnet workflow
+      + :raised_hands: VietND96
+    [2024-10-23 19:37:06] Nikolay Borisenko: it is green, thanks
+[2024-10-22 18:40:17] shbenzer: I know that .NET stopped supporting Expected Conditions in Selenium 4, is this also true for other languages?
+    [2024-10-22 18:59:12] jimevans: Some historical context around that decision: So-called "expected conditions" in .NET are nothing more that anonymous methods (often uncritically called "lambdas" by .NET developers). Anonymous methods are a _very_ commonly used feature of C# these days, and nearly all .NET developers are comfortable with their syntax and operation. The same could not be said for, say, Java developers at the time that decision was made. That means that it was somewhat redundant to provide a simplified version of something full-featured that .NET developers were already used to using.
+      | 
+      | Secondarily, it was also nearly impossible to provide a set of "common expected conditions" that were applicable to all use cases that users wanted. A user wanting _most_ of the functionality of a certain expected condition, but with a small tweak to the behavior would, seemingly inevitably, log issues with the Selenium project stating how the existing expected condition was broken, or asking for a new one customized to their particular use case.
+      | 
+      | So rather than having a (mostly unnecessary) feature that was a constant source of incoming issues that required triaging and the resolution of which nearly never satisfied everyone, we (I) spun off the expected conditions off into a separate library. At the time, it was hoped that someone from the community would be willing to take ownership and responsibility for maintenance and enhancement. However, I also thought it was important that the person taking that library over should make some effort at having a presence in the existing Selenium community. No one was willing to do both (own the repo, and be an active part of the larger community).
+      | 
+      | Is having a "standardized" set of expected conditions methods for the .NET library that is updated and maintained by the larger community a Good Thing™? Probably. Is it worth the hassle to the base framework maintainers to have that hosted in the same repo as the project language bindings itself? I don't think it is, but my opinion doesn't really matter anymore.
+      | 
+      | As for other language bindings, the presence or absence of an "expected conditions" class is largely a product of how friendly and ubiquitous the language's lambda-like construct is, how likely it is for a typical developer in that language to be able to easily use that construct, and how widely well known that construct is.
+      + :green_heart: shbenzer
+    [2024-10-22 19:05:54] shbenzer: That makes a lot of sense, thank you
+[2024-10-22 19:05:22] Nikolay Borisenko: Hi @jimevans, can you please elaborate about https://github.com/SeleniumHQ/selenium/issues/14624: this is about whether `DriverService` reusability (implicit disposing)? Thx
+    [2024-10-22 19:14:20] jimevans: Short answer (TL;DR): I don't think I'll be able to provide meaningful feedback on that PR or the questions it raises.
+      | 
+      | Longer answer:
+      | The construction and operation of the driver service classes in .NET are so far in my past that I'm probably not going to be able to answer a question about that level of detail with any certainty. One could make the case that the driver service should manage the lifetime of the driver executable (`chromedriver`, `geckodriver`, etc.), making it reusable for multiple browser sessions.
+      | 
+      | One could also make the case that one driver service process should only handle one browser session. In fact, I believe at least one driver executable _does_ (or did at one time) make that assumption, rendering it unusable once the existing session has been ended with `driver.Quit()`. I believe at one time there was spec language that drew the distinction for "end nodes" (as opposed to "intermediary nodes") where this was explicitly the case (only one session at a time is supported by the implementation).
+    [2024-10-22 19:20:28] Nikolay Borisenko: thanks, given that how users use it, I guess it can (should?) be reusable.
+    [2024-10-22 19:20:59] Nikolay Borisenko: but from other hand based on code written 12 years ago I see it is not designed too be reusable
+    [2024-10-22 19:22:10] Nikolay Borisenko: in any way, touch it with special carefulness
+    [2024-10-23 09:00:50] simonstewart: I always think of the equivalent classes in Java as wrapping a single instance of the underlying driver executable. It makes managing things a lot simpler
+    [2024-10-23 19:36:43] Nikolay Borisenko: The question here is: if I start `chromedriver.exe` process, would I be able to use it for spawning 1K "isolated" browsers (sessions)
+    [2024-10-24 09:05:01] simonstewart: That depends on whether the author of the driver treated the driver as an intermediate or end node. The former can support multiple sessions, the latter only one.
+    [2024-10-24 09:05:14] simonstewart: For the sake of safety, I’d always treat a driver as an end node

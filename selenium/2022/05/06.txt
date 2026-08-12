@@ -1,0 +1,506 @@
+[2022-05-06 03:35:19] Mitch Hanberg: Hi!
+  | 
+  | Is there anything extra you need to do to get selenium v4 to run no GitHub Actions? I maintain Wallaby (an acceptance testing tool for the Elixir language) and am trying to get our CI pipeline working again.
+  | 
+  | Locally my tests all pass (I start selenium with `selenium-server standalone` installed with homebrew), but on CI, they seem to timeout when attempting to create a session.
+  | 
+  | GH Actions: https://github.com/elixir-wallaby/wallaby/runs/6316788812?check_suite_focus=true
+[2022-05-06 03:36:17] Mitch Hanberg: Here is also the top of the log file that selenium produces. I'm not really sure what to make of it. [file: selenium.log.txt]
+[2022-05-06 03:38:01] Mitch Hanberg: I should note that I have also tried adding  `- run: Xvfb :99 &`  to my action because I saw it in some of the GHA workflows in the selenium repository, but it didn't seem to get it to work.
+[2022-05-06 03:38:13] Mitch Hanberg: Thanks for any help :+1:
+[2022-05-06 03:44:38] titusfortner: it looks like you are attempting to run more sessions than you have available
+[2022-05-06 03:48:41] Mitch Hanberg: Hmm, interesting. That might be related to the way elixir runs tests concurrently.
+[2022-05-06 03:48:53] titusfortner: on one node you can only do 2 at a time
+[2022-05-06 03:49:10] titusfortner: We just run all of ours in one session
+[2022-05-06 03:49:58] titusfortner: Also, what is your initialization code? The grid is seeing `javascriptEnabled: true` which grid does weird things with for "reasons"
+[2022-05-06 03:50:08] titusfortner: ah, it's going to be in Elixir anyway
+[2022-05-06 03:50:25] Mitch Hanberg: I think the odd part is that all the tests pass for me locally, and my computer has 8 cores, so our tests should be at max run 8 at a time
+[2022-05-06 03:51:02] Mitch Hanberg: The default capabilities that we send up for selenium are
+  | 
+  | ```  def default_capabilities(opts \\ []) do
+  |     user_agent =
+  |       Metadata.append(
+  |         "Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/41.0.2228.0 Safari/537.36",
+  |         opts[:metadata]
+  |       )
+  | 
+  |     %{
+  |       javascriptEnabled: true,
+  |       browserName: "firefox",
+  |       "moz:firefoxOptions": %{
+  |         args: ["-headless"],
+  |         prefs: %{
+  |           "general.useragent.override" => user_agent
+  |         }
+  |       }
+  |     }
+  |   end```
+[2022-05-06 03:51:33] Mitch Hanberg: some of the code predates me as a maintainer, so I am not entirely sure why it sets `javascript_enabled: true`
+[2022-05-06 03:52:25] titusfortner: that was useful for old JSON Wire protocol, it should be removed for Selenium 4
+  + :+1: Mitch Hanberg
+[2022-05-06 03:53:26] titusfortner: the logs you posted tried to send 9 different requests for a new session in 45 seconds. Not sure how long your tests normally take.
+[2022-05-06 03:54:13] titusfortner: is there a toggle for decreasing the parallel and/or can you set it not to restart the browser on every test?
+[2022-05-06 03:54:43] Mitch Hanberg: Yes, I am about to push up a change to set the max tests cases to 2 to see what happens
+[2022-05-06 03:56:31] Mitch Hanberg: the erlang virtual machine (that elixir runs on) opens up a scheduler for each CPU core, and by default the test suite gets `:max_cases` set to "# of schedulers * 2". There is a chance that the github actions server has a ton of cores that the VM can see, even tho it only has  access to a fraction of it (probably)
+[2022-05-06 03:56:48] Mitch Hanberg: thanks for the help so far, let's see if this changes works :crossed_fingers:
+  + :+1: titusfortner
+[2022-05-06 04:01:57] Mitch Hanberg: oh, it seems that we already set max_cases to 2 :thinking_face:. very godd
+[2022-05-06 04:02:13] Mitch Hanberg: odd
+[2022-05-06 04:05:52] Mitch Hanberg: the only difference i can think of is that i am running on m1 mac and github actions is linux
+[2022-05-06 04:10:44] Mitch Hanberg: Welp, I can at least reproduce it now locally if i remove the `max_cases` setting (so that it runs up to 16 tests at a time)
+[2022-05-06 04:10:58] Mitch Hanberg: thanks, for the help, i'll keep at it
+[2022-05-06 04:12:09] titusfortner: The Ruby bindings have a test suite that runs against the server, but it manages the server start/stop in the code rather than in gha
+[2022-05-06 04:13:24] titusfortner: which doesn't matter at all if you can reproduce it based on toggling max_cases
+[2022-05-06 05:09:42] Anz: How to deploy selenium 4 grid on was ?
+[2022-05-06 05:10:03] Anz: How to deploy selenium 4 grid on aws ?
+[2022-05-06 05:11:32] Anz: Any hope ?
+[2022-05-06 05:37:15] nasba: I want to extract my ip used by selenium driver from a url . I don't want to open that url by using driver.get(). i just want to request and get response from that url. is that possible?
+[2022-05-06 05:37:34] zhangy: ignoreZoomSetting not working
+[2022-05-06 05:40:38] zhangy: Uploaded file: https://uploads.kiwiirc.com/files/20437bafcf1f7a4ef34c7fee97d44a79/pasted.txt
+[2022-05-06 05:41:30] zhangy: let ieOptions = new IE.Options() ieOptions.ignoreZoomSetting(true) can not  work
+[2022-05-06 05:42:47] zhangy: Who knows this question can help answer it
+[2022-05-06 11:08:48] Vishnu Geethan S: webdriverio/sync unable to install
+  | if i try to automate the application i am getting error message as ""ERROR webdriver: Request failed with status 404 due to invalid session id: invalid session" (https://stackoverflow.com/questions/69361283/error-webdriver-request-failed-with-status-404-due-to-invalid-session-id-inva)
+  | kindly help me out with someother alternate way.. "ERROR webdriver: Request failed with status 404 due to invalid session id: invalid sessio"
+[2022-05-06 12:26:07] -> Adrian Gonciarz replied in thread started 2022-05-04 13:27:04 (see 2022/05/04.txt)
+[2022-05-06 14:21:16] Kyle Hemsley: Is it sound to use the version 3 Java client libraries with Grid 4?
+[2022-05-06 14:22:08] Luis Correia: Kyle, that's what we use, being working great so far
+[2022-05-06 14:45:50] Mike Scott: Hi all, I'm looking for client-combined-3.141.59.jar which I expected to be in the Java stable download 4.14.4 (https://github.com/SeleniumHQ/selenium/releases/download/selenium-4.1.0/selenium-java-4.1.4.zip), however, I don't see it in the zip.  Has it moved elsewhere?  Any recommendations where I can download it?  Thank you!
+[2022-05-06 14:48:25] Mike Scott: I did see another person ask a few weeks ago (https://seleniumhq.slack.com/archives/C0ABCS03F/p1649882369354229), doesn't look like they received an answer though. can anyone confirm client-combined jar file has been removed from selenium java 4.1.3
+[2022-05-06 15:10:38] Satyabrata Das: How to change the docker port of the selenium hub image from 4444 to any other port
+    [2022-05-06 15:15:19] Satyabrata Das: 4444 is blocked. i cannot use this port. Could you please suggest how can i configure my own port in docker compose yml file instead 4444
+    [2022-05-06 15:25:38] diemol: you can simply change the port number on the left side
+    [2022-05-06 15:29:50] Satyabrata Das: below is my docker-compose.yml file
+    [2022-05-06 15:29:53] Satyabrata Das: version: "3"
+      | services:
+      |   chrome:
+      |     image: selenium/node-chrome:4.1.4-20220427
+      |     shm_size: 2gb
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       - SE_NODE_MAX_SESSIONS=6
+      |       - VNC_NO_PASSWORD=1
+      |       - SE_SESSION_REQUEST_TIMEOUT=500
+      |       - JAVA_OPTS=-Dwebdriver.chrome.whitelistedIps=
+      |       - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+      |   selenium-hub:
+      |     image: selenium/hub:4.1.4-20220427
+      |     container_name: selenium-hub
+      |     ports:
+      |       - "2000:4442"
+      |       - "2001:4443"
+      |       - "2002:4444"
+      |     environment:
+      |       - GRID_MAX_SESSION=6
+      |       - GRID_BROWSER_TIMEOUT=6000
+      |       - GRID_TIMEOUT=6000
+      |       - JAVA_OPTS=-Dwebdriver.chrome.whitelistedIps=
+    [2022-05-06 15:30:28] Satyabrata Das: my selenium grid url is http://10.178.50.179:2002 and i am getting below error
+      | 
+      | 
+      | error	06-May-2022 13:22:47	May 06, 2022 1:22:47 PM org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+      | error	06-May-2022 13:22:47	INFO: Found exact CDP implementation for version 101
+      | error	06-May-2022 13:22:48	May 06, 2022 1:22:47 PM org.openqa.selenium.remote.http.netty.NettyWebSocket lambda$new$0
+      | error	06-May-2022 13:22:48	WARNING: Connection refused: /172.31.0.3:4444
+      | error	06-May-2022 13:22:48	java.net.ConnectException: Connection refused: /172.31.0.3:4444
+      | error	06-May-2022 13:22:48		at org.asynchttpclient.netty.channel.NettyConnectListener.onFailure(NettyConnectListener.java:179)
+      | error	06-May-2022 13:22:48		at org.asynchttpclient.netty.channel.NettyChannelConnector$1.onFailure(NettyChannelConnector.java:108)
+    [2022-05-06 15:34:10] diemol: set the Grid URL then https://github.com/SeleniumHQ/docker-selenium#grid-url-and-session-timeout
+    [2022-05-06 15:38:19] Satyabrata Das: Just adding more information that when i am running the testcase with in same network from my amazon workspace to amazon ec2 docker container it is working fine. But when i am running from a different network(corporate laptop) to amazon ec2 docker container through below proxy configuration
+      | ```Proxy proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress("159.168.9.13", 8012));
+      | ClientConfig config = ClientConfig.defaultConfig()
+      |         .baseUrl(new URL(gridUrl))
+      |         .authenticateAs(new UsernameAndPassword("dasatya", "ssss"))
+      |         .proxy(proxy);
+      | driver = RemoteWebDriver.builder()
+      |         .oneOf(options)
+      |         .config(config)
+      |         .build();```
+      | it is giving java.net.ConnectException: Connection refused: /172.31.0.3:4444 issue . This information may helpful to investigate this issue?
+    [2022-05-06 15:40:35] diemol: yes, because your code wants to connect to a CDP endpoint in the Grid but it can't, which is why I suggest to set the Grid URL
+    [2022-05-06 15:40:49] diemol: did you check the link I shared?
+    [2022-05-06 15:41:45] Satyabrata Das: yes i am checking that. i will inform you
+    [2022-05-06 16:10:30] Satyabrata Das: Hello I tried this 3 options , But for all options it is giving error.
+    [2022-05-06 16:10:39] Satyabrata Das: - SE_NODE_GRID_URL=http://10.178.50.179:2002
+      | error	06-May-2022 17:57:31	May 06, 2022 5:57:31 PM org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+      | error	06-May-2022 17:57:31	INFO: Found exact CDP implementation for version 101
+      | error	06-May-2022 17:57:31	May 06, 2022 5:57:31 PM org.openqa.selenium.remote.http.netty.NettyWebSocket lambda$new$0
+      | error	06-May-2022 17:57:31	WARNING: Connection refused: /10.178.50.179:2002
+      | error	06-May-2022 17:57:31	java.net.ConnectException: Connection refused: /10.178.50.179:2002
+      | error	06-May-2022 17:57:31		at org.asynchttpclient.netty.channel.NettyConnectListener.onFailure(NettyConnectListener.java:179)
+      | error	06-May-2022 17:57:31		at org.asynchttpclient.netty.channel.NettyChannelConnector$1.onFailure(NettyChannelConnector.java:108)
+      | 
+      | - SE_NODE_GRID_URL=http://10.178.50.179:4444
+      | error	06-May-2022 18:09:14	log4j:WARN Continuable parsing error 5 and column 77
+      | error	06-May-2022 18:09:14	log4j:WARN Attribute "xmlns:xsi" must be declared for element type "log4j:configuration".
+      | error	06-May-2022 18:09:14	log4j:WARN Continuable parsing error 5 and column 77
+      | error	06-May-2022 18:09:14	log4j:WARN Attribute "xsi:schemaLocation" must be declared for element type "log4j:configuration".
+      | error	06-May-2022 18:09:18	May 06, 2022 6:09:18 PM org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+      | error	06-May-2022 18:09:18	INFO: Found exact CDP implementation for version 101
+      | error	06-May-2022 18:09:18	May 06, 2022 6:09:18 PM org.openqa.selenium.remote.http.netty.NettyWebSocket lambda$new$0
+      | error	06-May-2022 18:09:18	WARNING: Connection refused: /10.178.50.179:4444
+      | error	06-May-2022 18:09:18	java.net.ConnectException: Connection refused: /10.178.50.179:4444
+      | error	06-May-2022 18:09:18		at org.asynchttpclient.netty.channel.NettyConnectListener.onFailure(NettyConnectListener.java:179)
+      | error	06-May-2022 18:09:18		at org.asynchttpclient.netty.channel.NettyChannelConnector$1.onFailure(NettyChannelConnector.java:108)
+      | 
+      | - SE_NODE_GRID_URL=http://localhost:4444
+      | error	06-May-2022 18:00:00	log4j:WARN Continuable parsing error 5 and column 77
+      | error	06-May-2022 18:00:00	log4j:WARN Attribute "xmlns:xsi" must be declared for element type "log4j:configuration".
+      | error	06-May-2022 18:00:00	log4j:WARN Continuable parsing error 5 and column 77
+      | error	06-May-2022 18:00:00	log4j:WARN Attribute "xsi:schemaLocation" must be declared for element type "log4j:configuration".
+      | error	06-May-2022 18:00:04	May 06, 2022 6:00:04 PM org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+      | error	06-May-2022 18:00:04	INFO: Found exact CDP implementation for version 101
+      | error	06-May-2022 18:00:04	May 06, 2022 6:00:04 PM org.openqa.selenium.remote.http.netty.NettyWebSocket lambda$new$0
+      | error	06-May-2022 18:00:04	WARNING: Connection refused: localhost/127.0.0.1:4444
+      | error	06-May-2022 18:00:04	java.net.ConnectException: Connection refused: localhost/127.0.0.1:4444
+      | error	06-May-2022 18:00:04		at org.asynchttpclient.netty.channel.NettyConnectListener.onFailure(NettyConnectListener.java:179)
+      | error	06-May-2022 18:00:04		at org.asynchttpclient.netty.channel.NettyChannelConnector$1.onFailure(NettyChannelConnector.java:108)
+    [2022-05-06 16:11:52] Satyabrata Das: i have not tried all these 3 options at once. i tried it one by one.
+    [2022-05-06 16:28:43] diemol: Ah ok, I think you need to start the grid with a different port internally through SE_OPTS
+    [2022-05-06 16:48:05] Satyabrata Das: I don't know the exact syntax. i searched it but could not find any thing on this. Could you please help me with some example so that it will be helpful for me.
+    [2022-05-06 17:02:29] diemol: It's already the weekend for me 
+      | You can search in the issues for SE_OPTS and you'll find an example
+    [2022-05-06 17:04:24] Satyabrata Das: Thank you so much for helping me in the weekend. i will research if this will not be solved then we will meet again on monday
+    [2022-05-09 15:22:20] Satyabrata Das: @diemol, Hello I tried with SE_OPTS now selenium grid is NOT WORKING
+      | Below is my docker compose yml file.
+      | version: "3"
+      | services:
+      |   chrome:
+      |     image: selenium/node-chrome:4.1.4-20220427
+      |     shm_size: 2gb
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       - SE_NODE_MAX_SESSIONS=6
+      |       - VNC_NO_PASSWORD=1
+      |       - SE_SESSION_REQUEST_TIMEOUT=500
+      |       - JAVA_OPTS=-Dwebdriver.chrome.whitelistedIps=
+      |       - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+      |   selenium-hub:
+      |     image: selenium/hub:4.1.4-20220427
+      |     container_name: selenium-hub
+      |     ports:
+      |       - "2000:4442"
+      |       - "2001:4443"
+      |       - "2002:2003"
+      |     environment:
+      |       - GRID_MAX_SESSION=6
+      |       - GRID_BROWSER_TIMEOUT=6000
+      |       - GRID_TIMEOUT=6000
+      |       - SE_OPTS="-port 2003"
+      |       - JAVA_OPTS=-Dwebdriver.chrome.whitelistedIps=
+      | 
+      | I am getting below error while accessing selenium grid
+    [2022-05-09 15:22:34] Satyabrata Das: [file: file]
+    [2022-05-09 15:25:07] Satyabrata Das: if remove - SE_OPTS="-port 2003" and replace - "2002:2003" with  - "2002:4444" then selenium grid is showing up again [file: file]
+    [2022-05-09 15:25:49] Satyabrata Das: But same Connection refused is coming while running testcase
+    [2022-05-09 15:27:42] Satyabrata Das: Could you pleasehelp
+    [2022-05-09 15:30:10] diemol: I need that docker compose file in a :gist please
+    [2022-05-09 15:33:11] diemol: but also, I do not see in that compose file where you set the https://github.com/SeleniumHQ/docker-selenium#grid-url-and-session-timeout
+    [2022-05-09 15:33:27] diemol: `SE_NODE_GRID_URL` did you try that or not?
+    [2022-05-09 15:33:36] diemol: @Satyabrata Das
+    [2022-05-09 15:42:48] Satyabrata Das: Yes I tried that if you see above chats. I got 3 errors for 3 different try
+    [2022-05-09 15:43:41] diemol: but that is always needed if you have different port configuration
+    [2022-05-09 15:44:17] diemol: can you share the compose file with those settings, @Satyabrata Das
+    [2022-05-09 15:55:34] Satyabrata Das: Ok I will try that and will share the compose file
+    [2022-05-09 20:12:23] diemol: any updates? @Satyabrata Das
+    [2022-05-09 20:16:10] Satyabrata Das: Hello Diemol, Sorry i was away from the laptop. i am just starting now. i will let you know with 5 min . really sorry for the delay
+    [2022-05-09 20:21:06] Satyabrata Das: Still get error while starting selenium grid [file: file]
+    [2022-05-09 20:22:33] Satyabrata Das: [file: docker-compose.yml]
+    [2022-05-09 20:23:35] Satyabrata Das: i changed the ip address of the grid url intentionally to avoid data privacy issue
+    [2022-05-09 20:27:02] diemol: ```      - GRID_MAX_SESSION=6
+      |       - GRID_BROWSER_TIMEOUT=6000
+      |       - GRID_TIMEOUT=6000 ```
+      | these vars do not exist in Grid 4, where do they come from, @Satyabrata Das?
+    [2022-05-09 20:27:36] diemol: ```      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443```
+      | why are these not changed?
+    [2022-05-09 20:27:41] diemol: @Satyabrata Das
+    [2022-05-09 20:30:01] Satyabrata Das: let me change that and tru
+    [2022-05-09 20:32:23] Satyabrata Das: still same issue [file: file]
+    [2022-05-09 20:33:23] Satyabrata Das: my updated yml file [file: docker-compose.yml]
+    [2022-05-09 20:35:42] diemol: can you share the logs?
+    [2022-05-09 20:38:00] diemol: and what happens if you do not change the right side of these ones?
+      | ```    ports:
+      |       - "2000:2004"
+      |       - "2001:2005"
+      |       - "2002:2003"```
+    [2022-05-09 20:39:13] Satyabrata Das: chrome_1        | override-max-sessions = true
+      | chrome_1        | detect-drivers = false
+      | chrome_1        | drain-after-session-count = 0
+      | chrome_1        | max-sessions = 6
+      | chrome_1        |
+      | chrome_1        | [[node.driver-configuration]]
+      | chrome_1        | display-name = "chrome"
+      | chrome_1        | stereotype = '{"browserName": "chrome", "browserVersion": "101.0", "platformName": "Linux"}'
+      | chrome_1        | max-sessions = 6
+      | chrome_1        |
+      | chrome_1        | Starting Selenium Grid Node...
+      | chrome_1        | 20:37:10.422 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+      | chrome_1        | 20:37:10.427 INFO [OpenTelemetryTracer.createTracer] - Using OpenTelemetry for tracing
+      | chrome_1        | 20:37:10.611 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://selenium-hub:2004> and <tcp://selenium-hub:2005>
+      | chrome_1        | 20:37:10.733 INFO [UnboundZmqEventBus.<init>] - Sockets created
+      | chrome_1        | 20:37:11.743 INFO [UnboundZmqEventBus.<init>] - Event bus ready
+      | chrome_1        | 20:37:11.947 INFO [NodeServer.createHandlers] - Reporting self as: http://172.18.0.3:5555
+      | chrome_1        | 20:37:11.982 INFO [NodeOptions.getSessionFactories] - Detected 2 available processors
+      | chrome_1        | 20:37:11.984 WARN [NodeOptions.getSessionFactories] - Overriding max recommended number of 2 concurrent sessions. Session stability and reliability might suffer!
+      | chrome_1        | 20:37:11.984 WARN [NodeOptions.getSessionFactories] - One browser session is recommended per available processor. Safari is always limited to 1 session per host.
+      | chrome_1        | 20:37:11.984 WARN [NodeOptions.getSessionFactories] - Overriding this value for Internet Explorer is not recommended. Issues related to parallel testing with Inte
+      | 
+      | rnet Explored won't be accepted.
+      | chrome_1        | 20:37:11.985 WARN [NodeOptions.getSessionFactories] - Double check if enabling 'override-max-sessions' is really needed
+      | chrome_1        | 20:37:11.985 WARN [NodeOptions.getSessionFactories] - Max sessions set to 6
+      | chrome_1        | 20:37:12.040 INFO [NodeOptions.report] - Adding chrome for {"browserVersion": "101.0","se:noVncPort": 7900,"browserName": "chrome","platformName": "Linux","se:vnc
+      | 
+      | Enabled": true} 6 times
+      | chrome_1        | 20:37:12.054 INFO [Node.<init>] - Binding additional locator mechanisms: name, relative, id
+      | chrome_1        | 20:37:12.265 INFO [NodeServer$1.start] - Starting registration process for Node http://172.18.0.3:5555
+      | chrome_1        | 20:37:12.268 INFO [NodeServer.execute] - Started Selenium node 4.1.4 (revision 535d840ee2): http://172.18.0.3:5555
+      | chrome_1        | 20:37:12.288 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:37:22.306 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:37:32.315 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:37:42.320 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:37:52.329 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:38:02.334 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:38:12.338 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+      | chrome_1        | 20:38:22.342 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+    [2022-05-09 20:41:29] diemol: because the ports for the bus are wrong
+    [2022-05-09 20:41:33] diemol: and what happens if you do not change the right side of these ones?
+      | ```    ports:
+      |       - "2000:2004"
+      |       - "2001:2005"
+      |       - "2002:2003"```
+    [2022-05-09 20:42:01] diemol: and this vars do not exist
+      | ```     - GRID_MAX_SESSION=6
+      |       - GRID_BROWSER_TIMEOUT=6000
+      |       - GRID_TIMEOUT=6000 ```
+    [2022-05-09 20:44:14] Satyabrata Das: so you mean to say that i will keep like this
+      | ```  ports:
+      |       - "2000:4442"
+      |       - "2001:4443"
+      |       - "2002:4444"
+      | 
+      |  - SE_EVENT_BUS_PUBLISH_PORT=2004
+      |  - SE_EVENT_BUS_SUBSCRIBE_PORT=2005```
+    [2022-05-09 20:44:26] Satyabrata Das: should i try like this?
+    [2022-05-09 20:44:43] Satyabrata Das: ok i will remove below vars
+      | ``` - GRID_MAX_SESSION=6
+      |       - GRID_BROWSER_TIMEOUT=6000
+      |       - GRID_TIMEOUT=6000 ```
+    [2022-05-09 20:45:15] diemol: why these values?
+      | ```- SE_EVENT_BUS_PUBLISH_PORT=2004
+      |  - SE_EVENT_BUS_SUBSCRIBE_PORT=2005```
+    [2022-05-09 20:47:27] Satyabrata Das: i can use ports between 1024 - 2048 , that y i changed those value. i am not sure about its functionality
+    [2022-05-09 20:48:51] Satyabrata Das: i mean the the corporate amazon ec2 what i got,  between 1024 - 2048 are accessible
+    [2022-05-09 20:49:22] diemol: but why those values if the hub is not exposing them
+    [2022-05-09 20:49:28] diemol: are they made up?
+    [2022-05-09 20:49:47] diemol: I mean, the Node sends and pulls events from those ports
+    [2022-05-09 20:49:57] diemol: so, where are 2004 and 2005 exposed?
+    [2022-05-09 20:50:02] diemol: I do not understand
+    [2022-05-09 21:04:15] Satyabrata Das: Again i reverted back and i started selenium grid with below docker compose file [file: docker-compose.yml]
+    [2022-05-09 21:04:21] Satyabrata Das: selenium grid started
+    [2022-05-09 21:04:40] Satyabrata Das: but i am getting same error from intellij console
+    [2022-05-09 21:05:04] Satyabrata Das: 2022-05-09 23:01:34 ERROR WebDriverFactory:176 - Unable to establish websocket connection to http://10.178.50.179:2002/session/393e8c1884d3afc42206eaadfb2d2b72/se/cdp
+      | Build info: version: '4.1.4', revision: '535d840ee2'
+      | System info: host: '02DI20212070173', ip: '10.153.162.156', os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '1.8.0_212'
+      | Driver info: driver.version: unknown
+      | org.openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://10.178.50.179:2002/session/393e8c1884d3afc42206eaadfb2d2b72/se/cdp
+      | Build info: version: '4.1.4', revision: '535d840ee2'
+      | System info: host: '02DI20212070173', ip: '10.153.162.156', os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '1.8.0_212'
+      | Driver info: driver.version: unknown
+      | 	at org.openqa.selenium.remote.http.netty.NettyWebSocket.<init>(NettyWebSocket.java:102)
+      | 	at org.openqa.selenium.remote.http.netty.NettyWebSocket.lambda$create$3(NettyWebSocket.java:128)
+      | 	at org.openqa.selenium.remote.http.netty.NettyClient.openSocket(NettyClient.java:105)
+      | 	at org.openqa.selenium.devtools.Connection.<init>(Connection.java:77)
+      | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.<init>(SeleniumCdpConnection.java:34)
+    [2022-05-09 21:07:04] diemol: Grid logs?
+    [2022-05-09 21:07:08] Satyabrata Das: below are the logs from docker
+    [2022-05-09 21:07:17] Satyabrata Das: erName: chrome, browserVersion: 101.0.4951.41, chrome: {chromedriverVersion: 101.0.4951.41 (93c720db8323..., userDataDir: /tmp/.com.google.Chrome.GSqmMV}, goog:chromeOptions: {debu
+      | 
+      | ggerAddress: localhost:34199}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: Proxy(), se:cdp: http://localhost:34199, se:cdpVersion: 101.0.4
+      | 
+      | 951.41, se:vncEnabled: true, se:vncLocalAddress: <ws://172.20.0.3:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 3000
+      | 
+      | 0}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:virtualAuthenticators: true}
+      | chrome_1        | 21:01:44.740 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://172.20.0.3:7900>
+      | selenium-hub    | 2022-05-09 20:57:27,764 INFO Included extra file "/etc/supervisor/conf.d/selenium-grid-hub.conf" during parsing
+      | selenium-hub    | 2022-05-09 20:57:27,766 INFO supervisord started with pid 10
+      | selenium-hub    | 2022-05-09 20:57:28,769 INFO spawned: 'selenium-grid-hub' with pid 12
+      | selenium-hub    | 20:57:29.176 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+      | selenium-hub    | 2022-05-09 20:57:29,178 INFO success: selenium-grid-hub entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+      | selenium-hub    | 20:57:29.182 INFO [OpenTelemetryTracer.createTracer] - Using OpenTelemetry for tracing
+      | selenium-hub    | 20:57:29.317 INFO [BoundZmqEventBus.<init>] - XPUB binding to [binding to tcp://*:4442, advertising as <tcp://172.20.0.2:4442>], XSUB binding to [binding to tcp://*
+      | 
+      | :4443, advertising as <tcp://172.20.0.2:4443>]
+      | selenium-hub    | 20:57:29.375 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://172.20.0.2:4442> and <tcp://172.20.0.2:4443>
+      | selenium-hub    | 20:57:29.406 INFO [UnboundZmqEventBus.<init>] - Sockets created
+      | selenium-hub    | 20:57:30.407 INFO [UnboundZmqEventBus.<init>] - Event bus ready
+      | selenium-hub    | 20:57:32.081 INFO [Hub.execute] - Started Selenium Hub 4.1.4 (revision 535d840ee2): http://172.20.0.2:4444
+      | selenium-hub    | 20:57:32.737 INFO [Node.<init>] - Binding additional locator mechanisms: id, relative, name
+      | selenium-hub    | 20:57:33.300 INFO [GridModel.setAvailability] - Switching Node 6af0c32b-955e-437e-8575-0bba85861cb3 (uri: http://172.20.0.3:5555) from DOWN to UP
+      | selenium-hub    | 20:57:33.301 INFO [LocalDistributor.add] - Added node 6af0c32b-955e-437e-8575-0bba85861cb3 at http://172.20.0.3:5555. Health check every 120s
+      | selenium-hub    | 21:01:22.771 INFO [LocalDistributor.newSession] - Session request received by the Distributor:
+      | selenium-hub    |  [Capabilities {acceptInsecureCerts: true, browserName: chrome, goog:chromeOptions: {args: [--incognito, --disable-gpu, --no-sandbox, --disable-browser-side-navi.
+      | 
+      | ..], excludeSwitches: [enable-automation], extensions: [], prefs: {download.default_directory: \\edit-testing.net1.cec.eu (http://edit-testing.net1.cec.eu)....}}, pageLoadStrategy: eager}]
+      | selenium-hub    | 21:01:23.769 INFO [LocalDistributor.newSession] - Session created by the Distributor. Id: 393e8c1884d3afc42206eaadfb2d2b72
+      | selenium-hub    |  Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 101.0.4951.41, chrome: {chromedriverVersion: 101.0.4951.41 (93c720db8323...,
+      | 
+      | userDataDir: /tmp/.com.google.Chrome.GSqmMV}, goog:chromeOptions: {debuggerAddress: localhost:34199}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux,
+      | 
+      |  proxy: {}, se:cdp: <ws://10.178.50.179:2002/ses>..., se:cdpVersion: 101.0.4951.41, se:vnc: <ws://10.178.50.179:2002/ses>..., se:vncEnabled: true, se:vncLocalAddress: <ws://172.20.0.3:7>
+      | 
+      | 900, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extensio
+      | 
+      | n:credBlob: true, webauthn:extension:largeBlob: true, webauthn:virtualAuthenticators: true}
+      | e-user@ip-10-178-50-179 ~]$
+    [2022-05-09 21:08:14] diemol: can you please at least format them when pasting the logs? it hard to read them like that
+    [2022-05-09 21:08:17] diemol: @Satyabrata Das
+    [2022-05-09 21:10:04] diemol: and please the full logs, they seem truncated, Hub and Node logs apart please
+    [2022-05-09 21:12:16] Satyabrata Das: ok sure
+    [2022-05-09 21:17:16] diemol: it'd be easier if you put them on https://gist.github.com/starred
+    [2022-05-09 21:17:21] diemol: https://gist.github.com
+    [2022-05-09 21:30:17] Satyabrata Das: ok i will put it in https://gist.github.com
+    [2022-05-09 21:35:13] Satyabrata Das: https://gist.github.com/satya081/52711803876c151f42171e703913de7a - node logs
+      | https://gist.github.com/satya081/0e6e645b2876fa8669a41abf20aefaed - hub logs
+      | https://gist.github.com/satya081/c2203321fe1bbc4df8e16d31efbb3492 - docker compose.yml file
+    [2022-05-09 21:40:41] diemol: but the Hub and Node logs do not show the client side trying to connect to the websocket
+    [2022-05-09 21:41:00] diemol: is there a firewall in the middle blocking websockets?
+    [2022-05-09 21:41:10] Satyabrata Das: that might be
+    [2022-05-09 21:41:54] Satyabrata Das: when i am executing testcases,  one session is being started
+    [2022-05-09 21:42:47] Satyabrata Das: i can see it like this
+    [2022-05-09 21:42:50] Satyabrata Das: [file: file]
+    [2022-05-09 21:43:31] diemol: I know, I can see that in the logs
+    [2022-05-09 21:43:50] diemol: but I do not see the client trying to connect to the `se:cdp` endpoint
+    [2022-05-09 21:44:40] Satyabrata Das: i think before that session is terminating and due to that it is not able to reach till `se:cdp` endpoint
+    [2022-05-09 21:44:46] diemol: you show this on the client side
+      | `org.openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://10.178.50.179:2002/session/393e8c1884d3afc42206eaadfb2d2b72/se/cdp` but I do not see the corresponding request on the server side
+    [2022-05-09 21:45:57] diemol: Why do you say that? Session is created at `21:01:23.769` and ends at `21:07:02.594`
+      | almost 6 minutes
+    [2022-05-09 21:46:36] Satyabrata Das: yes you are right
+    [2022-05-09 21:46:45] Satyabrata Das: session is there till 6 mins
+    [2022-05-09 21:47:10] Satyabrata Das: but i am getting error in intellij within 30 seconds
+    [2022-05-09 21:48:25] Satyabrata Das: you can see from intellij logs
+      | [INFO] BUILD SUCCESS
+      | [INFO] ------------------------------------------------------------------------
+      | [INFO] Total time:  34.502 s (Wall Clock)
+      | [INFO] Finished at: 2022-05-09T23:42:37+02:00
+      | [INFO] ------------------------------------------------------------------------
+    [2022-05-09 21:48:41] Satyabrata Das: testcase is terminating with in 34 seconds
+    [2022-05-09 21:48:43] diemol: you show this on the client side
+      | `org.openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://10.178.50.179:2002/session/393e8c1884d3afc42206eaadfb2d2b72/se/cdp` but I do not see the corresponding request on the server side
+    [2022-05-09 21:48:59] diemol: you have not answered my question...
+    [2022-05-09 21:49:21] diemol: have you checked if there is something blocking websockets from the client to the server?
+    [2022-05-09 21:49:31] diemol: that request from above does not reach the server
+    [2022-05-09 21:49:39] diemol: is the IP correct?
+    [2022-05-09 21:49:43] diemol: is the port open?
+    [2022-05-09 21:50:17] Satyabrata Das: yes ip is correct
+    [2022-05-09 21:50:45] Satyabrata Das: or else how can i run the testcases successfully from my amazon workspace to the same grid
+    [2022-05-09 21:51:27] Satyabrata Das: but i can see this sesssion in the log [file: file]
+    [2022-05-09 21:52:18] diemol: but the log does not show when the client wants to connect to the websocket
+    [2022-05-09 21:52:39] diemol: not sure what else I can do to help, the log just does not show it, so I guess there is a network issue?
+    [2022-05-09 21:52:47] diemol: maybe can you check that?
+    [2022-05-09 21:54:12] Satyabrata Das: ok i wil check that by tomorrow . is there any way to change the port
+    [2022-05-09 21:54:14] Satyabrata Das: ?
+    [2022-05-09 21:54:38] Satyabrata Das: like instead of using 4442,4443 and 4444 can i use some other port between 1024-2048?
+    [2022-05-09 21:55:10] diemol: but you already changed the ports
+    [2022-05-09 21:55:19] Satyabrata Das: because what i heard from other colleague from my company is that we cannot use other ports
+    [2022-05-09 21:55:22] Satyabrata Das: as those are blocked
+    [2022-05-09 21:55:26] Satyabrata Das: by firewall rules
+    [2022-05-09 21:55:55] Satyabrata Das: but you already changed the ports - but right has side are the same only 4442,4443,4444
+    [2022-05-09 21:55:56] diemol: you already changed the exposed ports
+    [2022-05-09 21:56:08] diemol: those are internal docker ports
+    [2022-05-09 21:56:15] Satyabrata Das: cannot we change that
+    [2022-05-09 21:56:18] Satyabrata Das: ?
+    [2022-05-09 21:56:38] diemol: but those are internal, why is that an issue?
+    [2022-05-09 21:57:12] Satyabrata Das: if there is a firewall
+    [2022-05-09 21:57:21] Satyabrata Das: what should we do in this case?
+    [2022-05-09 21:57:28] diemol: but that is inside the container
+    [2022-05-09 21:58:04] diemol: I cannot really explain docker networking here, internal ports do not affect the outside, what matters is what is exposed or mapped to the host
+    [2022-05-09 21:58:19] diemol: why does that matter?
+    [2022-05-09 21:59:09] diemol: I am sorry, I am happy to help, but using the Docker images demands some knowledge and understanding of Docker and its functionality
+    [2022-05-09 21:59:23] Satyabrata Das: ok
+    [2022-05-09 21:59:36] Satyabrata Das: i am new to docker , so learning it
+    [2022-05-09 22:00:30] Satyabrata Das: As far as i know there should not be any issue we are using external ports between 1024-2048
+    [2022-05-09 22:00:42] Satyabrata Das: i can see from logs this one <ws://10.178.50.179:2002/ses>... something like
+    [2022-05-09 22:01:00] Satyabrata Das: logs are not showing completely
+    [2022-05-09 22:05:35] diemol: https://container.training/
+      | https://www.docker.com/101-tutorial/ Docker 101 Tutorial - Docker
+    [2022-05-09 22:05:45] Satyabrata Das: As my corporate laptop and amazon ec2 instance in 2 different network, so i am using below proxy configuration to connect to selenium grid inside amazon ec2
+      | ```Proxy proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress("proxy.ip", 8012));
+      | ClientConfig config = ClientConfig.defaultConfig()
+      |         .baseUrl(new URL(gridUrl))
+      |         .authenticateAs(new UsernameAndPassword("xxxx", "xxx"))
+      |         .proxy(proxy);
+      | driver = RemoteWebDriver.builder()
+      |         .oneOf(options)
+      |         .config(config)
+      |         .build();```
+    [2022-05-09 22:07:39] diemol: if you can go to the other network and run tests, then there is a issue with the proxy
+    [2022-05-09 22:08:17] Satyabrata Das: yes right
+    [2022-05-09 22:08:31] Satyabrata Das: thats fine
+    [2022-05-09 22:09:07] Satyabrata Das: but right now my requirement is to run the testcases from my coporate laptop to amazon ec2 selenium grid
+    [2022-05-09 22:09:49] Satyabrata Das: if that resolves then i will run the testcases through bamboo to amazon ec2 selenium grid
+    [2022-05-09 22:10:04] diemol: that is what I am saying, if it does not work is because the proxy is blocking something
+    [2022-05-09 22:10:17] Satyabrata Das: my corporate laptop and bamboo are in same network
+    [2022-05-09 22:10:49] Satyabrata Das: ok
+    [2022-05-09 22:11:16] Satyabrata Das: is there any way to check is proxy is blocking something or not?
+    [2022-05-09 22:12:06] Satyabrata Das: i mean can i investigate it by my own  or only network team from my company can help on this?
+    [2022-05-09 22:13:35] diemol: ¯\_(ツ)_/¯
+    [2022-05-09 22:13:51] diemol: not sure, I do not have the context you have
+    [2022-05-09 22:14:51] diemol: I guess you need to ask your colleagues, but it looks like you have all the tools you need
+    [2022-05-09 22:14:55] Satyabrata Das: ok np i dont know how can fix this issue
+    [2022-05-09 22:15:48] Satyabrata Das: so
+    [2022-05-09 22:16:29] Satyabrata Das: ok i will check with my team about firewall issue or proxy issue and if required i will get back to you, But are you sure there is no issue in selenium grid set up?
+    [2022-05-09 22:17:10] diemol: why would there be? didn't it work if you run the code in the same network?
+    [2022-05-09 22:17:56] Satyabrata Das: yes its working
+    [2022-05-09 22:18:22] Satyabrata Das: i thoughts there might be some way to change the internal ports of the docker
+    [2022-05-09 22:18:58] Satyabrata Das: and you mentioned something SE_OPTS to use
+    [2022-05-09 22:19:21] Satyabrata Das: thats y i contacted you
+    [2022-05-09 22:21:24] diemol: right, but when understanding better, you do not need to do that, only need to change the exposed ports
+    [2022-05-09 22:21:40] diemol: sorry, I meant the mapped ports to the host
+    [2022-05-09 22:22:17] Satyabrata Das: ok
+    [2022-05-09 22:23:08] Satyabrata Das: right now from out side network unable to access 2002 port that i need to investigate
+    [2022-05-09 22:23:21] Satyabrata Das: if i am not wrong
+    [2022-05-11 10:05:30] Satyabrata Das: @diemol Hello I checked with my network team. They confirmed that there is traffic dropped on the firewall. So i am following up them to fix this. Thank you so much for your help. Really Appreciated.
+[2022-05-06 16:04:27] titusfortner: @Mike Scott all the jars Selenium depends on are in the lib directory of the java download zip — https://www.selenium.dev/downloads/ Downloads
+    [2022-05-06 18:02:13] Mike Scott: All right, thank you for confirming....I was having a few errors getting started, and thought that jar missing could be a reason.  Thanks!
+    [2022-05-06 18:12:42] titusfortner: It would be better to let the build tool ensure you're getting everything properly, though agreed, there's chance of conflicts that need to investigate
+[2022-05-06 16:32:41] Didier Birenbaum: Hello dear Selenium 4 community !
+  | 
+  | I am looking for examples on how to use chrome dev tools from python/selenium4/remote webdriver.
+  | 
+  | So far I get the following error:
+  | 
+  | ```    self.driver.execute_cdp_cmd(cmd="Performance.enable")
+  | AttributeError: 'WebDriver' object has no attribute 'execute_cdp_cmd'```
+  | Thanks by advance, Didier
+[2022-05-06 17:11:44] titusfortner: @Didier Birenbaum it is only defined in `ChromiumDriver` so if your driver instance isn't of a subclass of that one, it won't work
+    [2022-05-09 07:25:51] Didier Birenbaum: Thanks @titusfortner, is there a way to use it via a webdriver.Remote connection ? or it is only available using the local chrome driver instance ?
+    [2022-05-09 11:42:19] titusfortner: No, unfortunately python bindings doesn't have the ability right now to execute browser specific functionality in the remote driver.
+[2022-05-06 18:05:44] Kyle Hemsley: So I have a custom parallelism class for the v4 client libs - is there a good workflow for separate limits on local parallelism in a hybrid local+grid test suite?
+    [2022-05-06 18:06:40] Kyle Hemsley: Woops - using Gradle tasks w/ JUnit in Java.
+[2022-05-06 18:10:23] titusfortner: @Kyle Hemsley something like this you mean? https://github.com/primefaces/primefaces/blob/bbd83b5/primefaces-integration-tests[…]va/org/primefaces/integrationtests/JUnit5Selenium4Strategy.java (https://github.com/primefaces/primefaces/blob/bbd83b5/primefaces-integration-tests/src/test/java/org/primefaces/integrationtests/JUnit5Selenium4Strategy.java) JUnit5Selenium4Strategy.java (https://github.com/primefaces/primefaces/blob/bbd83b5/primefaces-integration-tests/src/test/java/org/primefaces/integrationtests/JUnit5Selenium4Strategy.java )
+[2022-05-06 18:11:49] titusfortner: I'm not familiar with Gradle. I would think you could set the parallel values by System Parameter and run locally with that param dialed down?
+[2022-05-06 18:13:30] Kyle Hemsley: That’s similar to what I’m using, yeah. The test suite has a mixture of (hardcoded) local tasks where the other 2/3 run on local or grid.
+[2022-05-06 18:16:32] Kyle Hemsley: I am also unfamiliar with Gradle, but it seems like I might be able to tag those test classes, then run them with a different task in the gradle.build. Just not sure if there’s some simple and elegant solution already.
+[2022-05-06 18:20:09] titusfortner: Not sure if anyone in #java might have more to say
+[2022-05-06 19:10:41] Megatherium: @titusfortner thanks for the selenium-devtools new gem version. Does it support intercepting traffic across tabs? If a feature in the test opens a new tab can we intercept those requests as well ?
+[2022-05-06 19:16:30] titusfortner: I honestly don't know. Try it out and let me know? :slightly_smiling_face:
+[2022-05-06 19:49:00] Megatherium: Seems it not intercepting the requests in the new tab, only tracking the items in initial tab
+[2022-05-06 19:51:11] titusfortner: what if you call the command another time while in the new context?
+[2022-05-06 19:51:27] titusfortner: I really haven't done much with our devtools implementation, so I don't really know :slightly_smiling_face:
+[2022-05-06 20:14:26] Megatherium: Oh ok, yeah tried that approach post switching the handle seeing issues with devtools send_cmd -3200 invalid state for continueInterceptedRequest
+[2022-05-06 20:28:01] Megatherium: Will explore and keep you posted if I find a solution. Thanks
+[2022-05-06 21:46:05] Sai Manoj Kumar Rudra: *Hello, We have a very weird scenario that we are running into issues with selenium 4, and with the older version it worked fine not sure if this feature is supported in V4 so wanted to check on it:*
+  | 
+  | *So, here is the scenario with Older version its on IE browser and that we are trying with new selenium V4 on Edge with IE mode:*
+  | *We are running remote web driver on virtual machine with login1 where hub is running on 4444 and one node running 5556 and same virtual machine with login2 where 2nd node is running on 5555. So our 1st automation engineer who using login1 to access VM is giving the RemoteWebdriver URL as : http://<ip-address>:4444/wd/hub and incase of 2nd automation engineer who using login2 to access VM is giving the RemoteWebdriver URL as : http://<ip-address>:5555/wd/hub and both are able to use this feature and complete their execution but incase of selenium version 4 we are not able to give change do the same and it gives us below error: http://<ip-address>:5555*
+  | *Unable to find the handler(POST) /session..any inputs if this feature is avaliable?*

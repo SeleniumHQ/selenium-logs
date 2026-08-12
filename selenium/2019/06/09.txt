@@ -1,0 +1,79 @@
+[2019-06-09 09:54:03] pa: is there a way to make selenium not clone the firefox profile to use?
+[2019-06-09 09:58:25] pa: i see it asked here: https://stackoverflow.com/questions/49234989/can-selenium-use-a-specific-firefox-profile-without-making-a-copy
+[2019-06-09 09:58:28] pa: but no answer...
+[2019-06-09 10:26:33] nuala: so I use python-bindings and try to simply get a webdriver from the standalone-server-jar. Frankly it only works with server-version-3.9.* but not 3.141. It is actually exactly this problem except the suggested solution doesnt work for me :C https://stackoverflow.com/questions/54652449/selenium-server-unable-to-create-session-with-htmlunit
+[2019-06-09 10:30:27] nuala: pip show selenium -> Version: 3.141.0
+[2019-06-09 10:39:57] pa: another question, related to https://groups.google.com/forum/#!topic/firebug/OQ0xRMiMzEo
+[2019-06-09 10:40:11] pa: how do i get that greyed-out html, with selenium?
+[2019-06-09 10:41:06] pa: like elements that aren't displayed
+[2019-06-09 10:54:48] nuala: @pa here its suggested going through javascript as selenium "doesnt interact with hidden elements" https://stackoverflow.com/a/46272462/1063730
+[2019-06-09 11:01:56] Salmon Mode: pa: to answer your first question, that would kind of defeat the point of using selenium. From a testing perspective, you should always assume that you're starting from scratch, and that each test is standalone (i.e. it does not depend on any other tests to run, and no other test depends on it, so the order they run in shouldn't matter). In an effort to help keep things clean for a test run so that it can clean up after itself and not mess with future test runs, a copy of the browser is used, and so is the profile of you provided one. Otherwise, when you run that test again, you will be working with a tainted browser/profile, and that would mean your code isn't deterministic.
+[2019-06-09 11:05:32] Salmon Mode: To answer your second question, Selenium can find non-displayed elements, but it's intended to mimic the user, so if it has text, a user wouldn't be able to see the text, so it tells you there is no text. If you want to click it, a user wouldn't be able to click it, so it would tell you that it isn't interactable. As nuala said, you can use JavaScript, but I would recommend only validating what a user could validate (without going into the dev tools) when going through Selenium, and focus on behavior, rather than implementation
+[2019-06-09 11:06:54] pa: @Salmon Mode: yeah the thing is, somehow that hidden data is actually visible
+[2019-06-09 11:07:24] pa: i mean i can see it in the page, but firefox inspector tells me it's hidden, and selenium doesn't find it
+[2019-06-09 11:08:12] Salmon Mode: If you can see it, it's not in a hidden element. It might, however, be in a "psuedo element"
+[2019-06-09 11:09:12] pa: it is something auto loaded or something
+[2019-06-09 11:09:15] pa: it's a <time> tag
+[2019-06-09 11:10:49] Salmon Mode: nuala: are you running it locally? Because it should not need to install the standalone server in that case
+[2019-06-09 11:12:11] Salmon Mode: pa: you should still be able to locate it and query for it's text if it's an element
+[2019-06-09 11:12:38] Salmon Mode: If it's a psuedo element, you'll have to do some JavaScript trickery, but you can still get it
+[2019-06-09 11:12:59] Salmon Mode: When you go to the page, right click the text, and select "inspect"
+[2019-06-09 11:13:44] Salmon Mode: If you see the text in the element inspector, mouse over it and see if it highlights the same text on the page
+[2019-06-09 11:14:05] Salmon Mode: If it does, then you can do it the normal way
+[2019-06-09 11:14:16] Salmon Mode: If it doesn't, then that's not the text you're seeing
+[2019-06-09 11:14:29] pa: im trying again
+[2019-06-09 11:14:49] pa: ha now i think i got it
+[2019-06-09 11:14:54] pa: thanks!
+[2019-06-09 11:15:08] Salmon Mode: If you don't see the text in the inspector, or you do, but mousing over it does not highlight it in the page, then you might be dealing with a psuedo element
+[2019-06-09 11:15:13] Salmon Mode: No problem!
+[2019-06-09 11:17:12] Salmon Mode: Btw, psuedo elements are those `::before`, `::after`, etc (they all start with `::`) that you see in the inspector. You can't find them directly in selenium because they aren't actual web elements. They're CSS-trickery
+[2019-06-09 11:17:25] nuala: @Salmon Mode: i run it locally but i think https://www.seleniumhq.org/docs/03_webdriver.jsp#webdriver-and-the-selenium-server "You are not using the Java bindings (i.e. Python …"
+[2019-06-09 11:17:57] Salmon Mode: Front end developer will often give them a css style that gives them content, but you can use JavaScript to query for it
+[2019-06-09 11:19:02] nuala: but i noticed quit a different in the standalones? "jar -tf selenium-server-standalone-3.9.1.jar | grep unit" give me about 1980 hits while "jar -tf selenium-server-standalone-3.141.59.jar | grep unit" returns a lonely org/openqa/grid/images/htmlunit.png oO
+[2019-06-09 11:19:46] Salmon Mode: Ah, don't worry about that. I think that's worded kind of poorly
+[2019-06-09 11:21:27] Salmon Mode: Just install the Selenium python package (make sure you're using a virtual env to save yourself a lot of trouble down the road), then install the driver for the browser you want to control (e.g. chromedriver for chrome, geckodriver for Firefox)
+[2019-06-09 11:21:55] Salmon Mode: What OS are you using?
+[2019-06-09 11:25:58] nuala: ubuntu, but i think firefox driver e.g. works flawlessly - just lil bit slow so i gladly enjoyed webdriver :C
+[2019-06-09 11:28:26] nuala: yeah it … works with firefox driver (have to change some code though, opening a seperate browser window for every test… and not closing it =O ) so... but htmlunit driver is still supported?
+[2019-06-09 11:31:30] nuala: im starting to believe "Selenium Standalone Server"  on https://www.seleniumhq.org/download/ doesnt include any htmlunit oO
+[2019-06-09 11:50:44] Salmon Mode: If you need a headless browser, you can have Selenium launch chrome, Firefox, and (soon) edge in headless mode
+[2019-06-09 11:50:58] Salmon Mode: That's the preferred method
+[2019-06-09 11:51:16] nuala: funky, just stumbled accross https://www.awesome-testing.com/2019/04/headless-browser-testing-with-selenium.html and i was wondering if this htmlunit stuff becomes deprecated?
+[2019-06-09 11:51:32] Salmon Mode: I'm not sure if htmlunit is supported or not anymore, but I wouldn't bother with it
+[2019-06-09 11:52:11] nuala: but yeah... if i can use "common" browser enginges headless i'd agree for better testing. "closer to the real thing" ;)
+[2019-06-09 11:52:14] Salmon Mode: I know PhantomJS was killed because chrome and Firefox have headless modes
+[2019-06-09 11:52:21] Salmon Mode: Yep
+[2019-06-09 11:52:42] nuala: [might be good idea to update the docs :P ]
+[2019-06-09 11:54:50] Salmon Mode: They're in the process of that. There's just a lot of docs haha
+[2019-06-09 11:55:15] Salmon Mode: They also love when people make PRs to make improvements to the docs
+[2019-06-09 11:58:01] nuala: pr would probably mean more something like "publish request" rather than "public recording" ? :]
+[2019-06-09 12:04:11] Salmon Mode: Pull request
+[2019-06-09 12:04:24] Salmon Mode: As in github
+[2019-06-09 12:55:11] nuala: but so for the use case "all local testing, no gui" its time to drop seleniumbrowser-jar as well as htmlunit webdrivers and switch to firefox/chromium/… headless drivers. :( because these seem slower than htmlunit but :) for not having to run some jar-server in the background
+[2019-06-09 14:23:40] Pl_: Hi want to check if selenium is feasible for qlik
+[2019-06-09 15:36:29] Salmon Mode: nuala: parts of it still may be relevant. But I think it could be phrased better, maybe just by putting "if you want to use htmlunit" at the beginning of the statement, rather than the end
+[2019-06-09 15:36:57] Salmon Mode: Pl_: in what way?
+[2019-06-09 15:37:28] Salmon Mode: You mean to interact with qlik? Or to act as an agent for it?
+[2019-06-09 15:55:11] nuala: yeah well, i'm happy learning bout those drivers but I also wondered now… what if I'd like to run tests in a environment with no browser installed? What Webdriver would be the choice then?
+[2019-06-09 17:04:05] Priyanak: Hi
+[2019-06-09 17:04:44] Priyanak: I am getting this error
+[2019-06-09 17:04:45] Priyanak: Starting ChromeDriver 74.0.3729.6 (255758eccf3d244491b8a1317aa76e1ce10d57e9-refs/branch-heads/3729@{#29}) on port 21490 Only local connections are allowed. Please protect ports used by ChromeDriver and related test frameworks to prevent access by malicious code. Jun 09, 2019 10:31:39 PM org.openqa.selenium.remote.ProtocolHandshake createSession INFO: Detected dialect: OSS Exception in thread "main" org.openqa.selenium.StaleElement
+[2019-06-09 17:04:59] Priyanak: please help me in resolving it
+[2019-06-09 17:19:14] Salmon Mode: nuala: you wouldn't. You could use the remote WebDriver to connect to a driver on a different machine (e.g. Selenium grid), but you can't test user behavior in a browser without a browser
+[2019-06-09 17:44:36] diemol: online Priyanak
+[2019-06-09 17:44:48] diemol: .online Priyanak
+[2019-06-09 17:44:48] se-irc: 'Priyanak' matched the following users: Priyanak
+[2019-06-09 17:44:57] diemol: Priyanak, what is the error?
+[2019-06-09 22:45:45] pa: hi
+[2019-06-09 22:45:47] pa: question
+[2019-06-09 22:45:55] pa: i changed the ffox profile i use in selenium
+[2019-06-09 22:46:04] pa: but i keep getting the old profile "status"
+[2019-06-09 22:46:12] pa: (e.g., new plugins aren't showing)
+[2019-06-09 22:46:30] pa: when i run it with firefox -P profile_name -no-remote , it looks ok, but in selenium the new plugins are missing
+[2019-06-09 22:49:53] pa: i set the profile like: self.seleniumProfile = webdriver.FirefoxProfile(profile_directory = self.fxprofiledir)
+[2019-06-09 22:50:07] pa: and then: webdriver.Firefox( firefox_binary=fxbinary, firefox_profile=self.seleniumProfile )
+[2019-06-09 22:50:34] pa: i vaguely remember things get cached somewhere, *in addition* to /tmp
+[2019-06-09 22:52:43] pa: ha
+[2019-06-09 22:52:47] pa: no it's not picking it up
+[2019-06-09 22:55:58] pa: ah no, actually i can't tell from about:profiles what profile is enabled..
+[2019-06-09 22:57:39] pa: nothing, it tells me the rust_stuff profile in /tmp but i donno from what it has been cloned

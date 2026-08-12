@@ -1,0 +1,61 @@
+[2023-10-24 07:47:40] -> Luis Correia replied in thread started 2023-10-23 20:35:24 (see 2023/10/23.txt)
+[2023-10-24 09:28:50] AutomatedTester: The JavaScript tests appear to be skipped in our CI with the dependabot PRs
+[2023-10-24 09:29:03] AutomatedTester: do we know why before I add it to my queue to look into
+[2023-10-24 11:01:45] diemol: No clue
+[2023-10-24 11:02:55] simonstewart: @AutomatedTester the tests for the atoms delegate down to `java_test` so I _think_ they’ll run fine in the RBE already
+[2023-10-24 11:03:13] simonstewart: It’s possible that we only need worry about the grid-ui tests in the JS CI
+[2023-10-24 12:12:27] AutomatedTester: I was meaning the JS binding
+[2023-10-24 12:21:01] AutomatedTester: ok, the issue is because the `package.json` isn't in the `//javascript` space I think
+[2023-10-24 12:45:11] AutomatedTester: I have created https://github.com/SeleniumHQ/selenium/pull/13039 to see if I have broken anything #13039 [Build] Move package.json and package-lock.json to /javascript
+[2023-10-24 12:47:25] simonstewart: You’ll need `package.json` at the root of the project to have IJ pick it up
+[2023-10-24 12:47:53] simonstewart: Create a symlink from `//javascript:package.json` to `//:package.json` and things will be happier
+[2023-10-24 12:49:12] AutomatedTester: why IJ so shit...
+[2023-10-24 12:50:17] Luis Correia: why is JS so shit
+  | (it's also true)
+[2023-10-24 12:51:09] AutomatedTester: nothing but facts
+  + :eyes: Luis Correia, Oscar Devora
+[2023-10-24 13:01:52] simonstewart: Bit of a strong reaction, particularly since most node projects are all in their own repos, so the assumption that the `package.json` is in the root makes sense (much as the `WORKSPACE` file is in the root of a bazel repo)
+[2023-10-24 13:03:25] AutomatedTester: We've got all the requirement files in sub directories but not JS  because of the abounding shitness
+[2023-10-24 13:04:03] Luis Correia: if only node could behave as a good dep management system, like maven, it would stop tainting all folders with node_modules that could be stored in a centralised location
+[2023-10-24 13:07:52] AutomatedTester: [file: file]
+  + :+1: Luis Correia
+    [2023-10-24 13:39:11] Dave Piacente: I’ll throw in for `vim` if anyone needs :joy:
+    [2023-10-24 13:39:38] Luis Correia: certainly you mean emacs, right?
+      + :raised_hands: Dave Piacente
+[2023-10-24 13:44:51] simonstewart: Some people just want to watch the world burn…. :rolling_on_the_floor_laughing:
+    [2023-10-24 13:45:36] Luis Correia: well, if it helps people having a laugh while working, all is good
+[2023-10-24 15:32:40] titusfortner: @simonstewart is pinned_browsers a py file to make it easier to run with bazel (vs a shell script), or too complicated for shell?
+[2023-10-24 15:33:05] simonstewart: It’s too complicated for a shell script
+[2023-10-24 15:33:44] simonstewart: But I don’t want users to have anything installed on their local machines, so it expects to be run from bazel
+[2023-10-24 15:33:53] simonstewart: `bazel run scripts:pinned_browsers > temp.bzl && mv temp.bzl common/repositories.bzl`
+[2023-10-24 15:33:59] simonstewart: (From the readme)
+[2023-10-24 15:34:26] titusfortner: I think I want to merge this into it somehow? https://github.com/SeleniumHQ/selenium/pull/12977/files
+[2023-10-24 15:34:42] titusfortner: can't bazel do the copying directly?
+[2023-10-24 15:34:57] simonstewart: Which copying?
+[2023-10-24 15:35:13] titusfortner: moving: `&& mv temp.bzl common/repositories.bzl`
+[2023-10-24 15:35:36] titusfortner: or just delete / create
+[2023-10-24 15:35:36] simonstewart: Sure, in a `bazel run` we can
+[2023-10-24 15:36:05] titusfortner: Anyway, looking to be able to update CDP & Pinned browsers with one command
+[2023-10-24 15:36:26] titusfortner: would also like a test that fails if there is a new major version that we can add to the RBE
+[2023-10-24 15:36:48] simonstewart: Feel free to merge things into the pinned browsers scripts
+[2023-10-24 15:36:49] titusfortner: I can do some of this, but the bazel pieces I'm still learning :smile:
+[2023-10-24 15:37:00] titusfortner: I'll see what I can figure out
+[2023-10-24 15:37:05] simonstewart: The pinned browser script is just python
+[2023-10-24 15:37:11] simonstewart: Ignore the bazel bits for now
+[2023-10-24 15:37:19] titusfortner: Google is moving to updating versions every 3 weeks :confused:
+[2023-10-24 15:37:48] simonstewart: We can keep pace with that. We once released every week or two ourselves
+[2023-10-24 15:37:52] titusfortner: which means we ideally update CDP/release every 3 weeks  :disappointed: :disappointed:
+[2023-10-24 15:37:58] titusfortner: yes, but it means trying to automate more
+[2023-10-24 15:38:07] titusfortner: it was taking me most of a day to walk through all the release pieces
+[2023-10-24 15:38:14] titusfortner: I know what I'm doing much better right now
+[2023-10-24 15:38:28] titusfortner: and the .NET release let me do it from mac which helps a bunch
+[2023-10-24 15:38:44] simonstewart: There’s an env var that Bazel declares when you run things with it. Lemme see if I can remember the name
+[2023-10-24 15:39:43] titusfortner: We've been doing really well keeping Build green-ish (I think the geckodriver issue I'm working with @whimboo on is also causing the atoms failure)
+[2023-10-24 15:40:49] simonstewart: Ah! `BUILD_WORKSPACE_DIRECTORY` is the env var that tells you which directory the `WORKSPACE` file is in.
+[2023-10-24 15:41:01] simonstewart: So you generate temp files and then copy things as needed.
+[2023-10-24 15:41:08] simonstewart: Just been paged by work, so dialling out now
+  + :+1: titusfortner
+[2023-10-24 15:42:04] titusfortner: Thanks
+[2023-10-24 16:55:26] simonstewart: Is there an easy way to pass a classpath entry for the `--ext` flag when using Docker Selenium?
+[2023-10-24 17:43:11] diemol: https://github.com/SeleniumHQ/docker-selenium#se_opts-selenium-configuration-options and mount the file
+[2023-10-24 19:52:48] simonstewart: Perfect. Thank you!

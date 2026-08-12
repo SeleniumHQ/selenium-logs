@@ -1,0 +1,128 @@
+[2024-09-29 09:06:49] Karanjeet Ahluwalia: hi all, i've just started with docker selenium with a hub and node setup on my local, however i'm facing an issue where chrome is stuck in queue and gives me the error: Error while opening chrome because: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure. Not sure what is going wrong
+  | docker compose -
+  | ```version: "3"
+  | services:
+  |   hub:
+  |     image: selenium/hub:4.25
+  |     ports:
+  |       - "4444:4444"
+  |       - "4442:4442"
+  |       - "4443:4443"
+  |     environment:
+  |       - SE_ENABLE_TRACING=false
+  | 
+  |   chrome:
+  |     image: selenium/node-chromium:latest
+  |     shm_size: '2g'
+  |     depends_on:
+  |       - hub
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=hub
+  |       - SE_NODE_GRID_URL=http://hub:4444
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |       - SE_ENABLE_TRACING=false```
+    [2024-09-29 09:08:43] Karanjeet Ahluwalia: Method that checks for grid
+      | ```private void specifyGridConfigs(Capabilities browserOptions) throws MalformedURLException {
+      | 		if (masterConfigValues.get( "gridUrl" ).contains( "localhost" )) {
+      | 			log.info( "============= Inside localhost settings for grid" );
+      | 			driver = new RemoteWebDriver(new URL(masterConfigValues.get("gridUrl")), browserOptions);
+      | 		}
+      | 		else {
+      | 			log.info( "============= Inside remote settings for grid" );
+      | 			ClientConfig config = ClientConfig.defaultConfig()
+      | 					.connectionTimeout(Duration.ofMinutes(40))
+      | 					.readTimeout(Duration.ofMinutes(40));
+      | 			driver = RemoteWebDriver.builder()
+      | 					.oneOf( browserOptions )
+      | 					.address( new URL( masterConfigValues.get( "gridUrl" ) )  )
+      | 					.config( config )
+      | 					.build();
+      | 		}
+      | 	}```
+    [2024-09-30 06:34:33] Karanjeet Ahluwalia: @VietND96 can you help?
+    [2024-09-30 06:35:48] VietND96: what are all options that set in `browserOptions`  ?
+    [2024-09-30 06:37:17] VietND96: It could be an invalid browser args that caused browser is not able to launch
+    [2024-09-30 06:37:43] Karanjeet Ahluwalia: thanks for the response, these are all the chrome options
+      | ```        DesiredCapabilities desiredCapabilities = new DesiredCapabilities();
+      |         desiredCapabilities.setBrowserName( "chrome" );
+      |         LoggingPreferences preferences = new LoggingPreferences();
+      |         preferences.enable(LogType.PERFORMANCE, Level.ALL);
+      |         preferences.enable(LogType.BROWSER, Level.INFO (http://Level.INFO));
+      |         ChromeOptions chromeOptions = new ChromeOptions();
+      |         chromeOptions.setBrowserVersion( "stable" );
+      |         chromeOptions.setCapability("se:downloadsEnabled", true);
+      |         chromeOptions.setCapability("se:name", this.getTestCaseName());
+      |         chromeOptions.setCapability( "goog:loggingPrefs", preferences );
+      |         chromeOptions.setPageLoadStrategy(PageLoadStrategy.NONE);
+      |         if( StringUtils.isNotEmpty( this.getExecuteOnGrid() ) )
+      |         {
+      |             chromeOptions.setCapability("networkname:applicationName", this.getNodeNetworkName());
+      |             chromeOptions.setCapability("nodename:applicationName", this.getExecuteOnGrid());
+      |             log.info (http://log.info)( "Executing on grid node: {}", this.getExecuteOnGrid() );
+      |         }
+      |         chromeOptions.addArguments("--start-maximized");
+      |         chromeOptions.addArguments("disable-infobars");
+      |         if(CommonDataMaps.masterConfigValues.get("headless").equalsIgnoreCase("true")) {
+      |             log.info (http://log.info)( "executing headless =====================" );
+      |             chromeOptions.addArguments("--headless=new");
+      |         }
+      | 
+      |         chromeOptions.setCapability("goog:loggingPrefs", preferences);
+      |         chromeOptions.setCapability(ChromeOptions.CAPABILITY, chromeOptions);
+      |         chromeOptions.addArguments( List.of("--disable-gpu","--enable-automation", "--disable-blink-features=AutomationControlled",
+      |                 "--disable-plugins-discovery", "--plugins.always_open_pdf_externally", "--disable-dev-shm-usage", "--always-authorize-plugins", "--disable-search-engine-choice-screen",
+      |                 "--disable-features=OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints") );
+      |         Map<String, Object> chromePrefs = new HashMap<>();
+      |         chromePrefs.put("credentials_enable_service", false);
+      |         chromePrefs.put("profile.password_manager_enabled", false);
+      |         chromePrefs.put( "download.prompt_for_download", Boolean.FALSE );
+      |         chromePrefs.put( "plugins.always_open_pdf_externally", Boolean.TRUE );
+      |         chromePrefs.put( "safebrowsing_for_trusted_sources_enabled", Boolean.FALSE );```
+    [2024-09-30 06:38:22] VietND96: can you try to change this to chromeOptions.addArguments("--headless=old") ?
+    [2024-09-30 06:40:01] Karanjeet Ahluwalia: sure, but this option is set as false though
+    [2024-09-30 06:43:01] VietND96: Since you are using node-chromium, which could be similar something in an open issue, you can refer to https://github.com/SeleniumHQ/selenium/issues/14457
+    [2024-09-30 06:43:24] Karanjeet Ahluwalia: it is still stuck in queue :confused: [file: file]
+    [2024-09-30 06:43:56] VietND96: I saw version in queue is v.stable
+    [2024-09-30 06:44:00] VietND96: how it comes?
+    [2024-09-30 06:44:59] VietND96: try remove this one chromeOptions.setBrowserVersion( "stable" );
+    [2024-09-30 06:45:14] Karanjeet Ahluwalia: possible from chrome options
+      | ```ChromeOptions chromeOptions = new ChromeOptions();
+      | 		chromeOptions.setBrowserVersion( "stable" );```
+    [2024-09-30 06:45:32] VietND96: are you using autoscaling also?
+    [2024-09-30 06:45:58] Karanjeet Ahluwalia: no, this stable version option is for selenium manager
+    [2024-09-30 06:46:18] Karanjeet Ahluwalia: previously i was using grid without docker
+    [2024-09-30 06:48:33] VietND96: yes, in docker, the browser and driver are pre-built
+      | I am not sure, try to remove it and see how it behaves
+    [2024-09-30 06:57:51] Karanjeet Ahluwalia: @VietND96 thank you so much for the help, it was a chrom options issue, I removed the chrome options for which there was no environment variable set in my docker compose and it worked. Phew!
+    [2024-09-30 06:58:35] Karanjeet Ahluwalia: can you point me to the docker env variable for "se:downloadsEnabled" and how to set "networkname:applicationName" "nodename:applicationName"
+    [2024-09-30 06:59:54] VietND96: ah it is https://www.selenium.dev/documentation/grid/configuration/toml_options/#setting-custom-capabilities-for-matching-specific-nodes TOML configuration options
+    [2024-09-30 07:00:39] Karanjeet Ahluwalia: we can use toml config with docker?
+    [2024-09-30 07:01:00] VietND96: if you set custom caps in binding e.g `networkname:applicationName`
+      | the same you need to set in Node stereotypes
+    [2024-09-30 07:01:54] VietND96: SE_NODE_STEREOTYPE is env to overwrite node stereotypes
+    [2024-09-30 07:02:10] Karanjeet Ahluwalia: ok, thanks will try this
+    [2024-09-30 07:02:15] VietND96: https://github.com/SeleniumHQ/docker-selenium/blob/e61f20c99fc1eb98c01f989eeda499a03519edff/NodeBase/generate_config#L65 generate_config (https://github.com/SeleniumHQ/docker-selenium/blob/e61f20c99fc1eb98c01f989eeda499a03519edff/NodeBase/generate_config )
+    [2024-09-30 07:03:50] VietND96: by default Node stereotypes will be constructed like this
+      | once you set SE_NODE_STEREOTYPE, you have to rewrite, including some default
+    [2024-09-30 07:05:15] Karanjeet Ahluwalia: can we use a toml config file with docker also?
+    [2024-09-30 07:07:33] VietND96: there is env `SE_NODE_CONTAINER_NAME` you can set applicationName to this env e.g ``SE_NODE_CONTAINER_NAME=a value match with binding set``
+      | and in binding, set caps `se:containerName` , this.getExecuteOnGrid()
+    [2024-09-30 07:08:09] VietND96: both are matched, session will be assigned to slot
+    [2024-09-30 07:09:31] Karanjeet Ahluwalia: thanks a lot :raised_hands:
+    [2024-09-30 07:10:00] VietND96: >  can we use a toml config file with docker also?
+      | Yes, set `GENERATE_CONFIG=false` and via volume, mount your custom toml to `/opt/selenium/config.toml` in container
+    [2024-09-30 07:59:07] Karanjeet Ahluwalia: @VietND96 how will the docker selenium setup work on remote machines? I mean how we will start docker containers on node machines?
+    [2024-09-30 08:00:36] VietND96: you mean a Grid with distribute containers run on different machines ?
+    [2024-09-30 08:01:36] Karanjeet Ahluwalia: right. In normal grid setup I have 1 machine as hub and 7  machines as nodes which report to the hub. How can we dockerize this setup?
+    [2024-09-30 08:08:53] VietND96: 2 options could be
+      | • using Docker Swarm, join 7 machines into a swarm, and deploy Grid on swarm manager, and containers will be distributed to nodes
+      | • without Docker Swarm, just docker compose, dedicate a node to deploy Hub, expose access via machine ip, other Nodes deploy to each node, set env var of Node connect to the machine ip where Hub running
+    [2024-09-30 08:10:22] VietND96: compose file for swarm deploy could be seen here https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-full-grid-swarm.yml
+    [2024-09-30 08:11:16] Karanjeet Ahluwalia: so if I use docker compose ( _swarm sounds like a better option_ ) i will need to manually go to each machine and start docker compose?
+    [2024-09-30 08:21:05] VietND96: yes, without swarm, you need more things to to for deployment and manage
+      | you can try and evaluate which is suitable
+      | advanced thing you also can consider is creating a K8s cluster
+    [2024-09-30 08:34:10] Karanjeet Ahluwalia: do you know any good documentation regarding K8s
+    [2024-09-30 09:28:41] VietND96: you can search some thing like step-by-step to create a K8s cluster, few blog posts to quick get started
+      | Then, read more docs at https://kubernetes.io/ for definitions, concepts, etc.

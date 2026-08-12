@@ -1,0 +1,303 @@
+[2025-05-28 10:52:09] -> Deepak replied in thread started 2025-05-26 09:41:50 (see 2025/05/26.txt)
+[2025-05-28 10:52:51] Deepak: WE are upgrading to the chart 0.43.2  and observing below error in keda metrics api server . Any insight on this much appreciated
+  | `provider.go:102] "msg"="please specify scaledObject name, it needs to be set as value of label selector \"scaledobject.keda.sh/name\ (http://scaledobject.keda.sh/name\)" on the query" "error"="scaledObject name is no │`
+  | │ t specified" "logger"="keda_metrics_adapter.provider"                                                                                                                                                                                             │
+  | │ 2025-05-28T10:15:09.960738060Z E0528 10:15:09.960600       1 status.go:71] "Unhandled Error" err="apiserver received an error that is not an metav1.Status: &errors.errorString{s:\"
+    [2025-05-28 10:53:30] Deepak: It works for a while but after couple of hours tests are queuing up and the chrome nodes are not scaling
+    [2025-05-28 11:07:34] Deepak: │ E0528 10:15:09.960600       1 status.go:71] "Unhandled Error" err="apiserver received an error that is not an metav1.Status: &errors.errorString{s:\"scaledObject name is not specified\"}: scaledObject name is not specified" logger="Unhandled │
+      | │ Error"                                                                                                                                                                                                                                            │
+    [2025-05-28 15:49:50] VietND96: I could not guess on this error message, can you share chart deployed values?
+    [2025-05-30 13:57:22] Deepak: Thank you Viet . We observe that argo has a play in the pod restarts as it tries bring it back to desired replicas - which we recently introduced as 1  ?
+    [2025-05-30 14:12:04] VietND96: Yesterday I saw the same question on this issue with argocd
+    [2025-05-30 14:12:29] VietND96: Replicas is there for a long time
+    [2025-05-30 14:15:18] VietND96: I haven't tried but I am guessing that, even in YAML of deployment, we leave replicas as empty, K8s also assume the default is 1
+      | How argocd behave in this case?
+    [2025-06-03 13:14:28] Deepak: We are still investigating , but what we observed is turning off the auto sync solves the problem
+    [2025-06-03 13:14:48] Deepak: but this shouldn't be the solution
+    [2025-06-03 13:59:20] Tyler: @VietND96 This is the same as the following thread I started: https://seleniumhq.slack.com/archives/C0ABCS03F/p1748534828223149?thread_ts=1748446111.248539&cid=C0ABCS03F
+      | 
+      | Older versions of the chart wouldn't set the `.spec.replicas` in the resulting manifests if AutoScaling was enabled.
+      | 
+      | https://github.com/SeleniumHQ/docker-selenium/blob/selenium-grid-0.35.2/charts/selenium-grid/templates/chrome-node-deployment.yaml#L20-L22
+      | 
+      | But in newer versions, it's being set regardless.
+      | 
+      | https://github.com/SeleniumHQ/docker-selenium/blob/selenium-grid-0.44.0/charts/selenium-grid/templates/chrome-node-deployment.yaml#L22-L26
+      | 
+      | Meaning that when the latest chart is deployed via ArgoCD, the deployment will contain `.spec.replicas` and as such ArgoCD with AutoSync enabled will try to resolve back to desired state.
+      | 
+      | Whereas before, `.spec.replicas` would not be in the resulting manifests, so ArgoCD wouldn't care about scaling events. Correct, and that's a nature of the latest changes in the configs making `.spec.replicas`  a part of the generated manifest, and ArgoCDs default behavior to make sure the state on the cluster matches what the manifest says.
+      | 
+      | Now if the overall conclusion is this is behavior that is expected in the current state of the chart, then we can look at changing config in ArgoCD to better handle this situation. Just wanted to raise it in case it makes sense to have the adjustment on the chart side.
+      + :+1: Deepak
+    [2025-06-04 15:44:28] VietND96: I committed the change https://github.com/SeleniumHQ/docker-selenium/commit/fb86e41490cca3e6c8e083191f745e82cd6b9aad
+      | set config key `autoscaling.setReplicasInSpec` to disable it back, I will bump new chart version soon
+      + :raised_hands: Tyler, Deepak
+      + :heart: HIMANSHU THAPLIYAL
+    [2025-06-04 18:05:34] Tyler: This is excellent! Will definitely put through when available and let you know how it goes!
+    [2025-06-06 07:42:29] Deepak: Thank you @VietND96 and @Tyler for stepping in
+    [2025-06-07 13:53:09] VietND96: Chart 0.44.2 is out with that config
+    [2025-06-10 05:47:55] Deepak: Thank you @VietND96
+[2025-05-28 15:28:31] Tyler: When dealing with the latest Helm chart (and going back a few versions) what would be the suggested path to make it so that `replicas` actually doesn't get set?
+  | 
+  | Looking at the following portion of the template for chrome-node-deployment (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/charts/selenium-grid/templates/chrome-node-deployment.yaml#L22-L26), it seems like it will always be set to some value. At the moment we are leveraging KEDA for scaling, and deploying the chart via ArgoCD, with Automated Syncs enabled. Meaning that when scaling happens, ArgoCD is ultimately seeing a drift on the replica value, and immediately scaling down.
+  | 
+  | We were able to verify by pausing the Automated Syncs on the underlying Argo Application, but curious if the only proper way forward is adjusting the sync policy on the ArgoCD side.
+  | 
+  | For reference, prior to chart version 0.36.3 (https://github.com/SeleniumHQ/docker-selenium/blob/selenium-grid-0.36.2/charts/selenium-grid/templates/chrome-node-deployment.yaml#L20-L22), `replicas` was not being set if Autoscaling was enabled.
+    [2025-05-28 15:31:03] VietND96: On this, later version (I don’t remember exact which version), chart template fixed this.
+      | Now, if enable autoscaling, number of replicas will be aligned with the minimum replicas set in KEDA scale option
+    [2025-05-28 15:34:35] VietND96: Found it, started from 0.37.0
+    [2025-05-28 17:11:14] Tyler: Right, but when leveraging ArgoCD for handling the deploy of the chart, it renders out `chrome-node-deployment` as having `.spec.replicas` to a value of `1`. As in that is the desired value for `.spec.replicas`.
+      | 
+      | However, with ArgoCD set to Auto Sync and Auto Heal, during KEDA scaling it means that `.spec.replicas` will not be equal to the desired value, and get set back to the expected value (per the definition in the helm chart) of `.spec.replicas` being 1.
+      | 
+      | I'm guessing that based on this being the behavior for so long in the chart at this time, the expected solution is to adjust the syncing policy from the ArgoCD side rather than there being something to be adjusted within the chart.
+    [2025-05-29 12:55:32] Tyler: Curious on your thoughts around this @VietND96
+    [2025-05-29 13:18:28] VietND96: So, as my understanding, the issue was, KEDA try to scale up e.g reach replicas = 10, in another hand ArgoCD try to scale down to replicas = 1?
+    [2025-05-29 16:07:08] Tyler: Correct, and that's a nature of the latest changes in the configs making `.spec.replicas`  a part of the generated manifest, and ArgoCDs default behavior to make sure the state on the cluster matches what the manifest says.
+      | 
+      | Now if the overall conclusion is this is behavior that is expected in the current state of the chart, then we can look at changing config in ArgoCD to better handle this situation. Just wanted to raise it in case it makes sense to have the adjustment on the chart side.
+      + :+1: HIMANSHU THAPLIYAL
+[2025-05-28 16:20:27] Victor Vianna: How do I run pytests? I installed a venv with all the required deps, but `python -m pytest test/selenium/webdriver/common/devtools_tests.py` still fails. Failure output in-thread
+    [2025-05-28 16:21:17] Victor Vianna: $ python -m pytest test/selenium/webdriver/common/devtools_tests.py
+      | ====================================================================================================================== test session starts ======================================================================================================================
+      | platform darwin -- Python 3.11.10, pytest-8.3.5, pluggy-1.5.0
+      | rootdir: /Users/victorvianna/repos/selenium/py
+      | configfile: pyproject.toml
+      | plugins: instafail-0.5.0, trio-0.8.0, mock-3.14.0
+      | collected 1 item
+      | 
+      | test/selenium/webdriver/common/devtools_tests.py::test_check_console_messages ERROR                                                                                                                                                                       [100%]
+      | 
+      | ============================================================================================================================ ERRORS =============================================================================================================================
+      | _________________________________________________________________________________________________________ ERROR at setup of test_check_console_messages _________________________________________________________________________________________________________
+      | 
+      | self = <selenium.webdriver.common.driver_finder.DriverFinder object at 0x1071761d0>
+      | 
+      |     def _binary_paths(self) -> dict:
+      |         if self._paths["driver_path"]:
+      |             return self._paths
+      | 
+      |         browser = self._options.capabilities["browserName"]
+      |         try:
+      |             path = self._service.path
+      |             if path:
+      |                 logger.debug(
+      |                     "Skipping Selenium Manager; path to %s driver specified in Service class: %s", browser, path
+      |                 )
+      |                 if not Path(path).is_file():
+      |                     raise ValueError(f"The path is not a valid file: {path}")
+      |                 self._paths["driver_path"] = path
+      |             else:
+      | >               output = SeleniumManager().binary_paths(self._to_args())
+      | 
+      | selenium/webdriver/common/driver_finder.py:67:
+      | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      | selenium/webdriver/common/selenium_manager.py:46: in binary_paths
+      |     args = [str(self._get_binary())] + args
+      | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      | 
+      |     @staticmethod
+      |     def _get_binary() -> Path:
+      |         """Determines the path of the correct Selenium Manager binary.
+      | 
+      |         :Returns: The Selenium Manager executable location
+      | 
+      |         :Raises: WebDriverException if the platform is unsupported
+      |         """
+      | 
+      |         compiled_path = Path(__file__).parent.joinpath("selenium-manager")
+      |         exe = sysconfig.get_config_var("EXE")
+      |         if exe is not None:
+      |             compiled_path = compiled_path.with_suffix(exe)
+      | 
+      |         path: Optional[Path] = None
+      | 
+      |         if (env_path := os.getenv("SE_MANAGER_PATH")) is not None:
+      |             logger.debug("Selenium Manager set by env SE_MANAGER_PATH to: %s", env_path)
+      |             path = Path(env_path)
+      |         elif compiled_path.exists():
+      |             path = compiled_path
+      |         else:
+      |             allowed = {
+      |                 ("darwin", "any"): "macos/selenium-manager",
+      |                 ("win32", "any"): "windows/selenium-manager.exe",
+      |                 ("cygwin", "any"): "windows/selenium-manager.exe",
+      |                 ("linux", "x86_64"): "linux/selenium-manager",
+      |                 ("freebsd", "x86_64"): "linux/selenium-manager",
+      |                 ("openbsd", "x86_64"): "linux/selenium-manager",
+      |             }
+      | 
+      |             arch = platform.machine() if sys.platform in ("linux", "freebsd", "openbsd") else "any"
+      |             if sys.platform in ["freebsd", "openbsd"]:
+      |                 logger.warning("Selenium Manager binary may not be compatible with %s; verify settings", sys.platform)
+      | 
+      |             location = allowed.get((sys.platform, arch))
+      |             if location is None:
+      |                 raise WebDriverException(f"Unsupported platform/architecture combination: {sys.platform}/{arch}")
+      | 
+      |             path = Path(__file__).parent.joinpath(location)
+      | 
+      |         if path is None or not path.is_file():
+      | >           raise WebDriverException(f"Unable to obtain working Selenium Manager binary; {path}")
+      | E           selenium.common.exceptions.WebDriverException: Message: Unable to obtain working Selenium Manager binary; /Users/victorvianna/repos/selenium/py/selenium/webdriver/common/macos/selenium-manager
+      | 
+      | selenium/webdriver/common/selenium_manager.py:98: WebDriverException
+    [2025-05-28 16:21:25] Victor Vianna: The above exception was the direct cause of the following exception:
+      | 
+      | request = <SubRequest 'driver' for <Function test_check_console_messages>>
+      | 
+      |     @pytest.fixture(scope="function")
+      |     def driver(request):
+      |         kwargs = {}
+      |         driver_option = getattr(request, "param", "Chrome")
+      | 
+      |         # browser can be changed with `--driver=firefox` as an argument or to addopts in pytest.ini
+      |         driver_class = get_driver_class(driver_option)
+      | 
+      |         # skip tests in the 'remote' directory if run with a local driver
+      |         if request.node.path.parts[-2] == "remote" and driver_class != "Remote":
+      |             pytest.skip(f"Remote tests can't be run with driver '{driver_option.lower()}'")
+      | 
+      |         # skip tests that can't run on certain platforms
+      |         _platform = platform.system()
+      |         if driver_class == "Safari" and _platform != "Darwin":
+      |             pytest.skip("Safari tests can only run on an Apple OS")
+      |         if (driver_class == "Ie") and _platform != "Windows":
+      |             pytest.skip("IE and EdgeHTML Tests can only run on Windows")
+      |         if "WebKit" in driver_class and _platform == "Windows":
+      |             pytest.skip("WebKit tests cannot be run on Windows")
+      | 
+      |         # skip tests for drivers that don't support BiDi when --bidi is enabled
+      |         if request.config.option.bidi:
+      |             if driver_class in ("Ie", "Safari", "WebKitGTK", "WPEWebKit"):
+      |                 pytest.skip(f"{driver_class} does not support BiDi")
+      | 
+      |         # conditionally mark tests as expected to fail based on driver
+      |         marker = request.node.get_closest_marker(f"xfail_{driver_class.lower()}")
+      | 
+      |         if marker is not None:
+      |             if "run" in marker.kwargs:
+      |                 if marker.kwargs["run"] is False:
+      |                     pytest.skip()
+      |                     yield
+      |                     return
+      |             if "raises" in marker.kwargs:
+      |                 marker.kwargs.pop("raises")
+      |             pytest.xfail(**marker.kwargs)
+      | 
+      |             def fin():
+      |                 global driver_instance
+      |                 if driver_instance is not None:
+      |                     driver_instance.quit()
+      |                 driver_instance = None
+      | 
+      |             request.addfinalizer(fin)
+      | 
+      |         driver_path = request.config.option.executable
+      |         options = None
+      | 
+      |         global driver_instance
+      |         if driver_instance is None:
+      |             if driver_class == "Firefox":
+      |                 options = get_options(driver_class, request.config)
+      |                 if platform.system() == "Linux":
+      |                     # There are issues with window size/position when running Firefox
+      |                     # under Wayland, so we use XWayland instead.
+      |                     os.environ["MOZ_ENABLE_WAYLAND"] = "0"
+      |             if driver_class == "Chrome":
+      |                 options = get_options(driver_class, request.config)
+      |             if driver_class == "Edge":
+      |                 options = get_options(driver_class, request.config)
+      |             if driver_class == "WebKitGTK":
+      |                 options = get_options(driver_class, request.config)
+      |             if driver_class == "WPEWebKit":
+      |                 options = get_options(driver_class, request.config)
+      |             if driver_class == "Remote":
+      |                 options = get_options("Firefox", request.config) or webdriver.FirefoxOptions()
+      |                 options.set_capability("moz:firefoxOptions", {})
+      |                 options.enable_downloads = True
+      |             if driver_path is not None:
+      |                 kwargs["service"] = get_service(driver_class, driver_path)
+      |             if options is not None:
+      |                 kwargs["options"] = options
+      | 
+      | >           driver_instance = getattr(webdriver, driver_class)(**kwargs)
+      | 
+      | conftest.py:192:
+      | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      | selenium/webdriver/chrome/webdriver.py:47: in __init__
+      |     super().__init__(
+      | selenium/webdriver/chromium/webdriver.py:53: in __init__
+      |     if finder.get_browser_path():
+      | selenium/webdriver/common/driver_finder.py:47: in get_browser_path
+      |     return self._binary_paths()["browser_path"]
+      | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      | 
+      | self = <selenium.webdriver.common.driver_finder.DriverFinder object at 0x1071761d0>
+      | 
+      |     def _binary_paths(self) -> dict:
+      |         if self._paths["driver_path"]:
+      |             return self._paths
+      | 
+      |         browser = self._options.capabilities["browserName"]
+      |         try:
+      |             path = self._service.path
+      |             if path:
+      |                 logger.debug(
+      |                     "Skipping Selenium Manager; path to %s driver specified in Service class: %s", browser, path
+      |                 )
+      |                 if not Path(path).is_file():
+      |                     raise ValueError(f"The path is not a valid file: {path}")
+      |                 self._paths["driver_path"] = path
+      |             else:
+      |                 output = SeleniumManager().binary_paths(self._to_args())
+      |                 if Path(output["driver_path"]).is_file():
+      |                     self._paths["driver_path"] = output["driver_path"]
+      |                 else:
+      |                     raise ValueError(f"The driver path is not a valid file: {output['driver_path']}")
+      |                 if Path(output["browser_path"]).is_file():
+      |                     self._paths["browser_path"] = output["browser_path"]
+      |                 else:
+      |                     raise ValueError(f"The browser path is not a valid file: {output['browser_path']}")
+      |         except Exception as err:
+      |             msg = f"Unable to obtain driver for {browser}"
+      | >           raise NoSuchDriverException(msg) from err
+      | E           selenium.common.exceptions.NoSuchDriverException: Message: Unable to obtain driver for chrome; For documentation on this error, please visit: https://www.selenium.dev/documentation/webdriver/troubleshooting/errors/driver_location
+      | 
+      | selenium/webdriver/common/driver_finder.py:78: NoSuchDriverException
+      | ==================================================================================================================== short test summary info ====================================================================================================================
+      | ERROR test/selenium/webdriver/common/devtools_tests.py::test_check_console_messages - selenium.common.exceptions.NoSuchDriverException: Message: Unable to obtain driver for chrome; For documentation on this error, please visit: https://www.selenium.dev/documentation/webdriver/troubleshooting/errors/driver_location
+      | ======================================================================================================================= 1 error in 0.10s ======================================================================================================================== Unable to Locate Driver Error
+    [2025-05-28 16:23:40] Victor Vianna: Chromedriver is available in PATH
+      | 
+      | $ which chromedriver
+      | 
+      | /Users/victorvianna/homebrew/bin/chromedriver
+    [2025-05-28 16:47:03] Victor Vianna: Got it, I need to use bazel `/usr/bin/bazel-7.4.1 test py:common-chrome`
+    [2025-05-28 16:54:03] Navin Chandra: You can also use `pytest` , follow these steps:
+      | 1. run `./go py:local_dev`
+      | 2. now run - `pytest test/selenium/webdriver/common/devtools_tests.py`
+    [2025-05-28 16:56:54] Navin Chandra: Change drivers by passing the `--driver` flag followed by the driver name, eg:
+      | ```pytest test/selenium/webdriver/common/devtools_tests.py --driver edge```
+    [2025-05-28 18:18:20] Corey Goldberg: @Victor Vianna see https://github.com/SeleniumHQ/selenium?tab=readme-ov-file#python for some tips
+    [2025-05-28 18:32:05] titusfortner: I would recommend not using chromedriver with brew. Selenium should get the right version by default
+    [2025-05-28 18:34:24] Corey Goldberg: We should probably improve that error message a bit. It was failing to find Selenium Manager completely, not just SM failing to find the driver.
+    [2025-05-28 18:35:31] titusfortner: error in our test code, specifically? To indicate that the bazel stuff hasn't been installed?
+    [2025-05-28 18:35:59] titusfortner: the local execution still needs bazel, not sure if our readme makes that obvious, either
+    [2025-05-28 18:37:53] Corey Goldberg: If the bindings can't find selenium manager, you get the error he posted, with the link to the documentation about finding the driver. It's not at all obvious that selenium manager is completely missing
+    [2025-05-28 18:39:23] Corey Goldberg: the readme does mention that... but I think there are also circumstances where this could happen besides doing local development. I think Anaconda packages the Python bindings *without* Selenium Manager, so the same thing would happen there
+    [2025-05-28 18:43:48] Corey Goldberg: I'm not sure, but I think in the Python bindings, we don't check if SM exists, we just call it and throw `NoSuchDriverException` if any exception is raised. I'll see if I can improve it.
+    [2025-05-28 18:48:37] titusfortner: I so so wish we'd had real project management around Selenium Manager
+    [2025-05-28 18:48:56] titusfortner: Boni and Diego and I all had slightly competing ideas and the result is kind of a mis-mash of everything that's gone on way too long
+    [2025-05-28 18:49:33] titusfortner: The idea was that if there were any problems with Selenium Manager, that one error will send you to a link where everything is explained
+    [2025-05-28 18:50:22] titusfortner: Snap and Anaconda are special cases
+    [2025-05-28 18:50:35] titusfortner: but if you don't have SM on your machine, there's a good chance you don't want it
+    [2025-05-28 18:51:06] titusfortner: we can give a better message in our test code to make sure people know they need bazel to run Selenium's tests, but that's a small use case
+    [2025-05-28 18:52:26] Corey Goldberg: Hmm.. I'm surprised it works at all if you don't have SM installed. I would think you just get the error posted above.
+    [2025-05-28 18:53:14] Corey Goldberg: Buy yea, probably not worth worrying about of only local development testing sees that
+    [2025-05-28 20:02:15] titusfortner: I wish we had SM logic paths more clear
+    [2025-05-28 20:02:24] titusfortner: what we have now is a combination of 3 people's competing visions
+    [2025-05-28 20:03:12] titusfortner: @diemol I _really_ want us to have this more clear before we do a standalone release of SM, I don't think what we have now is what we need
+    [2025-05-28 20:03:39] titusfortner: but of course it'll take me time to pull out the old issues that haven't been addressed to clarify it all

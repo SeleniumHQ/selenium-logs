@@ -1,0 +1,78 @@
+[2021-02-13 08:58:02] barancev: @diemol why tracing.txt is hidden inside the source tree? let's move it to the documentation or at least create a wiki page
+[2021-02-13 11:15:22] simonstewart: Because it’s used by the `info` command
+[2021-02-13 11:16:08] barancev: ah, I see
+[2021-02-13 11:16:12] simonstewart: If we actually had a monorepo it’d be easy to share
+[2021-02-13 11:19:23] simonstewart: @barancev can we have the local tracing be a command executor decorator so we can also use it from `RemoteWebDriver.builder()`?
+[2021-02-13 11:23:57] barancev: I've injected the tracing code inside the existing http command executor. not sure it's the best solution from the "separate responsibilities" point of view. I agree that a decorator would be better. but the current implementation should affect RemoteWebDriver too
+[2021-02-13 11:24:36] barancev: I'll read RemoteWebDriverBuilder code to check this
+[2021-02-13 11:26:14] barancev: I see, it does not use `HttpCommandExecutor`
+[2021-02-13 11:26:23] simonstewart: The interesting code starts here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java#L384 (https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java#L384) java/client/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java:384
+[2021-02-13 11:27:24] simonstewart: Yeah. The original executor has acquired a few too many roles and responsibilities
+[2021-02-13 11:27:39] barancev: ok, I'll create a decorator so we will be able to decorate `HttpCommandExecutor` as well as the executor used by `RemoteWebDriverBuilder`
+[2021-02-13 11:27:55] simonstewart: Thank you.
+[2021-02-13 12:05:54] barancev: @simonstewart what's the best way to pass a tracer to http client initialilzation? as a part of `ClientConfig` ?
+[2021-02-13 12:06:54] barancev: oops, sorry, we have a `TracedHttpClient`
+[2021-02-13 12:23:39] barancev: so a better question is: why `RemoteWebDriverBuilder` uses `HttpHandler` instead of `HttpClient` ? should we create a `TracedHttpHandler` in addition to (or instead of) `TracedHttpClient` ?
+[2021-02-13 13:08:53] simonstewart: We should have a `Filter` for tracing
+[2021-02-13 13:09:37] simonstewart: The `RemoteWebDriverBuilder` only needs an `HttpHandler`, so that’s what it got
+[2021-02-13 13:10:13] simonstewart: The nice thing is that’s a `FunctionalInterface` so all the tests for the builder can use a lambda to stub out the actual bit of hitting the network
+[2021-02-13 13:20:56] simonstewart: Oh. That’s nice. Full clean compilation of grid on an m1 MBA: `INFO: Elapsed time: 360.755s, Critical Path: 136.16s`
+[2021-02-13 13:21:24] simonstewart: Most of the elapsed time was downloading dependencies and two versions of the JDK
+[2021-02-13 14:12:33] barancev: @simonstewart I'm not 100% sure that `RemoteWebDriverBuilder` only needs an `HttpHandler` . because it creates an `HttpCLient` and it should close it later. but `HttpHandler` has no `close` method
+[2021-02-13 14:33:30] barancev: @simonstewart what do you think about `ChromiumDriver.executeCdpCommand` ? does it make sense to deprecate it in favour of the new devtools API?
+[2021-02-13 15:59:26] simonstewart: I’ll make the remote WebDriver builder close it’s client. That’s not hard.
+[2021-02-13 16:00:06] simonstewart: Not sure about that command. The chrome driver executable has an end point for it
+[2021-02-13 16:00:28] barancev: deprecate != delete
+[2021-02-13 16:01:03] barancev: we just send a message to the users what API should be preferred
+[2021-02-13 16:47:35] simonstewart: Sure. We can do that
+[2021-02-13 16:48:03] simonstewart: What's left on your list of things to do before beta?
+[2021-02-13 16:48:53] simonstewart: I'm just repinning the browsers to the latest stable releases (or beta, in Edge's case)
+[2021-02-13 16:57:23] simonstewart: Chrome doesn't seem to have moved since the last time we pinned it.
+[2021-02-13 16:58:20] simonstewart: I'm wondering whether I should add a flag to make it possible to run tests headless
+[2021-02-13 16:58:54] barancev: I think we're ready for beta
+[2021-02-13 17:07:16] simonstewart: Let's check on Monday, and then go for it
+[2021-02-13 17:10:50] simonstewart: @harsha509 thanks for updating `rules_nodejs`
+  + :+1: harsha509
+[2021-02-13 17:11:21] simonstewart: Pushed the repinned browsers and the new flag
+[2021-02-13 17:11:40] simonstewart: Try running tests with `bazel test --pinned_browsers --headless //your/test:here`
+[2021-02-13 17:14:06] simonstewart: I've also made it so that when you call `Browser.getCapabilities()` it looks at the binary and headless system properties and set things properly.
+[2021-02-13 17:14:31] simonstewart: So now you can do a `new RemoteWebDriver(url, Browser.detect().getCapabilities())` and the Right Thing will happen
+[2021-02-13 17:15:23] simonstewart: I wonder why `//java/server/test/org/openqa/selenium/grid/router:medium-tests` is so slow on my machine
+[2021-02-13 17:28:27] barancev: we have a single firefox test failure on CI
+[2021-02-13 17:29:25] barancev: but it seems to be an invalid test, that passes in all other browsers :slightly_smiling_face:
+[2021-02-13 17:29:37] barancev: it's `ElementFindingTest.testAnElementFoundInADifferentFrameIsStale`
+[2021-02-13 17:31:05] barancev: we expect `StaleElementReferenceException` in the test, but according to the specification there should be `NoSuchWindowException`
+[2021-02-13 17:38:08] barancev: s/NoSuchWindowException/NoSuchElementException/
+[2021-02-13 17:45:28] simonstewart: You’ve done a hell of a lot of work to get the build green.
+[2021-02-13 17:45:35] simonstewart: Thank you for that.
+  + :100: titusfortner, diemol, harsha509, Puja Jagani
+[2021-02-13 17:45:54] simonstewart: And @diemol and @Puja Jagani and… :)
+  + :grin: Puja Jagani
+[2021-02-13 18:01:52] barancev: @simonstewart our "lot of" is miserable comparing to the work you've done :slightly_smiling_face:
+  + :100: Puja Jagani
+[2021-02-13 18:03:37] barancev: interesting... just found `selenium-session-map-redis`
+[2021-02-13 18:28:37] AutomatedTester: @barancev @Puja Jagani has added a lot of docs to selenium.dev for using the observability stuff
+  + :slightly_smiling_face: Puja Jagani
+[2021-02-13 19:10:10] barancev: @simonstewart sorry for asking this again but why did you remove JdkAugmenter? what's the case that requires use of byte-buddy and can't be handled with dynamic proxies?
+[2021-02-13 19:41:54] simonstewart: It’s for the case where you want to make reflexive calls, such as when a driver implements an interface used by a `By`. The call enters the proxy, calls a handler, and that handler needs to call the proxy again.
+[2021-02-13 19:43:05] simonstewart: We also need the thing that comes out of the Augmenter to be an instance of the thing that goes in, in case methods on that aren’t present in interfaces.
+[2021-02-13 19:43:34] simonstewart: The executeCdpCommand would be an example.
+[2021-02-13 19:45:01] barancev: ```Chromedriver driver = new ChromeDriver();
+  | WebDriver augmented = new Augmenter().augment(driver);```
+  | in this example
+[2021-02-13 19:45:06] barancev: ?
+[2021-02-13 19:46:59] barancev: in the current implementation `augmented` is the same object as `driver` , augmenter does nothing, it just returns its argument back
+[2021-02-13 19:51:21] simonstewart: Unless there are other augmentations given.
+[2021-02-13 19:56:44] barancev: that's what I'm asking about -- a realistic example of such augmentation. I want to create a test for this. may be there is one but I can't find it?
+[2021-02-13 20:13:07] titusfortner: Wo0t got the Ruby tests passing again
+[2021-02-13 20:33:58] simonstewart: Something that augments find element and calls find element again because of a By that’s passed in
+[2021-02-13 21:04:11] barancev: ok, Java job is green on CI
+[2021-02-13 21:09:21] barancev: reading https://github.com/SeleniumHQ/selenium/issues/9171 #9171 Selenium Prerelease Beta causes WebDriver exception- I/O exception (java.net.SocketException) or java.net.BindExceptioncaught when processing request to {}->http://HUB:4447
+[2021-02-13 21:10:20] barancev: "after a period of an hour or so after the tests have been started" -- this implies the grid was able to work for an hour :slightly_smiling_face:
+[2021-02-13 22:02:39] AutomatedTester: The tests shouldn't run for more than 1 hour in all honesty
+[2021-02-13 22:11:46] titusfortner: For the number of clients who get upset that sauce times out a single session after 5 hours...
+[2021-02-13 22:23:53] AutomatedTester: I was being flippant
+[2021-02-13 22:27:43] titusfortner: Yeah, it's always amazed me what people think is good, though
+[2021-02-13 22:32:01] simonstewart: The grid should be able to run indefinitely.
+[2021-02-13 22:33:10] simonstewart: *sigh*
+[2021-02-13 22:33:30] simonstewart: Time to hook up a profiler and see where the leaks are.

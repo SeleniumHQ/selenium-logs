@@ -1,0 +1,137 @@
+[2021-06-08 01:50:19] -> Todd Tarsi replied in thread started 2021-06-07 14:23:20 (see 2021/06/07.txt)
+[2021-06-08 09:36:51] diemol: Planning to work today on the live view thing for Grid
+[2021-06-08 09:37:18] diemol: there is also a bug report that says Nodes get de-registered after a while, should have a look at that too
+    [2021-06-08 09:41:26] Puja Jagani: I can take a look at this if you have a lot on your plate :slightly_smiling_face:
+    [2021-06-08 09:42:16] diemol: thanks!
+      | https://github.com/SeleniumHQ/docker-selenium/issues/1257 #1257 Hub reporting no available nodes after a few hours (https://github.com/SeleniumHQ/docker-selenium/issues/1257)
+    [2021-06-08 09:42:30] diemol: but this should be reproducible directly with the jar
+    [2021-06-08 09:43:40] Puja Jagani: Alright. Thank you!
+      + :+1: diemol
+[2021-06-08 12:26:27] simonstewart: @diemol I've got the build information stuffed into the manifest of the standalone jar, and also in the `selenium-api` artifact, but I'd strongly recommend to the Sauce folks to look for `build.properties` first because adding this slows the build and isn't guaranteed not to be removed by someone attempting to improve the efficiency of our build
+    [2021-06-08 13:26:39] diemol: thanks! I will have a look.
+[2021-06-08 12:26:40] simonstewart: Just doing some checks locally, and I'll push it
+[2021-06-08 12:33:13] simonstewart: Pushed
+[2021-06-08 12:37:47] ewermuth: Hello everyone, I created this feature request and would like to know your thoughts
+  | Change initElements parameter from WebDriver to SearchContext (https://github.com/SeleniumHQ/selenium/issues/9549)
+[2021-06-08 12:56:09] simonstewart: Looking at it, you just want to change the signature of the static methods, right?
+[2021-06-08 12:57:04] simonstewart: If so, that should be fine. Existing code will continue to work, since `WebDriver` inherits from `SearchContext`, and if it'll help move your code forward, it should be fine.
+[2021-06-08 12:57:14] simonstewart: Thank you for checking in here!
+[2021-06-08 13:03:46] ewermuth: exactly, on my code research I found that shouldn't anything else as upstream code uses SearchContext
+[2021-06-08 13:04:29] ewermuth: Is my code suggestion ok, or should additional/different changes be made?
+[2021-06-08 13:08:08] simonstewart: Go for it. The suggestion looks sound to me
+[2021-06-08 13:08:17] simonstewart: And, again, thank you for checking before making it :slightly_smiling_face:
+  + :100: ewermuth
+[2021-06-08 14:29:31] simonstewart: @barancev, @diemol or @Puja Jagani am I right when I read the `NettyClient` code and think that it's basically ignoring the `ClientConfig` we set in the constructor in favour of the default one?
+[2021-06-08 14:30:30] simonstewart: Since line 54 of `NettyClient` sets up the client config we use, and that's always the default
+[2021-06-08 14:31:00] diemol: IIRC, it uses the default to start, and overwrites timeouts based on the one provided by the user
+[2021-06-08 14:31:12] diemol: all in favour to use a single client instance
+[2021-06-08 14:31:30] simonstewart: I'm wiring up authentication in the client
+[2021-06-08 14:31:35] simonstewart: *sigh*
+[2021-06-08 14:32:02] simonstewart: I'm not convinced it pays attention to timeouts either, but maybe I'm wrong about that
+[2021-06-08 14:33:33] diemol: the `NettyHttpHandler` ’s `makeCall` method should hopefully answer questions :slightly_smiling_face:
+[2021-06-08 14:34:47] diemol: this is the PR where I made the change
+  | https://github.com/SeleniumHQ/selenium/pull/9227 #9227 [grid] Using a single Netty client instance (https://github.com/SeleniumHQ/selenium/pull/9227)
+[2021-06-08 14:35:21] simonstewart: Thanks
+[2021-06-08 14:35:58] jimevans: i was today years old when i learned that HTTP responses as captured by CDP can have duplicate header names.
+    [2021-06-10 03:06:45] dude-x: Kubernetes also relies on duplicate header names.
+[2021-06-08 14:37:09] simonstewart: Oh yeah. You can have the same header appear more than once
+[2021-06-08 14:37:25] simonstewart: That bit me when I was writing the java http API
+[2021-06-08 14:38:15] simonstewart: It was a bit of a surprise
+[2021-06-08 14:38:17] jimevans: so what’s the “right” way to handle that.
+[2021-06-08 14:39:16] jimevans: i mean, what’s _supposed_ to happen? should the header values be combined under a single header name, separated by something?
+[2021-06-08 14:39:16] simonstewart: Good question.
+[2021-06-08 14:39:28] simonstewart: I believe you should just return them as you get them
+[2021-06-08 14:39:43] jimevans: but. but. that’s so… _inelegant_
+[2021-06-08 14:39:47] jimevans: :slightly_smiling_face:
+[2021-06-08 14:39:54] simonstewart: I also believe we don't do that
+[2021-06-08 14:39:59] simonstewart: In the Java code
+[2021-06-08 14:40:13] * jimevans goes off to look at http specs
+[2021-06-08 14:43:48] J.D.: This is what I found when I had to look it up: https://datatracker.ietf.org/doc/html/rfc7230#section-3.2.2
+[2021-06-08 14:44:30] jimevans: @simonstewart from RFC2616
+  | ```Multiple message-header fields with the same field-name MAY be present in a message if and only if the entire field-value for that header field is defined as a comma-separated list [i.e., #(values)]. It MUST be possible to combine the multiple header fields into one "field-name: field-value" pair, without changing the semantics of the message, by appending each subsequent field-value to the first, each separated by a comma. The order in which header fields with the same field-name are received is therefore significant to the interpretation of the combined field value, and thus a proxy MUST NOT change the order of these field values when a message is forwarded```
+[2021-06-08 14:45:53] jimevans: and of course, `Set-Cookie` is a special case. lol
+[2021-06-08 15:13:55] simonstewart: Well, of course
+[2021-06-08 15:32:29] simonstewart: Huh. It looks like we need to clarify the spec around setting timeouts: https://w3c.github.io/webdriver/#set-timeouts WebDriver
+[2021-06-08 15:33:38] simonstewart: Right now, my reading is that calling `set timeout` with only one parameter (say `script`) should set the other timeouts to their default values. The observed behaviour from all drivers is that we only update the specific timeout in the `set timeout` request.
+[2021-06-08 15:33:42] simonstewart: @AutomatedTester ^^
+[2021-06-08 15:37:30] jimevans: i can’t wait for the “`IWebElement.GetShadowRoot()` always throws an exception” bugs to come rolling in…
+[2021-06-08 15:37:38] simonstewart: Heh
+[2021-06-08 15:38:00] simonstewart: Before I delve into the codebase, how are each of the languages handling the shadow roots?
+[2021-06-08 15:38:10] simonstewart: Looks like in .Net it hangs of `IWebElement`
+[2021-06-08 15:38:39] jimevans: it does, and returns an object implementing `ISearchContext`.
+[2021-06-08 15:38:56] simonstewart: I've not implemented it yet in Java, so I'll go along with what the majority of implementations are doing now
+    [2021-06-08 21:16:31] ewermuth: I have been working a lot with shadow dom and shadow elements, I would say use `WebElement` interface for them
+      | 
+      | I create a MR some time ago that added shadow element support, but using javascript instead of WebDriver methods (which were not available yet)
+      | 
+      | https://github.com/SeleniumHQ/selenium/pull/7905
+    [2021-06-08 21:17:33] ewermuth: If I could suggest anything would be to have this ability on the PageFactory
+      | ```@FindShadowBy({@FindBy(css = "foo"),  @FindBy(css = "innerShadowSelector")})
+      | WebElement element;```
+      | this is currently what I use on my projects that use multiple levels of shadow doms
+    [2021-06-08 22:07:50] simonstewart: Thank you for the link to the PR. It's most helpful!
+[2021-06-08 15:39:26] jimevans: i think .NET may be the only one that implements it at present.
+[2021-06-08 15:40:02] jimevans: (i’ve been on the shadow root hobby horse for awhile, since apparently, salesforce volunteered to do the spec prose)
+[2021-06-08 15:41:08] jimevans: @simonstewart `GetShadowRoot()` can throw a new `NoSuchShadowRootException` (descends from `NotFoundException`) if the element doesn’t have a shadow root.
+[2021-06-08 15:42:38] simonstewart: Easy enough to implement :slightly_smiling_face:
+[2021-06-08 15:42:49] simonstewart: Ohhh... https://github.com/w3c/webdriver/issues/1594 #1594 Consider removal of stale element reference (https://github.com/w3c/webdriver/issues/1594)
+[2021-06-08 15:43:44] simonstewart: Not sure that this is a good idea, since we'd have no way of telling the difference between "the user found this and expected it to be here" and "the user has just searched for something that doesn't exit"
+[2021-06-08 15:43:47] simonstewart: exist
+[2021-06-08 15:45:01] AutomatedTester: That was mine and @anonymous_hans argument too
+[2021-06-08 15:46:13] simonstewart: "It's a pain to implement" is an argument I have sympathy for, but not a lot of support for.
+[2021-06-08 15:46:50] AutomatedTester: DX > ease of implementation
+[2021-06-08 15:48:42] simonstewart: Right
+[2021-06-08 15:50:12] jimevans: i’m with y’all on that one, @AutomatedTester, @anonymous_hans, and @simonstewart. now, if the selenium project decided to have its API be self-repairing, doing an auto-re-find (potentially up to a timeout) if a `no such element` were received, i’d care somewhat less.
+[2021-06-08 15:50:50] simonstewart: I've almost finished plumbing in everything we need to allow the Router to demand basic authentication from connecting drivers
+  + :tada: diemol, Puja Jagani
+[2021-06-08 15:50:56] simonstewart: And for those drivers to set the right headers
+[2021-06-08 15:52:14] jimevans: and a discussion can certainly be had about whether that type of API should be standard or not. i would entertain such a discussion.
+[2021-06-08 15:52:33] jimevans: (i mean how fault-tolerant the selenium client API should be)
+[2021-06-08 15:53:35] simonstewart: I've been meaning to add something where the driver can find elements again
+[2021-06-08 15:53:36] jimevans: especially if “DX > ease of implementation”
+[2021-06-08 15:53:50] simonstewart: But the case where we find an element via JS is the one that causes problems
+[2021-06-08 15:54:46] simonstewart: The simple case is simple :slightly_smiling_face:
+[2021-06-08 15:55:06] jimevans: yes, that is a potential gotcha. i think i’d be alright with “if this element reference was found via `findElement(s)`, it can be re-found. if not, we’re gonna throw.”
+[2021-06-08 15:55:35] simonstewart: I really dislike that, since I think it'll happen more and more frequently
+[2021-06-08 15:55:44] simonstewart: (eg finding react elements, and relative locators)
+[2021-06-08 15:56:56] jimevans: but isn’t it the case that those elements can be found with custom `By` implementations, which would be used via `findElement`, making a re-find still possible?
+[2021-06-08 15:57:57] jimevans: (oh dammit! i forgot something for beta4… [relative locator update])
+[2021-06-08 15:58:27] simonstewart: Those implementations ultimately find a JavascriptExecutor and execute a lump of JS
+[2021-06-08 15:58:58] simonstewart: I guess with `findElements` we'd also need to track the index within the result list where the element was
+[2021-06-08 16:00:06] jimevans: i freely admit that my intention was half-baked at best, and not fully thought through
+[2021-06-08 16:01:23] simonstewart: Meh. My ideas are equally poorly formed
+[2021-06-08 16:27:10] titusfortner: One of the biggest value-adds to Watir is this extra logic
+[2021-06-08 16:27:23] titusfortner: I talked about it a bit here before we implemented it: http://watirtight.com/2016/09/11/always-locate.html
+[2021-06-08 16:27:52] titusfortner: Selenium & Watir (and Capybara) each have a different effective definition of what an element is
+[2021-06-08 16:29:16] titusfortner: I was annoyed at the change in staleness vs not found for iframe context changes because Watir tries to handle context changes for the user
+[2021-06-08 16:29:43] titusfortner: The way we addressed it shouldn't need to be any different for getting rid of all staleness errors
+[2021-06-08 16:30:01] titusfortner: but I'll need to sit and parse the whole conversation, which... we'll see if I have time today.
+[2021-06-08 16:36:35] simonstewart: Just pushed the magic to secure the router (and standalone and hub) using basic authentication
+  + :tada: titusfortner, diemol, Puja Jagani
+[2021-06-08 16:38:30] simonstewart: Start with `--username admin --password hunter2` and everything should work the way you expect it to
+[2021-06-08 16:39:15] simonstewart: You can also do `RemoteWebDriver.builder().authenticateAs(new UsernameAndPassword("admin", "hunter2").url("http://localhost:4444/").oneOf(new FirefoxOptions()).build()`
+[2021-06-08 16:39:17] diemol: cool, thanks @simonstewart!
+  + :+1: Puja Jagani
+[2021-06-08 16:40:06] diemol: is the auth needed only to create a session or for all calls?
+[2021-06-08 16:40:16] simonstewart: Still on my list before rc1 is the shadow dom stuff, but that shouldn't take too long to wire up
+[2021-06-08 16:40:20] simonstewart: All calls
+[2021-06-08 16:40:28] simonstewart: Other than the k8s liveness probe URL
+[2021-06-08 16:40:37] simonstewart: Since it's a PITA to make those be authenticated
+[2021-06-08 16:40:54] diemol: I meant to say: all session related calls
+[2021-06-08 16:41:08] simonstewart: All session related calls
+[2021-06-08 16:41:10] simonstewart: Plus the UI
+  + :muscle: diemol, Puja Jagani
+[2021-06-08 16:41:15] simonstewart: Plus the GraphQL endpoint
+  + :muscle: diemol, Puja Jagani
+[2021-06-08 16:42:05] diemol: do other bindings need to so something?
+  | or “just” adding `http://user:pwd@localhost:4444` is enough?
+[2021-06-08 16:46:32] simonstewart: I dunno. Depends on how their HTTP stack handles authentication
+[2021-06-08 16:47:31] diemol: makes sense
+[2021-06-08 16:48:19] diemol: so far I think it looks good :slightly_smiling_face:
+[2021-06-08 16:48:53] diemol: s/good/great
+[2021-06-08 16:49:07] simonstewart: "adequate" :slightly_smiling_face:
+[2021-06-08 16:50:46] diemol: I mean, I can imagine now users asking for other types of auth, or having a set of user/pwd…
+  | who knows the uses cases they will bring :slightly_smiling_face:
+[2021-06-08 16:51:40] jimevans: i wish we’d settled in the spec on `Get Element Trait` that has the selenium behavior for `getAttribute`.
+[2021-06-08 16:56:42] simonstewart: That would be nice
+[2021-06-08 16:57:01] simonstewart: @diemol we've got _something_. Let's see what happens :slightly_smiling_face:

@@ -1,0 +1,137 @@
+[2023-11-16 15:47:32] diemol: @AutomatedTester @dude-x @symonk does this make sense? https://github.com/SeleniumHQ/selenium/pull/13162 #13162 don't leak a file descriptor to os.devnull by default
+[2023-11-16 15:50:02] titusfortner: I thought there was another issue or PR that addressed this. Maybe it was something similar?
+[2023-11-16 15:51:23] dude-x: This makes sense. I also know of the guy who submitted the patch so I trust his fix.
+[2023-11-16 15:52:37] titusfortner: there was a PR to make sure we closed something
+[2023-11-16 15:52:39] titusfortner: let me look
+[2023-11-16 15:52:41] dude-x: @titusfortner this was a recent issue but this new patch addresses the new concerns he brought up.
+[2023-11-16 15:53:28] titusfortner: No, I wrote the PR he says caused the problem, but the code he's pointing to is code that was copied from previous implementation, so just trying to walk through it
+[2023-11-16 15:54:57] titusfortner: We added this:
+  | ```        if self.log_output != PIPE:
+  |             if isinstance(self.log_output, IOBase):
+  |                 self.log_output.close()
+  |             elif isinstance(self.log_output, int):
+  |                 os.close(self.log_output)```
+[2023-11-16 15:55:29] titusfortner: I guess that's file and stdout not devnull
+[2023-11-16 15:55:38] dude-x: Ah. The points he made are still valid though and your fix is good too.
+[2023-11-16 15:57:52] titusfortner: yeah, either way if what he has works, it looks just fine to me
+[2023-11-16 20:52:10] Nikolay Borisenko: it would be great if somebody leaves a feedback on https://github.com/SeleniumHQ/selenium/pull/13140
+  | at this phase we are interested in whether functionality fits our needs (then I will make final tune). #13140 [dotnet] Internal logging
+    [2023-11-16 21:05:03] titusfortner: haven't had a chance to try it out, yet
+    [2023-11-16 21:10:02] Nikolay Borisenko: we can try to enable internal logging to console output in our tests by default, just to see how it works. It will work in VS, we will see output per test in VS. I don't know how it works with RBE.
+    [2023-11-16 21:11:00] titusfortner: I mean, if it doesn't break anything, you can even merge it and we can address any issues in production. :smile:
+    [2023-11-16 21:12:05] Nikolay Borisenko: at least please review potential issues in design )
+    [2023-11-20 23:26:11] Yevgeniy Shunevych: @Nikolay Borisenko , I tried to review your PR and left a couple of comments. If needed, we can discuss either here or in GitHub. Anyway, thanks for your effort, logging feature will be really useful.
+    [2023-11-21 06:22:29] Nikolay Borisenko: chatting here would be more productive, thank you
+[2023-11-16 21:33:19] Nikolay Borisenko: about BiDi implementation in .net: I really like what Jim did, and I think we can reuse it. This implementation looks really good. Couple of minor things I don't like:
+  | • dependency on `Channels` , I think it's not mandatory
+  | • code for models are fat, I think we can make it more lightweight (without private fields) (ps: I understand why it was done in that way)
+  | • it is better to use polymorphism in models serialization/deserialization
+  | then no more concerns to include it as a part of selenium. Utilizing of `System.Text.Json` even is good for us. Interesting what Jim thinks of it. Are you open to discuss "improvements" or you want to develop your project separately?
+    [2023-11-16 22:10:50] jimevans: I'm fine to discuss improvements, but the way I wrote that code sticks to a couple of very fundamental rules that I'd rather not break. Specifically in response to your three points above:
+      | 
+      | • As I said, use of the `Channel` type is _very_ convenient. It provides blocking read of a queue of input, with a drain feature. I'd be fine to replace it, with custom code, if the custom code presented a similar feature set and similar API. Seems like reinvention of the wheel though.
+      | • I likely won't be changing the use of private fields in the command, response, and event data classes. One of the core philosophies implemented was that data that's received by the client over the wire is read-only and immutable. If you want to modify it, you need to make a copy of some kind. That's to prevent users from modifying something received by the remote end, and assuming that their changes will be reflected on the remote end.
+      | • Polymorphism in JSON serialization/deserialization is tricky, and especially in `System.Text.Json`. I consider that order of properties in a JSON object being random is an absolute, which means relying on a "type discriminator" that must come at a certain point (early, if not first, in the case of `System.Text.Json`) in the serialized JSON is a non-starter.
+      | You're welcome to try to change my mind about these points, but the best way to convince me would be to show me code, not theoretical discussion.
+    [2023-11-16 22:11:55] jimevans: TL;DR; you're welcome to use the code I've written, but I'm afraid you'll have to do it on my terms. I'm willing to be convinced I'm doing something in a suboptimal way, but I _will_ have to be convinced.
+    [2023-11-16 22:18:01] Nikolay Borisenko: 3rd point: already raised it to David. I hope it should be a standard. At least it would incredibly helpful for us in terms of performance. In any case there is workaround, when we read entire json to look for `type` property and then apply polymorphism. I don't see problems here (especially when we read entire json string).
+    [2023-11-16 22:20:20] Nikolay Borisenko: 2nd point: you hide setters, but default constructor is still exposed. I though DTO objects should be for internal usage (most likely).
+    [2023-11-16 22:24:13] jimevans: I'm going to push back on that last a little. For command result classes, the constructors are almost universally private or internal.
+    [2023-11-16 22:24:48] Nikolay Borisenko: I also want to use any dependencies we trust, but we should be careful here. If we really want to reuse "big" wheel, then I don't see problems. Problems become real when we introduce big dependency for "small" wheel (I can provide issue on github about it).
+    [2023-11-16 22:25:50] jimevans: If a command result constructor is public, that's a bug.
+    [2023-11-16 22:25:55] Nikolay Borisenko: > I'm going to push back on that last a little. For command result classes, the constructors are almost universally private or internal.
+      | Apologized, if that is true
+    [2023-11-16 22:27:54] jimevans: Event args are a little different. There's little harm in allowing a user to create instances of those classes; `EventArgs` subclasses traditionally have public constructors anyway.
+    [2023-11-16 22:29:20] jimevans: As for type discriminators, I think it's a premature optimization. We're far likelier to be I/O bound than computationally bound to make the hassle of the type discriminator worth it (i.e., forcing it to be at the front of the JSON payload, which is not standard vanilla JSON, and probably won't be agreed to by the working group writing the spec), especially at the size of messages we're talking about.
+    [2023-11-16 22:32:03] jimevans: Also, if (and this is still an "if") I decide to migrate JSON processing to use `System.Text.Json`, it will _*require*_ version 8 of the assembly (polymorphism in serialization, even in as broken a state as it is in that library, wasn't introduced until .NET 7). Which means any platform other than .NET 8 _*must*_ take that as a dependency
+      + :face_with_raised_eyebrow: Nikolay Borisenko, simonstewart
+    [2023-11-16 22:32:09] Nikolay Borisenko: command ctor is private, sorry [file: file]
+    [2023-11-16 22:37:25] Nikolay Borisenko: > it will _*require*_ version 8 of the assembly
+      | I hope we can negotiate here...
+    [2023-11-16 22:40:11] jimevans: From the .NET docs: "Beginning with .NET 7, `System.Text.Json` supports polymorphic type hierarchy serialization and deserialization with attribute annotations."
+    [2023-11-16 22:40:21] jimevans: It flat-out doesn't support it before then.
+    [2023-11-16 22:40:46] jimevans: It's either that, or use Newtonsoft.Json for JSON processing.
+    [2023-11-16 22:40:52] jimevans: There are no other alternatives.
+    [2023-11-16 22:41:19] Nikolay Borisenko: events in .net is not designed for our needs. I implemented it like:
+      | ```bidi.Network.BeforeRequestSent += async (sender, args) =>
+      | {
+      |     //throw new Exception("Blocked222");
+      |     if (args.IsBlocked)
+      |     {
+      |         await bidi.Network.ContinueRequestAsync(new Network.ContinueRequestParameters
+      |         {
+      |             RequestId = args.Request.Id,
+      |             Method = "POST"
+      |         });
+      |     }
+      | };```
+      | it works, but I don't know how to "raise" exception back to user.
+    [2023-11-16 22:42:41] Nikolay Borisenko: > From the .NET docs: "Beginning with .NET 7, `System.Text.Json` supports polymorphic type hierarchy serialization and deserialization with attribute annotations."
+      | I used it for `netstandard3.0` successfully. Most likely it is about source generation...
+    [2023-11-16 22:44:34] jimevans: Well, bear in mind that `netstandard2.0` doesn't include `System.Text.Json`, so you'll need a dependency regardless. (I don't know what `netstandard3.0` is; I'm assuming it's a typo).
+    [2023-11-16 22:49:45] Nikolay Borisenko: *2.0
+    [2023-11-16 22:50:38] Nikolay Borisenko: right, it will have a dependency, no problems. I think we will ship `6.0` without dependencies
+    [2023-11-16 22:51:55] jimevans: I don't understand that statement. Ship Selenium 6.0 without dependencies?
+    [2023-11-16 22:52:29] Nikolay Borisenko: ship selenium with target .net 6.0 without dependecies
+    [2023-11-16 22:54:34] jimevans: Then why avoid a dependency on System.Threading.Channels? It's available in .NET 6
+    [2023-11-16 22:55:48] Nikolay Borisenko: > It's available in .NET 6
+      | then it is great!
+    [2023-11-16 22:58:54] Nikolay Borisenko: all right, it is available. Do we want to use this "big" wheel for "small" functionality...
+    [2023-11-16 22:59:41] Nikolay Borisenko: I remember your answer about wheels.
+    [2023-11-16 23:02:12] jimevans: I mean, if you want to replace the use of `Channel<T>` in the implementation of <https://github.com/jimevans/webdriverbidi-net/blob/main/src/WebDriverBiDi/Protocol/Dispatcher%7BT%7D.cs%7CDispatcher<T>>, and _show me_ that it has the same semantics and behavior, fine.
+    [2023-11-16 23:04:35] jimevans: But until then, I'm fully content to use what the framework gives me.
+    [2023-11-16 23:05:05] Nikolay Borisenko: I don't want. I would agree to introduce depencency for `netstandard2.0`  :slightly_smiling_face:
+    [2023-11-16 23:05:45] Nikolay Borisenko: (I didn't know that it is included in .net core)
+    [2023-11-16 23:06:17] jimevans: Was introduced in .NET Core 3.0
+    [2023-11-16 23:06:45] Nikolay Borisenko: [file: file]
+    [2023-11-16 23:07:17] Nikolay Borisenko: I vote to include your code base into selenium project
+    [2023-11-16 23:07:56] jimevans: That's entirely up to y'all. I'm not done messing with it yet.
+    [2023-11-16 23:08:22] jimevans: A patch just landed in the spec that is going to make me have to refactor capabilities, especially the `Proxy` class.
+    [2023-11-16 23:09:29] Nikolay Borisenko: and this is a core question: where you are going to support your code base.. in your repo? or in selenium repo?
+    [2023-11-16 23:10:00] jimevans: Until the spec gets to recommendation, I'm planning on maintaining my own repo.
+    [2023-11-16 23:10:44] jimevans: I don't feel welcome committing to the Selenium code base anymore.
+    [2023-11-16 23:10:46] Nikolay Borisenko: hopefully @titusfortner ask this question in diff manner. From my end I want to consolidate all activities in one place.
+    [2023-11-16 23:11:26] Nikolay Borisenko: >  I don't feel welcome committing to the Selenium code base anymore.
+      | because?
+    [2023-11-16 23:11:37] Nikolay Borisenko: just personal interesting
+    [2023-11-16 23:12:00] Nikolay Borisenko: you wrote all code for .net, why you lost an interest?
+    [2023-11-16 23:12:17] jimevans: It's not the code that has made me feel unwelcome.
+    [2023-11-16 23:12:42] jimevans: But this is not the forum for that, so I'll keep the rest of the reasons to myself.
+    [2023-11-16 23:13:35] Nikolay Borisenko: I asked because I see a huge difference between selenium code base and code you wrote
+    [2023-11-16 23:14:02] jimevans: How do you mean?
+    [2023-11-16 23:15:26] Nikolay Borisenko: the world is changing, you are tuned
+    [2023-11-16 23:15:54] Nikolay Borisenko: at least you applied `Async` suffics in method names
+    [2023-11-16 23:16:50] jimevans: Guidance on what to do about such things changed. I decided to follow the latest guidance.
+    [2023-11-16 23:17:18] jimevans: Where "guidance" == "what the manufacturer of the framework (Microsoft) recommends"
+    [2023-11-16 23:18:20] jimevans: I value consistency of style in a code base. The code style of the .NET code written in Selenium goes back almost 15 years.
+    [2023-11-16 23:19:11] Nikolay Borisenko: I know, you did it great, moving throug years
+    [2023-11-16 23:19:14] jimevans: In a new project, I'm not constrained by the prevailing style of a decade and a half ago.
+    [2023-11-16 23:22:58] Nikolay Borisenko: do you want change something in selenium? I dont think it is a problem.
+    [2023-11-16 23:23:23] Nikolay Borisenko: let's say Selenium 5
+    [2023-11-16 23:24:15] Nikolay Borisenko: I think Selenium 5 should not start browser in constructor.
+    [2023-11-16 23:26:31] jimevans: Well that would violate RAII, which has long been an operating principle of Selenium. Many more people than you and I would have to sign off on such a change. I know @simonstewart is fond of it as a principle.
+    [2023-11-16 23:28:43] Nikolay Borisenko: sorry, you are so smart for me. I just know that ctor is for object initialization, not for operations. Given that operations can be async (which is a pain in ctors)...
+    [2023-11-16 23:29:30] jimevans: I'm not disagreeing with you.
+      + :joy: Nikolay Borisenko
+    [2023-11-16 23:30:59] Nikolay Borisenko: very good discussion, thank you, 2:30pm at my end
+    [2023-11-16 23:32:03] Nikolay Borisenko: so conclusion is we can use what Jim developed (with dependencies on Channels)
+    [2023-11-16 23:32:11] simonstewart: I am fond of it as a principle, especially in distributed systems where race conditions are plentiful
+    [2023-11-16 23:33:09] Nikolay Borisenko: now we are not against to bring everything into central repo for further development (Jim please correct me).
+    [2023-11-16 23:34:40] jimevans: It's MIT licensed. Anyone can do with it what they want.
+    [2023-11-16 23:35:14] jimevans: But I will continue to maintain the separate repo until the spec is more stable and closer to "complete"
+    [2023-11-16 23:36:34] Nikolay Borisenko: spec or implementation by browsers?
+    [2023-11-16 23:37:43] Nikolay Borisenko: (in my simple try to implement something I see browsers do it differently)
+    [2023-11-16 23:41:42] jimevans: Both. The spec should inform how the browsers do it. If the browser doesn't conform to the spec, that's a bug. There are tests (or should be, or will be if there aren't) for each part of the spec, and they're run daily against every browser (Firefox, Chrome, Edge, Safari), both stable and nightly/canary/tech preview builds. The browser behavior _will_ coalesce toward what the spec says. I've written my lib to reflect the spec.
+    [2023-11-16 23:44:18] Nikolay Borisenko: time to create our matrix what is implemented by browsers?
+    [2023-11-16 23:46:48] Nikolay Borisenko: no, I would ask differently: when we ship your code (sooner or later), will you archive your own repo?
+    [2023-11-16 23:47:33] Nikolay Borisenko: aa, let me be even more straighforward: do you still want to contribute?
+    [2023-11-17 00:00:21] jimevans: I'm not even remotely in a place where I can give a coherent answer to that question.
+    [2023-11-17 08:31:47] manoj9788: Great discussion, @jimevans I'm all excited for our Webinar on Bidi! You are a champion:trophy:
+[2023-11-16 21:52:30] Nikolay Borisenko: @AutomatedTester David, is it possible to specify in bidi spec, that any `type` property in json should go first in serialized string before all other. Why we need it? It allow us to deserialize json to appropriate type (class) based on value of `type` property. Let's say I am deserialyzing from stream, and when I meet `type` property first, then I can decide what actual type I need to deserialize. Probably minor stuff, but it brings performance on client side.
+[2023-11-16 22:42:20] AutomatedTester: Does .NET not have some form of struct that we can use to for deserialisation?
+[2023-11-16 22:50:00] jimevans: @AutomatedTester.NET does not have a built-in JSON  parsing library prior to .NET Core 3.0. Before that time, most people (including us) used the library provided by `Newtonsoft.Json` for JSON processing. It's good kit. Does what it says on the tin. There's some logic in wanting to migrate to the `System.Text.Json` implementation, but it's not available prior to .NET 3.0, and won't work with .NETStandard 2.0*, which is the platform we want to target to get the widest range of compatibility.
+  | 
+  | *That's an oversimplification. You _can_ use the later assemblies as references in projects targeting .NETStandard 2.0. They're available as NuGet packages. But it doesn't prevent you from taking a dependency.
+[2023-11-16 22:55:01] Nikolay Borisenko: > Does .NET not have some form of struct that we can use to for deserialisation?
+  | yes, we can deserialize json to any type (class) based on some property in json. It brings us a capability to introduce polimorphism logic into deserialization process.
+[2023-11-16 22:57:32] AutomatedTester: You can raise it on the spec repo to add that field in...

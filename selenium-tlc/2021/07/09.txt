@@ -1,0 +1,51 @@
+[2021-07-09 01:13:20] -> titusfortner replied in thread started 2021-07-08 20:43:14 (see 2021/07/08.txt)
+[2021-07-09 01:15:09] titusfortner: Except, this was the behavior from before the merge method was added to the interface, and DesiredCapabilities still modifies itself. This just seems an arbitrary change without deprecation warnings
+  | I guess I can create a new object to maintain support for 3.x.
+[2021-07-09 08:41:16] AutomatedTester: @Puja Jagani is there anything else we need to land in `trunk` regarding the timeouts?
+[2021-07-09 08:44:58] Puja Jagani: I think we have what we need in terms of the Netty changes. However, I am unable to test properly since the Node simply is marked down and eventually purged. :sweat_smile:
+[2021-07-09 08:47:05] Puja Jagani: Also, with the current trunk, I have noticed that there are sessions left hanging and the client times out meanwhile so the time out errors are still there. I am suspecting a race-condition. Trying to figure it out.
+    [2021-07-09 09:34:31] Puja Jagani: @diemol We might want to hold the pre-release until we fix this :sweat_smile:  What do you think?
+    [2021-07-09 09:35:12] diemol: sure, I will also double check this on Monday :slightly_smiling_face:
+    [2021-07-09 09:36:54] Puja Jagani: Thank you!!
+[2021-07-09 09:20:34] AutomatedTester: whimboo has given me feedback on my Shadow DOM work
+[2021-07-09 09:20:43] AutomatedTester: this will hopefully unblock me a little
+[2021-07-09 09:20:57] AutomatedTester: but first... time to go get my jab!
+[2021-07-09 09:25:43] diemol: @Puja Jagani regarding the timeout issue in Sauce VMs, seems our custom Selenium client is sending a `Content-Length` header in `GET` requests, when the header gets removed we do not bump into the timeouts issue anymore. Maybe you are having something similar in BrowserStack?
+[2021-07-09 09:26:42] diemol: (I still need to debug and double check this, just reading threads from Slack messages)
+[2021-07-09 09:28:55] diemol: did you get feedback from the BrowserStack team?
+[2021-07-09 09:29:46] Puja Jagani: Thank you for sharing Diego. That is a good catch. I will check with the BStack team. However, the netty timer patch seems to work well for Beta-4 for BStack.
+[2021-07-09 09:31:23] diemol: ok, then it could be a different thing causing it on our side
+[2021-07-09 09:31:56] diemol: then we need to do a pre-release and get feedback from the user in the GitHub issue
+[2021-07-09 09:32:41] simonstewart: @titusfortner the expected usage of `merge` was that folks would do `Capabilities foo = bar.merge(baz)` since it’s incredibly ambiguous whether `bar` or `baz` would be modified by `merge`
+[2021-07-09 09:33:01] Puja Jagani: Received an update today morning, the netty times bit has helped in all patches from from beta 1-4 along with some other tweaks for retries for Beta 1-3
+[2021-07-09 09:33:35] diemol: cool, I am back on Monday so I can do the pre-release, and also test the queue fix
+[2021-07-09 10:04:05] diemol: any reason to not merge this?
+  | https://github.com/SeleniumHQ/selenium/pull/9639 #9639 [js] chore: fix linter (https://github.com/SeleniumHQ/selenium/pull/9639)
+  + :eyes: simonstewart
+[2021-07-09 10:06:49] simonstewart: Looks like the output of running a lint tool over the tree. I’m fine with that
+  + :+1: diemol
+[2021-07-09 16:53:17] titusfortner: @simonstewart when we don't have a session available, Sauce sends a 303 response with an empty body. Selenium 3 handles this, but Selenium 4 ends up with a JSON error. Is it expected to be able to handle this?
+[2021-07-09 16:53:23] titusfortner: (Java)
+[2021-07-09 16:55:06] simonstewart: What’s the `Content-Type` of the response?
+[2021-07-09 16:55:19] simonstewart: How do I replicate this? (Assuming I have a Sauce account)
+[2021-07-09 16:55:38] titusfortner: well... it's a race condition :slightly_smiling_face:
+[2021-07-09 16:55:58] titusfortner: we only get it if a VM is not available right away
+[2021-07-09 16:56:10] titusfortner: I'm digging into the response processing
+[2021-07-09 16:56:15] simonstewart: If 3.x handled it, 4.x probably should too
+[2021-07-09 16:56:22] titusfortner: it's having an issue with the JSON parsing of it
+[2021-07-09 16:56:27] simonstewart: Having a copy of the response headers would be helpful
+[2021-07-09 16:56:45] simonstewart: If the response is empty, the parsing should succeed and return `null`
+[2021-07-09 16:56:58] titusfortner: I'm trying to figure out exactly where it is giving up
+[2021-07-09 16:57:14] titusfortner: I just wanted to make sure there wasn't a change in expectation. I'll keep digging
+[2021-07-09 16:57:31] simonstewart: OK. Thank you
+[2021-07-09 16:57:45] simonstewart: If you can capture the network traffic when it happens, we can replay it and find the problem
+[2021-07-09 17:00:41] titusfortner: In here: https://github.com/SeleniumHQ/selenium/blob/64447d4b03f6986337d1ca8d8b6476653570bc[…]1/java/client/src/org/openqa/selenium/json/JsonTypeCoercer.java (https://github.com/SeleniumHQ/selenium/blob/64447d4b03f6986337d1ca8d8b6476653570bcc1/java/client/src/org/openqa/selenium/json/JsonTypeCoercer.java#L138-L146) JsonTypeCoercer.java (https://github.com/SeleniumHQ/selenium/blob/64447d4b03f6986337d1ca8d8b6476653570bcc1/java/client/src/org/openqa/selenium/json/JsonTypeCoercer.java )
+[2021-07-09 17:00:51] titusfortner: peek() is returning `END`
+[2021-07-09 17:00:57] titusfortner: presumably because the size is zero
+[2021-07-09 17:01:17] titusfortner: so we end up with:
+  | `Expected to read a START_MAP but instead have: END. Last 0 characters read:`
+[2021-07-09 17:03:38] titusfortner: maybe we should treat redirects differently before we get to that point?
+[2021-07-09 17:03:49] simonstewart: That's an easy enough fix. We can put that in the Java tree
+[2021-07-09 17:04:04] titusfortner: oh good, if it's obvious to you :smile:
+[2021-07-09 17:04:08] simonstewart: The Json parser should handle that.
+  + :+1: titusfortner

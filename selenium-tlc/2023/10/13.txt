@@ -1,0 +1,79 @@
+[2023-10-13 10:39:12] simonstewart: OK everyone. I’m going to flush our caches. This may cause some slow builds for a while, but might address our out-of-space warnings on some builds
+    [2023-10-13 10:43:33] simonstewart: `gh cache list` -> `Showing 30 of 465 caches in SeleniumHQ/selenium` Yup, that’ll be a problem
+    [2023-10-13 10:55:11] simonstewart: Deleting all the caches that are older than today
+    [2023-10-13 11:00:59] simonstewart: There are still some surprisingly massive cache items. Will now delete the ones that are over 100MB
+    [2023-10-13 11:07:08] simonstewart: Done.
+    [2023-10-13 11:11:24] AutomatedTester: Takk
+    [2023-10-13 11:56:22] titusfortner: Did you just do a `bazel clean`?
+    [2023-10-13 12:43:51] simonstewart: That’s basically what it does
+    [2023-10-13 12:44:08] simonstewart: Bazel keeps two different caches: a “repository” cache and a “disk” cache.
+    [2023-10-13 12:44:41] simonstewart: The repository cache is used for storing items that are downloaded by repository rules (the actual file downloaded, not the de-compressed versions)
+    [2023-10-13 12:44:56] simonstewart: The disk cache is used by Bazel as a scratch space while working. It’s where `bazel-bin` ends up linking into
+    [2023-10-13 12:45:51] simonstewart: The problem is that Bazel doesn’t clear the caches. It just lets them grow
+    [2023-10-13 12:46:26] simonstewart: So we’re grabbing caches that may contain data we no longer need (eg. the old version of the rust toolchain, or a java dep we zoomed past ages ago) and dumping them on the build machines
+    [2023-10-13 12:46:47] simonstewart: My hope is that by nuking the caches, we’ll stop seeing the builders run out of disk space.
+    [2023-10-13 12:52:07] titusfortner: Sorry, that should have included a :stuck_out_tongue_winking_eye:
+    [2023-10-13 12:52:30] titusfortner: but I do appreciate the explanation because I didn't know these things
+    [2023-10-13 12:53:29] titusfortner: also, is there a way to nuke everything? or did you have to do it one by one? Would probably be worth copy/pasting this convo in a README
+    [2023-10-13 13:02:33] simonstewart: You can use the `gh` command line tool to delete all the caches easily
+    [2023-10-13 13:03:00] simonstewart: But in this case, I wrote some simple shell one-liners to find the caches older than a certain age, or larger than a certain size, and then deleted those in a loop
+    [2023-10-13 13:04:21] simonstewart: Here’s my sophisticated tool for deleting the large repos. The `tail -45` was one that cut off at about 100MB: `for i in $(gh cache list -L 350 -O asc | awk '{print $3 " " $4 " " $1}' | grep MiB | sort -n | tail -45 | awk '{print $3}'); do gh cache delete $i; done`
+    [2023-10-13 13:13:40] titusfortner: should we have something that we run periodically?
+    [2023-10-13 13:14:12] titusfortner: (monthly?)
+    [2023-10-13 13:25:46] simonstewart: Maybe?
+[2023-10-13 17:33:02] titusfortner: what's the process for releasing selenium-docker? and who has permissions to do it?
+[2023-10-13 18:56:20] Luis Correia: Usually Diego approves my PR's and moves it along the pipeline
+  | however, since this is the first Java11 release, things may not work as expected, my PR may need change
+[2023-10-13 18:57:37] Luis Correia: selbot is "who" publishes stuff to Docker hub, @titusfortner
+  | but I don't know how it's triggered
+[2023-10-13 19:28:46] titusfortner: Is there an open PR for it?
+[2023-10-13 19:36:58] Luis Correia: yes, https://github.com/SeleniumHQ/docker-selenium/pull/1970 #1970 Bump images to 4.14.0
+[2023-10-13 19:45:16] diemol: It is documented in the repo wiki
+[2023-10-13 19:47:40] titusfortner: I'm starting to feel like we should get rid of the wikis :slightly_smiling_face:
+  | User stuff --> Docs
+  | Dev stuff --> Readmes
+  + :heavy_plus_sign: Puja Jagani
+[2023-10-13 19:48:53] titusfortner: So essentially, merge @Luis Correia and add `[deploy]` to the commit and GH will do the rest?
+    [2023-10-13 21:11:10] Luis Correia: I'm not a commiter... yet :slightly_smiling_face:
+[2023-10-13 19:54:51] diemol: Yes
+[2023-10-13 19:55:19] diemol: If all CI workflows passed, it is good to merge
+[2023-10-13 19:58:11] titusfortner: @Luis Correia are there references to `jdk-http-client` that need to be removed?
+[2023-10-13 20:02:32] titusfortner: yeesh, finding all kinds of weird bugs today
+[2023-10-13 20:08:27] Luis Correia: yes, someone commented it but I undortunately  did'nt have to to look further
+[2023-10-13 20:08:31] Luis Correia: sorry
+[2023-10-13 20:55:16] titusfortner: Hmmm... Why doesn't this work:
+  | ```    WebElement element = driver.findElement(By.id("id1"));
+  |     List<Object> list =
+  |         (List<Object>) ((JavascriptExecutor) driver).executeScript("return arguments;", 1, element);
+  |     Assertions.assertEquals(List.of(1, element), list);```
+[2023-10-13 20:55:45] titusfortner: It works if element is the only item in the list, but not if there are other arguments in the list
+[2023-10-13 20:55:58] titusfortner: ```Expected :[1, [[ChromeDriver: chrome on mac (0ea4a2519071c8db9bf473726f1da7d1)] -> id: id1]]
+  | Actual   :[1, [org.openqa.selenium.remote.RemoteWebElement@deb179a2 -> unknown locator]]```
+[2023-10-13 20:58:00] titusfortner: assertEquals is supposed to iterate over a list use the equals() method for each object, but for some reason is not...
+[2023-10-13 20:59:43] titusfortner: Oh, maybe it is List.of it doesn't like
+[2023-10-13 21:08:45] titusfortner: :face_palm:
+[2023-10-13 21:09:05] titusfortner: the issue is that the number is an int vs a long
+[2023-10-13 21:09:35] titusfortner: Java is weird
+[2023-10-13 21:10:01] titusfortner: that's like almost half an hour of my life...
+  + :smiling_face_with_tear: Philip Becker, Puja Jagani
+  + :bear: Nikolay Borisenko
+[2023-10-13 21:19:00] titusfortner: and it's not even like this is a good example because Script Pinning is fundamentally broken in Java right now
+[2023-10-13 22:06:27] Nikolay Borisenko: Usually there are well-known env variables to configure global proxy, e.g. `http_proxy` and `https_proxy` . I am not sure whether Selenium Manager takes it into account.
+[2023-10-13 22:07:45] Nikolay Borisenko: Just an idea to review it
+[2023-10-13 22:07:52] titusfortner: Does selenium itself do it?
+    [2023-10-14 13:04:28] simonstewart: The Java bindings do
+    [2023-10-14 14:16:58] titusfortner: The only piece of code that is getting the "http_proxy" environment variable is Python in remote connection code starting in 2020 (https://github.com/SeleniumHQ/selenium/pull/8297)
+    [2023-10-15 10:35:30] simonstewart: The JRE will use those values automatically.
+[2023-10-13 22:08:22] Nikolay Borisenko: no, only via Options
+[2023-10-13 22:08:51] Nikolay Borisenko: user should explicitly say how to reach out application under test
+[2023-10-13 22:09:04] Nikolay Borisenko: but hte situation is different for Selenium Manager
+[2023-10-13 22:09:42] Nikolay Borisenko: [file: file]
+[2023-10-13 22:11:38] Nikolay Borisenko: I mean probably it would be really nice if SM will continue to be magical, and recognise global configured proxy settings
+[2023-10-13 22:15:21] titusfortner: I don't think so. I think Selenium manager should match the options
+[2023-10-13 22:15:53] titusfortner: The same proxy info is needed for getting the driver as loading the browser assets. It's the same computer
+[2023-10-13 22:21:07] Nikolay Borisenko: flashback, seems we already discussed it, excuses
+[2023-10-13 22:21:39] Nikolay Borisenko: in any case user is able to specify env var especially for SM, thanks
+[2023-10-13 22:26:23] titusfortner: I'm saying it should be used for neither or both
+[2023-10-13 22:26:50] titusfortner: If users aren't already asking for it in options I don't think we should force them in manager
+[2023-10-13 22:28:28] Nikolay Borisenko: or trying to follow "batteries included" approach.. minor issue
+[2023-10-13 22:31:11] Nikolay Borisenko: for me it is similar to TTL, SM does the best for me. I don't mind if SM would determine globally configured prosy.

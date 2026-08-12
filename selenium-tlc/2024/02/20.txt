@@ -1,0 +1,117 @@
+[2024-02-20 04:58:04] -> p0deje replied in thread started 2024-02-19 15:41:17 (see 2024/02/19.txt)
+[2024-02-20 04:59:07] -> p0deje replied in thread started 2024-02-19 15:41:17 (see 2024/02/19.txt)
+[2024-02-20 07:53:17] Scott Babcock: I'm trying to create a Java implementation of the `ActiveSession` interface. All of the implementations of the `execute(HttpRequest)` method seems to rely on setting up a routing strategy somewhere. Does this get set up for me when my session factory returns a new session, or are there additional facilities I need to implement? If I need to implement this, where can I find documentation and examples? The ultimate objective is to implement a local *HtmlUnitDriver* session. I may be making this too difficult... I don't know.
+  | Is this what I'm implementing: https://www.w3.org/TR/webdriver1 WebDriver
+    [2024-02-20 07:57:40] Scott Babcock: If so, will I be assembling code like:
+      | ```if (GET.equals(req.getMethod()) && "/status".equals(req.getUri())) {
+      |     // handle STATUS request
+      | }```
+    [2024-02-20 07:58:38] Scott Babcock: (Without the typos)
+    [2024-02-20 07:59:37] Scott Babcock: Clearly, this can be made a lot more elegant, but is this the basic idea?
+    [2024-02-20 08:02:31] Scott Babcock: All of the standard WebDriver method need to get handled, invoking the corresponding methods in my *HtmlUnitDriver* instance.
+    [2024-02-20 08:05:15] Scott Babcock: Another issue I'd like to handle if possible is the custom methods provided by *HtmlUnitDriver*, Will the `Augmenter` class add these methods to my *RemoteWebDriver*? If so, how do these get represented in the wire protocol??
+    [2024-02-20 09:32:12] AutomatedTester: Loads of good questions.
+      | 
+      | The thing you need to think of is that WebDriver is a http protocol so don’t worry about how the language represents things. Focus on endpoints so that when an end point is called an “action” takes place.
+      | 
+      | As for custom commands you can create endpoints that are hidden behind a namespace. You can do it via `/hud/htmldriverspecificCommand` where `hud` is the namespace
+    [2024-02-21 03:37:42] Scott Babcock: @AutomatedTester Ok, but how are these end points called? In my client code, I'd just invoke `driver.htmldriverspecificCommand()`, but this somehow needs to get translated to an HTTP request, which then needs to be routed to my session. How is all of this magic performed?
+    [2024-02-21 04:35:02] Scott Babcock: I see *NodeServer*, which extends *TemplateGridServerCommand*, which has a `createHandlers()` method. Is this a class I need to extend?
+    [2024-02-21 05:33:18] Scott Babcock: Is this a workable pattern, or is it crap?
+      | ```    @Override
+      |     public HttpResponse execute(HttpRequest req) throws UncheckedIOException {
+      |         HashMap<String, Object> response = new HashMap<>();
+      |         
+      |         Command command = W3C.getCommandCodec().decode(req);
+      |         switch (command.getName()) {
+      |         case DriverCommand.GET:
+      |             driver.get(command.getParameters().get("url").toString());
+      |         }
+      |         
+      |         return new HttpResponse().setContent(asJson(Map.of("value", response)));
+      |     }```
+    [2024-02-21 05:40:53] Scott Babcock: I'm making the rash assumption that the requests received by each session are intended to be executed by that session. I should never need to check the session ID encoded in the request URI.
+    [2024-02-21 09:47:26] AutomatedTester: For Java I think @diemol or @Puja Jagani would be better placed to answer but I think it looks fine
+    [2024-02-21 09:48:41] AutomatedTester: in terms of namespaced methods lets look at https://github.com/SeleniumHQ/selenium/blob/78029c4597c6cea5a25f569f8fe8185b8cd4fa11/dotnet/src/webdriver/Firefox/FirefoxDriver.cs#L330-L344 (I picked C# because of the proximity to Java). This is a firefox namespaced call and we call  `execute` on the namespaced command FirefoxDriver.cs (https://github.com/SeleniumHQ/selenium/blob/78029c4597c6cea5a25f569f8fe8185b8cd4fa11/dotnet/src/webdriver/Firefox/FirefoxDriver.cs )
+    [2024-02-21 20:21:30] Scott Babcock: OK, but how does the request get encoded, and how is the routing done?
+    [2024-02-21 21:23:40] AutomatedTester: Routing in the server just forwards everything and waits for the driver to complain it doesn’t have a clue what that command means via the `unknown method` error https://w3c.github.io/webdriver/#dfn-unknown-method (https://w3c.github.io/webdriver/#dfn-unknown-method) WebDriver
+    [2024-02-21 21:26:04] AutomatedTester: The encoding is magically done in execute. If you need to `POST` then you pass the `parameters` argument as shown in the example above
+    [2024-02-21 21:40:42] Scott Babcock: My question was imprecise. What I meant was, how/where are the endpoint URIs for driver-specific functions assembled? These are outside of the standard set defined by the W3C protocol.
+    [2024-02-22 06:21:47] Puja Jagani: I think the code snippet shared looks fine
+    [2024-02-22 06:54:22] Scott Babcock: Thanks! I just need to get the details on how the extra methods declared by *HtmlUnitDriver* get translated into HttpRequest objects. For example:
+      | ```public void setProxySettings(final Proxy proxy)```
+    [2024-02-22 07:07:35] Scott Babcock: I can probably get the basic functionality working without the ability to execute these extra functions remotely, but I want to get all of the available functionality hooked up in the remote configuration.
+    [2024-02-22 08:09:39] Scott Babcock: Will *Augmenter* add the extra HtmlUnitDriver methods to the RemoteWebDriver object?
+    [2024-02-22 08:12:51] Puja Jagani: Augmenter can help add. But it will not add on its own. You need to implement https://github.com/SeleniumHQ/selenium/blob/78029c4597c6cea5a25f569f8fe8185b8cd4fa11/java/src/org/openqa/selenium/remote/AugmenterProvider.java#L27. Example: https://github.com/SeleniumHQ/selenium/blob/78029c4597c6cea5a25f569f8fe8185b8cd4fa11/java/src/org/openqa/selenium/chromium/AddHasCasting.java#L26 AugmenterProvider.java (https://github.com/SeleniumHQ/selenium/blob/78029c4597c6cea5a25f569f8fe8185b8cd4fa11/java/src/org/openqa/selenium/remote/AugmenterProvider.java ) AddHasCasting.java (https://github.com/SeleniumHQ/selenium/blob/78029c4597c6cea5a25f569f8fe8185b8cd4fa11/java/src/org/openqa/selenium/chromium/AddHasCasting.java )
+    [2024-02-22 08:17:02] Scott Babcock: Thanks for the references! Once I get the basics working, I'll see what I can do to expose the rest of the functionality.
+      + :+1: Puja Jagani
+    [2024-02-24 04:54:23] Scott Babcock: @Puja Jagani Does my driver service "builder" class need to be registered with ServiceLoader to be recognized?
+      | `org.openqa.selenium.remote.service.DriverService$Builder`
+      | Providers for this interface are loaded in `NodeOptions.getDriverConfigs()`
+    [2024-02-24 04:56:27] Scott Babcock: The *WebDriverInfo* implementations are also loaded in this method.
+    [2024-02-24 04:58:02] Scott Babcock: Also loaded in the `discoverDrivers()` method.
+    [2024-03-04 05:22:54] Puja Jagani: Yes, its needs to be registered with the ServiceLoader class
+    [2024-03-04 05:23:19] Scott Babcock: Where is this done?
+    [2024-03-04 05:23:55] Puja Jagani: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/edge/EdgeDriverService.java#L131 EdgeDriverService.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/edge/EdgeDriverService.java )
+    [2024-03-04 05:24:06] Puja Jagani: Using the `AutoService` annotation
+    [2024-03-04 05:29:25] Scott Babcock: At what point do these annotations get scanned?
+    [2024-03-04 05:31:25] Puja Jagani: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/node/config/NodeOptions.java#L424 NodeOptions.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/node/config/NodeOptions.java )
+    [2024-03-04 05:31:57] Puja Jagani: When the Node is created and it needs to add drivers
+    [2024-03-04 05:33:01] Scott Babcock: HtmlUnitDriver isn't part of the core implementation.
+    [2024-03-04 05:34:07] Scott Babcock: Will having the JAR on the class path be sufficient to have it recognized?
+    [2024-03-04 05:35:27] Scott Babcock: (I'm in the process of implementing the missing pieces so it can run as a Grid node.)
+    [2024-03-04 05:38:05] Puja Jagani: Yes, class path should do it
+      + :+1: Scott Babcock
+    [2024-03-04 05:39:38] Scott Babcock: One piece I still have no clue about is the most efficient way to add the wire protocol implementation needed to connect my new HtmlUnit node to the Grid 4 hub.
+    [2024-03-04 05:41:25] Scott Babcock: Seems like I may need to add support in multiple contexts. The Grid stack is a bit more complex in Grid 4 than it was for Grid 3.
+    [2024-03-04 05:49:39] Puja Jagani: Grid 4 has a lot of new components keeping distributed system and scaling in mind.
+      + :+1: Scott Babcock
+    [2024-03-04 05:50:57] Scott Babcock: Over the last few days, I've been implementing the options class I'll need to specify HtmlUnit-specific capabilities. The existing implementation only exposes these via custom driver methods.
+    [2024-03-04 05:51:52] Puja Jagani: Yes
+    [2024-03-04 05:52:28] Scott Babcock: https://github.com/SeleniumHQ/htmlunit-driver/pull/145 #145 Add ability to run as Grid node
+    [2024-03-06 03:41:10] Scott Babcock: @Puja Jagani I'm continuing to add to and revise my stand-alone HtmlUnitDriver implementation. One issue that I need to resolve relates to the configuration of SSL Trust Store and SSL Client Certificate Store. It seems like a bad idea to send passwords over the wire, but perhaps the KeyStore specifications (URL and type) are safe to send.
+    [2024-03-06 03:44:42] Scott Babcock: I'll need to provide a secure way to configure passwords on the remote end, perhaps in System properties. Do you have suggestions or examples for how to configure remote KeyStore instances?
+    [2024-03-06 04:49:16] Puja Jagani: Sorry Scott I dont have any examples for your current use case regarding KeyStore
+    [2024-03-06 04:51:17] Scott Babcock: Yeah, it's a feature of HtmlUnit. The driver provides configuration methods, and I'm trying to fit these into the capabilities without introducing security issues.
+    [2024-03-06 04:52:32] Scott Babcock: I've never worked with security-related configuration before, so I'm out of my depth.
+    [2024-03-06 04:53:11] Puja Jagani: That is definitely important. My knowledge lies in the main Selenium side of things. I have not worked with the HtmlUnit driver part of it. So I am not best fit to guide you on this particular bit.
+    [2024-03-06 04:54:59] Scott Babcock: I've tried contacting Ronald Brill, but must be very busy.
+    [2024-03-06 05:00:39] Scott Babcock: I'm happy with the way the import of capabilities came together, and the export should be easy from here. The next things to figure out are the HTTP communication and Grid component setup. I haven't found any examples that provide enough clues yet.
+    [2024-03-06 05:06:09] Puja Jagani: All WebDriver implementations for browsers extend RemoteWebDriver https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java )
+    [2024-03-06 05:06:36] Puja Jagani: RemoteWebDriver has the commands which internally uses a CommandExecutor and in this case HttpCommandExecutor to send commands over http communication
+    [2024-03-06 05:06:56] Puja Jagani: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/HttpCommandExecutor.java HttpCommandExecutor.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/HttpCommandExecutor.java )
+    [2024-03-06 05:09:18] Scott Babcock: Ah... Currently *HtmlUnitDriver* just implements these interfaces: WebDriver, JavascriptExecutor, HasCapabilities, Interactive
+    [2024-03-06 05:10:14] Puja Jagani: Take a look at how RemoteWebDriver does things. It might give you an idea.
+    [2024-03-06 05:10:26] Scott Babcock: It also lacks the `@Augmentable` annotation.
+    [2024-03-06 05:11:00] Scott Babcock: OK, I'll start digging there and see where it takes me. Thanks!
+      + :+1: Puja Jagani
+    [2024-03-06 05:22:42] Scott Babcock: When instantiating a new remote session, I create a *RemoteWebDriver* that specifies the desired capabilities. This was the way it worked in Selenium 3, but I've never tried to access browser-specific functionality in these sessions.
+    [2024-03-06 05:23:53] Scott Babcock: I know that Selenium 4 Grid is a completely new implementation. so my information is undoubtedly out-of-date.
+    [2024-03-06 05:24:25] Puja Jagani: "When instantiating a new remote session, I create a *RemoteWebDriver* that specifies the desired capabilities" - this part is still true
+    [2024-03-06 05:26:55] Scott Babcock: I'll see if I can figure out what I'm missing by not extending *RemoteWebDriver*. HtmlUnit has fundamental differences to more conventional browsers, and I suspect that the remote communication pieces will need to be re-implemented.
+    [2024-03-06 05:27:26] Scott Babcock: Thanks for the pointers!
+      + :+1: Puja Jagani
+    [2024-03-06 05:29:59] Puja Jagani: You can probably use RemoteWebDriver as a reference to use the HttpCommandExecutor. You might not need to extend it.
+    [2024-03-06 05:32:35] Scott Babcock: I see the `createExecutor` private method, which looks promising. The intricate factoring of the code sets my head to spinning when I try to follow the execution flow of a lot of the Selenium code. :face_with_spiral_eyes:
+    [2024-03-06 05:34:30] Scott Babcock: There's a lot of "magic" in there, especially in code that Simon has been handling. It's really good, but it's difficult to figure out how it all works.
+    [2024-03-06 05:35:23] Scott Babcock: Which parts have you been focused on?
+    [2024-03-06 05:41:03] Puja Jagani: Yes, figuring out code in Selenium is a journey. Currently,  I am focused on implementing the BiDi protocol in Selenium. Otherwise, I pretty much look at any bug required and learn on the go. I have worked with Grid bits earlier and CDP.
+    [2024-03-06 05:42:33] Scott Babcock: HtmlUnitDriver doesn't even have the basic HTTP channels yet. Will BiDi be necessary?
+    [2024-03-06 05:44:16] Scott Babcock: I wanted to understand the Selenium JSON code for my own purpose, so I added documentation to it. That's one thing I really wish there were more of.
+    [2024-03-06 05:45:50] Scott Babcock: In my own projects, I try to be thorough about documenting my interfaces, because I know that even I won't remember how to use them six months from now.
+      + :+1: Puja Jagani
+    [2024-03-06 07:05:46] Scott Babcock: OMG! I just noticed this comment in RemoteWebDriver: `// For cglib`
+      | Is CGLib actually still supported? That thing hasn't been updated in in YEARS! The README for the project recommends Byte Buddy, which is awesome.
+    [2024-03-06 07:10:09] Scott Babcock: One of my projects is a Java agent that adds test lifecycle hooks to JUnit 4 (speaking of old). I was working on a test reporting project (ReportPortal), and the native hooks were just anemic to provide the granularity of reporting we wanted. https://github.com/sbabcoc/JUnit-Foundation sbabcoc/JUnit-Foundation
+    [2024-03-06 07:22:27] Puja Jagani: BiDi will not be necessary as far as I understand
+    [2024-03-19 15:19:12] Scott Babcock: I'm finally to the point where I can start debugging all of the code I've been writing, and *NodeOptions* isn't seeing my *WebDriverInfo* implementation. I added the *AutoService* annotation, and I tried creating an SPI declaration file in `META-INF/services`, and still nothing.
+    [2024-03-19 16:56:26] Scott Babcock: @AutomatedTester Any ideas on what might be causing *ServiceLoader* to fail finding my new *DriverInfo* implementation?
+    [2024-03-19 18:31:38] Scott Babcock: I'm adding functionality to *HtmlUnitDriver* to enable it to run as a *RemoteWebDriver* instance. I'm finally to a point where I can start debugging a few things, but I can't figure out how to register my *WebDriverInfo* and *DriverService.Builder* implementations so the *NodeOptions* can actually see them.
+    [2024-03-20 06:06:42] Puja Jagani: Ideally "autoservice" annotation should do the trick. Earlier I had created an example to demonstrate how additional commands can be added. Just cleaned it up and push it to a branch for reference https://github.com/pujagani/seleniumhq.github.io/tree/add-additional-commands-example. The approach similar to this should work.
+    [2024-03-20 16:06:10] Scott Babcock: This project doesn't include the Google AutoService dependency, and it's easy enough to add the SPI declaration files by hand. I did that, and this has gotten me to the next issue... DriverServiceSessionFactory always requires a binary file to execute.
+      | 
+      | Thanks for pointing out where the SPI declaration files are supposed to go. This is an aspect of the Java ServiceLoader feature that I hadn't needed to deal with before, as I've always been loading services that someone else created.
+      + :+1: Puja Jagani
+[2024-02-20 10:26:49] -> diemol replied in thread started 2024-02-19 12:18:15 (see 2024/02/19.txt)
+[2024-02-20 13:40:59] -> diemol replied in thread started 2024-02-19 15:41:17 (see 2024/02/19.txt)
+[2024-02-20 13:41:04] -> diemol replied in thread started 2024-02-19 15:41:17 (see 2024/02/19.txt)

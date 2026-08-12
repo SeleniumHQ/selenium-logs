@@ -1,0 +1,44 @@
+[2020-08-12 11:00:15] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2020-08-12 12:21:39] AutomatedTester: @simonstewart @barancev @diemol @jimevans any suggestions on where to look at why reactor might be truncating JSON packets sent to IEDriver? with reactor?
+[2020-08-12 12:22:39] AutomatedTester: https://github.com/SeleniumHQ/selenium/issues/8563 #8563 IE not working with reactor
+[2020-08-12 12:23:05] diemol: is IE the only browser with that issue?
+[2020-08-12 12:23:11] AutomatedTester: by the looks
+[2020-08-12 12:24:12] diemol: I guess we need to set the whole env to debug
+[2020-08-12 12:24:58] AutomatedTester: I wonder if @Puja Jagani 's observability worrk might help here
+  + :+1: Puja Jagani
+    [2020-08-12 12:39:28] Puja Jagani: Not sure actually, based on a quick glance at ReactorClient.java, I don't spot any tracer or span attached to it. I might be missing some detail or context here.
+    [2020-08-12 12:47:37] AutomatedTester: in https://github.com/SeleniumHQ/selenium/issues/8563 we are seeing that IE driver is getting it's packages truncated
+    [2020-08-12 12:47:53] AutomatedTester: there doesn't appear to be useful logs being emitted
+    [2020-08-12 12:48:25] AutomatedTester: could the tracing help us diagnose the issue here or do we need to add more tracing to help us diagnose?
+    [2020-08-12 13:03:25] Puja Jagani: Got it, let me check
+    [2020-08-12 13:06:34] AutomatedTester: packets truncated, not packages
+    [2020-08-12 13:08:36] Puja Jagani: I think event logs and traces should help in this case
+    [2020-08-12 13:09:59] AutomatedTester: ok, we can chat with @Dharin tomorrow and see if we can get stuff setup to help :D
+    [2020-08-12 13:10:03] AutomatedTester: this is good news
+    [2020-08-12 13:14:02] Puja Jagani: I did ran a test on my local with reactor and I am seeing such spans
+    [2020-08-12 13:14:29] Puja Jagani: [file: file] [file: file]
+    [2020-08-12 13:16:14] Puja Jagani: If an exception occurred when the DriverService called the driver, it would be recorded here ideally.
+    [2020-08-12 13:17:58] Puja Jagani: *run
+    [2020-08-12 14:30:50] AutomatedTester: This happens when other commands are called, not session
+    [2020-08-13 04:57:53] Puja Jagani: Oh yes! My bad, sorry about that. You are right, the error is seen when /session/<session-id>/url is called, there are spans around that flow as well which should help hopefully.
+[2020-08-12 13:27:59] jimevans: might be the case sensitive contact-length header bug in the IE driver.
+[2020-08-12 13:35:26] AutomatedTester: @jimevans could you point me to that so we can look deeper?
+[2020-08-12 14:54:46] jimevans: @AutomatedTester this is the issue in the tracker https://github.com/SeleniumHQ/selenium/issues/7986
+  | 
+  | it usually manifests as an inability to create a session, but it would have wide-ranging implications elsewhere if one were able to create a session. #7986 [IEDriver] Error: No property named 'capabilities' or 'desiredCapabilities' found in new session request body. if Content-Length is not set
+  + :thinking_face: Dharin
+    [2020-08-13 06:02:20] Dharin: this probably seems like the issue
+    [2020-08-13 07:30:47] Dharin: this is the issue, wow, @jimevans thank you
+    [2020-08-13 07:30:57] Dharin: raising a fix here
+    [2020-08-13 08:22:51] Dharin: ```   std::string header_name(request_info->http_headers[header_index].name);
+      | 308     std::transform(header_name.begin(),
+      | 309                    header_name.end(),
+      | 310                    header_name.begin(),
+      | 311                    ::tolower);
+      | 312     if (header_name.compare("content-length") == 0) {
+      | 313       content_length = atoi(request_info->http_headers[header_index].value);
+      | 314       break;
+      | 315     }```
+      | already being done in the latest versions
+    [2020-08-13 14:14:14] jimevans: yeah, i finally got my build environment fixed so i could get some PRs merged.
+    [2020-08-13 14:44:46] Dharin: awesome, thanks

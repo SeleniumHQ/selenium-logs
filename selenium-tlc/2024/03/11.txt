@@ -1,0 +1,49 @@
+[2024-03-11 09:57:57] simonstewart: Python folks: how do you feel about hooking `black` up as a linter? If that’s okay, what config would you like to use? Whatever the default settings are?
+    [2024-03-11 14:48:35] dude-x: I think Black is fine. It doesn’t offer much options which is why it’s popular (or least its appeal ) but I think the only issue it has is with long strings, which shouldn’t be in the Python code.
+[2024-03-11 10:16:30] diemol: Isn’t there a linter already?
+[2024-03-11 10:16:55] simonstewart: Nope
+[2024-03-11 10:17:12] simonstewart: Or, not that I’m aware of.
+[2024-03-11 10:19:54] diemol: I think it is `tox`
+[2024-03-11 10:19:54] diemol: https://github.com/SeleniumHQ/selenium/blob/47b4cdcfb8fd377dd15d87c10737807d04e3a7d0/.github/workflows/ci-python.yml#L36 ci-python.yml (https://github.com/SeleniumHQ/selenium/blob/47b4cdcfb8fd377dd15d87c10737807d04e3a7d0/.github/workflows/ci-python.yml )
+[2024-03-11 10:19:55] diemol: But I do not know how good it is, I know sometimes we have struggled to understand why the linting fails.
+[2024-03-11 10:22:23] simonstewart: Ah ha! Here’s where we have this set up: https://github.com/SeleniumHQ/selenium/blob/47b4cdcfb8fd377dd15d87c10737807d04e3a7d0/py/tox.ini#L24-L49 tox.ini (https://github.com/SeleniumHQ/selenium/blob/47b4cdcfb8fd377dd15d87c10737807d04e3a7d0/py/tox.ini )
+[2024-03-11 10:22:57] simonstewart: Weird that the lint test is passing, since when I run `black` on the current repo, it updates a ton of files
+[2024-03-11 10:24:03] simonstewart: `git status | grep modified | wc -l` -> 102 files
+[2024-03-11 10:24:14] simonstewart: After running `black` from the command line
+[2024-03-11 10:29:46] diemol: I think @symonk started a PR that fixes a bunch of linting issues but never landed. I believe tox is ignoring most of those.
+[2024-03-11 10:31:48] simonstewart: I’ve got a half-written `black_test` rule I can hook into the linting framework so Bazel finds those. Once that’s in place, it’d easy to add `isort`
+  + :+1: titusfortner
+[2024-03-11 10:34:30] diemol: That would be fine by me. I believe the Python devs ignored existing linting issues to avoid breaking the build. This should stay the same until someone decides to fix the linting issues.
+[2024-03-11 14:47:36] simonstewart: @diemol here’s the PR to add `black_test` to the python targets. https://github.com/SeleniumHQ/selenium/pull/13679
+[2024-03-11 14:47:52] simonstewart: Switching to `$PAID_WORK` for now
+[2024-03-11 15:42:06] p0deje: @titusfortner Any objections to merge https://github.com/SeleniumHQ/selenium/pull/13661?
+[2024-03-11 15:55:49] p0deje: Also, what’s your opinion to generate Bazel test targets per browser (https://github.com/SeleniumHQ/selenium/pull/13661#discussion_r1517790450)?
+[2024-03-11 16:25:50] titusfortner: What's the equivalent for when running everything?
+  | ```bazel test //rb/spec/integration/... --define browser=firefox```
+[2024-03-11 16:26:29] titusfortner: or does that not change?
+[2024-03-11 16:28:25] p0deje: That doesn’t change for now
+[2024-03-11 16:28:59] p0deje: But I would like to do it like this:
+  | ```bazel test --test_tag_filters firefox //rb/spec/integration/...```
+[2024-03-11 16:33:23] titusfortner: so why wouldn't we want targets per browser
+[2024-03-11 16:34:55] titusfortner: if that's what we want for pinning browsers and running RBE
+[2024-03-11 16:38:29] p0deje: yes, I think we want that, just wanted to make sure you’re on the same page
+[2024-03-11 16:40:02] simonstewart: Java, .Net, and Python all generate a target per test per browser.
+[2024-03-11 16:40:28] simonstewart: Once I finish the move to `aspect_rules_js`, that should have a target per browser too (though it’ll aggregate tests)
+  + :heart: diemol, Puja Jagani
+[2024-03-11 16:46:01] p0deje: alright, then I guess I can merge https://github.com/SeleniumHQ/selenium/pull/13661 and implement those in Ruby too
+  + :+1: titusfortner
+[2024-03-11 16:46:16] p0deje: I wish engflow had windows/macos clusters :slightly_smiling_face:
+[2024-03-11 21:01:47] p0deje: Trying to use pinned Firefox + GeckoDriver, I keep getting the following error:
+  | ```2024-03-11 20:39:44 DEBUG Selenium [:command] -> POST session 
+  | 2024-03-11 20:39:44 DEBUG Selenium [:command]    >>> http://127.0.0.1:4444/session | {"capabilities":{"alwaysMatch":{"browserVersion":"stable","acceptInsecureCerts":true,"browserName":"firefox","moz:firefoxOptions":{"binary":"/private/var/tmp/_bazel_p0deje/d9f7ca256f773f0ccaaf86cfc9fd2df8/external/mac_firefox/Firefox.app/Contents/MacOS/firefox","log":{"level":"trace"}},"moz:debuggerAddress":true}}} 
+  | 2024-03-11 20:39:44 DEBUG Selenium [:header]      > {"Accept"=>"application/json", "Content-Type"=>"application/json; charset=UTF-8", "User-Agent"=>"selenium/4.19.0.nightly (ruby macosx)", "Content-Length"=>"446"} 
+  | 1710189584224   webdriver::server       DEBUG   -> POST /session {"capabilities":{"alwaysMatch":{"browserVersion":"stable","acceptInsecureCerts":true,"browserName":"firefox" ... iles/selenium/external/mac_firefox/Firefox.app/Contents/MacOS/firefox","log":{"level":"trace"}},"moz:debuggerAddress":true}}}
+  | 1710189584224   geckodriver::capabilities       DEBUG   Trying to read firefox version from ini files
+  | 1710189584225   geckodriver::capabilities       DEBUG   Found version 123.0.1
+  | 1710189584226   webdriver::server       DEBUG   <- 500 Internal Server Error {"value":{"error":"session not created","message":"Unable to find a matching set of capabilities","stacktrace":""}}```
+  | No extra logs give me a clue what goes wrong. Has anybody seen the error like that?
+[2024-03-11 21:06:28] diemol: You need to remove the browserVersion before sending the payload
+[2024-03-11 21:06:42] diemol: GeckoDriver does not know `stable`
+[2024-03-11 21:11:09] p0deje: Thanks @diemol!
+[2024-03-11 22:12:45] p0deje: Which version should we pick for Firefox *beta* and *dev*? Currently, they both are the same per https://product-details.mozilla.org/1.0/firefox_versions.json
+  | https://github.com/SeleniumHQ/selenium/blob/0fed25cceabbb579fabd5f84fc2f6119436d1ccd/scripts/pinned_browsers.py#L266-L275 pinned_browsers.py (https://github.com/SeleniumHQ/selenium/blob/0fed25cceabbb579fabd5f84fc2f6119436d1ccd/scripts/pinned_browsers.py )

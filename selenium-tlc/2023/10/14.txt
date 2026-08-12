@@ -1,0 +1,63 @@
+[2023-10-14 13:04:28] -> simonstewart replied in thread started 2023-10-13 22:07:52 (see 2023/10/13.txt)
+[2023-10-14 14:16:58] -> titusfortner replied in thread started 2023-10-13 22:07:52 (see 2023/10/13.txt)
+[2023-10-14 14:22:24] titusfortner: There are 3 places that might need proxying
+  | 
+  | 1. Communication between code and the server (http client / client config / remote connection classes)
+  | 2. Communication between browser and internet (options class)
+  | 3. Communication between manager and internet
+  | The current implementation is based on the assumption that the second two probably need to be the same.
+  | 
+  | If that's a bad assumption, we can change how we're doing it.
+[2023-10-14 14:26:29] titusfortner: The only time I can think where that won't be true is when SM is executing on a grid node
+[2023-10-14 14:28:51] titusfortner: So the primary reason for that feature would be to make it so there is one less thing to configure on the grid startup?
+[2023-10-14 14:29:58] titusfortner: wait, no that's not true, because you have to put in the Options whatever is true for the computer with the driver/browser, which is the computer with SM
+[2023-10-14 14:30:35] titusfortner: I can see value in our adding support for environment variables in all the http client classes
+[2023-10-14 14:30:50] titusfortner: (what only Python appears to be doing right now)
+[2023-10-14 14:31:03] titusfortner: but the rest seems redundant based on my assumption of how people have their things set up
+[2023-10-14 14:32:02] titusfortner: As in, even if we have Selenium Manager grab the info from system, shouldn't the options class still also need that info?
+[2023-10-14 19:06:48] titusfortner: @Nikolay Borisenko is CDP 118 in 4.14 nuget package? I'm not sure if it's something wrong with my system or if it didn't get updated properly
+[2023-10-14 19:07:30] Nikolay Borisenko: 1 minute plz
+[2023-10-14 19:09:31] Nikolay Borisenko: 85, 115, 116, 117
+[2023-10-14 19:09:37] titusfortner: :disappointed:
+[2023-10-14 19:11:02] titusfortner: I'm blaming the new build process :joy:
+[2023-10-14 19:11:09] titusfortner: I can't find a reference to 115 in the code
+    [2023-10-15 10:32:58] simonstewart: Should be defined here: https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/selenium-dotnet-version.bzl#L7 (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/selenium-dotnet-version.bzl#L7) selenium-dotnet-version.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/selenium-dotnet-version.bzl )
+[2023-10-14 19:12:17] Nikolay Borisenko: I have to be silent here, no comments
+[2023-10-14 19:12:27] titusfortner: this should be what it's pulling from
+[2023-10-14 19:12:42] titusfortner: like... maybe something was cached and not updated?
+[2023-10-14 19:13:02] titusfortner: but it shouldn't be cached if it is stamped
+[2023-10-14 19:14:38] titusfortner: I'll build again and see what happens...
+[2023-10-14 19:16:21] titusfortner: oh and `emptyArray[0]` in .NET is an exception, not null?
+[2023-10-14 19:19:54] titusfortner: So I want `FirstOrDefault()`
+    [2023-10-14 19:26:43] Nikolay Borisenko: ```driver.FindElements(locator)[0]```
+      | why not just to `.FindElement(locator)` ? any hidden stones?
+    [2023-10-14 19:27:11] titusfortner: because it will also error if it doesn't find one :slightly_smiling_face:
+    [2023-10-14 19:27:41] Nikolay Borisenko: ok, `null` is acceptable.
+    [2023-10-14 19:27:54] titusfortner: Like, it should find the element, and if it doesn't find the element, I think it's a problem
+    [2023-10-14 19:27:57] titusfortner: so maybe it should error
+    [2023-10-14 19:28:11] titusfortner: but I don't want to think too hard about it because we'll be deleting all this soon enough anyway
+    [2023-10-14 19:28:25] titusfortner: "soon enough" being some value of not actually soon enough
+      + :laughing: Scott Babcock
+    [2023-10-14 19:28:41] Nikolay Borisenko: let's do exactly the same as other bindings do it
+    [2023-10-14 19:34:01] titusfortner: It's not exactly exactly, but it keeps users from needing to know that particular magic incantation
+[2023-10-14 19:19:57] Nikolay Borisenko: `NullReference` or `OutOfRange`
+  + :+1: titusfortner
+[2023-10-14 19:24:47] titusfortner: ah, and to our earlier conversation, yes, this makes sense:
+  | > testing internal web application, which is accessible only internally (without proxy). But I am under corporate proxy to reach out internet.
+[2023-10-14 19:25:01] titusfortner: where Options & SM do not want same behavior
+[2023-10-14 19:25:57] titusfortner: but that also means that the http client does not need a proxy
+[2023-10-14 19:26:34] titusfortner: that seems more like an argument for not automatically using the system http proxy settings for http clients
+[2023-10-14 21:42:17] Nikolay Borisenko: I still believe SM should be smart enough to reach out internet connection
+[2023-10-14 21:47:20] titusfortner: I'm thinking about this wrong. I'm thinking about sending the commands from the bindings. The real feature would be for the binary itself to read the environment variables...
+[2023-10-14 21:47:33] titusfortner: That makes more sense
+[2023-10-14 21:48:11] titusfortner: But it's always tricky to have a box auto read values in a way that can't easily be changed
+[2023-10-14 21:52:00] Nikolay Borisenko: easy:
+  | 1. SM binary reads `SE_PROXY=PROXY` env var, if set, then use it (already in place).
+  | 2. otherwise, try determine global proxy settings (like well-known `http_proxy`), if found - use it
+[2023-10-14 21:54:35] Nikolay Borisenko: again, it is minor due to there is env var to be explicitly set for SM
+[2023-10-14 21:55:04] Nikolay Borisenko: let's see how many issues will be reported
+[2023-10-14 21:58:26] Nikolay Borisenko: skip it, it's minor
+[2023-10-14 21:59:05] Nikolay Borisenko: just read docs for SM, and observer that SM occupied env variables: [file: file]
+[2023-10-14 22:00:18] Nikolay Borisenko: in future there might be conflicts if bindings will desire to use their own env variables
+[2023-10-14 22:01:01] Nikolay Borisenko: like `SE_PROXY` ... is it for browser or for SM?
+[2023-10-14 22:15:05] titusfortner: Yeah, I suggested a separate namespace for manager, but we went with using SE for everything selenium related. We can change it if we want, the advantage of still being in beta

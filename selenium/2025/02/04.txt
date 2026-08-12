@@ -1,0 +1,187 @@
+[2025-02-04 06:45:29] Sushmitha Venkatesh: Hi , Im facing issue in downloading the file with Chrome version 132.
+  | Earlier it was working fine with the below arguments.
+  | `options.addArguments("--unsafely-treat-insecure-origin-as-secure=" "Application url");`
+[2025-02-04 06:45:40] Sushmitha Venkatesh: Can someone please help me on this
+[2025-02-04 07:48:43] Pär Holmdahl: I am having issues using Grid 4 in kubernetes in BIDI mode. I get connection refused over the pods IP and port 4444 in the testrunner. I am guessing there is some configuration to do to get this to work. When i try to run the tests not activating BIDI there is no issue, then they run correctly. So I am guessing that the problem lies in the sock communication directly to the web browser?
+  | 
+  | Any ideas how to get this to work on kubernetes? Can i configure a servicename as URL instead of POD IP or something?
+    [2025-02-04 07:50:59] VietND96: > I think you should look at Node env var `SE_NODE_GRID_URL` it will construct the se:cdp endpoint, via session capabilities you can see it. Ensure it is using the public ip can be accessed from outside the cluster
+      + :raised_hands: Pär Holmdahl
+    [2025-02-04 07:56:37] Pär Holmdahl: I will try to deploy a new node with that env variable
+    [2025-02-04 07:56:40] VietND96: > the websocket url of cdp, or bidi, novnc is constructed from CLI option `--grid-url` which represents as env var `SE_NODE_GRID_URL` in docker container
+    [2025-02-04 08:02:06] VietND96: > for example, your Grid in K8s cluster with ingress in front, and domain name or something else, Grid UI can be accessed publicly via http://my.company.com/selenium/ui
+      | > then the Node env var `SE_NODE_GRID_URL` should be `http://my.company.com/selenium`
+    [2025-02-04 08:13:43] Pär Holmdahl: Ok, now i have set the ENV variable in the node (see picture).. But i have this in the logs still:
+      | 
+      | ```2025-02-04T08:03:06.737606735Z INFO: Session created by the Node. Id: 6b81501adab5695b8dfa1567f17c47ba, Caps: Capabilities {acceptInsecureCerts: false, browserName: chrome, browserVersion: 132.0.6834.159, chrome: {chromedriverVersion: 132.0.6834.159 (2d77d3fc445..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:46355}, goog:loggingPrefs: {browser: ALL, driver: ALL, performance: ALL}, networkConnectionEnabled
+      | : false, networkname:applicationName: invanare-withvideo, nodename:applicationName: invanare-withvideo, pageLoadStrategy: normal, platformName: linux, proxy: Proxy(), se:cdp: <ws://10.57.3.253:4444/sessi>..., se:cdpVersion: 132.0.6834.159, se:gridWebSocketUrl: <ws://localhost:20329/sessio>..., se:name: invanare-withvideo - e716e1..., se:noVncPort: 7900, se:recordVideo: true, se:vnc: <ws://10.57.3.253:4444/sessi>..., se:vncEnabled: true, se:vncLocalAddress: <ws://10.57.3.253:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webSocketUrl: <ws://10.57.3.253:4444/sessi>..., webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}``` [file: file]
+    [2025-02-04 08:14:29] Pär Holmdahl: So the log points to pod internal IP still.. Am I thinking of it wrong? Should the ENV be set on hub container?
+    [2025-02-04 08:21:52] VietND96: is it set from the beginning when starting the Node pod?
+    [2025-02-04 08:24:54] Pär Holmdahl: Yes, i set it like this in the deploymentcode of the node. This is the same URL that i access Selenium Grid GUI from.
+      | 
+      | ```        env:
+      |           - name: SE_NODE_GRID_URL
+      |             value: "https://selenium-hub.tnmt.SECRETURL.se"```
+    [2025-02-04 08:30:11] VietND96: oh wait, are you using your custom TOML config for Node config?
+    [2025-02-04 08:31:23] Pär Holmdahl: Yes, there are some settings set in the TOML file.. Should i set the GRID_URL in toml file instead?
+    [2025-02-04 08:32:06] VietND96: because that env var only applicable for default TOML is generated [file: file]
+    [2025-02-04 08:32:47] VietND96: so, in your TOML, under section [node], add the config `grid-url`  as the screenshot format
+    [2025-02-04 08:35:47] Pär Holmdahl: Is there a way to set all the things that i set in TOML in ENV instead? I would rather have one way to do this...
+      | 
+      | this is what i enter in the TOML File (the {{env}} is changed in entrypoint.sh to make this more flexible):
+      | 
+      | ```[events]
+      | publish = "<tcp://selenium-hub-svc.selenium-hub.svc.cluster.local:4442>"
+      | subscribe = "<tcp://selenium-hub-svc.selenium-hub.svc.cluster.local:4443>"
+      | 
+      | [node]
+      | session-timeout = "300"
+      | override-max-sessions = true
+      | detect-drivers = false
+      | drain-after-session-count = 0
+      | max-sessions = 3
+      | 
+      | [[node.driver-configuration]]
+      | display-name = "{{env}} - Firefox"
+      | stereotype = "{\"browserName\": \"firefox\", \"platformName\": \"Linux\", \"networkname:applicationName\":\"{{env}}\", \"nodename:applicationName\":\"{{env}}\"}"
+      | max-sessions = 3
+      | 
+      | [[node.driver-configuration]]
+      | display-name = "{{env}} - Chrome"
+      | stereotype = "{\"browserName\": \"chrome\", \"platformName\": \"Linux\", \"networkname:applicationName\":\"{{env}}\", \"nodename:applicationName\":\"{{env}}\"}"
+      | max-sessions = 3
+      | 
+      | [[node.driver-configuration]]
+      | display-name = "{{env}} - Edge"
+      | stereotype = "{\"browserName\": \"MicrosoftEdge\", \"platformName\": \"Linux\", \"networkname:applicationName\":\"{{env}}\", \"nodename:applicationName\":\"{{env}}\"}"
+      | max-sessions = 3```
+    [2025-02-04 08:37:44] VietND96: I see you are using `\"nodename:applicationName\":\"{{env}}\"`
+    [2025-02-04 08:38:00] VietND96: then something like
+      | ```[node]
+      | grid-url = {{env}}```
+      | is possbile
+    [2025-02-04 08:40:31] Pär Holmdahl: Ok! But with this setup, i have to rebuild the image for this..
+      | 
+      | Can all these settings be done via kubernetes ENV variables instead? (I can't really find dokumentation for all possible ENV variables anywhere)
+    [2025-02-04 08:42:25] VietND96: if looking at docker-selenium images, you also can see ENV VAR is controlled in bash script to write TOML config or append to CLI opts to start the component
+    [2025-02-04 08:45:09] VietND96: In this case, you also rebuild TOML with your own config and implementation. Idea of ENV variable just the way to pass different values when starting container to the component config...so it is up to you to implement the script for container entry_point
+    [2025-02-04 08:46:23] Pär Holmdahl: Yes! Then i will try to rewrite this with original TOML and setting ENV variables only.. It is better to do it one way, and it is more flexible to do it in ENV variables..
+    [2025-02-04 08:46:26] VietND96: Grid core receive the config via TOML config or CLI opts....container env vars are not part of config...so we have to implement the layer to get env var value and pass to TOML or CLI config
+    [2025-02-04 08:50:21] VietND96: another way I think you can look at construct of image in docker-selenium proj, you rewrite few bash script e.g start-selenium-node.sh, generate_config, etc...
+      | In rebuilt image stage, you copy your own implementation...
+    [2025-02-04 08:51:29] VietND96: all env vars in docker-selenium proj expose in https://github.com/SeleniumHQ/docker-selenium/blob/trunk/ENV_VARIABLES.md
+      | you can search around to see which env var is used in which script control
+      + :eyes: Pär Holmdahl
+    [2025-02-04 08:52:12] Pär Holmdahl: With my implementation i have right now, i have to build 10 versions of "tampered" docker containers to insert mTLS certificats anyway, so maybe I am stuck doing that..
+    [2025-02-04 08:58:43] VietND96: Yes. Good to know that. With the answer to use this or that env var `SE_` just applicable for users who are using the standard images delivered. With advanced users, we have to expand the conversation :slightly_smiling_face:
+      + :heart: Pär Holmdahl
+    [2025-02-04 09:00:38] Pär Holmdahl: Thank you for all the clarifications!
+[2025-02-04 10:34:01] Boaz Warshawsky: :wave: Hi everyone!
+  + :pray: Boaz Warshawsky
+[2025-02-04 10:34:36] Boaz Warshawsky: Does anyone know if Selenium is supported against ChromeOS?
+  + :raised_hands: Boaz Warshawsky
+    [2025-02-04 20:06:33] Josh: Hmmm, I've never attempted this before. I would imagine with the special relationship between chromeOS and Chrome it theoretically would have problems "seeing" the browser but maybe if you installed a binary to `chroot`... what language would you try to use? I think only Python would work but I could be wrong.
+    [2025-02-04 20:16:13] Boaz Warshawsky: My team and I provided some solution based on Selenium, and we are able today to run these python tests from the ChromeOS Crostini terminal (inside the Linux env)
+      | 
+      | The problem/question which we are facing today is, if the launched Chrome browser from the selenium test is equivalent to the regular ChromeOS chrome browser?
+    [2025-02-04 20:24:25] Josh: It's been quite a while since I've used chromeOS- can you launch a Guest session of the built-in browser that disables extensions? If so, launching the same from Crostini should provide environmental parity.
+      + :white_check_mark: Boaz Warshawsky
+[2025-02-04 11:59:18] -> Zaethod replied in thread started 2025-02-03 14:04:16 (see 2025/02/03.txt)
+[2025-02-04 12:52:46] -> Giuseppe Donati replied in thread started 2025-01-30 13:53:31 (see 2025/01/30.txt)
+[2025-02-04 15:20:54] -> Dmitriy Gumeniuk replied in thread started 2025-02-03 14:04:16 (see 2025/02/03.txt)
+[2025-02-04 15:22:28] -> Dmitriy Gumeniuk replied in thread started 2025-02-03 14:04:16 (see 2025/02/03.txt)
+[2025-02-04 16:11:33] Max Bradley: Recently we've seen a few typos in our web application. Due to how much of this text is built up a simple static code analysis won't quite cut it. Therefore I was thinking to add a new test into the suite which trawls through our web app and pulls out all text and analyses it for spelling and grammar etc. Do any of you guys do this or similar? If you do, what are you using to do the spell check etc.?
+    [2025-02-05 21:39:32] Josh: 1. Typos in the source code? Or in rendered text content? 
+      | 2. What version and language of Selenium are you using? 
+      | If you're using Java check out JOrtho (https://jortho.sourceforge.net/), an open-source spell-checking library.
+      | Hunspell (https://github.com/dren-dk/HunspellJNA) is another popular one but not updated as regularly last I checked.
+      | JSpell (https://www.jspell.com/software/java-spell-checker-sdk/) is a paid option. JOrtho - an Open Source Java spell-checker JSpell Checker - Spelling Check dren-dk/HunspellJNA
+    [2025-02-06 11:21:05] Max Bradley: Typos are in source code, but can't detect by static analysis necessarily because text displayed in the web app could be formed by concatenating various strings from the source code. These strings might be fine in isolation but when concatenated together they may not make sense. I am using C# bindings for Selenium, latest version.
+[2025-02-04 19:54:47] -> Josh replied in thread started 2025-02-03 14:04:16 (see 2025/02/03.txt)
+[2025-02-04 22:36:43] -> Feyza Erdoğan replied in thread started 2025-02-03 18:46:23 (see 2025/02/03.txt)
+[2025-02-04 22:39:41] Feyza Erdoğan: `*package* test;`
+  | 
+  | `*import* io.github.bonigarcia.wdm.WebDriverManager;`
+  | `*import* org.openqa.selenium.*;`
+  | `*import* org.openqa.selenium.chrome.ChromeDriver;`
+  | `*import* org.openqa.selenium.support.ui.ExpectedConditions;`
+  | `*import* org.openqa.selenium.support.ui.WebDriverWait;`
+  | 
+  | *`import`* `java.io (http://java.io).File;`
+  | *`import`* `java.io (http://java.io).IOException;`
+  | `*import* java.nio.file.Files;`
+  | `*import* java.nio.file.StandardCopyOption;`
+  | `*import* java.time.Duration;`
+  | 
+  | *`public`* `*class* Browser {`
+  |     *`public`* *`static`* `*void* main(String[] args) *throws* InterruptedException {`
+  |         WebDriverManager.`_chromedriver_().setup();`
+  |         WebDriver driver = `*new* ChromeDriver();`
+  | 
+  |         driver.manage().timeouts().implicitlyWait(Duration.`_ofSeconds_(20));`
+  |         driver.manage().timeouts().scriptTimeout(Duration.`_ofMinutes_(2));`
+  |         driver.manage().timeouts().pageLoadTimeout(Duration.`_ofSeconds_(30));`
+  | 
+  |         driver.get("https://www.selenium.dev/selenium/docs/api/java/index.html?overview-summary.html");
+  | 
+  |         `*try* {`
+  |             // WebDriverWait ile iframe'lerin yüklenmesini bekle
+  |             WebDriverWait wait = `*new* WebDriverWait(driver, Duration._ofSeconds_(10));`
+  | 
+  |             // packageListFrame iframe'i için bekle ve geçiş yap
+  |             WebElement packageListFrame = (WebElement) wait.until(ExpectedConditions.`_frameToBeAvailableAndSwitchToIt_(By._name_("packageListFrame")));`
+  |             System.`_*out*_.println("Switched to packageListFrame");`
+  | 
+  |             // packageFrame iframe'i için bekle ve geçiş yap
+  |             WebElement packageFrame = (WebElement) wait.until(ExpectedConditions.`_frameToBeAvailableAndSwitchToIt_(By._name_("packageFrame")));`
+  |             System.`_*out*_.println("Switched to packageFrame");`
+  | 
+  | 
+  |             // classFrame iframe'i için bekle ve geçiş yap (ID ile daha güvenli)
+  |             driver.switchTo().frame("classFrame"); // classFrame ID ile direkt geçiş yapmayı deniyoruz.
+  |             System.`_*out*_.println("Switched to classFrame");`
+  | 
+  |             // Alert linkini bul ve tıkla (daha spesifik bir locator kullan)
+  |             WebElement alertLink = wait.until(ExpectedConditions.`_elementToBeClickable_(By._xpath_("//a[text()='Alert']"))); // xpath ile daha spesifik bulduk.`
+  |             alertLink.click();
+  | 
+  |             // Boyutları al (alertLink elementi zaten tıklanabilir durumda)
+  |             Dimension elementSize = alertLink.getSize();
+  |             `*int* width = elementSize.getWidth();`
+  |             `*int* height = elementSize.getHeight();`
+  | 
+  |             System.`_*out*_.println("Element Width: " + width);`
+  |             System.`_*out*_.println("Element Height: " + height);`
+  | 
+  |             // Ekran görüntüsü al
+  |             File screenshot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.`_*FILE*_);`
+  |             File destination = `*new* File("screenshot.png");`
+  |             Files.`_copy_(screenshot.toPath(), destination.toPath(), StandardCopyOption._*REPLACE_EXISTING*_);`
+  |             System.`_*out*_.println("Screenshot saved as: " + destination.getAbsolutePath());`
+  | 
+  |             // Ana sayfaya dön (iframe'den çık)
+  |             driver.switchTo().defaultContent();
+  | 
+  |             // Yeni pencere/sekme açma kodunuz (isteğe bağlı)
+  |             String originalWindow = driver.getWindowHandle();
+  |             driver.switchTo().newWindow(WindowType.`_*WINDOW*_);`
+  |             driver.switchTo().newWindow(WindowType.`_*TAB*_);`
+  | 
+  | 
+  |         } `*catch* (NoSuchFrameException e) {`
+  |             System.`_*out*_.println("Frame not found: " + e.getMessage());`
+  |         } `*catch* (NoSuchElementException e) {`
+  |             System.`_*out*_.println("Element not found: " + e.getMessage());`
+  |         } `*catch* (WebDriverException e) {`
+  |             System.`_*out*_.println("WebDriver exception: " + e.getMessage());`
+  |         } `*catch* (IOException e) {`
+  |             System.`_*out*_.println("IOException: " + e.getMessage());`
+  |         } `*finally* {`
+  |             driver.quit(); // Thread.sleep gereksiz, driver.quit zaten bekler
+  |         }
+  |     }
+  | }
+  |  Hello, I updated  chromedriver.But I got the same error again and again [file: file]
+    [2025-02-04 23:57:51] Nikolay Borisenko: this just a warning, will disappear in the upcoming release
+      + :raised_hands::skin-tone-2: Josh
+    [2025-02-05 10:06:32] Feyza Erdoğan: I understand thank you for your response.

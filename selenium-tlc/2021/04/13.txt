@@ -1,0 +1,229 @@
+[2021-04-13 07:39:58] AutomatedTester: So... we shipping code today?
+[2021-04-13 08:44:12] simonstewart: Probably
+[2021-04-13 08:44:57] simonstewart: I didn't have a chance to work on the unified new session queue yesterday.
+[2021-04-13 08:46:54] diemol: I think I reproduced a Grid issue by accident, so if we don’t release today, it’d be nice to have some time to work on that
+[2021-04-13 08:47:56] diemol: when the session is deleted, seems the Node gets stuck sometimes while the driver is stopped, waiting for the browser driver process to stop
+[2021-04-13 08:59:38] simonstewart: The node gets "stuck"? It doesn't free the slot, or it hangs indefinitely?
+    [2021-04-13 13:43:31] diemol: It hands indefinitely while waiting the browser driver process to stop
+    [2021-04-13 13:43:38] diemol: This blocks other incoming requests
+    [2021-04-13 13:44:19] diemol: But I need to double check and investigate to make sure what I said is accurate
+    [2021-04-13 13:49:18] simonstewart: That seems weird
+[2021-04-13 09:08:44] simonstewart: I need to check that the firefox nodes correctly report that they can handle CDP
+[2021-04-13 09:09:40] simonstewart: I worry that this diff (https://github.com/SeleniumHQ/selenium/commit/bd46c8277ae64e2b2600a9d051f76d6c54ba5fb5) might have broken it.
+    [2021-04-13 09:45:24] diemol: Why? Current `trunk` is this https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/node/config/DriverServiceSessionFactory.java#L212
+      | `firefox` is there java/server/src/org/openqa/selenium/grid/node/config/DriverServiceSessionFactory.java:212
+    [2021-04-13 10:24:23] simonstewart: Then I'll relax a little
+    [2021-04-13 10:25:16] diemol: Yes, I did all the work to have the logic that gets the `debuggerAddress` for Chromium and Firefox in one place, and then enabled this again
+    [2021-04-13 10:25:47] simonstewart: Thank you!
+[2021-04-13 09:15:39] AutomatedTester: It didn't work with the `cdpVersion` stuff
+[2021-04-13 09:15:50] AutomatedTester: but I just assumed it was missing from the release channel
+[2021-04-13 09:45:48] -> diemol replied in thread started 2021-04-12 08:24:26 (see 2021/04/12.txt)
+[2021-04-13 09:53:10] -> simonstewart replied in thread started 2021-04-12 08:24:26 (see 2021/04/12.txt)
+[2021-04-13 10:00:13] AutomatedTester: it's in Firefox 86 so it should work
+[2021-04-13 10:00:19] AutomatedTester: I will look after this meeting
+[2021-04-13 10:12:32] simonstewart: One of the things that the Java bindings do, but I don't think others are doing yet, is that the local versions of Chromium-based browsers and Firefox all report the `se:cdp` and `se:cdpVersion`, even if you're not using Grid
+[2021-04-13 10:13:37] simonstewart: Right then. So. Thinking.
+[2021-04-13 10:14:00] simonstewart: I don't it's wise for us to expose the event bus to the router.
+[2021-04-13 10:14:35] simonstewart: The router should be sitting in your network's DMZ, but if someone gets on to it, by posting to the event bus, they can do basically anything
+[2021-04-13 10:15:31] simonstewart: So I think that when we send a new session request through, we need to send it with a callback URL that results can be posted to
+[2021-04-13 10:16:27] diemol: What is the concern?
+[2021-04-13 10:16:47] diemol: The Nodes are also exposed to the Router, btw
+[2021-04-13 10:17:25] diemol: The Router talks to the SessionMap, right? Not to the EventBus
+[2021-04-13 10:21:46] simonstewart: The router is the only bit of the system designed to poke on to the public internet
+[2021-04-13 10:22:09] simonstewart: So it's wired up to only talk to specific URLs
+[2021-04-13 10:22:27] simonstewart: Which means that you can have a standard network topology of:
+[2021-04-13 10:22:41] simonstewart: Internet -> DMZ -> Assumed Safe
+[2021-04-13 10:23:16] simonstewart: The event bus, the nodes, session queue, the distributor, and the session map all live in that last section
+[2021-04-13 10:23:25] simonstewart: The router can live in the DMZ
+[2021-04-13 10:24:09] simonstewart: (Using "DMZ" in the same sense as here: https://en.wikipedia.org/wiki/DMZ_(computing))
+[2021-04-13 10:25:54] diemol: yes, I follow :slightly_smiling_face:
+  | but I don’t get what the concern is so far
+[2021-04-13 10:26:08] diemol: I remember we use the secret as part of the headers, isn’t it?
+[2021-04-13 10:26:12] simonstewart: The event bus can send all sorts of events, including things like registering new nodes
+[2021-04-13 10:26:53] simonstewart: So having someone compromise the router currently wouldn't allow them to also set up a malicious node
+[2021-04-13 10:27:16] AutomatedTester: meeting over
+[2021-04-13 10:27:27] AutomatedTester: should I look at the Firefox stuff?
+[2021-04-13 10:27:30] simonstewart: And, frankly, the router shouldn't _need_ to receive events to just push traffic to the right place
+[2021-04-13 10:27:45] diemol: I believe the Router is not listening to events
+[2021-04-13 10:27:58] simonstewart: It's not
+[2021-04-13 10:28:16] simonstewart: I'm trying to think my way through the unified event bus
+[2021-04-13 10:28:58] simonstewart: "New Session" will become "stick the new session request into the queue, 'somehow' be notified when it's complete"
+[2021-04-13 10:29:14] simonstewart: The normal way to do "somehow" in the system is with the event bus
+[2021-04-13 10:29:22] simonstewart: But I think a call-back URL works better in this case
+[2021-04-13 10:29:34] diemol: I am only trying to understand this:
+  | > I don’t it’s wise for us to expose the event bus to the router.
+  | Since we don’t expose the event bus to the router, the router only talks http to the SessionMap
+[2021-04-13 10:29:57] simonstewart: Yes. Right now, the router has no knowledge of the event bus
+[2021-04-13 10:30:06] simonstewart: I want to keep it that way :slightly_smiling_face:
+[2021-04-13 10:30:28] simonstewart: The router should only really need the Session Map and the New Session Queue.
+[2021-04-13 10:30:49] diemol: Are you trying to have async session creation working?
+[2021-04-13 10:30:52] simonstewart: And "something" to get hold of the graphql endpoints
+[2021-04-13 10:31:17] simonstewart: @diemol I'm trying to unify `New Session Queue` and `New Session Queuer` into a single entity
+[2021-04-13 10:31:44] simonstewart: (Which we've discussed before and agreed would be useful)
+[2021-04-13 10:31:53] diemol: Absolutely
+[2021-04-13 10:32:09] simonstewart: I'm rubber ducking my way through the design of this thing, in an attempt to be transparent
+[2021-04-13 10:32:57] diemol: right, I think unifying them is what makes sense as a first step, but I am not keen on changing how the other parts work with the queue bits
+[2021-04-13 10:33:08] simonstewart: Neither am I
+[2021-04-13 10:33:22] diemol: right now, the router waits until the session queue gives back an answer
+[2021-04-13 10:33:55] diemol: and we could probably leave it like that, what do you think?
+[2021-04-13 10:34:06] simonstewart: That's the design we want, yes
+[2021-04-13 10:34:37] diemol: ok, I got confused with the callback url bit :slightly_smiling_face:
+[2021-04-13 10:34:56] diemol: because that is a change to the current way it works
+[2021-04-13 10:36:45] simonstewart: I'm tracing my way through all this
+[2021-04-13 10:38:58] diemol: me too :slightly_smiling_face:
+[2021-04-13 10:39:23] simonstewart: My mental model for how these three things interact is hopelessly broken
+[2021-04-13 10:40:11] simonstewart: But I note that `GetNewSessionResponse` does actually register for callbacks, in the form of events, when a new session is created is is failed to be created
+[2021-04-13 10:40:20] diemol: if you want to I can work on that, to get that from your back
+  | I can ask @Puja Jagani for help
+  + :100: Puja Jagani
+    [2021-04-13 10:48:25] Puja Jagani: Sure!
+[2021-04-13 10:40:36] diemol: Yes, it listens for an event sent by the Distributor
+[2021-04-13 10:40:36] simonstewart: I'm fine working on it
+[2021-04-13 10:41:07] simonstewart: I knew there'd be a callback in here somewhere :slightly_smiling_face:
+[2021-04-13 10:41:29] diemol: when the event is received, it could be a successful session creation, a retry or a failed session creation
+[2021-04-13 10:41:37] simonstewart: Indeed.
+[2021-04-13 10:41:53] diemol: for the 1st and 3rd case, that triggers the response from the queue to the router
+[2021-04-13 10:42:09] diemol: for the 2nd case, the router still waits patiently for a reply
+[2021-04-13 10:42:26] simonstewart: Right
+[2021-04-13 10:48:03] diemol: a rough approach I thought about for this, was to simply put all the code from the `Queuer` component into the `Queue` , have things working
+  | and from there, refactor and deduplicate
+  | but this was a naive mental exercise while walking back home
+  + :heavy_check_mark: Puja Jagani
+    [2021-04-13 10:49:18] Puja Jagani: I had a similar approach in my mind too
+[2021-04-13 10:48:41] simonstewart: I'm attempting something like that now
+[2021-04-13 10:49:13] simonstewart: But first I really want to understand what's happening, and confirm if my mental model is anywhere near correct
+  + :+1: diemol, Puja Jagani
+[2021-04-13 10:54:08] AutomatedTester: tempted to have an early lunch before diving in
+[2021-04-13 11:08:27] simonstewart: First step, I think, is going to be to add some strong typing to the various methods in `NewSessionQueuer`. I'm not smart enough to know what these methods are returning.
+[2021-04-13 11:13:11] simonstewart: I _really_ appreciate the test caching that bazel does at times like this
+[2021-04-13 11:20:05] simonstewart: It _looks_ like the `SessionRequest` is a holder for a `NewSessionPayload` and a `RequestId`? Is that right, @Puja Jagani?
+[2021-04-13 11:21:06] Puja Jagani: Yes it is!
+[2021-04-13 11:21:23] simonstewart: Brilliant. Thank you
+[2021-04-13 11:23:51] AutomatedTester: The Firefox CDP stuff isnt working in Grid
+[2021-04-13 11:23:57] AutomatedTester: I am looking into it
+[2021-04-13 11:24:08] * AutomatedTester loads up intellij....
+[2021-04-13 11:24:14] AutomatedTester: it's about to get messy
+[2021-04-13 11:24:42] simonstewart: For which language?
+[2021-04-13 11:24:49] AutomatedTester: Java...
+[2021-04-13 11:24:56] simonstewart: Oh damnit
+[2021-04-13 11:25:14] AutomatedTester: We don't appear to return `se:cdp` for firefox
+[2021-04-13 11:25:30] AutomatedTester: going to look into why
+[2021-04-13 11:26:19] simonstewart: Did you create the session asking for the debugger endpoint to be created?
+[2021-04-13 11:26:36] simonstewart: I found I had to set the `moz:debuggerAddress` capability to `true`
+[2021-04-13 11:26:49] AutomatedTester: the caps has that returned
+[2021-04-13 11:26:58] AutomatedTester: but no `se:cdp`
+[2021-04-13 11:27:01] simonstewart: (Which I wasted a good 30 minutes debugging the other day because I'd not put it in)
+[2021-04-13 11:27:21] simonstewart: Line 210 of `FirefoxDriver` is the one to look at
+[2021-04-13 11:28:02] simonstewart: BTW, the fact that the `moz` capabilities were separate made them a lot easier to deal with. I liked it a lot
+[2021-04-13 11:28:26] AutomatedTester: let's be honest, a lot about Geckodriver/Firefox is good
+[2021-04-13 11:28:36] simonstewart: Indeed.
+[2021-04-13 11:29:01] simonstewart: I wish more browsers had the containers feature
+[2021-04-13 11:29:02] AutomatedTester: I mean... geckodriver is so boring people forget they have it or that it needs updating
+[2021-04-13 11:29:29] simonstewart: To be fair, we've gone years without a stable selenium release. Our protocol is wonderfully dull
+[2021-04-13 11:29:31] AutomatedTester: How Software Should Be :tm:
+[2021-04-13 11:30:26] AutomatedTester: It's the theme I am trying to drum into people. Make as much as you can incredibly boring (automated), so that you solve real problems
+  + :smile: Puja Jagani, MichaelMintz
+[2021-04-13 11:31:08] simonstewart: https://mcfunley.com/choose-boring-technology
+  + :white_check_mark: MichaelMintz
+[2021-04-13 11:31:21] diemol: absolutely, I am planning a talk on that topic, based on http://boringtechnology.club/
+[2021-04-13 11:31:35] diemol: Ha!
+[2021-04-13 11:31:51] diemol: I actually reached to the author of it asking permission to repurpose the concept :slightly_smiling_face:
+[2021-04-13 12:06:39] AutomatedTester: I can recreate the issue with the `se:cdp` in firefox
+[2021-04-13 12:08:12] AutomatedTester: @simonstewart are `Optionals` the equivalent to how Rust handles them?
+[2021-04-13 12:25:21] AutomatedTester: looks like they are which now has me confused
+[2021-04-13 12:40:09] AutomatedTester: I see the problem and I need a Java person to guide me on the best solution. In https://github.com/SeleniumHQ/selenium/blob/bedb96f3756fb336e87a5b737b1e90baef02d1[…]/java/client/src/org/openqa/selenium/firefox/FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/bedb96f3756fb336e87a5b737b1e90baef02d1dd/java/client/src/org/openqa/selenium/firefox/FirefoxDriver.java#L214-L219) we're not returning the right value because I think we're returning an `Optional` from the map and a concrete type from the `orElse` so it's always hitting the `orElse` code java/client/src/org/openqa/selenium/firefox/FirefoxDriver.java:214-219
+[2021-04-13 12:40:45] AutomatedTester: well... t
+[2021-04-13 12:40:54] AutomatedTester: that's how it's acting when I run a test
+[2021-04-13 12:41:47] AutomatedTester: I could do `.get()` after the `map` but that feels like it would break something else
+[2021-04-13 12:42:15] diemol: no, both cases return `ImmutableCapabilities`
+[2021-04-13 12:42:24] diemol: otherwise there would be a compilation error
+[2021-04-13 12:43:05] AutomatedTester: the Javadocs say it returns a `Optional<U>`
+    [2021-04-13 13:01:44] simonstewart: The `orElse` means that you either return the value of the `Optional` "or else" return this alternative value. In both cases, you get the type the optional holds.
+[2021-04-13 12:43:09] AutomatedTester: lemme check again
+[2021-04-13 12:43:29] diemol: is `moz:debuggerAddress` set to `true`?
+[2021-04-13 12:43:34] AutomatedTester: anyway... the map code is never hit despite `uri` being populated
+[2021-04-13 12:43:52] AutomatedTester: or the `orElse` is overwriting it
+[2021-04-13 12:44:01] AutomatedTester: I can't work out which
+[2021-04-13 12:44:15] diemol: let me start IntelliJ
+[2021-04-13 12:45:46] AutomatedTester: I wrote
+  | ```  @Test
+  |   public void canSetMozDebuggerCapability() {
+  |     Capabilities caps = new ImmutableCapabilities("moz:debuggerAddress", true);
+  |     localDriver = new FirefoxDriver(caps);
+  | 
+  |     assertThat(localDriver.getCapabilities().getCapability("moz:debuggerAddress")).isNotEqualTo("none");
+  |   }```
+[2021-04-13 12:45:57] AutomatedTester: in `FirefoxDriverTest.java`
+[2021-04-13 12:46:05] AutomatedTester: and I can walk through the code
+[2021-04-13 12:49:51] * AutomatedTester adds more asserts
+[2021-04-13 12:52:06] AutomatedTester: nevermind
+[2021-04-13 12:52:18] AutomatedTester: that's not the problem
+[2021-04-13 12:52:46] diemol: just when the project sync was done you tell me that?
+[2021-04-13 12:53:02] AutomatedTester: at least you have a synced project
+[2021-04-13 12:53:33] diemol: looking at the glass half full, I like it
+[2021-04-13 13:03:07] * simonstewart changes a method signature
+[2021-04-13 13:03:22] * simonstewart looks on aghast as everything breaks
+[2021-04-13 13:17:08] * simonstewart slowly backs out change and has another crack at it
+[2021-04-13 14:04:26] AutomatedTester: the `se:cdp` issue was another PEBKAC
+[2021-04-13 14:04:31] AutomatedTester: it works
+[2021-04-13 14:05:12] AutomatedTester: Firefox version was out of date and pinned browsers dont work with remote in python (to be fixed)
+[2021-04-13 14:38:04] simonstewart: Two tests that fail to compile left after a small API change.
+[2021-04-13 14:40:06] AutomatedTester: Python and JS are ready to ship
+  + :+1: harsha509
+  + :tada: simonstewart
+[2021-04-13 14:43:31] simonstewart: Well, this "small change" has got away with me, but I'd really like it in the beta
+[2021-04-13 14:44:12] simonstewart: Because the next changes will build upon it, and I'd like us to hammer this a little
+[2021-04-13 14:54:59] simonstewart: @jimevans how're the .Net bindings looking?
+[2021-04-13 14:55:08] simonstewart: @p0deje and/or @titusfortner, how's Ruby?
+[2021-04-13 14:56:04] diemol: if we are doing a release…
+  | :speaker: please stamp the Grid jar :slightly_smiling_face:
+[2021-04-13 14:56:23] p0deje: @simonstewart Ruby is good, all issues were fixed and CI is green
+[2021-04-13 14:56:44] simonstewart: @diemol Do you want to check the Rakefile to make sure that happens?
+[2021-04-13 14:58:01] diemol: How can I do that?
+[2021-04-13 14:59:15] simonstewart: Good question :slightly_smiling_face:
+  + :slightly_smiling_face: diemol
+[2021-04-13 14:59:57] simonstewart: The key target is `push-release`
+[2021-04-13 15:00:31] simonstewart: Which relies on `prep-release-zip`
+[2021-04-13 15:00:46] simonstewart: That's the one that depends on the standalone jar
+[2021-04-13 15:01:03] simonstewart: And, right now, Crazy Fun isn't passing `--stamp` to any targets
+[2021-04-13 15:01:19] simonstewart: You _could_ set `build --stamp` in `.bazelrc.local` and that would do the trick
+[2021-04-13 15:01:42] simonstewart: We also need to update the set of `JAVA_RELEASE_TARGETS`
+[2021-04-13 15:02:04] simonstewart: Fortunately, I added a helpful comment on line 103 of the `Rakefile` for just this occasion
+[2021-04-13 15:07:56] diemol: Oh ok, probably I need more time to figure this one out (in the middle of a couple of meetings)
+[2021-04-13 15:09:29] simonstewart: It'll be enough for you to shout out "Remember to add `--stamp` to your `.bazelrc.local` before you ship, Simon" when I say I'm about to do the release
+  + :+1: diemol
+[2021-04-13 15:24:21] simonstewart: Good news! It compiles again!
+[2021-04-13 15:24:33] simonstewart: Bad news! The tests don't pass!
+[2021-04-13 15:27:07] simonstewart: Down to two classes failing though, so, you know, "progress"!
+[2021-04-13 16:04:58] simonstewart: You know, I think I may have got this working.
+[2021-04-13 16:31:14] simonstewart: Just pushed the strong typing of the new session queues
+[2021-04-13 16:39:49] simonstewart: I'm watching the build here (https://github.com/SeleniumHQ/selenium/actions/runs/745441674) to see whether it's safe to tag beta3
+[2021-04-13 17:04:04] p0deje: I’m working on Ruby changelog for beta3
+[2021-04-13 17:06:39] simonstewart: OK. LMK when it's pushed, please
+  + :+1: p0deje
+[2021-04-13 17:09:04] p0deje: Done and pushed
+[2021-04-13 17:10:29] simonstewart: Fantastic. Thank you!
+  + :hugging_face: p0deje
+[2021-04-13 17:12:42] simonstewart: I'm looking into the failed distributor test in the java run
+[2021-04-13 17:13:30] simonstewart: Passed locally for me
+[2021-04-13 17:13:55] simonstewart: The firefox failure looks legit
+[2021-04-13 17:14:57] simonstewart: @AutomatedTester it looks like firefox is trimming the referrer to just the host, and not the exact URL someone came from
+[2021-04-13 17:18:24] simonstewart: OK. Looks like https://developers.google.com/web/updates/2020/07/referrer-policy-new-chrome-default is now A Thing
+    [2021-04-13 18:34:39] AutomatedTester: I thought I turned off all tests related to this
+[2021-04-13 17:23:07] simonstewart: @AutomatedTester, @jimevans, @p0deje, @titusfortner, @harsha509 I'm tagging beta3 now
+  + :tada: harsha509, diemol
+[2021-04-13 17:25:36] simonstewart: @diemol, aren't you forgetting to remind me of something?
+[2021-04-13 17:25:42] simonstewart: :wink:
+[2021-04-13 17:26:00] diemol: Simon, stamp the jar, bitte
+[2021-04-13 17:26:16] diemol: (multitasking too much these days)
+[2021-04-13 17:28:14] simonstewart: Thank you!
+[2021-04-13 17:28:23] simonstewart: Starting the release process now
+  + :tada: diemol, harsha509
+[2021-04-13 17:54:23] diemol: let me know if I can retweet anything
+[2021-04-13 17:56:59] simonstewart: Well, I've had two surprise meetings land on me
+[2021-04-13 18:24:54] simonstewart: Technically, the java bits have shipped.
+[2021-04-13 19:04:39] p0deje: Ruby gems released
+[2021-04-13 19:12:30] AutomatedTester: Will do python when kids are in bed
+[2021-04-13 19:29:07] jimevans: i’m gonna need to do .NET later. i’m starting to feel less-than.
+[2021-04-13 19:29:25] jimevans: (stupid vaccine side effects, but yay, immune system response!)
+[2021-04-13 21:49:17] simonstewart: You’ll be okay in a day or two, @jimevans, but until then take it easy.

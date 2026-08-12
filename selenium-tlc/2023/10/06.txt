@@ -1,0 +1,96 @@
+[2023-10-06 00:00:27] diemol: https://github.com/SeleniumHQ/selenium/actions/runs/6424857139/job/17446369682?pr=12874#step:15:217
+  | Are we running all tests in a single job? Don’t we want to split them by language?
+[2023-10-06 00:06:22] titusfortner: I'm guessing some of the speed benefits come from running it all together?
+[2023-10-06 00:09:42] diemol: I thought different jobs could share the cache
+[2023-10-06 00:26:21] titusfortner: Dunno, it's easy enough to see results for now, and I can run things locally finally. Figure we can optimize when we need.
+[2023-10-06 05:57:39] simonstewart: With the RBE the cache means we don’t rerun tests that haven’t changed, and there are 50 runners so we parallelise well. In the common case, this should be faster than multiple jobs on the GH runners.
+[2023-10-06 11:57:39] titusfortner: I like the idea of seeing at a glance what passed/failed in what languages, but what we've been using hasn't been ideal in that regard, either. I'm sure we can figure something
+[2023-10-06 12:19:07] simonstewart: The RBE builds print a link to the EngFlow UI, which always starts with https://gypsum.cluster.engflow.com/ Just follow the link, click on the “highlights” tab, and you get to see things like this: https://gypsum.cluster.engflow.com/invocation/28eed2e4-a009-4816-8a77-c73634ed95a2
+[2023-10-06 12:26:40] titusfortner: that's a lot of screen real estate not to show much info in the default view :joy:
+[2023-10-06 12:26:56] titusfortner: tree view is easier https://gypsum.cluster.engflow.com/invocation/28eed2e4-a009-4816-8a77-c73634ed95a2#targets
+[2023-10-06 12:42:18] simonstewart: It’s also good :slightly_smiling_face:
+[2023-10-06 12:42:38] simonstewart: You can also do some inspection of the build profile and figure out if we can do things more efficiently
+[2023-10-06 12:45:09] titusfortner: that's nifty
+[2023-10-06 12:56:43] titusfortner: Speaking of, what is the stress test and why is the Selenium Manager update breaking it? :slightly_smiling_face:
+[2023-10-06 12:57:20] simonstewart: The ChromeDriverFunctionalTests also suffer from the same problem
+[2023-10-06 12:57:34] simonstewart: There’s _something_ happening with Selenium Manager that’s causing us to time out
+[2023-10-06 12:58:28] simonstewart: I can’t replicate it locally, which is worrying
+[2023-10-06 12:58:49] titusfortner: RBE is passing without this PR. This PR should just be managing Edge
+[2023-10-06 12:59:02] titusfortner: unless it's trying to download things and timing out?
+[2023-10-06 12:59:11] simonstewart: This PR is causing Selenium Manager to be updated, which is causing all the tests to be re-run
+[2023-10-06 12:59:17] simonstewart: As it should
+[2023-10-06 13:00:06] simonstewart: We could try flipping this to `False` and seeing if it makes any difference. https://github.com/SeleniumHQ/selenium/blob/trunk/common/remote-build/BUILD.bazel#L43 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/common/remote-build/BUILD.bazel )
+[2023-10-06 13:08:32] titusfortner: Giving that a go
+[2023-10-06 14:00:26] titusfortner: Well, that didn't seem to fix anything
+[2023-10-06 14:00:53] titusfortner: oh I'm looking at the wrong thing
+[2023-10-06 14:01:21] titusfortner: too many rust prs right now :joy:
+[2023-10-06 14:03:50] simonstewart: Ha!
+[2023-10-06 14:05:34] titusfortner: our CI is still backed up a bit. I'm removing some of the Ruby tests with the grid, those are expensive and don't tell us much we don't already know
+[2023-10-06 14:07:37] titusfortner: For some reason I thought our tests were running with the JDK http client once we started telling people to use it
+[2023-10-06 14:08:51] titusfortner: But the things that need to be passing are passing with Java 11 and the JDK client
+[2023-10-06 14:10:03] titusfortner: I'm merging the PR, if we need to make changes before release we can make changes...
+[2023-10-06 15:18:28] titusfortner: What if we just set offline mode explicitly for the RBE tests
+[2023-10-06 15:20:08] simonstewart: I think we should be doing that already
+[2023-10-06 15:20:21] simonstewart: The java code takes a little bit of digging to get to the point where we do that
+[2023-10-06 15:23:54] titusfortner: we aren't, it's trying to connect
+[2023-10-06 15:24:13] titusfortner: ```Oct 06, 2023 3:12:09 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+  | WARNING: error sending request for url (https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json): operation timed out
+  | Oct 06, 2023 3:16:31 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+  | WARNING: error sending request for url (https://edgeupdates.microsoft.com/api/products): error trying to connect: tcp connect error: Connection timed out (os error 110)```
+    [2023-10-06 15:28:57] simonstewart: Suboptimal
+      + :thisisfine: titusfortner
+[2023-10-06 15:25:04] titusfortner: This will force it — https://github.com/SeleniumHQ/selenium/pull/12835/commits/3f2835c05ffad7cc40346941a7d465ae20d579a3
+[2023-10-06 15:25:51] p0deje: shall we add `build:remote --sandbox_default_allow_network=false` to `.bazelrc` ?
+    [2023-10-06 19:54:08] titusfortner: build or test?
+    [2023-10-06 20:06:33] p0deje: build
+[2023-10-06 18:10:23] titusfortner: @bonigarcia We're setting offline mode: https://github.com/SeleniumHQ/selenium/actions/runs/6434123467/job/17472680589#step:15:8
+  | 
+  | but we're still getting:
+  | ```Oct 06, 2023 5:38:39 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+  | WARNING: error sending request for url (https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json): operation timed out
+  | Oct 06, 2023 5:43:02 PM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+  | WARNING: error sending request for url (https://edgeupdates.microsoft.com/api/products): error trying to connect: tcp connect error: Connection timed out (os error 110)```
+    [2023-10-06 19:25:26] bonigarcia: I guess the env `SE_OFFLINE=trre` is not read by Selenium Manager.
+    [2023-10-06 19:25:34] bonigarcia: I had trouble once with envs and Bazel some time ago. Is `--test_env` required?
+      + :shrug: titusfortner
+    [2023-10-06 19:38:11] titusfortner: Also, @simonstewart any idea why RBE might not get the environment variable?
+[2023-10-06 18:10:41] titusfortner: and it's taking 4 1/2 minutes to time out?
+[2023-10-06 18:11:52] titusfortner: this is grid setup not bindings if it matters
+[2023-10-06 18:13:02] titusfortner: Oh, 5 minutes for each of those, didn't see the previous command was 5:33
+[2023-10-06 18:14:26] titusfortner: Looks like the test has a 10 minute timeout? Where is that coming from? Or is that the test itself?
+  | >  -- Test timed out at 2023-10-06 17:43:29 UTC --119
+[2023-10-06 18:27:33] Nikolay Borisenko: I executed .NET AllTests locally using bazel, it was nightmare: it generated millions? small files, executed tests (I cannot believe all were pass during 25mins), ate ~10GB disk space. Then `bazel clean` hang for a long while. We need to revisit this approach.
+[2023-10-06 18:38:44] simonstewart: Don’t run clean. That’s a bug.
+[2023-10-06 18:39:21] simonstewart: Each test class generates a test target for each browser.
+[2023-10-06 18:39:33] simonstewart: So that’ll be a huge number of tests
+[2023-10-06 18:40:01] simonstewart: So just run the test you think matters, create a PR, and let the RBE take the strain.
+[2023-10-06 18:40:24] simonstewart: Same is true in the Java tree. And Python.
+[2023-10-06 18:40:51] simonstewart: And 10GB on a multi terabyte disk is peanuts.
+[2023-10-06 18:41:28] simonstewart: (If you do run clean, use the “async” flag.
+[2023-10-06 18:41:54] titusfortner: Async doesn't work on windows
+[2023-10-06 18:41:54] simonstewart: It’ll move your current directories to a temp location and delete them in the background)
+[2023-10-06 18:42:07] simonstewart: How very irksome
+[2023-10-06 18:42:33] simonstewart: Best find those directories and move them manually
+[2023-10-06 18:42:46] simonstewart: And delete them in file explorer.
+[2023-10-06 18:43:05] simonstewart: From memory, NTFS is a really slow FS
+  + :100: titusfortner
+[2023-10-06 18:43:07] titusfortner: And my machine is 1TB that I've easily filled and have to keep maintained so I have some sympathy :)
+[2023-10-06 18:43:30] titusfortner: Bazel is much better on mac
+[2023-10-06 18:43:52] simonstewart: Very few OSS people seem to use Windows.
+[2023-10-06 18:44:12] simonstewart: So the tooling is always worse there.
+[2023-10-06 18:44:17] simonstewart: And that’s a bit sad.
+[2023-10-06 18:49:40] Nikolay Borisenko: so don't use bazel on my local machine to execute tests, roger that. I will continue to improve .net step by step to make it friendly with native .net tools. BTW: now we can use VS Code with "C# DevKit" extension.
+[2023-10-06 19:31:15] simonstewart: Use Bazel locally. Just done run every. Single. Test.
+[2023-10-06 19:31:23] simonstewart: Just runs the ones you need.
+[2023-10-06 19:47:00] Nikolay Borisenko: I will come back to it later, when I will be able to run Every. Single. Test. with debugger
+[2023-10-06 19:48:15] Nikolay Borisenko: now tests are not friendly for .net native tools, I will look at this (on behalf on you Simon for sure)
+[2023-10-06 19:53:38] simonstewart: Thank you
+[2023-10-06 19:53:42] Nikolay Borisenko: we have test web server (java based), is there any endpoint to stop it? I am asking because of .net tries to make `/quitquitquit` http request.
+[2023-10-06 19:54:04] simonstewart: That should be there. If it’s not, we can add it back.
+[2023-10-06 19:54:41] Nikolay Borisenko: please add, seems it's not there
+[2023-10-06 19:57:28] titusfortner: I'm pretty sure we removed that one
+[2023-10-06 19:59:47] titusfortner: and by we I mean someone else because I seem to remember running into this issue as well
+[2023-10-06 21:55:02] titusfortner: @diemol / @Puja Jagani the 2 PRs attached to the grid issues here are both passing - https://github.com/SeleniumHQ/selenium/milestone/15 Please merge if you don't have any more issues. :slightly_smiling_face:
+  + :+1: Puja Jagani
+    [2023-10-09 06:07:17] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/12508 LGTM code wise but based on the comments, I think Diego is the right person to address it since he left some comments that were addressed but I think he is yet to acknowledge it and confirm if the change is needed. #12508 Allow external uri to be configurable for components that support server functionality - #12491
+    [2023-10-09 06:33:49] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/12848 has missing test cases that need to be added #12848 Prevent browser to be created and unused in case a short session-request-timeout is set

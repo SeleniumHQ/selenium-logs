@@ -1,0 +1,100 @@
+[2023-05-02 06:25:18] whimboo: PujaJagani[m]1: hello. are there already plans to implement the BiDi preload script feature in Selenium?
+    [2023-05-02 06:25:43] whimboo: I'd be happy to file an issue if needed
+    [2023-05-02 08:41:23] Tamsil Amani: @whimboo
+      | As per the WPT tests (https://wpt.fyi/results/webdriver/tests/bidi/script?label=experimental&label=master&aligned&view=subtest) I will add the preload script feature. I think it has been implemented recently by the browsers.
+    [2023-05-02 08:48:41] Tamsil Amani: PS: Puja is on maternity leave till mid-Sept.
+    [2023-05-02 09:33:52] whimboo: @Tamsil Amani: shall I file an issue for it for tracking purposes?
+    [2023-05-02 09:34:24] Tamsil Amani: Yes, surely.
+    [2023-05-02 11:43:16] whimboo: @Tamsil Amani: k, filed https://github.com/SeleniumHQ/selenium/issues/11979 [:rocket: Feature]: WebDriver-BiDI: Support for "Preload Scripts" · Issue #11979 · SeleniumHQ/selenium
+      + :white_check_mark: Tamsil Amani
+    [2023-05-02 12:46:46] Tamsil Amani: Thanks! Will start working on it soon. :slightly_smiling_face:
+      + :tada: Element Bridge
+    [2023-05-30 22:00:20] Tamsil Amani: https://github.com/SeleniumHQ/selenium/pull/12117
+[2023-05-02 09:05:59] simonstewart: @bonigarcia, the behaviour I observe when using Selenium Manager is that the metadata file `selenium-manager.json` doesn't seem to contain any entries in the `drivers` section. I guess they're not necessary, because it's fine to just look at the path on disk to see if the driver is there. Same for the browsers. I guess that metadata file is only really useful for holding the mapping from `latest` to some version number for each browser and driver. Is that right?
+    [2023-05-02 09:47:01] bonigarcia: This metadata file contains what I call _resolutions_, i.e., versions discovered by Selenium Manager. The section `drivers` contains the driver versions found by Selenium Manager. For instance, if I run the following command (at 02-May-2023 11:31:49), the metadata that Selenium Manager will write is the following:
+    [2023-05-02 09:47:14] bonigarcia: ```{
+      |   "browsers": [],
+      |   "drivers": [
+      |     {
+      |       "browser_version": "112",
+      |       "driver_name": "chromedriver",
+      |       "driver_version": "112.0.5615.49",
+      |       "driver_ttl": 1683106309
+      |     }
+      |   ]
+      | }```
+    [2023-05-02 09:47:42] bonigarcia: ... which means that chromedriver `112.0.5615.49` is considered the proper driver for Chrome `112` during the next 24 hours, i.e., now (in Unix time) + `TTL_drivers` (86400 seconds). Next time, Selenium Manager will read the metadata file and discover the proper chromedriver version without needing to connect to the chromedriver online metadata. When the TTL expires, the metadata is refreshed (by rechecking the chromedriver online metadata, in this example, this page (https://chromedriver.storage.googleapis.com/LATEST_RELEASE_112)).
+    [2023-05-02 09:48:03] bonigarcia: The same concept applies to the section `browsers`, but this time, the browser version is discovered by executing commands in the shell. Since this is a much faster procedure, and as Titus proposed, the default TTL for browsers is 0. Therefore, the `browsers` will always be empty in the metadata, i.e., some command(s) are executed in the shell each time to discover the browser version. Nevertheless, it is also possible to configure a value different than 0 for `TTL_browsers` (to gain some performance by avoiding executing the required shell commands to discover the browser versions).
+    [2023-05-02 09:49:42] bonigarcia: So, in summary, the `drivers` section typically is not empty. If it is empty after executing Selenium Manager, there should be a problem somewhere. Or at least it is not working as I expected.
+    [2023-05-02 09:54:06] bonigarcia: BTW, I forgot to include the Selenium Manager I mentioned above, to generate that metadata. It is the following:
+    [2023-05-02 09:54:13] bonigarcia: ```./selenium-manager --browser chrome```
+    [2023-05-02 13:01:15] simonstewart: That helps make things clearer. Thank you
+      + :+1: bonigarcia
+[2023-05-02 11:57:51] -> simonstewart replied in thread started 2023-05-01 15:12:40 (see 2023/05/01.txt)
+[2023-05-02 15:34:21] titusfortner: @bonigarcia I can't remember, did you create an environment variable for Selenium Manager that turns off downloads? Or did we decide that people should just ensure they have a valid driver specified?
+    [2023-05-02 15:38:49] bonigarcia: No, that flag is not implemented
+      + :+1: titusfortner
+    [2023-05-02 15:41:45] bonigarcia: I think we decide that if people want to resolve their drivers, they can do it in the usual way (i.e., putting them in the PATH or in property).
+    [2023-05-02 15:53:16] titusfortner: The one use case  is when someone doesn't want to download new drivers, but the user has an old driver on path
+    [2023-05-02 15:53:21] Luis Correia: if I may, I would like to see such a flagg appear
+    [2023-05-02 15:53:48] titusfortner: Eventually that path will be handled by sm
+    [2023-05-02 15:54:10] Luis Correia: mainly for compliance with "this tool does not download anything if this flag is on"
+      | 
+      | you will get this asked for in the future
+[2023-05-02 16:03:01] titusfortner: @bonigarcia do you have a list of what advanced features people might want to use webdriver manager instead of Selenium manager, specifically with the bindings?
+    [2023-05-02 20:32:40] Mohab Mohie: self-managed containers is one highlight.
+      | proxy management is another.
+    [2023-05-02 20:59:12] titusfortner: Yeah, I think we'll be able to support proxies with a couple lines of code in bindings
+      + :eyes: Mohab Mohie
+    [2023-05-03 09:16:08] bonigarcia: Yeah, self-managed Docker containers is a feature highly appreciated by WebDriverManager users.
+      + :rocket: Mohab Mohie
+    [2023-05-03 09:16:14] bonigarcia: With WDM, a browser in Docker can be managed with a single line, as follows:
+    [2023-05-03 09:16:25] bonigarcia: ```WebDriver driver = WebDriverManager.chromedriver().browserInDocker().create();```
+    [2023-05-03 09:16:31] bonigarcia: See more info here (https://bonigarcia.dev/webdrivermanager/#browsers-in-docker).
+    [2023-05-03 09:16:38] bonigarcia: My vision is to provide the same feature officially in Selenium. With something like the following (this is Java, although it could be possible to do the same in the other bindings):
+    [2023-05-03 09:16:47] bonigarcia: ```ChromeOptions options = new ChromeOptions();
+      | options.enableDocker();
+      | WebDriver driver = new ChromeDriver(options);```
+      + :raised_hands: Mohab Mohie
+    [2023-05-03 09:16:58] bonigarcia: Internally, the binding will request Selenium Manager to create a standalone Docker container (using the docker-selenium images) to run Chrome. As a result, Selenium Manager will provide the selenium-server URL used to create a `RemoteWebDriver` instance. Something like this:
+    [2023-05-03 09:17:29] bonigarcia: ```./selenium-manager --browser chrome --docker
+      | INFO	http://127.0.0.1:16234/```
+    [2023-05-03 09:17:56] bonigarcia: Then, when the user calls `driver.close()`, the binding will request Selenium Manager to dispose the container.
+    [2023-05-03 09:18:02] bonigarcia: One key advantage of using Docker for the container is that the recording can be obtained easily. In Java, maybe something like this:
+    [2023-05-03 09:18:09] bonigarcia: ```ChromeOptions options = new ChromeOptions();
+      | options.enableDocker();
+      | options.enableRecording();
+      | WebDriver driver = new ChromeDriver(options);```
+    [2023-05-03 09:18:17] bonigarcia: Also, it can be possible to access the session with noVNC. All of these, IMO, are great features that Selenium Manager can support.
+    [2023-05-03 09:26:14] Mohab Mohie: @titusfortner also there is the fact that users can integrate this option with their test runner/listener to create cross-platform parallelization for their test suites. This is the ONLY out of the box solution right now that supports running and configuring webkit (safari) containers, and is completely thread-safe (as far as my tests went).
+      | 
+      | this feature is also a key enabler for (batteries included) as you don't need to download or maintain any browser executables. you still need to have docker installed though...
+    [2023-05-03 09:30:51] bonigarcia: I agree. Self-managed Docker containers in Selenium can be a game changer. Another feature is the possibility to use old browser versions by simply specifying that version, or even using beta/dev versions (since docker-selenium already supports non-stable versions).
+      + :ok_hand: Mohab Mohie
+    [2023-05-03 09:32:00] Mohab Mohie: exactly!! btw... big fan :smile:
+      + :smiley: bonigarcia
+    [2023-05-03 12:35:29] Kevin Gann: Sorry to jump into this thread, but… I ended up here searching for “WebKit”. :shrug:  I’m trying to come up to speed on what’s actually available to use with Selenium. From what I can tell there’s some unofficial images and the one used with Selenoid.
+    [2023-05-03 16:25:32] titusfortner: Hmm, the Options class is for generating a capabilities payload, but we can talk about specific implementations at some point.
+    [2023-05-03 16:26:28] titusfortner: But is there anything people are using in WebDriver Manager right now (other than proxies) that Selenium Manager doesn't do?
+      | I'm thinking for documentation page.
+      | If you still need x/y/z, use WebDriver Manager, otherwise you can just use Selenium Manager
+    [2023-05-03 16:44:56] Mohab Mohie: I think at the momwnt webdrivermanager has a lot of exclusive features...
+      | Like this one for example
+      | https://bonigarcia.dev/webdrivermanager/#browsers-monitoring (https://bonigarcia.dev/webdrivermanager/#browsers-monitoring)
+      | 
+      | It makes sense to look at it the other way around.
+      | "If you're using webdrivermanager only for driver version management then you can use Selenium manager."
+    [2023-05-03 16:53:41] titusfortner: Right, are there any driver management features that we should still be pushing people toward WDM? (proxy is a good example)
+    [2023-05-03 16:54:24] titusfortner: The docker stuff and monitoring is interesting
+    [2023-05-03 16:58:16] titusfortner: @bonigarcia do you do anything with the service classes or is this all with the browser watcher extension?
+    [2023-05-04 08:19:59] bonigarcia: Regarding driver management, the most relevant features are already available on Selenium Manager. Nevertheless, several aspects are possible with WebDriverManager but not with Selenium Manager. Here is a list:
+    [2023-05-04 08:20:10] bonigarcia: - Proxy setup. This is implemented in Rust but not in the bindings.
+    [2023-05-04 08:20:14] bonigarcia: - Custom driver repository. WebDriverManager allows users to change the driver repository URL. For instance, for using an internal (corporate) driver mirror. That is something that some Selenium Manager users can expect (e.g., this was a question at SeleniumConf).
+    [2023-05-04 08:20:20] bonigarcia: - Mirror. WebDriverManager supports using a public mirror for several drivers (e.g., https://registry.npmmirror.com/-/binary/chromedriver/).
+    [2023-05-04 08:20:23] bonigarcia: - Browser support. Selenium Manager supports Chrome, Edge, Firefox, IExplorer, and Safari/STP. WebDriverManager supports the previous except STP, but also Opera and Chromium.
+    [2023-05-04 08:20:28] bonigarcia: The monitoring features (cross-browser log gathering, tab recording, and CSP disabling) are possible thanks to the BrowserWatcher extension (https://bonigarcia.dev/browserwatcher/).
+[2023-05-02 16:03:29] titusfortner: I know you have a lot of standalone options in wdm
+[2023-05-02 22:02:25] diemol: Adding CDP 113
+[2023-05-02 22:16:04] diemol: CDP 113 added… I think we can do a release on Wed or Thu.
+[2023-05-02 22:17:17] diemol: Pushed the devtools gem for Ruby
+  + :+1: p0deje, harsha509

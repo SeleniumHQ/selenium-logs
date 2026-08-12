@@ -1,0 +1,105 @@
+[2021-10-18 08:41:55] AutomatedTester: @simonstewart when making a new rule for bazel I should do the following in the file?
+  | 
+  | ```def _my_rule_impl(ctx):
+  |     # some details of how the rule will work including calling other rules?
+  | 
+  | def my_rule(
+  |    _my_rule_impl,
+  |    # method signature items here?
+  | )```
+[2021-10-18 08:44:34] simonstewart: Yes
+[2021-10-18 08:45:14] simonstewart: The `rule` function can take a `doc` argument, which you should use for user-facing docs.
+[2021-10-18 12:12:17] diemol: Forgot to mention that I'm on vacation this week but I'm checking messages during the evening
+    [2021-10-18 13:20:28] Puja Jagani: Have a nice break :slightly_smiling_face:
+    [2021-10-18 18:54:12] diemol: thanks!
+[2021-10-18 13:13:37] simonstewart: I've a change brewing that makes `SearchContext` use generic `T extends WebElement` because that way the Appium folks won't need to have a copy of the main `WebDriver` interface that they have. But I might not land it.
+    [2021-10-18 13:14:14] simonstewart: It's a potentially breaking change. Type erasure means that in almost all cases, it's basically the same as the current signature
+    [2021-10-18 13:14:27] simonstewart: But there are some edge cases where we'd now need a cast.
+    [2021-10-18 13:15:16] simonstewart: The better idea would be to ask the Appium folks to lean on co-variant return types and have an `Appium` interface that extends `WebDriver`
+    [2021-10-18 13:15:35] simonstewart: Thanks for coming to my TED talk.
+      + :smile: amilus
+    [2021-10-18 18:04:04] Mykola Mokhnach: hi Simon
+    [2021-10-18 18:04:27] Mykola Mokhnach: >  The better idea would be to ask the Appium folks to lean on co-variant return types and have an `Appium` interface that extends `WebDriver`
+    [2021-10-18 18:04:35] Mykola Mokhnach: could you please elaborate more on this proposal
+    [2021-10-18 18:04:51] Mykola Mokhnach: I'm not quite sure how this is going to look like
+    [2021-10-18 18:05:13] Mykola Mokhnach: maybe you have some time to discuss it via Zoom, this it would be perfect
+    [2021-10-18 18:08:26] Mykola Mokhnach: I had an idea about co-variant return earlier
+    [2021-10-18 18:08:35] Mykola Mokhnach: but this is not going to work for generic types
+    [2021-10-18 18:08:49] Mykola Mokhnach: let say we have `WebElement findElement`
+    [2021-10-18 18:09:05] Mykola Mokhnach: then we could override it with `AppiumElement findElement`
+    [2021-10-18 18:09:19] Mykola Mokhnach: but if we have `List<WebElement> findElements`
+    [2021-10-18 18:09:35] Mykola Mokhnach: then we cannot override it with `List<AppiumElement> findElements`
+    [2021-10-18 18:10:01] Mykola Mokhnach: even though AppiumElement inherits from WebElement
+    [2021-10-18 18:19:53] simonstewart: Co-variant return types mean that overrides of a particular method can return a more specific subclass of a return type
+    [2021-10-18 18:19:58] simonstewart: So you could have
+    [2021-10-18 18:20:39] simonstewart: ```public interface Appium extends WebDriver {
+      |   AppiumElement findElement(By locator);
+      |   List<AppiumElement> findElements(By locator);
+      | }```
+    [2021-10-18 18:20:49] simonstewart: And that would be legit java.
+    [2021-10-18 18:21:14] simonstewart: Where people use the `Appium` interface directly, they’ll get the locator methods returning `AppiumElement`
+    [2021-10-18 18:21:24] simonstewart: Provided `AppiumElement` extends `WebElement` that is
+    [2021-10-18 18:22:26] Mykola Mokhnach: ```List<AppiumElement> findElements(By locator);```
+    [2021-10-18 18:22:32] Mykola Mokhnach: are you sure this is going to work?
+    [2021-10-18 18:24:53] simonstewart: Yes
+    [2021-10-18 18:25:03] simonstewart: But only if `AppiumElement` extends `WebElement`
+    [2021-10-18 18:25:40] simonstewart: It’s just the Liskov Substitution Principle in action
+    [2021-10-18 18:27:34] Mykola Mokhnach: [file: file]
+    [2021-10-18 18:28:56] simonstewart: Does `MobileElement` implement `WebElement`?
+    [2021-10-18 18:29:08] Mykola Mokhnach: ```public abstract class MobileElement
+      |     extends DefaultGenericMobileElement<MobileElement> {```
+    [2021-10-18 18:29:18] Mykola Mokhnach: ```abstract class DefaultGenericMobileElement<T extends WebElement> extends RemoteWebElement
+      |     implements FindsByClassName,
+      |         FindsByCssSelector, FindsById,
+      |         FindsByLinkText, FindsByName, FindsByTagName, FindsByXPath, FindsByFluentSelector<T>, FindsByAccessibilityId<T>,
+      |         ExecutesMethod {```
+    [2021-10-18 18:30:44] simonstewart: I’ll take a peek tomorrow.
+    [2021-10-18 18:30:48] simonstewart: That should work
+    [2021-10-18 18:31:13] Mykola Mokhnach: I wish it would :disappointed:
+    [2021-10-18 18:31:19] Mykola Mokhnach: thanks for checking that
+    [2021-10-18 18:32:08] Mykola Mokhnach: I'd really love to remove that org/openqa/selenium package content from the client
+[2021-10-18 15:21:44] jimevans: @simonstewart i’ve no idea how the atoms changes in https://github.com/SeleniumHQ/selenium/pull/9939 conform to our preferred style. #9939 Fix XPath crash issue in IEDriver (https://github.com/SeleniumHQ/selenium/pull/9939)
+[2021-10-18 15:22:14] jimevans: the logic of the PR is sound, and I’d like to get it merged
+[2021-10-18 15:24:09] AutomatedTester: I'll look
+[2021-10-18 15:27:08] AutomatedTester: @jimevans that PR looks good to me
+[2021-10-18 15:31:20] jimevans: then i shall merge it straight away
+[2021-10-18 15:47:34] simonstewart: LGTM
+[2021-10-18 15:50:33] simonstewart: Do we want to structure our docs on the protocol or what people are trying to do?
+[2021-10-18 15:50:47] simonstewart: _he asks in a subtly leading way_ :slightly_smiling_face:
+[2021-10-18 16:08:57] titusfortner: We should strive to be as arbitrary as possible, for sure
+  + :rolling_on_the_floor_laughing: simonstewart
+[2021-10-18 16:19:54] titusfortner: I'd hoped to jump into Selenium Documentation stuff this week, but I hit a wall hard at the end of the week.
+[2021-10-18 18:40:58] Tom: Hey all!
+  | I just asked a question in #selenium and was suggested to ask here as well.
+  | I am trying to see if I can find any documentation of the motivation to replace Jetty with Netty in Selenium 4.0.
+  | Is there any place with an explanation for that?
+  | Or... can anyone say why that was changed?
+    [2021-10-18 18:45:16] AutomatedTester: looks like @simonstewart (bad time for him to be around) switched back in https://github.com/SeleniumHQ/selenium/commit/9a0089731f484ff1375dca4dbd6aafdfe3c08cd0
+    [2021-10-18 18:46:38] AutomatedTester: I know we've been struggling in general with a stable HTTP library for Java
+    [2021-10-18 18:47:04] AutomatedTester: perhaps @Puja Jagani might have some insight(again bad timezone for them)
+    [2021-10-18 18:49:13] AutomatedTester: looking back through the commits, a number of them seem to be what @titusfortner mentioned about Bidi Stuff (websocket support is required and some of the clients weren't great iirc)
+    [2021-10-18 18:54:25] titusfortner: As I recall, Simon was like "this" close to just implementing his own HTTP Client. Which probably would have meant Selenium 4 wouldn't have been released until 2022...  :smile: :smile: :smile:
+      + :slightly_smiling_face: Tom
+    [2021-10-18 18:56:13] Tom: Ok, thanks @AutomatedTester!
+      | Imo it would be great to have this documented somewhere.
+    [2021-10-18 19:02:47] titusfortner: For most people it will be a transparent change. Selenium has updated HTTP libraries multiple times the past few years
+    [2021-10-18 19:05:59] simonstewart: The reason we switched http library was because we wanted to minimise the number of dependencies drawn in by Selenium.
+    [2021-10-18 19:06:21] simonstewart: At one stage we supported Jetty, OkHttp, and asyncwebclient.
+    [2021-10-18 19:06:35] simonstewart: We ended up removing OkHttp, since it didn’t have a streaming mode, which we needed
+    [2021-10-18 19:07:04] simonstewart: asyncwebclient is based on Netty, and we didn’t want to have both Netty and Jetty in the same project
+    [2021-10-18 19:07:13] simonstewart: So we switched to Netty for everything
+    [2021-10-18 19:07:47] simonstewart: The other reason is that we had to shade the Jetty jar since for years we’d have conflicts with libraries that other people were using
+    [2021-10-18 19:07:57] simonstewart: And shading was painful
+    [2021-10-18 19:08:17] simonstewart: Finally, I work in the same company as the lead of the Netty project, so it’s easy to ask him for help when necessary
+    [2021-10-18 19:08:29] simonstewart: That always helps :slightly_smiling_face:
+    [2021-10-18 19:09:01] simonstewart: But the main driver was to reduce the number of dependencies that the Selenium project has
+    [2021-10-18 19:09:06] simonstewart: The fewer, the better
+    [2021-10-18 19:09:34] simonstewart: Interesting fact: the docker connections are all done over the http client I wrote, since asyncwebclient didn’t (still doesn’t, I think) support unix domain sockets
+    [2021-10-18 19:22:23] Tom: Thanks a lot for the clarification, @simonstewart!
+[2021-10-18 21:06:55] diemol: :wave: I just added this label commenter configuration https://github.com/SeleniumHQ/selenium/blob/trunk/.github/label-commenter-config.yml
+  | Which comes handy when troubleshooting issues
+  | You can use the predefined responses and actions configured there by applying labels.
+  | For example, if the issue is a question, we can apply the `I-question` label, the reply will be posted and the issue closed.
+  | The configuration is extensible and examples can be seen here: `https://github.com/peaceiris/actions-label-commenter#action-setting` label-commenter-config.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/label-commenter-config.yml )
+  + :+1: titusfortner, Puja Jagani, AutomatedTester
+[2021-10-18 21:09:31] diemol: I am also planning to add this action to close staled issues after a notification `https://github.com/marketplace/actions/close-stale-issues`

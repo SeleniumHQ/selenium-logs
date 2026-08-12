@@ -1,0 +1,69 @@
+[2024-01-05 20:05:04] Velo: has anyone had issues with nodes being killed before any test can run on them in the selenium grid after adding keda? added the prestop and termination grace period
+  | 
+  | ```curl -X POST '{{ .Values.selenium.hub.service_url }}:5555/se/grid/node/drain' --header 'X-REGISTRATION-SECRET;' && \
+  |                     while curl '{{ .Values.selenium.hub.service_url }}:5555/status'; do sleep 1; done; sleep 30;```
+  | node logs below
+  | ```2024-01-05 19:24:36,557 INFO Included extra file "/etc/supervisor/conf.d/selenium.conf" during parsing
+  | 2024-01-05 19:24:36,560 INFO RPC interface 'supervisor' initialized
+  | 2024-01-05 19:24:36,560 CRIT Server 'unix_http_server' running without any HTTP authentication checking
+  | 2024-01-05 19:24:36,560 INFO supervisord started with pid 8
+  | Trapped SIGTERM/SIGINT/x so shutting down supervisord...
+  | 2024-01-05 19:24:37,563 INFO spawned: 'xvfb' with pid 9
+  | 2024-01-05 19:24:37,565 INFO spawned: 'vnc' with pid 10
+  | 2024-01-05 19:24:37,566 INFO spawned: 'novnc' with pid 11
+  | 2024-01-05 19:24:37,568 INFO spawned: 'selenium-node' with pid 12
+  | 2024-01-05 19:24:37,568 WARN received SIGTERM indicating exit request
+  | 2024-01-05 19:24:37,568 INFO waiting for xvfb, vnc, novnc, selenium-node to die
+  | Appending Selenium options: --enable-managed-downloads true
+  | Appending Selenium node session timeout via SE_OPTS: --enable-managed-downloads true --session-timeout 120
+  | Generating Selenium Config
+  | Configuring server...
+  | Setting up SE_NODE_HOST...
+  | Setting up SE_NODE_PORT...
+  | Setting up SE_NODE_GRID_URL...
+  | Tracing is disabled
+  | Selenium Grid Node configuration: 
+  | [events]
+  | publish = "<tcp://selenium-hub:4442>"
+  | subscribe = "<tcp://selenium-hub:4443>"
+  | 
+  | [node]
+  | session-timeout = "120"
+  | override-max-sessions = false
+  | detect-drivers = false
+  | drain-after-session-count = 10
+  | max-sessions = 1
+  | 
+  | [[node.driver-configuration]]
+  | display-name = "chrome"
+  | stereotype = '{"browserName": "chrome", "browserVersion": "120.0", "platformName": "Linux", "goog:chromeOptions": {"binary": "/usr/bin/google-chrome"}}'
+  | max-sessions = 1
+  | 
+  | Starting Selenium Grid Node...
+  | 19:24:38.319 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+  | 19:24:38.339 INFO [OpenTelemetryTracer.createTracer] - Using OpenTelemetry for tracing
+  | 19:24:38.437 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://selenium-hub:4442> and <tcp://selenium-hub:4443>
+  | 19:24:38.481 INFO [UnboundZmqEventBus.<init>] - Sockets created
+  | 2024-01-05 19:24:38,588 INFO success: xvfb entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+  | 2024-01-05 19:24:38,588 INFO success: vnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+  | 2024-01-05 19:24:38,588 INFO success: novnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+  | 19:24:39.483 INFO [UnboundZmqEventBus.<init>] - Event bus ready
+  | 19:24:39.590 INFO [NodeServer.createHandlers] - Reporting self as: http://10.111.123.71:5555
+  | 19:24:39.610 INFO [NodeOptions.getSessionFactories] - Detected 4 available processors
+  | 19:24:39.654 INFO [NodeOptions.report] - Adding chrome for {"browserName": "chrome","browserVersion": "120.0","goog:chromeOptions": {"binary": "\u002fusr\u002fbin\u002fgoogle-chrome"},"platformName": "linux","se:downloadsEnabled": true,"se:noVncPort": 7900,"se:vncEnabled": true} 1 times
+  | 19:24:39.674 INFO [Node.<init>] - Binding additional locator mechanisms: relative
+  | 19:24:39.814 INFO [NodeServer$1.start] - Starting registration process for Node http://10.111.123.71:5555
+  | 19:24:39.815 INFO [NodeServer.execute] - Started Selenium node 4.16.1 (revision 9b4c83354e): http://10.111.123.71:5555
+  | 19:24:39.826 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | 19:24:39.959 INFO [NodeServer.lambda$createHandlers$2] - Node has been added
+  | 2024-01-05 19:24:40,621 INFO waiting for xvfb, vnc, novnc, selenium-node to die
+  | 2024-01-05 19:24:43,661 INFO waiting for xvfb, vnc, novnc, selenium-node to die```
+    [2024-01-05 20:09:02] VietND96: this behavior with scalingType is deployment, right?
+    [2024-01-05 20:10:41] Velo: yea
+    [2024-01-05 20:28:49] VietND96: sometime I also see this behavior after chart recently installed, with minimum scale 0, actually replica = 1 with 1 pod up then that pod get down (to match min=0)
+      | looks like race condition when node sent registration event, just added and in the meantime drain node also called at preStop when replica from 1 to 0
+      | and something get stuck, probably the script wait for drain node could be stuck
+    [2024-01-05 20:37:36] VietND96: In one of commit recently, I update preStop with this script https://github.com/SeleniumHQ/docker-selenium/blob/7c477843d25bcc4d055a98a997810e10291b8b81/charts/selenium-grid/templates/node-configmap.yaml
+      | I am not confident this can run perfectly, still test something
+      | you can refer this, try in your end and feedback if it work...until new chart released
+    [2024-01-08 15:18:47] Velo: yea im sure there was some funkiness with keeping my replica to 1. Scaled it down to 0 and then back to 1 and that seemed to fix the issue

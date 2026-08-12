@@ -1,0 +1,263 @@
+[2023-08-29 10:31:16] Luis Correia: Hei everybody, got a tricky question:
+  | 
+  | is injecting a cookie a tricky subject to talk about?
+  | Specifically before navigating to a new page.
+[2023-08-29 10:35:55] Luis Correia: more context:
+  | our test runs have a specific UUID that we want to propagate all around and this means injecting that ID as a cookie into all pages we visit.
+  | This will be logged everywhere and will funnel into graylog for further inspection
+  | and since we're intercepting all Selenium calls, we thought we could to it safely enough.
+  | 
+  | The browsers however say that cookie is for the wrong domain (we have at least two in every  run, one for the AUT other for auth)
+[2023-08-29 10:39:32] luke: I had the exact same problem at a previous company. We used it to login from legacy to new site.
+[2023-08-29 10:40:21] luke: A quick "cheat" is to get to a vanilla page at the top level context and then do your injection. This worked for us briefly. I went to blah.org.uk (http://blah.org.uk) and then injected the cookie and went to blah.org.uk/new/login (http://blah.org.uk/new/login) (Kind of).
+[2023-08-29 10:41:18] luke: I believe the "need to be on tld" is a security issue from the browser vendor. Although I'd defer to someone smarter than me on that.
+[2023-08-29 10:42:41] Luis Correia: well, it's tricky for us
+  | 
+  | we go to app.domain and since we aren't autenticated, we get redirected to auth.domain
+  | after this is complete, we get back to app.domain, properly authenticated
+[2023-08-29 10:42:46] simonstewart: Cookie injection is done at the domain level. If there’s a top-level page you can get to in the domain, you can inject the cookie there and have it apply elsewhere on the site
+[2023-08-29 10:44:36] Luis Correia: so, I would just need to inject a cookie for "domain"
+    [2023-08-29 12:42:35] titusfortner: 404 pages are often a good option since they don't redirect
+    [2023-08-29 12:42:40] titusfortner: (typically)
+    [2023-08-29 12:54:47] Luis Correia: yeah but I can't/won't change navigation behaviour
+      | 
+      | (gotta sneakily inject stuff as requests pass through)
+    [2023-08-29 13:16:51] titusfortner: BiDi should eventually allow setting cookies on other domains I believe
+    [2023-08-29 13:17:06] titusfortner: doesn't help for now :slightly_smiling_face:
+    [2023-08-29 13:18:05] Luis Correia: the "base domain" is the same, what changes are hosts
+    [2023-08-29 13:36:04] luke: yeh. So unfortunately the "trick" I mentioned might not work. But as titus said surely app.domain/404 would work?
+      | 
+      | If your company doesn't have a public 404 page it should, and it doesn't provide any security risks.
+    [2023-08-29 13:37:17] Luis Correia: we have "404" pages but navigating to them first is not possible and it would require changed to tests (which we don't want to do atm)
+    [2023-08-29 13:37:43] luke: that's fine. Out of curiousity, why does that not* work. Do they also redirect from app.domain to auth.domain?
+    [2023-08-29 13:41:29] Luis Correia: usually, 404 is static without auth
+    [2023-08-29 13:41:44] luke: I'm sensing a but here :smile:
+    [2023-08-29 13:42:07] Luis Correia: but I'm not navigating to 404 pages :slightly_smiling_face:
+    [2023-08-29 13:42:28] Luis Correia: anyway, I'm trying to see what I can do with the information received so far
+    [2023-08-29 13:43:03] luke: Sorry yeh so I meant if you do this it "should" work.
+      | 
+      | Navigate to app.domain/404
+      | Inject your cookie
+      | Navigate to app.domain -> Redirect to auth.domain (Auto-detect cookie)
+      | Let's you in?
+    [2023-08-29 13:44:27] Luis Correia: the injected cookie is _not_ for authentication, it's jkust a marker for something else
+      | 
+      | however, we're doing some funky stuff here
+      | 
+      | abstract class OurDriver implements WebDriver
+    [2023-08-29 13:45:22] Luis Correia: some weird ass Java stuff I personally don't really understand, it was something implemented by a wizard
+    [2023-08-29 13:45:50] Luis Correia: and my DC is very low on these arcane stuff
+    [2023-08-29 15:33:13] Luis Correia: for now, my current challenge is set a cookie while browser's current URL is data:, ou about:blank, which gives an error...
+    [2023-08-29 16:12:05] luke: yep, again that's sadly deliberate. I think it's a web security thing. But I'm only about 70% sure.
+    [2023-08-29 16:15:37] titusfortner: It's supposed to represent what a user can do and a user can't set a cookie in a domain they are not on
+[2023-08-29 10:46:25] simonstewart: Right
+[2023-08-29 10:49:42] Luis Correia: thanks"
+  + :+1: simonstewart
+[2023-08-29 11:40:33] simonstewart: Who with the commit bit wants to learn how to fix the RBE build?
+[2023-08-29 11:40:55] simonstewart: Which is another way of saying, who wants to learn how to execute the build on the RBE from their desktop machine?
+[2023-08-29 11:46:09] diemol: I’d love to but I don’t have time now. Some instructions in the tree for that would be nice.
+[2023-08-29 11:49:25] simonstewart: TL;DR: if you access to our private GH package repo (@p0deje can give you access), you just need to execute a build or test with `--config=remote --pin_browsers`
+[2023-08-29 13:36:57] luke: I have a partial commit bit, but I've only just been getting back into OSS dev recently. I need to catch up on my own gem and cucumber stuff first, as that's partially funded. But I definitely want to get back into selenium dev at some point*
+[2023-08-29 14:36:28] bonigarcia: I'm doing some tests with selenium-java 4.12.0-SNAPSHOT (which contains Selenium Manager 0.4.12), and I detected a problem. I think we should fix it before the release.
+[2023-08-29 14:36:42] bonigarcia: the test I'm running is the following:
+[2023-08-29 14:37:20] bonigarcia: ```import static org.assertj.core.api.Assertions.assertThat;
+  | 
+  | import java.util.Arrays;
+  | import java.util.logging.Level;
+  | import java.util.logging.Logger;
+  | 
+  | import org.junit.jupiter.api.AfterEach;
+  | import org.junit.jupiter.api.BeforeEach;
+  | import org.junit.jupiter.api.Test;
+  | import org.openqa.selenium.WebDriver;
+  | import org.openqa.selenium.firefox.FirefoxDriver;
+  | import org.openqa.selenium.firefox.FirefoxOptions;
+  | import org.openqa.selenium.manager.SeleniumManager;
+  | 
+  | class BasicTest {
+  | 
+  |     WebDriver driver;
+  | 
+  |     @BeforeEach
+  |     void setup() {
+  |         Arrays.stream(Logger.getLogger("").getHandlers()).forEach(handler -> {
+  |             handler.setLevel(Level.FINE);
+  |         });
+  |         Logger.getLogger(SeleniumManager.class.getName()).setLevel(Level.FINE);
+  | 
+  |         FirefoxOptions options = new FirefoxOptions();
+  |         options.setBrowserVersion("118");
+  |         driver = new FirefoxDriver(options);
+  |     }
+  | 
+  |     @AfterEach
+  |     void teardown() {
+  |         if (driver != null) {
+  |             driver.quit();
+  |         }
+  |     }
+  | 
+  |     @Test
+  |     void test() {
+  |         driver.get("https://bonigarcia.dev/selenium-webdriver-java/");
+  |         assertThat(driver.getTitle()).contains("Selenium WebDriver");
+  |     }
+  | 
+  | }```
+[2023-08-29 14:38:27] bonigarcia: If everything is correct, Selenium Manager should download Firefox 118 and geckodriver 0.33.0, and the test should use that driver/browser. But before the session starts, the test fails as follows:
+[2023-08-29 14:39:14] bonigarcia: ```org.openqa.selenium.remote.NoSuchDriverException: Unable to obtain: Capabilities {acceptInsecureCerts: true, browserName: firefox, browserVersion: 118, moz:debuggerAddress: true, moz:firefoxOptions: {}}, error Failed to run command: [--browser, firefox, --output, json, --browser-version, 118, --debug]
+  | 	at org.openqa.selenium.remote.service.DriverFinder.getPath(DriverFinder.java:25)
+  | 	at org.openqa.selenium.remote.service.DriverFinder.getPath(DriverFinder.java:13)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.generateExecutor(FirefoxDriver.java:141)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:132)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:127)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:112)
+  | 	at io.github.bonigarcia.wdm.test.BasicTest.setup(BasicTest.java:46)
+  | 	at java.base/java.lang.reflect.Method.invoke(Method.java:566)
+  | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1541)
+  | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1541)
+  | Caused by: org.openqa.selenium.WebDriverException: Failed to run command: [--browser, firefox, --output, json, --browser-version, 118, --debug]
+  | 	at org.openqa.selenium.manager.SeleniumManager.runCommand(SeleniumManager.java:121)
+  | 	at org.openqa.selenium.manager.SeleniumManager.getDriverPath(SeleniumManager.java:286)
+  | 	at org.openqa.selenium.remote.service.DriverFinder.getPath(DriverFinder.java:22)
+  | 	... 9 more
+  | Caused by: org.openqa.selenium.TimeoutException: Process timed out after waiting for 10000 ms.
+  | Build info: version: '4.12.0-SNAPSHOT', revision: '1104c8f'
+  | System info: os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '11.0.15'
+  | Driver info: driver.version: FirefoxDriver
+  | 	at org.openqa.selenium.os.OsProcess.waitFor(OsProcess.java:183)
+  | 	at org.openqa.selenium.os.CommandLine.waitFor(CommandLine.java:117)
+  | 	at org.openqa.selenium.manager.SeleniumManager.runCommand(SeleniumManager.java:114)
+  | 	... 11 more```
+[2023-08-29 14:39:52] bonigarcia: BTW, the SM cache is empty at the beginning of the test, to ensure SM downloads both browser and driver
+[2023-08-29 14:40:05] bonigarcia: It seems a timeout error: Process timed out after waiting for 10000 ms.
+[2023-08-29 14:40:16] bonigarcia: But SM needs more time to download Firefox
+[2023-08-29 14:40:53] bonigarcia: the funny thing is that, event when the test is already failed, it seems SM  is running in the background, since some time before the test fails, firefox (and the geckodrvier) appears in the cache
+[2023-08-29 14:41:10] bonigarcia: this way, the second time I run the test, it passes
+[2023-08-29 14:44:33] diemol: What are the binary sizes for CfT and Firefox?
+[2023-08-29 14:45:13] bonigarcia: I found a second issue. If the label `beta` is specified as `browserVersion`, the test also fails (even in the case of Firefox beta in the cache):
+[2023-08-29 14:45:40] bonigarcia: ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Unable to find a matching set of capabilities 
+  | Host info: host: 'DESKTOP-2KE0PTJ', ip: '192.168.56.1'
+  | Build info: version: '4.12.0-SNAPSHOT', revision: '1104c8f'
+  | System info: os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '11.0.15'
+  | Driver info: org.openqa.selenium.firefox.FirefoxDriver
+  | Command: [null, newSession {capabilities=[Capabilities {acceptInsecureCerts: true, browserName: firefox, browserVersion: beta, moz:debuggerAddress: true, moz:firefoxOptions: {binary: C:\Users\boni\.cache\seleni...}}]}]
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:140)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:96)
+  | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:68)
+  | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:163)
+  | 	at org.openqa.selenium.remote.service.DriverCommandExecutor.invokeExecute(DriverCommandExecutor.java:196)
+  | 	at org.openqa.selenium.remote.service.DriverCommandExecutor.execute(DriverCommandExecutor.java:171)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:602)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:236)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:163)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:156)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:151)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:132)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:127)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.java:112)
+  | 	at io.github.bonigarcia.wdm.test.BasicTest.setup(BasicTest.java:46)
+  | 	at java.base/java.lang.reflect.Method.invoke(Method.java:566)
+  | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1541)
+  | 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1541)```
+[2023-08-29 14:46:25] bonigarcia: Firefox 118b in Windows: 220 MB
+[2023-08-29 14:47:19] bonigarcia: the support for CfT is already broken, I have just seen
+[2023-08-29 14:47:35] bonigarcia: by the same reason (timeout for 10 seconds)
+[2023-08-29 14:48:31] bonigarcia: CfT 119 in Windows: 298 MB
+[2023-08-29 14:50:06] bonigarcia: I think the problem is the `SeleniumManager` class:
+[2023-08-29 14:50:10] bonigarcia: ```  private static Result runCommand(Path binary, List<String> arguments) {
+  |     LOG.fine(String.format("Executing Process: %s", arguments));
+  | 
+  |     String output;
+  |     int code;
+  |     try {
+  |       CommandLine command =
+  |           new CommandLine(binary.toAbsolutePath().toString(), arguments.toArray(new String[0]));
+  |       command.executeAsync();
+  |       command.waitFor(10000); // A generous timeout
+  |       if (command.isRunning()) {
+  |         LOG.warning("Selenium Manager did not exit");
+  |       }
+  |       code = command.getExitCode();
+  |       output = command.getStdOut();
+  |     } catch (Exception e) {
+  |       throw new WebDriverException("Failed to run command: " + arguments, e);
+  |     }
+  |     SeleniumManagerOutput jsonOutput = null;
+  |     JsonException failedToParse = null;
+  |     String dump = output;
+  |     if (!output.isEmpty()) {
+  |       try {
+  |         jsonOutput = new Json().toType(output, SeleniumManagerOutput.class);
+  |         jsonOutput.getLogs().forEach(logged -> LOG.log(logged.getLevel(), logged.getMessage()));
+  |         dump = jsonOutput.getResult().getMessage();
+  |       } catch (JsonException e) {
+  |         failedToParse = e;
+  |       }
+  |     }
+  |     if (code != 0) {
+  |       throw new WebDriverException(
+  |           "Command failed with code: " + code + ", executed: " + arguments + "\n" + dump,
+  |           failedToParse);
+  |     } else if (failedToParse != null || jsonOutput == null) {
+  |       throw new WebDriverException(
+  |           "Failed to parse json output, executed: " + arguments + "\n" + dump, failedToParse);
+  |     }
+  |     return jsonOutput.getResult();
+  |   }```
+[2023-08-29 14:50:22] bonigarcia: this line:
+[2023-08-29 14:50:24] bonigarcia: ```command.waitFor(10000); // A generous timeout```
+[2023-08-29 14:50:30] bonigarcia: maybe is not that generous
+[2023-08-29 14:51:32] diemol: My thought was “if Chrome is X MB and we wait 10s, and if Firefox is 2X MB, then we wait 20s for Firefox”
+[2023-08-29 14:51:56] bonigarcia: Chrome is not working either
+[2023-08-29 14:52:02] diemol: probably does not work what I think
+[2023-08-29 14:57:00] bonigarcia: I think this timeout was introduced by @simonstewart when doing the refactoring from `ProcessBuilder` to `CommandLine`
+    [2023-08-29 15:27:08] simonstewart: Feel free to extend it
+[2023-08-29 14:57:14] Luis Correia: please remember that not all Internet access is fast :slightly_smiling_face:
+  | 
+  | account for 4MB/sec net speed
+[2023-08-29 14:57:16] diemol: the original code had no timeout, which maybe is not ideal either
+[2023-08-29 14:57:22] bonigarcia: but this timeout is not enough for browsers, we need more time (especially for slow connections)
+[2023-08-29 14:57:32] diemol: so it was waiting until the process finished
+[2023-08-29 14:58:00] bonigarcia: yeah, but 10 seconds is insufficient
+[2023-08-29 14:58:33] diemol: Should we put a couple of minutes?
+[2023-08-29 14:59:59] bonigarcia: the timeout in SM for network requests is 300 seconds, which maybe it is a lot, but it is due to the fact that browsers are more than 200MB
+[2023-08-29 15:00:37] jimevans: Hey, @titusfortner (and @Nikolay Borisenko), https://github.com/SeleniumHQ/selenium/pull/12614 looks like it's passing on CI. #12614 [dotnet] Refactor WebSocket communication for BiDi
+[2023-08-29 15:03:45] jimevans: AFAIK, it's only awaiting @Nikolay Borisenko to review my reply to the conversation and resolve it.
+[2023-08-29 15:24:48] Nikolay Borisenko: @jimevans I reviewed it
+    [2023-08-29 15:37:17] jimevans: Thanks. I've reverted the changes to the nupkg adds.
+[2023-08-29 15:26:22] titusfortner: The other concern is that the longer the timeout the more likely users are to think things have frozen, and there's no good way to log updates during SM execution
+[2023-08-29 15:27:12] titusfortner: @bonigarcia my vote is 120 seconds to match https://github.com/SeleniumHQ/selenium/issues/12368
+[2023-08-29 15:32:39] bonigarcia: I suppose 120 seconds should be enough for most connections, but maybe not enough for downloading browsers in slow connections. So, independently of the number, it should be configurable.
+  + :+1: titusfortner
+[2023-08-29 15:38:37] jimevans: @titusfortner You've not yet tagged 4.12 yet, correct?
+[2023-08-29 15:38:51] titusfortner: No, waiting on your PR
+[2023-08-29 15:38:57] titusfortner: and now we need to make sure SM is good
+[2023-08-29 15:39:26] titusfortner: @bonigarcia what do you need, just to tweak that one number in Java bindings?
+    [2023-08-29 15:45:14] bonigarcia: I don't know what's the best approach. For sure, that timeout needs to be extended or removed, or the automated browser management is broken in Java. If the timeout is extended, we need to decide how long. Maybe 120 seconds. But instead of a hardcoded number, I think it would be better to use a configurable number (to give the user the chance to extend it beyond 2 minutes). But I don't know if that configuration should be repeated for all the bindings.
+    [2023-08-29 15:47:12] bonigarcia: Are the rest of the bindings using a timeout for the execution of the command that invoke SM?
+    [2023-08-29 16:04:13] titusfortner: If we think this is Java and not SM, then it's easy-ish to do a patch release if necessary
+    [2023-08-29 16:04:39] bonigarcia: it is Java
+    [2023-08-29 16:05:02] titusfortner: Let's set to 120 for now, and we can figure out how to configure later
+[2023-08-29 15:39:29] jimevans: Looks like the big green button is green on the PR page, so I think I'm ready to merge it. It can't be any worse than it already is.
+  + :+1: titusfortner
+[2023-08-29 15:40:26] titusfortner: merged it :smile:
+[2023-08-29 15:47:27] jimevans: @titusfortner @Nikolay Borisenko I _think_ that PR merge makes https://github.com/SeleniumHQ/selenium/pull/12591 unnecessary. I don't think it would hurt to have it necessarily, but I'm reasonably certain the refactor makes it so that one would not see an attempt to send while a send is already pending. #12591 [dotnet] Send data over cdp consecutively
+[2023-08-29 15:55:14] Nikolay Borisenko: I would prefer to verify it, the referenced issue contains steps to reproduce. The issue appears on .net framework 4.8
+[2023-08-29 15:55:43] Nikolay Borisenko: I am not able to do myself, returning back only on Thursday
+[2023-08-29 15:58:46] jimevans: Hence my "I _think_" qualification. :smile:
+    [2023-08-29 22:46:18] Nikolay Borisenko: Absolutely
+[2023-08-29 16:03:12] titusfortner: let's hold off on it for this release and see what problems get reported
+[2023-08-29 16:19:03] -> QualityWithMillan replied in thread started 2023-08-28 10:16:44 (see 2023/08/28.txt)
+[2023-08-29 16:20:59] -> QualityWithMillan replied in thread started 2023-08-28 10:16:44 (see 2023/08/28.txt)
+[2023-08-29 16:25:25] jimevans: FWIW, I just added a test to `NetworkIntereceptionTests.cs` that does exactly what issue #10054 does to test the authentication hander (which is the repro case for PR#12591).
+[2023-08-29 16:30:33] jimevans: Either way, we now have a test in place for that particular issue.
+  + :+1: titusfortner, diemol
+[2023-08-29 17:35:30] MichaelMintz: Only 3 open issues remaining for the `4.12` milestone - https://github.com/SeleniumHQ/selenium/milestone/13
+[2023-08-29 17:53:02] titusfortner: I think we're holding off on all of those
+[2023-08-29 17:53:25] titusfortner: I have a training session to give for the next hour, and I'll try to start work on it after
+  + :+1: MichaelMintz
+[2023-08-29 20:43:04] MichaelMintz: Looks like @bonigarcia added 4 more issues to https://github.com/SeleniumHQ/selenium/milestone/13
+[2023-08-29 20:43:41] MichaelMintz: I'm guessing we're not releasing today
+[2023-08-29 20:50:25] titusfortner: My day has been non-stop today, and we needed to get the .NET and SM stuff in
+  + :hug: MichaelMintz

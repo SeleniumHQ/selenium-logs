@@ -1,0 +1,205 @@
+[2020-10-27 01:55:46] rajendra: @diemol - E2E is broken for me too on trunk.
+[2020-10-27 01:56:03] rajendra: @AutomatedTester and I, we get the same error.
+[2020-10-27 07:38:44] diemol: if I run each supplier from `buildGrids` apart, all tests pass
+[2020-10-27 07:39:40] diemol: so, either we need to improve something in the teardown, or we have a bug in zeromq which is opening too many file descriptors
+[2020-10-27 07:49:09] diemol: hm
+  | if I comment out the `@After` method in the `EndToEndTest`
+  | they all pass, running all suppliers
+[2020-10-27 07:49:18] diemol: can you try that @rajendra?
+[2020-10-27 07:50:10] rajendra: Sure, give me a min. Trying now
+[2020-10-27 08:13:48] diemol: how did it go?
+[2020-10-27 08:17:05] rajendra: ``` ✘ ⚙  ~/Personal/OpenSource/selenium   trunk  bazel test java/server/test/org/openqa/selenium/grid/router:EndToEndTest
+  | Starting local Bazel server and connecting to it...
+  | INFO: Analyzed target //java/server/test/org/openqa/selenium/grid/router:EndToEndTest (431 packages loaded, 8510 targets configured).
+  | INFO: Found 1 test target...
+  | INFO: From Building external/com_google_protobuf/libprotobuf_java.jar (122 source files, 1 source jar) [for host]:
+  | warning: -parameters is not supported for target value 1.7. Use 1.8 or later.
+  | Target //java/server/test/org/openqa/selenium/grid/router:EndToEndTest up-to-date:
+  |   bazel-bin/java/server/test/org/openqa/selenium/grid/router/EndToEndTest.jar
+  |   bazel-bin/java/server/test/org/openqa/selenium/grid/router/EndToEndTest
+  | INFO: Elapsed time: 394.604s, Critical Path: 147.28s
+  | INFO: 557 processes: 444 darwin-sandbox, 1 local, 112 worker.
+  | INFO: Build completed successfully, 566 total actions
+  | //java/server/test/org/openqa/selenium/grid/router:EndToEndTest          PASSED in 26.1s
+  | 
+  | Executed 1 out of 1 test: 1 test passes.
+  | INFO: Build completed successfully, 566 total actions```
+[2020-10-27 08:17:08] rajendra: Worked!!
+[2020-10-27 08:18:31] rajendra: THis is with commenting the `@After` block
+[2020-10-27 08:19:04] diemol: that is a good start
+[2020-10-27 08:19:14] diemol: it seems that the `@After` method calls the `stop` of the server
+[2020-10-27 08:19:44] diemol: and it looks like the `stop` in Netty is throwing an exception
+[2020-10-27 08:19:55] rajendra: Yes.
+[2020-10-27 08:20:10] rajendra: I had the same issue while doing grid tests, so I did a `server.stop`
+[2020-10-27 08:20:29] rajendra: But that was easy for me as I had only one configuration to work with. Only Standalone
+[2020-10-27 08:21:07] diemol: how did you run into the issue?
+[2020-10-27 08:22:29] diemol: by running the test lots of times?
+[2020-10-27 08:24:15] rajendra: I was running these for fixing the zeroMQ cert issue. But would that cause this :thinking_face: ?
+[2020-10-27 08:24:28] rajendra: How many times in lots?
+[2020-10-27 08:24:47] rajendra: is*
+[2020-10-27 08:25:14] diemol: no clue
+  | I am trying to figure out that the issue is
+  | but basically calling `stop` several times in tests leads to this
+[2020-10-27 08:25:52] rajendra: I think even David had this issue.
+[2020-10-27 08:26:11] rajendra: @AutomatedTester - Were you running these too on your machine?
+[2020-10-27 09:10:32] diemol: This command is throwing some python errors
+  | ```bazel test --test_size_filters=small,medium --test_tag_filters=-browser-test //java/... //py/...```
+[2020-10-27 09:11:27] diemol: ```ERROR: /Users/diegomolina/Projects/github.com/seleniumhq/selenium/py/BUILD.bazel:75:9: Building wheel failed (Exit 1): wheelmaker failed: error executing command
+  |   (cd /private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/sandbox/darwin-sandbox/292/execroot/selenium && \
+  |   exec env - \
+  |   bazel-out/host/bin/external/rules_python/experimental/tools/wheelmaker --name selenium --version 4.0.0.a6 --python_tag py3 --abi none --platform any --out bazel-out/darwin-fastbuild/bin/py/selenium-4.0.0.a6-py3-none-any.whl '--strip_path_prefix=py' --input_file_list bazel-out/darwin-fastbuild/bin/py/selenium-wheel_target_wrapped_inputs.txt --requires 'urllib3[secure]' --requires trio --requires trio-websocket)
+  | Execution platform: @local_config_platform//:host```
+[2020-10-27 09:13:15] diemol: but if I run it again, some tests are executed, and in some of them I get things like:
+  | ```//java/client/src/com/thoughtworks/selenium/condition:condition-spotbugs NO STATUS```
+[2020-10-27 09:17:40] diemol: ```e --sandbox_debug to see verbose messages from the sandbox
+  | Traceback (most recent call last):
+  |   File "/private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/sandbox/darwin-sandbox/350/execroot/selenium/bazel-out/host/bin/external/rules_python/experimental/tools/wheelmaker.runfiles/rules_python/experimental/tools/wheelmaker.py", line 321, in <module>
+  |     main()
+  |   File "/private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/sandbox/darwin-sandbox/350/execroot/selenium/bazel-out/host/bin/external/rules_python/experimental/tools/wheelmaker.runfiles/rules_python/experimental/tools/wheelmaker.py", line 285, in main
+  |     maker.add_file(package_filename, real_filename)
+  |   File "/private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/sandbox/darwin-sandbox/350/execroot/selenium/bazel-out/host/bin/external/rules_python/experimental/tools/wheelmaker.runfiles/rules_python/experimental/tools/wheelmaker.py", line 111, in add_file
+  |     with open(real_filename, 'rb') as f:
+  | IsADirectoryError: [Errno 21] Is a directory: 'bazel-out/darwin-fastbuild/bin/py/selenium/webdriver/common/devtools/v84'```
+[2020-10-27 09:20:30] AutomatedTester: why is the wheel being called for maker
+[2020-10-27 09:47:06] diemol: ¯\_(ツ)_/¯
+    [2020-10-27 09:50:08] rajendra: Is there an shortcut key to type this emoji? :stuck_out_tongue:
+    [2020-10-27 09:52:00] diemol: `/shrug`
+    [2020-10-27 10:01:10] rajendra: ¯\_(ツ)_/¯
+    [2020-10-27 10:01:13] rajendra: haha
+[2020-10-27 09:55:06] AutomatedTester: I need to reapply a patch to the python rules and that will fix it
+[2020-10-27 09:55:13] AutomatedTester: It was on my todo
+[2020-10-27 09:55:24] AutomatedTester: Today is 90% coding so I will get it done
+[2020-10-27 09:55:32] AutomatedTester: actually... lets say 75%
+[2020-10-27 09:56:36] diemol: cool, let me know when you want me to test it
+[2020-10-27 09:56:41] AutomatedTester: now 70%... I just updated brew and it fucked things up
+[2020-10-27 09:57:44] diemol: for now, I will comment out locally the `@After` in the EndToEnd tests so I can continue
+  | I cannot really see why the exception is being thrown in Netty when the server is stopped
+[2020-10-27 09:59:02] AutomatedTester: I get "too many files" issue from Netty in the E2E tests
+[2020-10-27 10:01:27] AutomatedTester: reinstalling python was all I needed to do to get my system back to normal
+[2020-10-27 10:01:29] AutomatedTester: "only"
+[2020-10-27 10:03:29] diemol: no way, really?
+[2020-10-27 10:03:47] diemol: and if you comment out the `@After` method in it?
+[2020-10-27 10:03:54] diemol: does it work for you too?
+[2020-10-27 10:05:52] AutomatedTester: sorry... My "only reinstall python" was to fix my dev environment nuking itself via brew
+[2020-10-27 10:05:59] AutomatedTester: I haven't tried the E2E
+[2020-10-27 10:06:34] diemol: but it is indeed something with Netty, I am just not smart enough to figure out what it is
+[2020-10-27 10:07:28] AutomatedTester: I tried everything from upping all the limits on my laptop
+[2020-10-27 10:07:44] AutomatedTester: I _think_ the issue is I dont have enough memory on my laptop
+[2020-10-27 10:08:06] diemol: I also increased the limits
+[2020-10-27 10:08:33] diemol: I don’t think it is memory
+[2020-10-27 10:08:36] AutomatedTester: I have a very under powered Mac
+[2020-10-27 10:08:47] diemol: like a manager’s mac?
+[2020-10-27 10:08:56] AutomatedTester: Not that underpowered
+[2020-10-27 10:08:59] AutomatedTester: I dont have an Air
+[2020-10-27 10:09:12] AutomatedTester: I only have 8GB RAM
+[2020-10-27 10:09:37] AutomatedTester: That's enough... to like play solitaire right?
+[2020-10-27 10:10:26] rajendra: I have the same, (not a manager :P)
+[2020-10-27 10:10:50] diemol: well, I have 16GB and I bump into the same issue, so it is not memory
+[2020-10-27 10:17:26] simonstewart: I’ve 32GB. It might be memory
+[2020-10-27 10:17:44] simonstewart: I wonder what has so many open files?
+[2020-10-27 10:18:51] AutomatedTester: I only get it in E2E
+[2020-10-27 10:19:43] rajendra: Its only E2E for me too,
+[2020-10-27 10:20:37] diemol: but then why removing the call to `@After` makes them pass?
+[2020-10-27 10:21:13] AutomatedTester: If I run the individual parts that make up E2E I dont hit it
+[2020-10-27 10:21:26] diemol: yep, same here
+[2020-10-27 10:38:10] simonstewart: Super weird. We should dig into why that’s happening, because the e2e test is pretty close to what people will see when they run a “distributed” grid on their local machine
+[2020-10-27 10:39:45] diemol: what I see so far is that calling `stop` in Netty always throws the `InterruptedException`
+  | so the `UncheckedIOException` gets thrown from there
+  | and I imagine the env cannot be shutdown, leaving those file descriptors open?
+[2020-10-27 10:40:11] simonstewart: That sounds like a bug in the NettyServer, and one we should fix
+[2020-10-27 10:40:47] diemol: after googling for a while, the way Netty is being `stop` is what everyone says it how it should be stopped
+[2020-10-27 10:40:48] simonstewart: I can fully believe we’re not shutting the thing down properly.
+[2020-10-27 10:41:24] simonstewart: Do we know what’s being interrupted?
+[2020-10-27 10:41:30] diemol: that is when I got lost
+[2020-10-27 10:41:43] simonstewart: Maybe we’re closing netty down properly, but something else is being held open
+[2020-10-27 10:41:50] diemol: so, while debugging
+  | I see `bossGroup.shutdownGracefully().sync();` already throws the exception
+[2020-10-27 10:43:05] simonstewart: Today is technically a day for Selenium work. It’s jam packed with meetings, so I’ll be around, but maybe not available
+[2020-10-27 10:52:03] simonstewart: Having another crack at the fallback commands.
+[2020-10-27 10:52:24] simonstewart: With the proposal that Async New Session creation be pushed to intermediate nodes only, I suspect we’ll need this
+[2020-10-27 10:52:34] simonstewart: Well, I _know_ we need this
+[2020-10-27 10:53:02] simonstewart: I miss caffeine
+[2020-10-27 10:56:37] AutomatedTester: @simonstewart I will have a coffee for you
+[2020-10-27 10:57:00] simonstewart: Thanks
+[2020-10-27 10:57:08] diemol: I already had two
+[2020-10-27 10:57:21] simonstewart: Neither of you are helping
+[2020-10-27 10:57:43] AutomatedTester: fine...
+[2020-10-27 10:58:18] simonstewart: There’s two many stars in that for it to be “tea”
+[2020-10-27 10:58:19] * AutomatedTester goes to have a b*** instead
+[2020-10-27 10:58:34] simonstewart: two :scream:
+[2020-10-27 10:58:36] simonstewart: too
+[2020-10-27 10:58:45] simonstewart: I also miss beer
+[2020-10-27 10:59:01] AutomatedTester: will it be soon?
+[2020-10-27 11:01:53] simonstewart: Possibly “never”
+[2020-10-27 11:02:22] AutomatedTester: :disappointed:
+[2020-10-27 11:03:45] AutomatedTester: @p0deje or @titusfortner https://github.com/SeleniumHQ/selenium/pull/8533/ has been approved, can we merge it?
+    [2020-10-27 11:10:49] p0deje: @titusfortner I think you wanted to take care of it. Let me know if you want me to do that
+    [2020-10-28 14:38:24] titusfortner: ok, it's merged. :)
+[2020-10-27 11:04:13] diemol: I started drinking alcohol free beer a while ago, I like the taste
+  | and last night I had a real beer, I am out of shape
+[2020-10-27 11:05:26] simonstewart: I’ve been on the alcohol free beers for a while. There are some good ones out there. Brewdog’s Punk AF is one of the better ones
+[2020-10-27 11:05:37] simonstewart: Alcohol free wine is a waste of time, however
+[2020-10-27 11:05:54] AutomatedTester: I have at most 6 beers a week... I have never been a big drinker
+[2020-10-27 11:06:26] AutomatedTester: In uni my friends called me "cadburys" because "A glass and a half is all it took"
+  + :rolling_on_the_floor_laughing: diemol, Puja Jagani, luke, rajendra
+[2020-10-27 12:06:12] AutomatedTester: Right... finished the `rules_docker` cleanup
+[2020-10-27 12:06:23] AutomatedTester: now moving to @diemol’s issue
+[2020-10-27 12:18:28] diemol: figuring out how to use certificates with zeromq, the docs on that topic are very light
+[2020-10-27 12:22:01] AutomatedTester: I can't seem to get my patch on `rules_python` to apply
+[2020-10-27 12:26:08] simonstewart: They are, indeed, light
+[2020-10-27 12:50:57] jimevans: since when did bazel start marking the entire output directory read only?
+[2020-10-27 12:52:40] * jimevans sighs heavily
+[2020-10-27 12:52:59] jimevans: looks like i’m going to have to rewrite all of the .NET build rules. again.
+[2020-10-27 12:53:55] simonstewart: Bazel tends to make outputs non-writable, and has done for a while
+[2020-10-27 13:20:18] simonstewart: Right then. Now to do some coding.
+[2020-10-27 13:20:56] * simonstewart looks at the time
+[2020-10-27 13:21:21] * simonstewart abandons hope of coding and starts to make some lunch
+[2020-10-27 13:53:01] AutomatedTester: @diemol fixed the python wheel directory error
+[2020-10-27 13:57:52] diemol: thanks, seems to work
+[2020-10-27 13:58:11] AutomatedTester: Java is eating all my CPU and RAM so I do `bazel shutdown` and the Java takes even more CPU...
+[2020-10-27 13:58:16] diemol: and my dev day is over, time for parenting
+[2020-10-27 13:58:28] AutomatedTester: enjoy
+[2020-10-27 13:58:37] diemol: will try to figure out later how to use those certificates with zeromq
+[2020-10-27 13:59:31] diemol: I am now in the situation where you go through lots of links and docs, and finally you find something that looks like it can work
+  | but then you have to leave and go pick up your kid…
+[2020-10-27 14:12:25] AutomatedTester: just finishing the directory PR so it goes into `rules_python` properly
+[2020-10-27 15:03:02] simonstewart: @AutomatedTester when is java doing that?
+[2020-10-27 15:03:09] simonstewart: When you open IJ with the plugin installed?
+[2020-10-27 15:03:20] simonstewart: Yeah. That process takes a while and eats CPU
+[2020-10-27 15:17:25] AutomatedTester: I opened my laptop and it started like that
+[2020-10-27 15:17:39] AutomatedTester: I didn’t have intellij open
+[2020-10-27 15:27:08] simonstewart: Hmm….
+[2020-10-27 15:27:24] simonstewart: Well, it’s probably doing something important
+[2020-10-27 15:28:21] AutomatedTester: I force killed it
+[2020-10-27 15:28:33] AutomatedTester: and then started it up again and all is fine
+[2020-10-27 15:28:49] AutomatedTester: submitted 2 bazel patches today
+[2020-10-27 15:28:59] AutomatedTester: and that's my coding time up for the day
+[2020-10-27 17:53:21] simonstewart: @AutomatedTester, @anonymous_hans, @jimevans and I are all at TPAC. Should we use here as a back-channel to chat on, or would you all prefer private messages?
+[2020-10-27 17:55:01] simonstewart: I’ll start a TPAC thread here :thread:
+    [2020-10-27 17:55:16] simonstewart: We’re talking about navigation
+    [2020-10-27 17:55:47] simonstewart: It’s covered pretty well in the original WebDriver spec, but you need to start somewhere
+    [2020-10-27 17:57:27] anonymous_hans: @simonstewart do these discussions remind you on how WebDriver has started years ago or are they much more advanced these days?
+    [2020-10-27 17:59:57] simonstewart: They’re not far away.
+    [2020-10-27 18:00:10] simonstewart: We had a bunch of predefined behaviour, and now we had to consider each and every choice we’d made
+    [2020-10-27 18:00:19] simonstewart: I think this one will move faster
+      + :+1: anonymous_hans
+    [2020-10-27 18:01:59] simonstewart: That seems like a reasonable resolution for navigation
+    [2020-10-27 18:02:08] jimevans: agreed.
+    [2020-10-27 18:02:27] simonstewart: > Resolution: Specify navigation taking a page load strategy parameter to match WebDriver HTTP and investigate the page load life cycle events and exposing those
+    [2020-10-27 18:02:36] simonstewart: (If you’re not on the w3c webdriver irc channel)
+    [2020-10-27 18:03:01] jimevans: my thinking was that if we really want to encourage libs like puppeteer and playwright to adopt, we need to support the more advanced case, in all likelihood.
+    [2020-10-27 18:03:33] simonstewart: I think it does that. Just specify the `None` loading strategy and cope with things yourself.
+    [2020-10-27 18:05:12] simonstewart: @jimevans on this logging proposal, do we actually want a `Logging` module? I feel “no”
+    [2020-10-27 18:07:08] simonstewart: (I’m gently nudging @jimevans to offer up his experience with the .Net CDP work here)
+    [2020-10-27 18:07:23] simonstewart: (Since I think he’s probably got the best API of the lot of us so far)
+    [2020-10-27 18:07:37] jimevans: i want us to have access to _something_ with respect to logging. people want performance logs, javascript (console) logs, and selenium logs. the first is hard to define cross-browser. the last is all on us. it’s the middle portion that is where we land.
+    [2020-10-27 18:09:02] simonstewart: Console logs and “uncaught JS errors”
+    [2020-10-27 18:09:07] jimevans: right.
+    [2020-10-27 18:10:20] simonstewart: Well, @AutomatedTester just made that a lot more complicated with “log filtering” :slightly_smiling_face:
+    [2020-10-27 18:10:58] jimevans: as long as there’s a mechanism by which to query the driver to say “what kinds of logs that you support,” that would be okay, i suppose
+    [2020-10-27 18:12:34] simonstewart: That kind of assumes that all log events go through the same kind of event
+    [2020-10-27 18:12:36] simonstewart: No?
+    [2020-10-27 18:13:01] simonstewart: Ah! I guess you’re about to ask that :slightly_smiling_face:
+    [2020-10-27 18:54:06] AutomatedTester: re: log filtering... we can't allow a footgun and filtering will be needed
+    [2020-10-27 19:00:27] simonstewart: The whole spec is a potential foot gun.
+[2020-10-27 18:54:13] AutomatedTester: https://www.w3.org/2020/10/27-webdriver-minutes.html

@@ -1,0 +1,149 @@
+[2023-12-06 04:47:09] titusfortner: Hmm, Ruby bidi tests are failing with Chrome 120
+[2023-12-06 05:07:47] titusfortner: I've updated CDP to version 120
+[2023-12-06 05:54:57] titusfortner: • Selenium Manager updated
+  | • Change logs updated
+[2023-12-06 06:03:34] Puja Jagani: I missed this. Do you want me to help do the releases that dont need a windows machine?
+[2023-12-06 06:03:40] Puja Jagani: I am here all day to help
+[2023-12-06 06:03:55] Puja Jagani: I am not sure which step are you on
+    [2023-12-06 09:56:03] Valery: POM for `selenium-devtools-v119` is lost for `4.16.0`:
+      | https://repo.maven.apache.org/maven2/org/seleniumhq/selenium/selenium-devtools-v119/4.16.0/selenium-devtools-v119-4.16.0.pom is missing
+      | 
+      | but for example it's present for `4.15.0` :
+      | https://repo.maven.apache.org/maven2/org/seleniumhq/selenium/selenium-devtools-v119/4.15.0/selenium-devtools-v119-4.15.0.pom
+    [2023-12-06 10:23:24] Puja Jagani: Thank you for bringing to my notice. I am not sure why that is the case.
+    [2023-12-07 08:11:49] Puja Jagani: Titus helped do a patch release for it and should be fixed in 4.16.1
+    [2023-12-07 08:13:00] Valery: Thanks for the notification! I've already tried it, I can confirm it's fixed, again thanks!
+      + :blush: Puja Jagani
+[2023-12-06 09:35:20] Puja Jagani: I have tried to run `bazel build //dotnet:all`  for the release. However, I cannot see `./bazel-bin/dotnet/src/webdriver/Selenium.WebDriver.4.16.0.nupkg`   in that location. What am I missing? @Nikolay Borisenko Do you know?
+    [2023-12-06 09:38:40] Nikolay Borisenko: I saw this doc for release procecss https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium#net
+    [2023-12-06 09:39:12] Puja Jagani: I refer to that typically but all the bazel commands listed there for dotnet are erroring out
+    [2023-12-06 09:43:20] Nikolay Borisenko: target has been renamed, looking for correct one
+    [2023-12-06 09:43:55] Puja Jagani: Yes, ideally building all targets should work `bazel build //dotnet:all`
+    [2023-12-06 09:46:06] Nikolay Borisenko: ```bazel build --stamp //dotnet/src/webdriver:webdriver-pack```
+    [2023-12-06 09:46:33] Nikolay Borisenko: ```bazel build --stamp //dotnet/src/webdriver:webdriver-strongnamed-pack```
+    [2023-12-06 09:48:15] Puja Jagani: Thank you for the help!
+    [2023-12-06 09:49:24] Nikolay Borisenko: ```bazel build --stamp //dotnet/src/support:support-pack
+      | bazel build --stamp //dotnet/src/support:support-strongnamed-pack```
+    [2023-12-06 09:49:34] Puja Jagani: Works perfectly well. Appreciate your help
+      + :raised_hands: Nikolay Borisenko
+    [2023-12-06 09:53:24] simonstewart: Sounds like we need to update that doc
+      + :heavy_plus_sign: Puja Jagani
+    [2023-12-06 09:57:09] Nikolay Borisenko: or return back old target names?
+    [2023-12-06 10:01:45] simonstewart: Either is fine, but I think updating the docs is best.
+    [2023-12-06 10:04:47] Nikolay Borisenko: @Puja Jagani please don't push nuget package, I found a bug in build system
+    [2023-12-06 10:05:15] Puja Jagani: I pushed them few minutes ago :neutral_face:
+    [2023-12-06 10:07:03] Nikolay Borisenko: @simonstewart
+      | please  help, here folder name should be `netstandard2.0` [file: file]
+    [2023-12-06 10:08:17] simonstewart: I’m on-call at work right now and dealing with a couple of incidents. When I get a chance, I’ll have a look.
+    [2023-12-06 10:36:41] Nikolay Borisenko: @Puja Jagani can you un-list packages on nuget.org (http://nuget.org) ?
+    [2023-12-06 11:15:44] Puja Jagani: I am not sure if I can. Is it possible to do a patch release?
+    [2023-12-06 11:50:03] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/13253 @simonstewart plz review #13253 [dotnet] Fix nuget target framework
+[2023-12-06 14:29:47] simonstewart: @Nikolay Borisenko just reviewed and merged your PR. Thank you!
+[2023-12-06 14:34:53] Nikolay Borisenko: @Puja Jagani can we release patch for dotnet?
+    [2023-12-07 05:17:46] Puja Jagani: Apologies, I had closed for the day. Glad Titus was helped to help out.
+[2023-12-06 15:24:55] titusfortner: So for the dotnet release...
+  | 
+  | We have this:
+  | ```pkg_zip(
+  |     name = "release",
+  |     srcs = [
+  |         "//dotnet/src/support",
+  |         "//dotnet/src/webdriver",
+  |     ],
+  | )```
+[2023-12-06 15:25:21] titusfortner: but  it seems we want to call:
+  | ```bazel build --stamp //dotnet/src/webdriver:webdriver-pack```
+[2023-12-06 15:25:23] titusfortner: which is different
+[2023-12-06 15:26:12] titusfortner: do we need to change the target for pkg_zip?
+  | I can't tell what `//dotnet/src/webdriver:webdriver-pack` does that the above does not do
+[2023-12-06 15:27:42] titusfortner: oh, there it is, webdriver-pack calls webdriver as a lib
+[2023-12-06 15:27:59] titusfortner: So I *think the pkg_zip is no longer correct?
+[2023-12-06 15:29:26] titusfortner: I can release dotnet, but I need to make sure I'm still releasing the correct thing now. :smile:
+[2023-12-06 15:31:12] titusfortner: These are the steps I used before:
+  | • `bazel build //dotnet:all`
+  | • Rename `/bazel-bin/dotnet/release.zip` to `selenium-dotnet-${SE_VERSION}.zip`
+  | • Rename `/bazel-bin/dotnet/strongnamed.zip` to `selenium-dotnet-strongnamed-${SE_VERSION}.zip`
+  | • Upload 2 zip files to GitHub release artifacts
+  | • `dotnet nuget push ./bazel-bin/dotnet/src/webdriver/Selenium.WebDriver.${SE_VERSION}.nupkg --api-key $NUGET_API_KEY --source https://nuget.org`
+  | • `dotnet nuget push ./bazel-bin/dotnet/src/support/Selenium.Support.${SE_VERSION}.nupkg --api-key $NUGET_API_KEY --source https://api.nuget.org/v3/index.json`
+    [2023-12-06 18:19:42] titusfortner: @Daníel P. Purkhús or @simonstewart if you have a chance...
+      | ^^ this is what I've been using to release Selenium. Which does:
+      | ```bazel query //dotnet:all                                                                  
+      | //dotnet:release
+      | //dotnet:strongnamed```
+      | What is the difference between what I'm getting with `//dotnet:release` vs doing `//dotnet/src/webdriver:webdriver-pack`
+    [2023-12-06 18:22:19] simonstewart: I think we need to update the build file in `//dotnet/src`. It should be pointing to the pack targets.
+    [2023-12-06 18:22:34] simonstewart: We renamed them while working on things at the dev summit, but apparently missed those two
+    [2023-12-06 18:29:28] titusfortner: I guess I could run them both and see what the difference is :laughing:
+    [2023-12-06 18:30:10] titusfortner: so which one should I be using to do the release?
+    [2023-12-06 22:59:36] titusfortner: Oh, yeah, this doesn't do what it used to at all :joy:
+      | `bazel build //dotnet:all`
+    [2023-12-07 07:24:18] Daníel P. Purkhús: Did you figure this out? If I remember correctly, I think Simon is right and you just need to run the pack targets since we added the postfix to the packaging target
+    [2023-12-07 07:24:44] Daníel P. Purkhús: I can take a look later today if you haven't already worked this out
+    [2023-12-07 15:07:26] titusfortner: No, haven't had time to dig into it
+    [2023-12-07 15:46:44] titusfortner: oh, these were just renamed. It helps to look at git history...
+    [2023-12-07 15:46:48] titusfortner: let me try now
+    [2023-12-07 16:06:07] titusfortner: ok, fixed
+    [2023-12-07 16:06:13] titusfortner: thanks
+[2023-12-06 15:32:52] titusfortner: @Puja Jagani oops, sorry for the `java-version` mistake yesterday. What I get for trying to move too fast, hopefully not too much trouble :smile:
+    [2023-12-07 04:51:44] Puja Jagani: No worries! It was a simple fix
+      + :+1: titusfortner
+[2023-12-06 15:59:16] titusfortner: I'm working on the `generate_api_docs.sh` executions now
+  + :+1: Puja Jagani
+[2023-12-06 16:00:11] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2023-12-06 16:45:09] Nikolay Borisenko: Nothing has been changed since previous release process. I should mention that releasing a patch is critical.
+  + :+1: titusfortner
+[2023-12-06 16:46:28] titusfortner: I need to finish the 4.16 release, and the hospital wifi sucks,
+[2023-12-06 16:51:54] titusfortner: Well, hospitals suck in general
+    [2023-12-06 16:52:21] Luis Correia: hope things don't go sideways
+    [2023-12-06 16:52:28] Luis Correia: hugs!
+      + :heart: titusfortner
+    [2023-12-06 16:53:20] titusfortner: Things are good, just slow and there's always something that starts beeping that needs a nurse to come and turn off but they are busy with a troublesome patient elsewhere, etc, etc
+    [2023-12-06 21:39:34] Nikolay Borisenko: you have to be there..
+    [2023-12-06 21:54:31] titusfortner: My partner has rhumbencephalitis, but it took several days for them to rule out a scary viral brain infection. So I'm either at hospital or taking care of teddy this week. :smile:
+[2023-12-06 18:05:10] titusfortner: @p0deje the ruby docs won't build, I think this is the issue:
+  | >  external/rules_ruby_dist/dist/bin/gem.runfiles/selenium/docs/api/rb to docs/api/rb: File name too long
+  + :eyes: p0deje
+    [2023-12-06 18:47:37] p0deje: This looks strange, can you share the whole output?
+    [2023-12-06 18:50:03] p0deje: Builds fine when I try locally
+[2023-12-06 21:36:11] Andrei Solntsev: It seems we have a problem with 4.16.0 release.
+    [2023-12-06 21:36:55] titusfortner: Java?
+    [2023-12-06 21:37:00] titusfortner: What's the issue?
+    [2023-12-06 21:37:14] titusfortner: I'm minimally helpful right now
+[2023-12-06 21:37:08] Andrei Solntsev: Namely, `selenium-java:4.16.0` contains dependency `org.seleniumhq.selenium:selenium-devtools-v119:4.16.0` , but there is no such artifact in maven central. Only 4.15.0.
+    [2023-12-06 21:38:17] Andrei Solntsev: I am getting this error after upgrading to 4.16.0:
+      | 
+      | ```> Could not resolve all files for configuration ':modules:core:compileClasspath'.
+      |    > Could not find org.seleniumhq.selenium:selenium-devtools-v119:4.16.0.
+      |      Searched in the following locations:
+      |        - https://repo.maven.apache.org/maven2/org/seleniumhq/selenium/selenium-devtools-v119/4.16.0/selenium-devtools-v119-4.16.0.pom
+      |      Required by:
+      |          project :modules:core > org.seleniumhq.selenium:selenium-java:4.16.0```
+    [2023-12-06 22:29:02] titusfortner: Ah, my tests are working, but they are getting 120, that makes sense
+[2023-12-06 21:37:38] titusfortner: Hmm, ok. I'll try to take a look
+    [2023-12-07 09:44:16] simonstewart: Likely the list of java targets to publish wasn’t updated in the Rakefile
+    [2023-12-07 15:25:22] titusfortner: I just reran the build and verified the file was there. weird that one pom file disappeared the first time
+[2023-12-06 21:37:59] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/13256
+  + :+1: Andrei Solntsev
+    [2023-12-06 22:02:00] Andrei Solntsev: Fortunately, there is a simple workaround.
+[2023-12-06 21:41:49] Nikolay Borisenko: this release is not smooth, time to think about "remote release process", when authorized people can hit "approve" button and push built artifacts to artifactory
+    [2023-12-07 05:13:26] titusfortner: This is what I have so far to do the entire process: https://gist.github.com/titusfortner/08ec96098fa197c7c0c8184c93185d89
+    [2023-12-07 05:14:30] titusfortner: I just did a bunch of tweaks to these scripts to make sure they are (mostly) good
+[2023-12-06 21:42:30] titusfortner: I'm working on that. Making progress
+[2023-12-06 21:43:42] Nikolay Borisenko: seems you are the ranked guy who is working )
+[2023-12-06 21:45:41] Nikolay Borisenko: Internal logging topic: File Handler...
+    [2023-12-06 21:46:14] Nikolay Borisenko: What if user will add several handlers which are pointed to the same file?
+    [2023-12-06 21:46:51] Nikolay Borisenko: and execute concurrent code
+    [2023-12-06 21:47:10] titusfortner: Not sure how others do it
+    [2023-12-06 21:47:36] titusfortner: Ruby only allows one handler
+    [2023-12-06 21:48:26] Nikolay Borisenko: java supports many handlers (based on `AddHandler`) method signature
+[2023-12-06 23:11:03] titusfortner: @Nikolay Borisenko let me know if 4.16.1 is better
+  + :white_check_mark: Nikolay Borisenko
+    [2023-12-06 23:20:51] Nikolay Borisenko: thank you, it should be fine now
+      + :+1: titusfortner
+    [2023-12-06 23:28:05] Nikolay Borisenko: would be nice to "hide" broken package in nuget feed, it was really broken
+      + :+1: titusfortner
+    [2023-12-06 23:40:50] titusfortner: We'll get there
+    [2023-12-07 03:13:20] titusfortner: ok, 4.16.0 is now unlisted
+[2023-12-06 23:13:03] titusfortner: I see the missing file in java, weird. I'll do a 4.16.1 for Java shortly
+    [2023-12-07 04:55:21] Puja Jagani: Did I do something wrong? :confused:

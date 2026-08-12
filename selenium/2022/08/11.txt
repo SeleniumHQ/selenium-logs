@@ -1,0 +1,194 @@
+[2022-08-11 06:59:35] baflQA: hey - is it possible to decorate existing EventFiringDecorator instance? I have an
+  | ```EventFiringDecorator```
+  | instance that implements some listener, and I would like to add one more listener later in the runtime based on some condition
+[2022-08-11 07:44:20] Artur Signell: Hey, is there a way in Selenium 4 to configure the timeout to create a new session?
+  | 
+  | We are experiencing a problem when using Saucelabs and it seems that it is caused by us trying to create a lot more sessions at the same time than what we can use in Saucelabs, so a lot of new session requests are put on hold until there is a slot available. However, Selenium times out the connection after some time without Saucelabs realizing this, so Saucelabs will keep showing the aborted connections as "queued" and they will not time out until get a browser session in Saucelabs, and that session then never receives any commands for the Saucelabs idle timeout. When getting a new session in Selenium fails, we retry it, leading to even more new session requests waiting in Saucelabs. In the end, many tests time out because they cannot get a new session in a reasonable time.
+  | 
+  | If the problem is actually this, then it should go away if the Selenium timeout for new sessions was much longer.
+  | 
+  | With Selenium 3 we never saw this problem in the same project so my guess would be that Selenium 4 has a shorter timeout. There is also this change https://github.com/SeleniumHQ/selenium/commit/1990a43a745669e87acb39331a0742979ecc728a that removes the setter for the connection timeout with a statement that it had no effect. However it has no info about the replacement.
+    [2022-08-11 07:45:20] Artur Signell: Saucelabs docs do not really help either as there is an example there about using the API that was removed... https://docs.saucelabs.com/web-apps/automated-testing/selenium/selenium4/#remote-webdriverbuilder Upgrading to Selenium 4 for Sauce Labs Testing | Sauce Labs Documentation
+    [2022-08-11 12:15:31] titusfortner: @Puja Jagani / @diemol is there an alternate way to set this? https://github.com/SeleniumHQ/selenium/commit/1990a43a745669e87acb39331a0742979ecc728a
+      | 
+      | Also I believe this only works for the builder in the first place? Should we have an issue for not being able to modify these values in the typical constructors?
+    [2022-08-11 12:16:07] titusfortner: @Artur Signell I believe there was a bug in previous versions where Java never timed out, which was bad for other reasons. :slightly_smiling_face:
+    [2022-08-11 12:16:44] titusfortner: How are you executing in parallel, can you limit it so that you aren't requesting more sessions from Sauce than you have available?
+    [2022-08-11 12:24:50] diemol: The two options are:
+      | • `RemoteWebDriverBuilder` and set the `ClientConfig`
+      | • Create a `HttpCommandExecutor` and set the `ClientConfig`, and then pass it to the `RemoteWebDriver`
+    [2022-08-11 12:25:30] diemol: the could extend the `readTimeout`
+    [2022-08-11 12:45:10] titusfortner: The commit I linked removed the ability to set the command timeout in the client config
+    [2022-08-11 12:45:23] titusfortner: (because it wasn't being respected)
+    [2022-08-11 12:45:59] diemol: that is the `connectTimeout`
+    [2022-08-11 12:46:14] diemol: which is the timeout before the connection gets established
+    [2022-08-11 12:46:43] diemol: the `readTimeout` is the one that holds the connection alive while waiting for something to complete
+      | users can still set that one
+    [2022-08-11 15:59:39] titusfortner: Is there any way to change the default connectTimeout value?
+    [2022-08-11 16:00:43] diemol: No, it is a constraint of the http client we are using
+    [2022-08-11 16:00:52] diemol: But you should not need to do that
+    [2022-08-11 16:03:31] titusfortner: why not?
+    [2022-08-11 16:04:04] titusfortner: read timeout is also applicable?
+    [2022-08-11 16:35:32] Artur Signell: Ok, if I understand correctly then changing `readTimeout`  should fix this with the side effect that it changes the timeout for all commands. This should be fine though. I will try it
+    [2022-08-11 16:36:02] Artur Signell: The previous infinite timeout always worked fine :smile:
+    [2022-08-11 16:41:02] Artur Signell: Reducing parallelism does not really help for instance when the case is a PR validation build. You do not want less parallelism than Saucelabs offers but at the same time, there can be 5 PR builds running in parallel.
+    [2022-08-11 16:52:12] diemol: readTimeout should be enough
+    [2022-08-11 16:52:41] diemol: Because you can connect in less than 10 seconds, but just end up waiting too long
+    [2022-08-11 16:58:04] titusfortner: @Artur Signell are all of the builds running on the same CI tool? You can limit the number of nodes allowed by specific builds so that you don't exceed the total allowed sessions
+    [2022-08-12 14:54:43] Artur Signell: Okay so let me jump back to this thread. I think https://seleniumhq.slack.com/archives/C0ABCS03F/p1660313601753739?thread_ts=1660283489.576979&cid=C0ABCS03F is the result of increasing the read timeout Hmm, now I get `Could not start a new session. Response code 500. Message: NettyHttpHandler request execution error` instead... Some Saucelabs problems perhaps
+    [2022-08-12 14:55:01] Artur Signell: i.e. `Could not start a new session. Response code 500. Message: NettyHttpHandler request execution error`
+    [2022-08-12 14:56:10] diemol: do you have the full stacktrace?
+    [2022-08-12 14:56:35] Artur Signell: No, I need to add some code to print it as it is currently swalloed
+    [2022-08-12 14:57:43] Artur Signell: I will also make sure I use Selenium 4.4.0 first
+    [2022-08-12 15:38:25] Artur Signell: Uhh.... there is no tunnel id set for the sc proxy. Won't that cause a lot of issues if two builds are running in parallel..
+    [2022-08-12 15:49:27] titusfortner: you don't need to name the tunnel if you only have one
+    [2022-08-12 15:49:42] titusfortner: if you have more than one than it will pick one and you have to hope that it has the settings you want :smile:
+    [2022-08-12 15:49:58] titusfortner: but generally good practice to name tunnels and then specify them in your code
+    [2022-08-12 18:35:27] Artur Signell: ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: NettyHttpHandler request execution error
+      | Build info: version: '4.4.0', revision: 'e5c75ed026a'
+      | System info: host: '15ea99876d83', ip: '172.19.0.3', os.name: 'Linux', os.arch: 'amd64', os.version: '5.13.0-1023-aws', java.version: '17.0.4'
+      | Driver info: driver.version: SetupDriver
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:144)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:102)
+      | 	at org.openqa.selenium.remote.RemoteWebDriverBuilder.getRemoteDriver(RemoteWebDriverBuilder.java:399)
+      | 	at org.openqa.selenium.remote.RemoteWebDriverBuilder.build(RemoteWebDriverBuilder.java:372)
+      | 	at com.vaadin.testbench.parallel.setup.RemoteDriver.createDriver(RemoteDriver.java:45)
+      | 	at com.vaadin.testbench.parallel.setup.SetupDriver.setupRemoteDriver(SetupDriver.java:53)
+      | 	at com.vaadin.testbench.parallel.setup.SetupDriver.setupRemoteDriver(SetupDriver.java:69)
+      | 	at com.vaadin.testbench.parallel.ParallelTest.setup(ParallelTest.java:142)
+      | 	at com.vaadin.starterwizard.ui.AbstractIT.setup(AbstractIT.java:66)
+      | 	at jdk.internal.reflect.GeneratedMethodAccessor25.invoke(Unknown Source)
+      | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+      | 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+      | 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+      | 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+      | 	at org.junit.internal.runners.statements.RunBefores.invokeMethod(RunBefores.java:33)
+      | 	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:24)
+      | 	at com.vaadin.testbench.parallel.ParallelRunner$1.evaluate(ParallelRunner.java:466)
+      | 	at org.junit.rules.TestWatcher$1.evaluate(TestWatcher.java:61)
+      | 	at org.junit.rules.TestWatcher$1.evaluate(TestWatcher.java:61)
+      | 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+      | 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+      | 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+      | 	at com.vaadin.testbench.parallel.ParallelScheduler$1.call(ParallelScheduler.java:44)
+      | 	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+      | 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+      | 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+      | 	at java.base/java.lang.Thread.run(Thread.java:833)```
+    [2022-08-12 18:36:29] Artur Signell: > you don't need to name the tunnel if you only have one
+      | Yup but there was one per build so a new build started by killing the old tunnel. Fixing it did not affect the exception though
+    [2022-08-12 18:49:47] Artur Signell: On Saucelabs side there is nothing but "Session did not start. User might have disconnected."
+    [2022-08-12 18:55:17] titusfortner: On my phone right now, can you link a gist with how you're starting the session? This is intermittent or always?
+    [2022-08-12 18:59:10] Artur Signell: I think it only happens when Saucelabs is busy and Selenium is queuing for the session for a long time. The case that would have resulted in a timeout before the read timeout was increased.
+      | 
+      | The driver startup code is basically
+      | ```ClientConfig config = ClientConfig.defaultConfig().readTimeout(Duration.ofSeconds(30*60));
+      | WebDriver driver = RemoteWebDriver.builder().address(new URL(hubURL)).oneOf(capabilities).config(config).build();```
+      | Where capabilities are what was pasted in https://seleniumhq.slack.com/archives/C0ABCS03F/p1660312897150249?thread_ts=1660283489.576979&cid=C0ABCS03F ```"{browserName=chrome, goog:chromeOptions={args=[], extensions=[]}, platformName=Windows 10, sauce:options={name=initialViewSmallScreen[Windows_Chrome_], screenResolution=1600x1200, tunnelIdentifier=artur-test, username=..., access_key=...}}"```
+    [2022-08-15 07:54:10] Artur Signell: So I stopped using the remote driver builder and instead created a `HttpCommandExecutor`. Have not seen the 500 errors since. Of course as the errors were intermittent I cannot say for sure if the problem was resolved or not. Nor can I say if something was fixed on Saucelabs side or if the problem was the remote driver builder.
+      | 
+      | However, now I seem to get these instead...
+      | ```rg.openqa.selenium.SessionNotCreatedException: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.
+      | Build info: version: '4.4.0', revision: 'e5c75ed026a'
+      | System info: host: '075e6ffe5f72', ip: '192.168.16.3', os.name: 'Linux', os.arch: 'amd64', os.version: '5.13.0-1023-aws', java.version: '17.0.4'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: chrome, browserVersion: latest, goog:chromeOptions: {args: [], extensions: []}, platformName: Windows 10, sauce:options: {access_key: ..., name: themeEditorTab[Windows_Chro..., screenResolution: 1600x1200, tunnelIdentifier: ui-and-preview-screenshots-..., username: ***************}}], desiredCapabilities=Capabilities {browserName: chrome, browserVersion: latest, goog:chromeOptions: {args: [], extensions: []}, platformName: Windows 10, sauce:options: {access_key: ..., name: themeEditorTab[Windows_Chro..., screenResolution: 1600x1200, tunnelIdentifier: ui-and-preview-screenshots-..., username: ***************}}}]
+      | Capabilities {}
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:565)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:242)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)
+      | 	at com.vaadin.testbench.parallel.setup.RemoteDriver.createDriver(RemoteDriver.java:48)
+      | 	at com.vaadin.testbench.parallel.setup.SetupDriver.setupRemoteDriver(SetupDriver.java:53)
+      | 	at com.vaadin.testbench.parallel.setup.SetupDriver.setupRemoteDriver(SetupDriver.java:69)
+      | 	at com.vaadin.testbench.parallel.ParallelTest.setup(ParallelTest.java:142)
+      | 	at com.vaadin.starterwizard.ui.AbstractIT.setup(AbstractIT.java:66)
+      | 	at jdk.internal.reflect.GeneratedMethodAccessor20.invoke(Unknown Source)
+      | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+      | 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+      | 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+      | 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+      | 	at org.junit.internal.runners.statements.RunBefores.invokeMethod(RunBefores.java:33)
+      | 	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:24)
+      | 	at com.vaadin.testbench.parallel.ParallelRunner$1.evaluate(ParallelRunner.java:466)
+      | 	at org.junit.rules.TestWatcher$1.evaluate(TestWatcher.java:61)
+      | 	at org.junit.rules.TestWatcher$1.evaluate(TestWatcher.java:61)
+      | 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+      | 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+      | 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+      | 	at com.vaadin.testbench.parallel.ParallelScheduler$1.call(ParallelScheduler.java:44)
+      | 	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+      | 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+      | 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+      | 	at java.base/java.lang.Thread.run(Thread.java:833)
+      | Caused by: java.lang.RuntimeException: NettyHttpHandler request execution error
+      | 	at org.openqa.selenium.remote.http.netty.NettyHttpHandler.makeCall(NettyHttpHandler.java:76)
+      | 	at org.openqa.selenium.remote.http.AddSeleniumUserAgent.lambda$apply$0(AddSeleniumUserAgent.java:42)
+      | 	at org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(Filter.java:56)
+      | 	at org.openqa.selenium.remote.http.netty.NettyHttpHandler.execute(NettyHttpHandler.java:49)
+      | 	at org.openqa.selenium.remote.http.AddSeleniumUserAgent.lambda$apply$0(AddSeleniumUserAgent.java:42)
+      | 	at org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(Filter.java:56)
+      | 	at org.openqa.selenium.remote.http.netty.NettyClient.execute(NettyClient.java:98)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:120)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:102)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:67)
+      | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:156)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:547)
+      | 	... 29 common frames omitted
+      | Caused by: java.util.concurrent.ExecutionException: org.asynchttpclient.handler.MaxRedirectException: Maximum redirect reached: 5
+      | 	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:396)
+      | 	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2096)
+      | 	at org.asynchttpclient.netty.NettyResponseFuture.get(NettyResponseFuture.java:206)
+      | 	at org.openqa.selenium.remote.http.netty.NettyHttpHandler.makeCall(NettyHttpHandler.java:59)
+      | 	... 40 common frames omitted
+      | Caused by: org.asynchttpclient.handler.MaxRedirectException: Maximum redirect reached: 5```
+    [2022-08-15 07:58:59] diemol: `Maximum redirect reached: 5` seems the session was queued for a very long time
+    [2022-08-15 07:59:28] diemol: which Sauce Labs endpoint are you using?
+    [2022-08-15 08:00:30] Artur Signell: https://ondemand.us-west-1.saucelabs.com/wd/hub
+    [2022-08-15 08:02:15] diemol: Let me ask something internally at Sauce
+      + :+1: Artur Signell
+    [2022-08-15 08:02:22] diemol: I will get back to you later
+    [2022-08-15 10:05:50] Artur Signell: Whatever "a very long time is". Saucelabs says [file: file]
+    [2022-08-15 10:06:45] diemol: yeah, a session won’t show how long the request was in the queue
+    [2022-08-15 10:07:15] diemol: in any case, we need to improve something on the Selenium bindings so more redirects are allowed
+    [2022-08-15 11:56:23] Artur Signell: After hacking in `.setMaxRedirects(100)` into `NettyClient` I still get exceptions but they are better, expected exceptions:
+      | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Sauce could not start your job. For more information on what happened, please visit https://app.saucelabs.com/tests/xyz```
+      | Where the page says
+      | ```Misconfigured -- You've exceeded your Sauce Labs concurrency limit. This test was throttled and ultimately timed out waiting for a free slot to run. You can upgrade your account for higher-concurrency at https://saucelabs.com/pricing```
+    [2022-08-15 12:09:40] diemol: Yes, that is the fix I have locally `setMaxRedirects(100)`
+    [2022-08-16 08:38:07] diemol: https://github.com/SeleniumHQ/selenium/commit/829e47681a23be06a3433c15ecd3d9351aba6142
+    [2022-08-16 08:38:23] diemol: this will be part of the next release (in ~2 weeks)
+      + :man-bowing: guille
+    [2022-08-16 08:39:26] Artur Signell: Awesome, thanks!
+[2022-08-11 11:43:01] Shav: Hello
+[2022-08-11 11:43:27] Shav: is there a way to automate tableau report validation using selenium java?
+[2022-08-11 11:43:55] Shav: using APIs or something?
+[2022-08-11 12:15:35] selbot2: pujagani 7 months ago - [java] Remove connection timeout setter | https://github.com/SeleniumHQ/selenium/commit/1990a43 [java] Remove connection timeout setter · SeleniumHQ/selenium@1990a43
+[2022-08-11 15:06:21] Kevin: To those who have worked or working on automating Single Page Applications, which design pattern is the best for these type of applications? Thanks!
+    [2022-08-11 15:20:32] Matthew Keenum: While I haven't worked on a SPA, you can still follow the page object pattern (my preference). Just rather than "pages" you can create "components" for the different parts/flows of your application.
+      + :raised_hands: Kevin
+    [2022-08-12 02:23:00] Kevin: thanks for the idea!
+[2022-08-11 15:44:15] Kelmi: hi
+[2022-08-11 15:56:05] mstermnds: hey there!
+[2022-08-11 15:56:10] mstermnds: anyone on?
+[2022-08-11 16:00:05] titusfortner: :ask
+[2022-08-11 16:00:12] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2022-08-11 16:00:37] Blake King: Has anyone used a web api to fire off their automated selenium test? If so, how did you implement this? Thanks!
+[2022-08-11 16:01:26] titusfortner: yes, I've used Jenkins API to kick off CI builds that executed Selenium tests
+    [2022-08-11 16:02:14] Blake King: Thank you for your response!
+    [2022-08-11 16:49:10] karlo: github actions works too, sort of the new kid on the block
+[2022-08-11 16:44:03] GitHub: This content can't be displayed.
+[2022-08-11 18:40:52] Matthew Seth: Hi everyone.... do you know if it's possible to have Selenium complete a simple process in a web app, and if the process takes longer than 10 seconds, to send an email alert?
+    [2022-08-11 18:55:54] phebus: selenium would not be able to do that but that is an achievable workflow with code
+    [2022-08-11 18:57:09] Matthew Seth: Ok thanks. I appreciate the response.
+    [2022-08-11 19:50:30] Matthew Keenum: @Matthew Seth Selenium can accomplish the simple process for web app, but you would need to utilize a different library for sending the email. But yes, you could start a timer and then start the simple process. If the process is not completed by the time span, then you could have your code trigger the email.
+    [2022-08-11 23:25:39] Matthew Seth: Awesome! Thanks for the info. I'll research which library
+      + :+1: Matthew Keenum
+[2022-08-11 20:58:11] Rugttyu: ,

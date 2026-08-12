@@ -1,0 +1,278 @@
+[2023-05-29 08:07:08] bonigarcia: @p0deje The job for running the Rust tests in Windows with Bazel is still failing. For instance:
+  | 
+  | https://github.com/SeleniumHQ/selenium/actions/runs/5105761650/jobs/9178003936?pr=12108
+  | 
+  | We have already talked about this some time ago. It is failing since the shell commands to discover the browser version are not working when executed through Bazel (but they work when executed with Cargo).
+  | 
+  | If it is not possible to fix it, I propose using Cargo again as follows:
+  | 
+  | https://github.com/SeleniumHQ/selenium/compare/trunk...se_mgr_cargo
+    [2023-05-29 19:41:30] p0deje: Let me try to look into this again
+    [2023-05-29 19:57:18] bonigarcia: Great, thank you
+    [2023-05-29 20:48:45] p0deje: The last time I tried was weird - the same tests are passing locally and also on CI when I connect to it
+    [2023-05-31 15:43:32] simonstewart: Is this working now?
+    [2023-05-31 15:47:11] bonigarcia: As far as I know, it continues in the same way, i.e., two Rust tests are failing in Windows when executed with Bazel, since the commands used to discover the browser version do not work as expected (they return empty strings).
+    [2023-05-31 15:49:00] simonstewart: What’s the `PATH` on the Bazel runs?
+    [2023-05-31 15:49:06] simonstewart: Where are the commands found?
+    [2023-05-31 15:49:39] simonstewart: That is, are the commands found and executed? Are they not found? Do they come back with any interesting error codes?
+    [2023-05-31 15:50:32] bonigarcia: You can see the commands and the output in the traces, e.g., here:
+    [2023-05-31 15:50:34] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/5105761650/jobs/9178003936?pr=12108
+    [2023-05-31 15:50:47] bonigarcia: ```failures:
+      | 
+      | ---- ok_test::case_1 stdout ----
+      | CLI test browser=chrome -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out chrome version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%LOCALAPPDATA%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "REG QUERY HKCU\\Software\\Google\\Chrome\\BLBeacon /v version"
+      | DEBUG	Output: ""
+      | WARN	The version of chrome cannot be detected. Trying with latest driver version
+      | DEBUG	Reading chromedriver version from https://chromedriver.storage.googleapis.com/LATEST_RELEASE
+      | DEBUG	Required driver: chromedriver 113.0.5672.63
+      | DEBUG	Running command: "chromedriver --version"
+      | DEBUG	Output: "ChromeDriver 113.0.5672.63 (0e1a4471d5ae5bf128b1bd8f4d627c8cbd55f70c-refs/branch-heads/5672@{#912})"
+      | DEBUG	Running command: "where chromedriver"
+      | DEBUG	Output: "C:\\SeleniumWebDrivers\\ChromeDriver\\chromedriver.exe"
+      | DEBUG	Found chromedriver 113.0.5672.63 in PATH: C:\SeleniumWebDrivers\ChromeDriver\chromedriver.exe
+      | INFO	C:\SeleniumWebDrivers\ChromeDriver\chromedriver.exe
+      | 
+      | thread 'ok_test::case_1' panicked at 'assertion failed: !output.contains(\"Trying with latest driver version\")', rust/tests/cli_tests.rs:66:5
+      | stack backtrace:
+      | note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+      | 
+      | ---- ok_test::case_7 stdout ----
+      | CLI test browser=firefox -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out firefox version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Mozilla Firefox\\\\firefox.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Mozilla Firefox\\\\firefox.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "REG QUERY HKCU\\Software\\Mozilla /f firefox"
+      | DEBUG	Output: ""
+      | WARN	The version of firefox cannot be detected. Trying with latest driver version
+      | DEBUG	Required driver: geckodriver 0.33.0
+      | DEBUG	Running command: "geckodriver --version"
+      | DEBUG	Output: "geckodriver 0.33.0 (a80e5fd61076 2023-04-02 18:31 +0000)\n\nThe source code of this program is available from\ntesting/geckodriver in https://hg.mozilla.org/mozilla-central.\n\nThis program is subject to the terms of the Mozilla Public License 2.0.\nYou can obtain a copy of the license at https://mozilla.org/MPL/2.0/."
+      | DEBUG	Running command: "where geckodriver"
+      | DEBUG	Output: "C:\\SeleniumWebDrivers\\GeckoDriver\\geckodriver.exe"
+      | DEBUG	Found geckodriver 0.33.0 in PATH: C:\SeleniumWebDrivers\GeckoDriver\geckodriver.exe
+      | INFO	C:\SeleniumWebDrivers\GeckoDriver\geckodriver.exe```
+    [2023-05-31 15:51:05] p0deje: Commands are loaded from env variables (https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc#L74-L75) .bazelrc (https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc )
+    [2023-05-31 15:51:22] simonstewart: What are the exit codes?
+    [2023-05-31 15:51:45] simonstewart: And does the output mean “the command was run and executed”, or is it “something else was output on stderr”?
+    [2023-05-31 15:51:56] p0deje: I spent quite some time on it, even tried running with no-incompatible_strict_action_env but it’s the same
+    [2023-05-31 15:52:12] p0deje: For the record, if I connect to CI runner directly and run the same - it passes
+    [2023-05-31 15:52:17] simonstewart: What’s the expected output when the commands are successful?
+    [2023-05-31 15:52:29] simonstewart: Now that’s an interesting detail
+    [2023-05-31 15:52:42] simonstewart: What’s the difference between the CI run and yours? An interactive session?
+    [2023-05-31 15:52:47] p0deje: Yes
+    [2023-05-31 15:53:06] p0deje: Session is run using tmate.io (http://tmate.io) and it installs something on the machine and likely run under mingw
+    [2023-05-31 15:53:30] p0deje: I tried starting powershell/cmd session from it - but it still passes
+    [2023-05-31 15:53:45] p0deje: I can kick off interactive session and share here so anyone could ssh into the runner
+    [2023-05-31 15:53:51] bonigarcia: a "right" output would be like this:
+      | 
+      | ```DEBUG   Using shell command to find out chrome version
+      | DEBUG   Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG   Output: "\r\r\n\r\r\nVersion=113.0.5672.127\r\r\n\r\r\n\r\r\n\r"
+      | DEBUG   The version of chrome is 113.0.5672.127
+      | DEBUG   Detected browser: chrome 113
+      | DEBUG   Reading chromedriver version from https://chromedriver.storage.googleapis.com/LATEST_RELEASE_113
+      | DEBUG   Required driver: chromedriver 113.0.5672.63
+      | DEBUG   Running command: "chromedriver --version"
+      | DEBUG   Output: ""
+      | DEBUG   Driver URL: https://chromedriver.storage.googleapis.com/113.0.5672.63/chromedriver_win32.zip
+      | DEBUG   File extracted to C:\Users\boni\.cache\selenium\chromedriver\win32\113.0.5672.63\chromedriver.exe (12789248 bytes)
+      | INFO    C:\Users\boni\.cache\selenium\chromedriver\win32\113.0.5672.63\chromedriver.exe```
+    [2023-05-31 15:54:16] simonstewart: What shell is being used in the tests? Bash?
+    [2023-05-31 15:54:24] simonstewart: mingw32? Or whatever it’s called?
+    [2023-05-31 15:54:31] p0deje: pwsh.exe
+    [2023-05-31 15:54:59] simonstewart: @bonigarcia was that “right” output from a run with Bazel?
+    [2023-05-31 15:55:22] p0deje: It’s “PowerShell Core”
+    [2023-05-31 15:55:27] bonigarcia: it should be as the previous
+    [2023-05-31 15:55:39] simonstewart: I’m trying to limit areas of variation
+    [2023-05-31 15:56:00] simonstewart: From what @p0deje is saying, the test runs fine in Bazel on a Windows machine iff there’s an interactive session
+    [2023-05-31 15:56:21] simonstewart: So, @bonigarcia, was your test output from a Bazel run on Windows with an interactive sesssion?
+    [2023-05-31 15:56:22] p0deje: @simonstewart Keep in mind that there are other tests calling similar commands and they pass on CI too
+    [2023-05-31 15:56:44] p0deje: Which for me means it’s not PATH or shell problem
+    [2023-05-31 15:56:53] simonstewart: OK. That’s a good thing to know
+    [2023-05-31 15:57:21] bonigarcia: I don' t use Bazel on Windows, sorry. I tried in the past, but there are error I cannot managed to solve. So I always use Cargo for development in Windows
+    [2023-05-31 15:57:48] p0deje: I can run this on CI runner and show what’s there exactly
+    [2023-05-31 15:57:52] simonstewart: Thank you
+    [2023-05-31 15:58:05] simonstewart: @bonigarcia we should get that problem fixed
+    [2023-05-31 15:58:08] simonstewart: What was it?
+    [2023-05-31 15:58:26] p0deje: @bonigarcia Do you know how to run the test that is not failing so it prints all DEBUG message?
+    [2023-05-31 15:58:46] simonstewart: @p0deje add a “fake failure” to the end of one of the tests manually?
+    [2023-05-31 15:58:56] simonstewart: You can also run `--test_output=streamed`
+    [2023-05-31 15:59:09] bonigarcia: @p0deje I don't know, sorry
+    [2023-05-31 16:00:29] p0deje: I need to attend a work meeting, will get back to this afterwards
+    [2023-05-31 16:29:04] p0deje: If anyone is curious, I’m testing in https://tmate.io/t/wfURVSQm68pxCy6Z4cng9kDzL
+    [2023-05-31 16:34:46] p0deje: Ok, it did pass
+      | ```Target //rust:tests/cli_tests up-to-date:                                                                                                                                                                                               
+      |   bazel-bin/rust/test-184965543/tests/cli_tests.exe                                                                                                                                                                                     
+      | INFO: Elapsed time: 332.565s, Critical Path: 136.61s                                                                                                                                                                                    
+      | INFO: 324 processes: 43 internal, 281 local.                                                                                                                                                                                            
+      | INFO: Build completed successfully, 324 total actions                                                                                                                                                                                   
+      | //rust:tests/cli_tests                                                   PASSED in 4.1s                                                                                                                                                 ```
+    [2023-05-31 16:38:52] p0deje: I’ll add force fail to the test and try again
+    [2023-05-31 17:11:34] p0deje: In CI, similar test for Edge passes:
+      | ```CLI test browser=edge -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out edge version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\nVersion=113.0.1774.57\r\r\n\r\r\n\r\r\n\r"```
+      | The same test for Chrome fails:
+      | ```CLI test browser=chrome -- browser_version= -- driver_version=
+      | DEBUG	Using shell command to find out chrome version
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%PROGRAMFILES(X86)%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"
+      | DEBUG	Running command: "set PFILES=%LOCALAPPDATA%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG	Output: "\r\r\n\r\r\n\r"```
+    [2023-05-31 17:12:41] simonstewart: Fascinating
+    [2023-05-31 17:13:02] p0deje: Follow the progress in https://tmate.io/t/MpTS83bdyAhZPMJRXYbjCPyUW
+    [2023-05-31 17:13:03] simonstewart: Is chrome installed?
+    [2023-05-31 17:13:24] p0deje: I think so, let me try running from interactive session first
+    [2023-05-31 17:14:11] bonigarcia: It should be, the same test but executed with cargo manages to find the browser version
+    [2023-05-31 17:15:48] p0deje: Should be installed:
+      | ```PS D:\a\selenium\selenium> ls 'C:\Program Files\Google\Chrome\Application'
+      | 
+      |     Directory: C:\Program Files\Google\Chrome\Application
+      | 
+      | Mode                 LastWriteTime         Length Name
+      | ----                 -------------         ------ ----
+      | d----            5/9/2023  1:03 AM                113.0.5672.93
+      | d----           5/11/2023  7:56 AM                SetupMetrics
+      | -a---            5/6/2023 12:57 AM        1151768 chrome_proxy.exe
+      | -a---            5/6/2023 12:57 AM        3169560 chrome.exe
+      | -a---            5/9/2023  1:03 AM            410 chrome.VisualElementsManifest.xml
+      | -a---            5/9/2023  1:02 AM            155 master_preferences```
+    [2023-05-31 17:18:49] simonstewart: ok
+    [2023-05-31 17:19:53] p0deje: Another thing that bothers me - in interactive session I have to explicitly pass `--bazelrc` because it does not find it in the user home
+    [2023-05-31 17:20:08] p0deje: I think the HOME differs between regular shell and mingw (or cygwin, not sure what’s used in SSH)
+    [2023-05-31 17:22:10] p0deje: The same test when run from SSH:
+      | ```---- ok_test::case_1 stdout ----
+      | CLI test browser=chrome -- browser_version= -- driver_version=
+      | DEBUG   Using shell command to find out chrome version
+      | DEBUG   Running command: "set PFILES=%PROGRAMFILES: (x86)=%&& wmic datafile where name='!PFILES:\\=\\\\!\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe' get Version /value"
+      | DEBUG   Output: "\r\r\n\r\r\nVersion=113.0.5672.93\r\r\n\r\r\n\r\r\n\r"```
+    [2023-05-31 17:31:48] p0deje: @bonigarcia What does this do in the command?
+      | ```!PFILES:\\=\\\\!```
+    [2023-05-31 17:36:14] p0deje: I have to step away
+    [2023-05-31 17:40:18] bonigarcia: It replaces single backslash with double backslash
+    [2023-06-02 19:08:16] p0deje: Ok, tests should now be passing on Windows https://github.com/SeleniumHQ/selenium/commit/69f44a3ca7b32a1ba76a8fa205c39098affb5471
+    [2023-06-02 19:08:39] p0deje: Apparently when you SSH into machine, something is different in the env :shrug:
+    [2023-06-02 19:08:55] p0deje: Add these 2 lines fixed all https://github.com/SeleniumHQ/selenium/commit/69f44a3ca7b32a1ba76a8fa205c39098affb5471#diff-544556920c45b42cbfe40159[…]2d076769226265f215832fR74-R75 (https://github.com/SeleniumHQ/selenium/commit/69f44a3ca7b32a1ba76a8fa205c39098affb5471#diff-544556920c45b42cbfe40159b082ce8af6bd929e492d076769226265f215832fR74-R75)
+    [2023-06-02 22:35:18] p0deje: Yay https://github.com/SeleniumHQ/selenium/actions/runs/5158892690/jobs/9294657123
+      + :tada: simonstewart
+    [2023-06-02 23:03:53] bonigarcia: Great, thanks a lot!
+[2023-05-29 08:44:21] diemol: Do we actually need `se:bidi` if WebDriver-BiDi is already using `webSocketUrl`?
+[2023-05-29 08:45:29] diemol: @simonstewart @jimevans @AutomatedTester :arrow_up:
+  | (as in we use `se:cdp` for DevTools, to help bindings connect to the CDP endpoint)
+[2023-05-29 09:25:53] diemol: I believe something like that is needed for Grid
+[2023-05-29 11:59:52] titusfortner: My PR is failing on the python linter, but it passes for me locally. Can anyone tell me what I need to do to get the same failures locally as CI?
+  | 
+  | Also, I don't think this is actually a linter problem, so I'm not sure why we run the command this way in github.
+  |  https://github.com/SeleniumHQ/selenium/actions/runs/5096731175/jobs/9162880053?pr=12030 (https://github.com/SeleniumHQ/selenium/actions/runs/5096731175/jobs/9162880053?pr=12030)
+[2023-05-29 12:17:14] simonstewart: Can someone on macOS please run `bazel test java/test/org/openqa/selenium/chrome/...` using the same version of Chrome as we have pinned? That is `113.0.5672.0`
+[2023-05-29 12:18:24] simonstewart: For me, the `ChromeDriverFunctionalTest` is failing, and it also fails on EngFlow, but I’d like to see if anyone else sees this too before I waste time fixing things
+[2023-05-29 17:01:11] titusfortner: @simonstewart our ij.bazelproject (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/ij.bazelproject) file does not work with IJ Community Edition because it includes javascript & typescript (which Community explicitly does not support). Can we comment those out so CE users can work with it, or would it work to have a separate file? ij.bazelproject (https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/ij.bazelproject )
+    [2023-05-30 10:40:39] simonstewart: A separate file is the normal way to handle this.
+      + :+1: titusfortner
+[2023-05-29 17:20:11] titusfortner: oops. new computer
+[2023-05-29 17:24:09] titusfortner: Hmm, didn't we used to be able to add `*-remote` to these? Did that change? [file: file]
+[2023-05-29 19:39:45] p0deje: Folks, anyone has a Windows machine but not on MacBook M1?
+[2023-05-29 19:40:51] p0deje: I would really appreciate if you could run and let me know what happens
+  | ```bazel test --test_env=RUST_BACKTRACE=1 --flaky_test_attempts=3 //rust/...```
+[2023-05-29 19:43:47] titusfortner: Windows VM on a Mac with Intel architecture work?
+[2023-05-29 19:45:30] titusfortner: I'm in the middle of transferring laptops, may or may not be able to help soon
+[2023-05-29 20:08:32] diemol: trying out
+  | ```# Configuration: a6c7ae33557d50905a2b193ade7e97af7a992d025b5ec1c80eaaaaa2ffa5a956
+  | # Execution platform: @local_config_platform//:host
+  | error: linker `C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.34.31933/bin/HostX64/x64/link.exe` not found
+  |   |
+  |   = note: The system cannot find the path specified. (os error 3)
+  | 
+  | note: the msvc targets depend on the msvc linker but `link.exe` was not found
+  | 
+  | note: please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio were installed with the Visual C++ option.
+  | 
+  | note: VS Code is a different product, and is not sufficient.```
+[2023-05-29 20:09:06] diemol: Seems I need to check my installation, but I like the last line
+  | > note: VS Code is a different product, and is not sufficient.
+  | I wonder how many support issues they got about it
+[2023-05-29 20:10:11] titusfortner: Selenium presumably requires Visual Studio 2021 now
+[2023-05-29 20:10:26] diemol: 2022 works fine
+[2023-05-29 20:10:41] titusfortner: or is it 2022?
+[2023-05-29 20:11:18] titusfortner: either way should include:
+  | ```2017 or later```
+[2023-05-29 20:54:52] diemol: ok, so I `link.exe` is there, but the path is different, when I run bazel it uses `14.34.31933` (in full path) and I have `14.36.32532`
+[2023-05-29 21:04:02] p0deje: @diemol Hmm, does Bazel build anything at all on your machine?
+[2023-05-29 21:04:19] p0deje: @titusfortner Doesn’t matter as long as it’s not M1
+[2023-05-29 21:05:11] diemol: I use bazel to generate the .NET bindings on this Windows machine
+[2023-05-29 21:13:05] p0deje: Can you add `C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\bin` to path?
+[2023-05-29 21:14:33] diemol: and I just did `bazel build grid` and it worked
+[2023-05-29 21:14:37] diemol: sure, let me try
+[2023-05-29 21:15:21] p0deje: can you `bazel build rust/…`?
+[2023-05-29 21:19:32] diemol: Got the same error
+[2023-05-29 21:20:25] diemol: I just don’t know where these paths are coming from
+  | ```SET LIB=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.34.31933\ATLMFC\lib\x64;C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.34.31933\lib\x64;C:\Program Files (x86)\Windows Kits\NETFXSDK\4.8\lib\um\x64;C:\Program Files (x86)\Windows Kits\10\lib\10.0.22000.0\ucrt\x64;C:\Program Files (x86)\Windows Kits\10\\lib\10.0.22000.0\\um\x64```
+[2023-05-29 21:22:43] diemol: This is the whole thing:
+  | ```PS C:\projects\seleniumhq\selenium> bazel build rust/...
+  | INFO: Analyzed 9 targets (1 packages loaded, 8709 targets configured).
+  | INFO: Found 9 targets...
+  | ERROR: C:/users/diego/_bazel_diego/s2ckrhhr/external/rules_rust/util/process_wrapper/BUILD.bazel:6:36: Compiling Rust (without process_wrapper) bin process_wrapper (6 files) [for tool] failed: (Exit 1): rustc.exe failed: error executing command (from target @rules_rust//util/process_wrapper:process_wrapper)
+  |   cd /d C:/users/diego/_bazel_diego/s2ckrhhr/execroot/selenium
+  |   SET CARGO_CFG_TARGET_ARCH=x86_64
+  |     SET CARGO_CFG_TARGET_OS=windows
+  |     SET CARGO_CRATE_NAME=process_wrapper
+  |     SET CARGO_MANIFEST_DIR=${pwd}/external/rules_rust/util/process_wrapper
+  |     SET CARGO_PKG_AUTHORS=
+  |     SET CARGO_PKG_DESCRIPTION=
+  |     SET CARGO_PKG_HOMEPAGE=
+  |     SET CARGO_PKG_NAME=process_wrapper
+  |     SET CARGO_PKG_VERSION=0.0.0
+  |     SET CARGO_PKG_VERSION_MAJOR=0
+  |     SET CARGO_PKG_VERSION_MINOR=0
+  |     SET CARGO_PKG_VERSION_PATCH=0
+  |     SET CARGO_PKG_VERSION_PRE=
+  |     SET LIB=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.34.31933\ATLMFC\lib\x64;C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.34.31933\lib\x64;C:\Program Files (x86)\Windows Kits\NETFXSDK\4.8\lib\um\x64;C:\Program Files (x86)\Windows Kits\10\lib\10.0.22000.0\ucrt\x64;C:\Program Files (x86)\Windows Kits\10\\lib\10.0.22000.0\\um\x64
+  |     SET PATH=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.34.31933\bin\HostX64\x64;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VC\VCPackages;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\TestWindow;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer;C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\bin\Roslyn;C:\Program Files\Microsoft Visual Studio\2022\Community\Team Tools\Performance Tools\x64;C:\Program Files\Microsoft Visual Studio\2022\Community\Team Tools\Performance Tools;C:\Program Files (x86)\Microsoft Visual Studio\Shared\Common\VSPerfCollectionTools\vs2019\\x64;C:\Program Files (x86)\Microsoft Visual Studio\Shared\Common\VSPerfCollectionTools\vs2019\;C:\Program Files (x86)\Microsoft SDKs\Windows\v10.0A\bin\NETFX 4.8 Tools\x64\;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\FSharp\Tools;C:\Program Files (x86)\Windows Kits\10\bin\10.0.22000.0\\x64;C:\Program Files (x86)\Windows Kits\10\bin\\x64;C:\Program Files\Microsoft Visual Studio\2022\Community\\MSBuild\Current\Bin\amd64;C:\Windows\Microsoft.NET (http://Microsoft.NET)\Framework64\v4.0.30319;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\;;C:\WINDOWS\system32;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VC\Linux\bin\ConnectionManagerExe
+  |     SET SYSROOT=bazel-out/x64_windows-opt-exec-2B5CBBC6/bin/external/rust_windows_x86_64__x86_64-pc-windows-msvc__stable_tools/rust_toolchain
+  |     SET TEMP=C:\Users\Diego\AppData\Local\Temp
+  |     SET TMP=C:\Users\Diego\AppData\Local\Temp
+  |   bazel-out\x64_windows-opt-exec-2B5CBBC6\bin\external\rust_windows_x86_64__x86_64-pc-windows-msvc__stable_tools\rust_toolchain\bin\rustc.exe external/rules_rust/util/process_wrapper/main.rs --crate-name=process_wrapper --crate-type=bin --error-format=human --out-dir=bazel-out/x64_windows-opt-exec-2B5CBBC6/bin/external/rules_rust/util/process_wrapper --codegen=opt-level=3 --codegen=debuginfo=0 --remap-path-prefix=${pwd}= --emit=dep-info,link --color=always --target=x86_64-pc-windows-msvc -L bazel-out/x64_windows-opt-exec-2B5CBBC6/bin/external/rust_windows_x86_64__x86_64-pc-windows-msvc__stable_tools/rust_toolchain/lib/rustlib/x86_64-pc-windows-msvc/lib --edition=2018 --codegen=linker=C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.34.31933/bin/HostX64/x64/link.exe --codegen link-args=/nologo /SUBSYSTEM:CONSOLE advapi32.lib ws2_32.lib userenv.lib Bcrypt.lib /MACHINE:X64 /DEFAULTLIB:msvcrt.lib /OPT:ICF /OPT:REF --extern=tinyjson=bazel-out/x64_windows-opt-exec-2B5CBBC6/bin/external/rules_rust_tinyjson/libtinyjson-4031717389.rlib -Ldependency=bazel-out/x64_windows-opt-exec-2B5CBBC6/bin/external/rules_rust_tinyjson
+  | # Configuration: a6c7ae33557d50905a2b193ade7e97af7a992d025b5ec1c80eaaaaa2ffa5a956
+  | # Execution platform: @local_config_platform//:host
+  | error: linker `C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.34.31933/bin/HostX64/x64/link.exe` not found
+  |   |
+  |   = note: The system cannot find the path specified. (os error 3)
+  | 
+  | note: the msvc targets depend on the msvc linker but `link.exe` was not found
+  | 
+  | note: please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio were installed with the Visual C++ option.
+  | 
+  | note: VS Code is a different product, and is not sufficient.
+  | 
+  | error: aborting due to previous error
+  | 
+  | INFO: Elapsed time: 8.621s, Critical Path: 1.88s
+  | INFO: 2 processes: 2 internal.
+  | FAILED: Build did NOT complete successfully
+  | PS C:\projects\seleniumhq\selenium>```
+[2023-05-29 21:50:35] p0deje: *sigh* not sure what’s wrong here
+[2023-05-29 21:59:18] diemol: I just don’t know where those paths come from…
+[2023-05-29 22:08:41] p0deje: This? [file: file]
+[2023-05-29 22:11:08] diemol: No, this one for example `C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.34.31933\ATLMFC\lib\x64`
+[2023-05-29 22:12:08] diemol: I don’t have that path, the one I have is with `14.36.32532` after `MSVC`
+[2023-05-29 22:26:00] p0deje: I know, but maybe it’s configured in the environment variables UI?
+[2023-05-29 22:26:12] p0deje: Otherwise, maybe Bazel looks it up automatically
+[2023-05-29 23:25:12] Tamsil Amani: Hello, this query is regarding the Grid.
+  | 
+  | Last heartbeat info is stored in `nodePurgeTimes` map (https://github.com/SeleniumHQ/selenium/blob/d97e4419687e40390b30166223c6970eac1c4b9f/java/src/org/openqa/selenium/grid/distributor/GridModel.java#L210) whenever the node is started / health check is made.
+  | I noticed that the former is done through `addNode` method (https://github.com/SeleniumHQ/selenium/blob/d97e4419687e40390b30166223c6970eac1c4b9f/java/src/org/openqa/selenium/grid/distributor/GridModel.java#L82), whereas I am not able to find how its getting updated whenever health check is made.
+  | If its not getting updated, how would the distributor know the node is up (other than `purgedNode` flow) and make it down upon bad health.
+    [2023-05-30 12:58:16] diemol: Here you can see how it gets updated https://github.com/SeleniumHQ/selenium/blob/89f1f083abd9d734e736c322528f8f8f81af4a[…]rg/openqa/selenium/grid/distributor/local/LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/89f1f083abd9d734e736c322528f8f8f81af4a10/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L200-L208) LocalDistributor.java (https://github.com/SeleniumHQ/selenium/blob/89f1f083abd9d734e736c322528f8f8f81af4a10/java/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java )

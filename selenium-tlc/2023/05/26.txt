@@ -1,0 +1,118 @@
+[2023-05-26 03:34:38] -> dude-x replied in thread started 2023-05-25 15:21:05 (see 2023/05/25.txt)
+[2023-05-26 08:52:44] simonstewart: Quick thread on how Bazel works, and then how it works with EngFlow :thread:
+  + :eyes: titusfortner, MichaelMintz, dude-x
+  + :man-bowing: Krishnan
+  + :exploding_head: Todd Tarsi
+    [2023-05-26 08:53:46] simonstewart: First things first: bazel is just a build tool. It performs a sequence of steps that end up transforming source code into an artifact of some kind (maybe a jar file, maybe a docker image, maybe a DLL, or a Ruby gem, or…. You get the idea)
+    [2023-05-26 08:54:57] simonstewart: Now, a build step is literally just a shell invocation. If you read the source of the rules, somewhere there’s something that prepares a pile of shell commands to execute.
+    [2023-05-26 08:55:13] simonstewart: What do we need to pass to those build steps (shell commands?)
+    [2023-05-26 08:55:49] simonstewart: Well, we all know that “the source code” is an obvious piece, so we enumerate the source code in our build files (`BUILD.bazel`)
+    [2023-05-26 08:56:28] simonstewart: But we’ve all had that experience where “it works on my machine”, but not on a colleagues. There’s any number of reasons why that might be, but mostly it’s down to the _differences_ between machines.
+    [2023-05-26 08:56:40] simonstewart: So Bazel tries to reduce those differences.
+    [2023-05-26 08:57:36] simonstewart: First of all, we know that the specific tool being used matters (so “openjdk” vs “amazon’s jdk” vs “azul jdk”), so we pin that down.
+    [2023-05-26 08:57:48] simonstewart: But the version of that tool matters too, so we pin that down too.
+    [2023-05-26 08:58:26] simonstewart: But tool execution can be affected by any number of things, such as environment variables, so we pin _those_ down too.
+    [2023-05-26 08:58:58] simonstewart: In a Bazel build, a “hermetic” rule is one where every input to the build steps is entirely enumerated by Bazel --- the outside world doesn’t poke into it at all.
+    [2023-05-26 09:00:09] simonstewart: Now, this makes things Bloody Painful in some cases (for example, getting a hermetic Ruby build is proving extremely challenging) but the pay off is that you rely less and less on the specific set up of the machine, and more and more on being able to describe things unambiguously in the build files.
+    [2023-05-26 09:00:46] simonstewart: We’ve got it to the point where we treat browsers and drivers as “just another dependency”, and we get Bazel to manage them.
+    [2023-05-26 09:01:22] simonstewart: Because Bazel knows all the inputs and rules are meant to be idempotent (same input -> same output) we can now take some short cuts with the build.
+    [2023-05-26 09:02:12] simonstewart: All builds can be thought of as a “directed acyclic graph”: _this step_ needs to happen before _that step_, and both of those need to happen before _this other step_.
+    [2023-05-26 09:02:21] simonstewart: Yes, even `make` does this.
+    [2023-05-26 09:02:49] simonstewart: Back in the day, you’d do a topological sort, and then execute the actions in turn, but we can do better now.
+    [2023-05-26 09:04:22] simonstewart: Bazel just uses some pretty basic graph traversal to allow us to identify actions which can be executed in parallel. The “wider” your build graph (that is, the more independent actions you have), the better it can parallelise.
+    [2023-05-26 09:05:30] simonstewart: Better, bazel calculates a “key” for each step of the build. That key is essentially a hash of all the inputs (files, env vars, platform, tooling, etc) to the action, and it can use a basic key/value store to look up results. If something has already executed the action (that is, there’s a value for the action’s key), then we just re-use that result.
+    [2023-05-26 09:05:47] simonstewart: Because actions are thought of as hermetic, because we’ve enumerated the inputs correctly.
+    [2023-05-26 09:06:27] simonstewart: BTW, this is why we like fine-grained build files --- it makes it easier to parallelise, and reduces the chance of needing to do additional work as the build graph grows larger.
+    [2023-05-26 09:07:46] simonstewart: But there’s another advantage: since we’ve enumerated all the inputs, we’re using a key/value store (known as a CAS in bazel-land, because it’s Content Addressable Storage), and we can parallelise automatically, why are we limited to executing on just a single machine?
+    [2023-05-26 09:07:51] simonstewart: This is where EngFlow enters in
+    [2023-05-26 09:08:56] simonstewart: They’re a Bazel “remote build environment” (RBE), and at its simplest their system is composed of a worker nodes, a CAS, and a distributor.
+    [2023-05-26 09:09:48] simonstewart: Using this, we can run as many actions as we can on their build grid (right now, we’re limited to 50 simultaneous actions at a time, but an RBE can obviously be far larger than that)
+    [2023-05-26 09:10:36] simonstewart: To run an action remotely, bazel on your machine contacts the distributor and says “I’m going to ask you to perform an action with _these_ inputs. Which are you missing?”
+    [2023-05-26 09:11:16] simonstewart: The distributor checks the CAS and returns the list of _missing_ inputs, which we then upload from your local machine to the CAS.
+    [2023-05-26 09:11:47] simonstewart: Now, because build steps are just shell commands, that means that the commands are _themselves_ stored in the CAS.
+    [2023-05-26 09:12:12] simonstewart: So to execute a build step remotely, we tell the distributor which command using which inputs to execute next
+    [2023-05-26 09:12:21] simonstewart: The distributor selects a worker to run that on
+    [2023-05-26 09:13:10] simonstewart: The worker is, in theory, a pristine machine, with no dependencies on. That way, different action executions can’t interfere with each other (@titusfortner, this is why I’m saying that the build machines are pristine)
+    [2023-05-26 09:14:10] simonstewart: The distributor tells the worker the hashes of the action to execute and of the input files. The worker than copies these from the CAS, lays them out on disk, executes the command, and then uploads the expected outputs back to the CAS.
+    [2023-05-26 09:14:17] simonstewart: The machine is then wiped.
+    [2023-05-26 09:14:55] simonstewart: And it can be reused for another action, which is happening in an entirely isolated, hermetic bubble.
+    [2023-05-26 09:15:22] simonstewart: So, all this has a number of impacts for us.
+    [2023-05-26 09:16:10] simonstewart: Firstly, there’s no actual need for workers to be able to reach the Internet. If we’re doing our job properly, we’ll have given it all the inputs it needs
+    [2023-05-26 09:16:34] simonstewart: Secondly, we need to list all our inputs, and know all our outputs, for each action we perform.
+    [2023-05-26 09:16:49] simonstewart: Thirdly, we need to pin down our dependencies, rather than rely on things on the local machine
+    [2023-05-26 09:17:36] simonstewart: This is especially important, since a remote build action may be happening on a different platform from the one you’re using (eg. I build using macOS on Apple silicon, but the EngFlow grid is Linux on x86-64)
+    [2023-05-26 09:18:55] simonstewart: Because each worker is pristine, we _can’t_ rely on something like Selenium Manager downloading the driver and browser at the start of the build, and then relying on it remaining there. Instead, for each action requiring a browser, Selenium Manager will find itself on a naked machine, and possibly without Internet access.
+    [2023-05-26 09:19:02] simonstewart: Which is suboptimal from its PoV
+    [2023-05-26 09:20:03] simonstewart: We also dramatically reduce the quantity of data entering and exiting the cluster by relying on the browsers and drivers being in the CAS, since we upload them once, and they’re always there. That reduces the $$$ cost of running the cluster.
+    [2023-05-26 09:20:16] simonstewart: Any questions?
+    [2023-05-26 09:20:24] simonstewart: Ah! Yes! “Build phases”
+    [2023-05-26 09:20:40] simonstewart: Your build is composed of a number of phases.
+    [2023-05-26 09:21:04] simonstewart: The first thing that happens is that Bazel reads your `WORKSPACE` file, and downloads to your local machine everything we’ve told it it needs.
+    [2023-05-26 09:21:18] simonstewart: That’s why you occasionally see bazel download THE ENTIRE WORLD.
+    [2023-05-26 09:21:43] simonstewart: In this phase, we’ve not fired up the full machinery of the build, so everything happens locally.
+    [2023-05-26 09:22:23] simonstewart: If you’re just downloading things, that’s fine, but it if you have a dependency that needs to be compiled (eg. an entire Ruby distribution), then this happens on your machine in a not really hermetic environment
+    [2023-05-26 09:22:33] simonstewart: (I consider this a major failing of Bazel, BTW)
+    [2023-05-26 09:23:24] simonstewart: Once the initial set up is done, Bazel starts reading your build files (the “analysis” phase). As it finds rules it can execute, it hands them to the third and final phase: the “execution” phase.
+    [2023-05-26 09:23:43] simonstewart: Because it’s smart, the analysis and execution phases can be interleaved.
+    [2023-05-26 09:24:03] simonstewart: So once we’ve completed the start up phase, we might be building stuff before we’ve finished reading all the build files
+    [2023-05-26 09:24:28] simonstewart: Better yet, since “test execution” is “just another action” to bazel, as soon as a test is ready to run, it’s run.
+    [2023-05-26 09:25:04] simonstewart: That means that in theory we can still be analysing build files as our first tests finish. Practically speaking, we’re done before then, but it’s a possibility
+    [2023-05-26 09:25:10] simonstewart: Other questions?
+    [2023-05-26 14:33:02] titusfortner: How does caching play into this? Bazel sees if the inputs have changed and if they haven't it uses previous outputs, and sends these to RBE?
+    [2023-05-26 14:43:00] Krishnan: wonder if the caching logic is similar to what gradle does https://docs.gradle.org/current/userguide/build_cache.html
+    [2023-05-26 14:49:38] simonstewart: @titusfortner, exactly right.
+    [2023-05-26 14:49:54] simonstewart: @Krishnan, it’s similar, but far more stringent, and likely to be correct too
+    [2023-05-26 14:50:03] simonstewart: The gradle caching stuff is opt-in and not terribly reliable
+    [2023-05-26 14:50:32] Krishnan: ah ok
+    [2023-05-26 14:58:19] titusfortner: So the tools we are using for this...
+      | GitHub Actions kicks off the build
+      | Google Storage is holding our cache
+      | EngFlow is the RBE executing 50 processes in parallel?
+    [2023-05-26 15:18:13] simonstewart: When we’re using the RBE, we don’t need the Google Storage cache.
+    [2023-05-26 15:18:24] simonstewart: EngFlow has its own, in the same cluster as the build machines
+    [2023-05-26 15:25:20] titusfortner: :+1:
+    [2023-05-26 15:25:58] titusfortner: So Github Actions is just feeding inputs to RBE and it compares inputs to cache and builds as necessary?
+    [2023-05-26 15:54:04] simonstewart: GitHub Actions just checks out the code, starts Bazel, and then everything is done in the EngFlow cluster
+    [2023-05-26 15:54:28] simonstewart: Yeah, so if the EngFlow cache has the build artifact already, it won’t be built again
+    [2023-05-26 15:59:23] titusfortner: very cool. and you've already moved most of the Java tests over there?
+    [2023-05-26 16:39:47] simonstewart: We’ve not hooked the EngFlow stuff into the CI builds yet
+      + :+1: titusfortner
+    [2023-05-26 16:39:57] simonstewart: And I’ve not finished migrating all the `large` java tests
+    [2023-05-26 16:40:04] simonstewart: But it’s getting there. I just need a little time :slightly_smiling_face:
+    [2023-05-26 16:40:38] simonstewart: If anyone wants to help, repin the browsers, reset the Edge ones to what they used to be, then run `bazel test --config=remote java/...`
+    [2023-05-26 16:40:50] simonstewart: @p0deje can give you the magic keys to be able to use the EngFlow grid
+    [2023-05-26 16:43:35] p0deje: @simonstewart which keys?
+    [2023-05-26 16:44:29] p0deje: all that is needed to use engflow is to allow user to access packages - then their own GH key is used to access EngFlow
+    [2023-05-26 18:53:57] simonstewart: Those keys :)
+[2023-05-26 09:02:05] -> diemol replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-05-26 09:02:29] -> diemol replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-05-26 09:02:51] -> diemol replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-05-26 09:03:56] -> diemol replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-05-26 11:49:58] titusfortner: "quick" :joy: thanks, Simon!
+[2023-05-26 12:40:09] simonstewart: I skipped a lot of detail :slightly_smiling_face:
+[2023-05-26 14:28:34] titusfortner: Yes, tests running separately on a pristine environment was the piece I wasn't appreciating.
+[2023-05-26 15:28:57] titusfortner: @bonigarcia / @diemol something changed with how selenium manager is working with proxies since this update - https://github.com/SeleniumHQ/selenium/commit/3c6c3bebe057ba3af262afac4c99f1ceadcdd647
+    [2023-05-27 06:39:10] bonigarcia: I’ll take a look next week. l also saw your comment that a PR broke it. I will add a negative test as well
+[2023-05-26 15:30:49] titusfortner: I don't actually have a proxy running, so I expect the first to be correct:
+  | ```SL-1495:macos titusfortner$ ~/code/selenium/rb/bin/macos/selenium-manager --browser chrome --proxy http://localhost:8080
+  | ERROR	error sending request for url (https://chromedriver.storage.googleapis.com/LATEST_RELEASE_113): error trying to connect: tcp connect error: Connection refused (os error 61)```
+  | vs
+  | ```SL-1495:macos titusfortner$ ~/code/selenium/rb/bin/macos/selenium-manager_latest --browser chrome --proxy http://localhost:8080
+  | INFO	/Users/titusfortner/.cache/selenium/chromedriver/mac64/113.0.5672.63/chromedriver```
+[2023-05-26 15:32:41] titusfortner: Yeah, I can't get the current selenium manager to use a proxy
+[2023-05-26 15:32:48] titusfortner: :disappointed:
+[2023-05-26 15:42:51] titusfortner: I was trying to implement Proxies in .NET and for the life of me couldn't figure out what I was doing wrong...
+[2023-05-26 15:43:07] titusfortner: then I tested what I did last week in Ruby... why isn't this working now? lol
+[2023-05-26 15:58:29] titusfortner: @Nikolay Borisenko I don't think there's enough here or me to have broken something, but this look ok? https://github.com/SeleniumHQ/selenium/pull/12100 #12100 [dotnet] have support proxies for Selenium Manager
+[2023-05-26 16:10:28] Nikolay Borisenko: looks safe to me from coding perspective
+  + :+1: titusfortner
+[2023-05-26 20:08:00] AutomatedTester: goddamn I love selenium manager
+  + :100: titusfortner
+  + :smiley: bonigarcia
+[2023-05-26 20:13:52] titusfortner: Makes a huge difference
+[2023-05-26 20:21:24] AutomatedTester: I'm deleting chromedriver and geckdriver references from a couple projects that use nightwatch and since we're on Selenium 4.9 things Just Work:tm:
+[2023-05-26 20:49:43] AutomatedTester: fucking hate the JS ecosystem
+[2023-05-26 20:49:54] AutomatedTester: just updating deps
+  | 
+  | ```2 files changed, 18943 insertions(+), 23256 deletions(-)```
+  + :laughing: titusfortner

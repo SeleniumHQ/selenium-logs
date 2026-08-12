@@ -1,0 +1,132 @@
+[2024-01-11 11:06:49] simonstewart: Progress is being made. I can now package up the `selenium-webdriver` npm package using `aspect_rules_js`, so that’s progress.
+  + :tada: diemol
+[2024-01-11 11:07:03] simonstewart: Now for the grid ui, which was proving a challenge yesterday
+[2024-01-11 11:23:03] simonstewart: *sigh* I guess I’m going to need to understand how `react_scripts` works now. Wish me luck
+  + :luckyparrot: titusfortner
+    [2024-01-11 12:36:23] simonstewart: I am not enjoying this one bit
+    [2024-01-11 14:14:08] simonstewart: I am determined to make this thing work
+[2024-01-11 16:20:50] diemol: @simonstewart @AutomatedTester do you have time to check this, please?
+  | https://github.com/SeleniumHQ/selenium/pull/13218 #13218 Fix "Get Text" to retrieve the correct value for ShadowRoot using slot.
+[2024-01-11 17:19:00] simonstewart: @christian-bromann (or any other JS devs), any tips on getting `esbuild` to handle things like imports for `path` and `os` when bundling for the browser?
+    [2024-01-11 17:43:51] christian-bromann: There are two ways:
+      | 1. mock these imports when compiling to the browser, so that importing them doesn't fail
+      | 2. write the code you like to compile to the browser without using any Node.js APIs - this is usually the cleanest and best approach, create abstractions where you have to use Node APIs and offer a browser based polyfill
+    [2024-01-11 17:44:31] christian-bromann: When working on component tests for WDIO I had to transpile the wdio codebase for the browser and I achieved it with Vite using approach number 1, now I am working on getting it to 2.
+    [2024-01-11 17:45:54] christian-bromann: There are also projects that help you to polyfill all the Node APIs: https://www.npmjs.com/package/modern-node-polyfills modern-node-polyfills
+    [2024-01-11 17:58:02] simonstewart: Googling suggests that I can add a `browser` field to my `package.json`. That doesn’t work at all. Those alternatives sound interesting. I’ll take a look at `vite`
+    [2024-01-11 17:58:32] simonstewart: Thank you!
+    [2024-01-11 18:13:15] christian-bromann: the `browser` field in the package.json is only supported by bundlers like webpack and has otherwise no function
+    [2024-01-11 18:13:33] simonstewart: I’m currently attempting to wire up `esbuild`
+    [2024-01-11 18:13:38] simonstewart: That’s a bundler, right?
+    [2024-01-11 18:14:04] christian-bromann: yeah .. I am not sure though if it respects the browser field .. afaik it was only webpack
+    [2024-01-11 18:14:45] simonstewart: `webpack` didn’t like that the entry-point to the app is `index.tsx`. I wrestled with it for a long time today
+    [2024-01-11 18:15:39] simonstewart: Really, what I want to do is run `tsc`, generate the JS, and then bundle that with `esbuild` (or something). In theory it’s really easy
+    [2024-01-11 18:16:15] christian-bromann: `esbuild` can to the `tsc` step as well
+    [2024-01-11 18:16:58] simonstewart: This is the file I’m using for the build right now: https://github.com/shs96c/selenium/blob/rules-js/javascript/grid-ui/esbuild.config.cjs esbuild.config.cjs (https://github.com/shs96c/selenium/blob/rules-js/javascript/grid-ui/esbuild.config.cjs )
+    [2024-01-11 18:17:04] christian-bromann: It should be feasible with `esbuild` .. you can write a plugin that resolves all node internal modules to a single file which polyfills them
+    [2024-01-11 18:17:25] simonstewart: I have literally no idea how to do that, but it sounds awesome
+    [2024-01-11 18:17:39] simonstewart: I may just need to exclude files from the build….
+    [2024-01-11 18:19:11] christian-bromann: esbuild plugins are not that difficult (https://esbuild.github.io/plugins/) ... you can write a `build.onResolve` that matches all deps, then, filter for ones that are Node.js related, e.g. `os` or `path`  and either do a noop or wire in https://www.npmjs.com/package/modern-node-polyfills
+    [2024-01-11 18:19:47] christian-bromann: I mentioned Vite because there is certainly a plugin that does this magic already
+    [2024-01-11 18:21:13] simonstewart: This looks like it might do the trick: https://github.com/geut/brode/tree/main/packages/esbuild-plugin-brode
+    [2024-01-11 18:21:49] christian-bromann: yup :+1:
+    [2024-01-11 18:27:16] simonstewart: Now to figure out how to get this thing to load in common js
+    [2024-01-11 18:29:52] christian-bromann: tip: have a common esbuild option object, create one config for ESM/browser and one for commonjs where you inherit from the common object and have two esbuilds
+    [2024-01-11 18:34:45] simonstewart: Just pushed to my branch. `npm run build` isn’t failing, so I guess that’s a Good Thing
+    [2024-01-11 18:34:57] simonstewart: Now to figure out what the heck we were doing with this stuff before :slightly_smiling_face:
+[2024-01-11 18:20:08] diemol: I want to run the RBE build locally, can someone please remind me where I can read to get it going?
+[2024-01-11 18:21:06] diemol: also, why are we running only `bazel test //java/test/org/openqa/selenium/chrome:ChromeDriverFunctionalTest` on the Java CI?
+[2024-01-11 18:22:45] titusfortner: Everything should be getting run RBE
+  + :+1: diemol
+[2024-01-11 18:23:00] titusfortner: but it is pinned browsers and linux only
+[2024-01-11 18:23:24] titusfortner: we want to run something on other platforms and with Selenium Manager
+[2024-01-11 18:23:45] titusfortner: but yes, trying to figure out what all is getting tested where is important
+[2024-01-11 18:24:04] titusfortner: I don't remember what I had to do to set up remote, let me look and see...
+[2024-01-11 18:25:27] titusfortner: I'm not seeing anything obvious. What happens if you do `bazel build grid --config=remote`
+[2024-01-11 18:46:41] titusfortner: hmm, if this is working, then it shouldn't be complaining about my changes to Selenium Manager...
+  | ```build:remote --//common:pin_browsers```
+[2024-01-11 18:50:37] simonstewart: Correct
+[2024-01-11 18:54:09] titusfortner: looks like whatever the issue is, it is only the bidi tests... :eyes:
+[2024-01-11 18:54:48] p0deje: I tried setting up RBE yesterday but can’t get access
+[2024-01-11 18:55:13] p0deje: @titusfortner do you have it running fine?
+[2024-01-11 18:55:43] titusfortner: yes
+[2024-01-11 18:55:52] titusfortner: but I can't remember what I did
+[2024-01-11 18:56:09] titusfortner: Isn't it a GitHub repo you have to have permissions for?
+[2024-01-11 18:56:18] titusfortner: then maybe an environment variable set for credentials?
+[2024-01-11 18:56:20] p0deje: do you have GITHUB_TOKEN env variable exported?
+[2024-01-11 18:56:20] titusfortner: or something?
+[2024-01-11 18:56:27] p0deje: or ENGFLOW_GITHUB_TOKEN
+[2024-01-11 18:56:47] p0deje: `scripts/credential-helper.sh test` should print something for you
+[2024-01-11 18:57:30] titusfortner: I set `GITHUB_TOKEN`
+[2024-01-11 18:58:23] titusfortner: and when I run credential-helper it gives
+  | ```{"headers":{"Authorization":["Bearer <GITHUB_TOKEN>"]} }```
+[2024-01-11 18:58:47] p0deje: What permissions do you have on the token?
+[2024-01-11 18:58:57] titusfortner: I don't remember :joy:
+[2024-01-11 18:59:08] titusfortner: I keep creating new ones and I have no idea which ones have which
+[2024-01-11 18:59:48] simonstewart: I’ve got it running fine
+[2024-01-11 19:02:04] simonstewart: I’ve got a pile of possibilities, but it looks like a classic auth token
+[2024-01-11 19:02:07] p0deje: Ah, looks like I was missing `user` permissions on the token, created a new one and it builds now
+[2024-01-11 19:02:34] p0deje: so it should be `packages` + `user` I think
+[2024-01-11 19:02:34] simonstewart: Yeah, my permissions are: _`gist, notifications, project, read:user, repo, user:email, workflow, write:discussion, write:packages`_
+[2024-01-11 19:02:52] simonstewart: I _think_ that’s the token I’m using now
+[2024-01-11 19:02:54] titusfortner: if I was using `--config=remote` and I switch back to local, am I saving any processing time?
+[2024-01-11 19:03:00] p0deje: Mine are _`delete:packages, read:user, repo, user:email, write:packages`_
+[2024-01-11 19:03:12] titusfortner: or does it have to compile everything local again
+[2024-01-11 19:03:34] titusfortner: Do I need: `--remote_download_outputs=toplevel`
+[2024-01-11 19:03:51] p0deje: @simonstewart does it ring a bell https://gypsum.cluster.engflow.com/invocations/default/d268ba86-e74c-4ee1-ba08-d28bbc4cafcc?
+    [2024-01-11 19:04:16] simonstewart: May well be me
+    [2024-01-11 19:04:26] simonstewart: That’s the kind of stuff I’ve been playing with today
+[2024-01-11 19:03:55] simonstewart: It’ll throw away the analysis cache and redo some work, but if you’ve a local disk cache, you won’t do too much
+[2024-01-11 19:04:24] titusfortner: the problem is that my laptop slightly dies whenever I build locally
+    [2024-01-11 19:04:47] simonstewart: What spec is your laptop?
+    [2024-01-11 19:05:12] titusfortner: 2.3 GHz 8-Core Intel Core i9
+    [2024-01-11 19:05:21] simonstewart: That _should_ be okay
+    [2024-01-11 19:05:21] titusfortner: it's 4+ years old
+    [2024-01-11 19:05:31] simonstewart: But it’s a little long in the tooth
+    [2024-01-11 19:05:34] titusfortner: well, I also have 100 tabs of Chrome open, and 4 IDEs
+    [2024-01-11 19:05:41] titusfortner: I did turn off my VM
+    [2024-01-11 19:05:44] simonstewart: But it should still be fine, so long as you have 16+GB RAM
+    [2024-01-11 19:05:46] titusfortner: :smile:
+    [2024-01-11 19:05:55] simonstewart: Oh. Yeah. That won’t help at all :slightly_smiling_face:
+    [2024-01-11 19:06:12] titusfortner: Yeah, I've 32GB RAM, but I'm 12GB into swap, so...
+    [2024-01-11 19:06:24] titusfortner: really it's the processors, though, ping to 100% and kick the fan on full blast
+    [2024-01-11 19:06:34] simonstewart: That’s an efficient build
+      + :lolsob: titusfortner
+    [2024-01-11 19:06:57] simonstewart: But once something has built, you shouldn’t need to rebuild much again, unless you’re futzing with something deep in the build graph
+[2024-01-11 19:04:50] titusfortner: but I can't debug this remotely, I have to debug it locally
+[2024-01-11 20:07:14] diemol: ```bazel build grid --config=remote
+  | INFO: Invocation ID: 03a0f544-8481-469f-830e-505d321806bb
+  | ERROR: Remote execution is not supported by the remote server, or the current account is not authorized to use remote execution.
+  | INFO: Streaming build results to: https://gypsum.cluster.engflow.com/invocation/03a0f544-8481-469f-830e-505d321806bb```
+[2024-01-11 20:07:29] diemol: Which repo is it?
+[2024-01-11 20:08:28] titusfortner: ```scripts/credential-helper.sh test```
+[2024-01-11 20:09:05] diemol: > {“headers”:{“Authorization”:[“Bearer myToken”]}}
+[2024-01-11 20:24:27] titusfortner: if `myToken` is your GH token and it includes _`delete:packages, read:user, repo, user:email, write:packages`_ it should work?
+[2024-01-11 20:26:23] diemol: I’ll check
+[2024-01-11 20:28:20] diemol: that was it, thank you
+[2024-01-11 21:03:51] titusfortner: So I think anyone who has admin permissions to our Github has access
+    [2024-01-12 09:52:13] simonstewart: I believe that it’s anyone who has access to our packages
+[2024-01-11 21:03:58] titusfortner: Can probably document those steps in the README
+[2024-01-11 21:09:20] p0deje: I finally have some progress with running Ruby tests on RBE - currently works with JRuby only. There is still work to be done, but this is something already.
+  | ```bazel test --config remote --verbose_failures --test_size_filters small //rb/spec/unit/selenium/webdriver/...
+  | ...
+  | 59 tests pass.```
+  | https://gypsum.cluster.engflow.com/invocations/default/5637ffd9-888f-447d-bc97-52d2760538ca#highlights
+  + :tada: simonstewart
+[2024-01-11 21:10:57] titusfortner: Ok, yes, when running remote tests in Java, for some reason the grid is trying to use Selenium Manager in my PR
+[2024-01-11 21:11:04] titusfortner: even when pinned browsers is set
+[2024-01-11 21:12:31] titusfortner: and it is happening in another thread so I can't debug into it :confused:
+    [2024-01-12 09:53:06] simonstewart: You should be able to run exactly the same thing locally.
+    [2024-01-12 09:53:27] simonstewart: I found it helpful to remove the locally installed browsers before trying that, because we let the `PATH` into the tests
+    [2024-01-12 16:35:19] titusfortner: In this case it was just really dumb. I copy/pasted "false" instead of using "true" which... caused problems. lol
+[2024-01-11 21:24:30] titusfortner: Interesting...
+[2024-01-11 21:25:04] titusfortner: ```21:22:40.344 WARN [DriverFinder.getBinaryPaths] - getBinaryPaths
+  | 21:22:40.344 WARN [DriverFinder.getBinaryPaths] - Skipping Selenium Manager, path to chromedriver found in system property: external/mac_chromedriver/chromedriver
+  | 21:22:40.346 WARN [DriverFinder.getBinaryPaths] - getBinaryPaths
+  | 21:22:40.664 WARN [SeleniumManager.lambda$runCommand$1] - Unable to discover proper msedgedriver version in offline mode
+  | 21:22:40.666 WARN [DriverFinder.getBinaryPaths] - getBinaryPaths
+  | 21:22:40.949 WARN [SeleniumManager.lambda$runCommand$1] - Unable to discover proper geckodriver version in offline mode```
+  | Looks like Selenium test suite is properly setting/retrieving for chromedriver but not edge & gecko?
+[2024-01-11 21:25:33] titusfortner: Now I need to do this check in trunk and see why it isn't failing there :smile:
+[2024-01-11 21:39:54] titusfortner: hmm, no, that's not the failing part :confused:
+[2024-01-11 21:59:52] titusfortner: Oh, so. `true` and `false` are different and I shouldn't use one when I mean the other

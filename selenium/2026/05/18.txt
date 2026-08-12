@@ -1,0 +1,45 @@
+[2026-05-18 14:56:48] teilo: what should the format of the String be in `AddIncterceptParameters.urlStringPattern(String)` (javadoc (https://www.selenium.dev/selenium/docs/api/java/org/openqa/selenium/bidi/network/AddInterceptParameters.html#urlStringPattern(java.lang.String))).
+  | Was trying to follow https://w3c.github.io/webdriver-bidi/#cddl-type-networkurlpattern but got caught in knots.
+  | I want to intercept all css files so I tried `*.css`  , `\\*.css` and `.\\*.css` but all seem to fail for different (invalid) errors. AddInterceptParameters
+    [2026-05-18 15:33:17] teilo: I got to https://urlpattern.spec.whatwg.org/ but `"http{s}?:<//domain.com/foo.css>"`  tells me things are not escaped...
+      | escaping things gets me to `"http\\{s\\}?:<//domain.com/foo.scss>"` but that still gives me `Unable to parse URL`
+    [2026-05-18 17:11:55] teilo: now I am at https://github.com/pillarjs/path-to-regexp which makes even less sense for a standard way of matching in webdriver - seems to be very specific to REST-like extraction?
+    [2026-05-18 17:30:25] Nikolay Borisenko: it doesn't work
+      | https://github.com/w3c/webdriver-bidi/pull/1106
+    [2026-05-18 20:49:48] teilo: is this interceptor setup needed to get request/response modification working?
+    [2026-05-19 15:37:36] teilo: answering myself, seems not. just helps when you call the right APIs.
+    [2026-05-19 15:46:38] Nikolay Borisenko: what you want to achieve? I can try to provide a gist how it works (currently)
+    [2026-05-19 15:48:39] teilo: I want to modify a response to remove all "sticky" (css `positopn: sticky` ) styles
+      | 
+      | I got it working with the following (which may be wrong :slightly_smiling_face: )
+      | 
+      | https://github.com/jtnord/acceptance-test-harness/blob/4bb0747ca500713c62bee6c1910[…]/main/java/org/jenkinsci/test/acceptance/selenium/Scroller.java (https://github.com/jtnord/acceptance-test-harness/blob/4bb0747ca500713c62bee6c19100affd5c5ed963/src/main/java/org/jenkinsci/test/acceptance/selenium/Scroller.java#L98-L179)
+    [2026-05-19 15:51:03] teilo: the web server is not running on a standard http(s) port so in theory the UrlPattern won't match the request as the ports differ.
+    [2026-05-19 15:53:04] teilo: for whatever reason I need to have the regular `network.continueRequest(new ContinueRequestParameters(responseId));` inside a try /catch as this throws exceptions for some pages that I am not trying to modify.  would that be a bug I should report, or is this somewhat expected?
+    [2026-05-19 15:55:09] Nikolay Borisenko: 1. UrlPattern is not flexible at all as we expected. Don't use it. Thus, intercept all requests - it is easier.
+    [2026-05-19 15:57:44] Nikolay Borisenko: 2. When you catch some request, verify whether it should be intercepted. Find some properties like `interceptors` and `blocked` . If you see it, your handler should `provideResponse` /`continue` . Otherwise, browser doesn't expect modifications for this request.
+    [2026-05-19 15:58:55] Nikolay Borisenko: try these tips, should be more robust
+    [2026-05-19 16:12:55] teilo: still see some exceptions from continue after placing everything (https://github.com/jtnord/acceptance-test-harness/blob/366d9466e06bc9647067be6dc82df6614a1b74d8/src/main/java/org/jenkinsci/test/acceptance/selenium/Scroller.java) inside `if (request.isBlocked() && request.getIntercepts().contains(id)) {...}`
+      | 
+      | e.g.
+      | 
+      | ```SEVERE: failed to send response for http://192.168.176.1:55204/static/03be91df/favicon.svg
+      | org.openqa.selenium.bidi.BiDiException: {"type":"error","id":268,"error":"no such request","message":"Blocked request with id 392-e32f51a7-c7f9-42bb-b1e2-99889236a3fa not found","stacktrace":"RemoteError@chrome://remote/content/shared/RemoteError.sys.mjs:8:8\nWebDriverError@chrome://remote/content/shared/webdriver/Errors.sys.mjs:169:5\nNoSuchRequestError@chrome://remote/content/shared/webdriver/Errors.sys.mjs:716:5\ncontinueRequest@chrome://remote/content/webdriver-bidi/modules/root/network.sys.mjs:836:13\nhandleCommand@chrome://remote/content/shared/messagehandler/MessageHandler.sys.mjs:288:33\nexecute@chrome://remote/content/shared/webdriver/Session.sys.mjs:453:32\nonPacket@chrome://remote/content/webdriver-bidi/WebDriverBiDiConnection.sys.mjs:238:37\nonMessage@chrome://remote/content/server/WebSocketTransport.sys.mjs:127:18\nhandleEvent@chrome://remote/content/server/WebSocketTransport.sys.mjs:109:14\n"}
+      | Build info: version: '4.43.0', revision: 'dd0f534'
+      | System info: os.name: 'Windows 11', os.arch: 'amd64', os.version: '10.0', java.version: '21.0.1'
+      | Driver info: driver.version: unknown
+      |         at org.openqa.selenium.bidi.Connection.sendAndWait(Connection.java:171)
+      |         at org.openqa.selenium.bidi.BiDi.send(BiDi.java:62)
+      |         at org.openqa.selenium.bidi.module.Network.continueRequest(Network.java:128)
+      |         at org.jenkinsci.test.acceptance.selenium.Scroller.lambda$0(Scroller.java:143)```
+      | the error is always `"no such request","message":"Blocked request with id <UUID> not found"`
+    [2026-05-19 16:21:45] Nikolay Borisenko: it might be an issue in browser. Guys suggested me to disable cache (https://w3c.github.io/webdriver-bidi/#command-network-setCacheBehavior)
+      | (the issue is that some browser asks your interceptor even for cached requests)
+      + :eyes: teilo
+    [2026-05-19 16:37:25] teilo: `network.setCacheBehavior(_CacheBehavior_._*BYPASS*_);`  No joy.
+      | broke out the debugger and nothing _obvious_ jumps out at me about these requests.
+    [2026-05-19 16:37:46] teilo: Thanks for all your help and pointers @Nikolay Borisenko. very much appreciate it.
+    [2026-05-19 16:39:30] Nikolay Borisenko: `data://` url schema is not supported. Your interceptor should not react on these requests
+    [2026-05-19 16:55:03] teilo: :thinking_face:  all the other failing requests are for favicon type things.
+    [2026-05-19 17:16:22] teilo: ignored those (and the `data:` url) and things seem happy,
+      + :raised_hands: Nikolay Borisenko

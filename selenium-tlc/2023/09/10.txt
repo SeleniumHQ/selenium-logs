@@ -1,0 +1,109 @@
+[2023-09-10 01:13:41] Scott Babcock: After syncing with the latest `trunk` revisions, I can no longer build on my Windows 10 Pro machine.
+    [2023-09-10 01:14:15] Scott Babcock: ```[290 / 1,416] [Prepa] Running Cargo build script zstd-sys
+      | [304 / 1,419] Running Cargo build script zstd-sys; 1s local
+      | ERROR: C:/users/scoba/_bazel_scoba/io65vnbs/external/crates__zstd-sys-2.0.7-zstd.1.5.4/BUILD.bazel:57:19: Running Cargo build script zstd-sys failed: (Exit 1): cargo_build_script_runner.exe failed: error executing command (from target @crates__zstd-sys-2.0.7-zstd.1.5.4//:zstd-sys_build_script) ```
+    [2023-09-10 01:18:58] dude-x: Rust error is all I see.
+    [2023-09-10 01:19:58] Scott Babcock: How do I resolve this issue? I'm not even working on Rust... This is a Java update.
+    [2023-09-10 01:21:12] Scott Babcock: I'm just trying to run the unit tests to make sure that the NodeOptions class still works as expected.
+    [2023-09-10 01:21:38] dude-x: There must be a way to skip building Selenium Manager
+    [2023-09-10 01:24:51] Scott Babcock: Does Rust need to be updated on my machine, or should Bazel handle this automatically?
+    [2023-09-10 01:25:24] dude-x: In theory Basel should use the right version of Rust
+    [2023-09-10 01:28:05] Scott Babcock: Such theories seems not to fully manifest on Windows :face_in_clouds:
+    [2023-09-10 01:31:53] dude-x: That output doesn’t say what the error is
+    [2023-09-10 01:32:16] Oscar Devora: Not entirely sure if sync can be managed by editing the scripts/ij.bazelproject file but you should be able to build the java directory by running.
+      | bazel build //java:all or ( //java/path/to:file )
+    [2023-09-10 01:36:23] Scott Babcock: ```zstd/lib/dictBuilder\zdict.c(53): fatal error C1083: Cannot open include file: '../compress/zstd_compress_internal.h': No such file or directory
+      | exit code: 2```
+    [2023-09-10 01:36:51] Scott Babcock: I tried this:
+      | `bazelisk build java/...`
+    [2023-09-10 01:37:04] Scott Babcock: This blows up as shown
+    [2023-09-10 01:39:23] Scott Babcock: So it's missing a required header file.
+    [2023-09-10 01:44:02] dude-x: Is that a part of visual studio? That seems like a C file.
+    [2023-09-10 01:45:42] Scott Babcock: I found a reference that associates this with Linux (specifically Debian), but I think it is a C compiler file
+    [2023-09-10 04:08:19] Scott Babcock: Here's the build output I get trying to run unit tests in IntelliJ: https://gist.github.com/sbabcoc/28f3b53ae2765444100ee6a183a939b2
+    [2023-09-10 04:12:58] Scott Babcock: I'm not aware of any changes to my development environment that correspond to this failure. Prior to syncing the latest commits into my fork, I was able to build the Java components and run the corresponding unit tests.
+    [2023-09-10 14:05:51] titusfortner: We've gone back and forth on whether we should be building the selenium manager binary to run tests against what is in trunk instead of using whatever is checked into the repo. I think we turned it back on because it seems to be working on our CI, even though it is still broken in people's windows environments.
+      | If you build it with `--stamp` it will use with what is checked in to the repo instead of building it.
+    [2023-09-10 15:43:15] Scott Babcock: Just SM, though, not anything else?
+    [2023-09-10 15:45:28] Scott Babcock: Also, is CI also running Windows? Seems unlikely.
+    [2023-09-10 16:04:46] titusfortner: We run windows tests in CI
+    [2023-09-10 16:07:21] Scott Babcock: Yes, but what about the SM build? This is what's failing on my machine.
+    [2023-09-10 16:08:12] titusfortner: it passes on CI somehow
+    [2023-09-10 16:10:27] Scott Babcock: Hmmm... The failure is a missing header file. Perhaps I need to add a library or two to my SDK.
+    [2023-09-10 16:26:58] titusfortner: After rethinking things, I *don't think we should be building SM for tests. The binary we are building does not match what is actually being provided to users.
+    [2023-09-10 16:27:09] titusfortner: @diemol what do you think?
+    [2023-09-10 16:27:55] titusfortner: at least until we can reliably build them with bazel
+    [2023-09-10 16:39:12] Scott Babcock: https://github.com/facebook/zstd#vcpkg
+    [2023-09-10 16:39:46] Scott Babcock: Following this process now to see if this resolves the build issue.
+    [2023-09-10 17:37:01] Scott Babcock: No surprise, this did not resolve the build issue. The header file is there, but it's a `symlink` file that doesn't get followed. Perhaps this is yet another flavor of Windows' file path length limitations.
+    [2023-09-10 17:38:42] diemol: I think building also SM makes sense because we are testing the next release. For bug issues we should check with the released binary. Or simply debug the issue with —stamp
+    [2023-09-10 17:40:26] Scott Babcock: The build succeeds with the `--stamp` option, which resolves my immediate concern. I'll need to figure out where to add this in my IntelliJ settings now.
+    [2023-09-10 18:42:30] titusfortner: @diemol the issue is that what gets built with Bazel is not the same as what we build and release with cargo, so we aren't actually testing what will get used. Maybe it is better than nothing? But maybe not.
+      + :+1: diemol
+    [2023-09-10 19:20:13] Scott Babcock: This is clearly another flavor of Windows' 260-character path length limit.
+      | - The preceding `include` was 252 characters
+      | - The failing `include` is 270 characters
+      | I need to poke around again for more registry magic to bypass this limit.
+    [2023-09-10 19:25:43] dude-x: Seems like you have to opt in or manually enable long path support
+    [2023-09-10 19:28:34] Scott Babcock: Yes, and I already have the *LongPathsEnabled* registry value set
+    [2023-09-10 19:28:55] dude-x: About time really.
+    [2023-09-10 19:29:16] dude-x: I think that’s what made me move to Mac for development in 2011
+    [2023-09-10 19:29:17] Scott Babcock: But it's still not working
+    [2023-09-10 19:29:45] dude-x: I think the path might need the Unicode /?// convention
+    [2023-09-10 19:30:27] dude-x: But that could be hard to set if the script relies on its own formatters for path.
+    [2023-09-10 19:30:42] Scott Babcock: Unfortunately, the failure occurs on a C `include` statement.
+    [2023-09-10 19:31:15] Scott Babcock: So perhaps this is an MSVC bug?
+    [2023-09-10 19:31:46] dude-x: I don’t think so. I mean visual studio has lots of bugs but I don’t think it is
+    [2023-09-10 19:32:54] Scott Babcock: Long path support is enabled, but this still fails. I'm able access the target file with other tools on my machine, though.
+    [2023-09-10 19:35:08] dude-x: Usually in Linux/Mac land when a build script fails due to some library it’s because you have to manually point a build tool to a particular library path
+    [2023-09-10 19:35:33] dude-x: It is a C compiler that’s failing after al.
+    [2023-09-10 19:36:25] Scott Babcock: All of the includes are structured exactly the same. This is the first one that fails, and the path length seems to be the deciding factor.
+    [2023-09-10 19:37:14] Scott Babcock: The same code compiled fine on "real" operating systems.
+    [2023-09-10 19:38:11] dude-x: Maybe there’s a msvcc.bat file you can run so it sets all the paths.
+    [2023-09-10 19:39:11] Scott Babcock: This failure occurs deep in the bowels of a Bazel build.
+    [2023-09-10 19:41:59] dude-x: One thing I’ve read on Twitter is that ex Google
+      | Employees love to introduce tools like Bazel and others to teams that have never worked at Google and expect them to profit from it but they never do because most people don’t work at companies that are Google scale.
+    [2023-09-10 19:42:45] dude-x: Also Google tools have poor support for macOS and Windows because they all use Linux primarily.
+    [2023-09-10 19:49:19] Scott Babcock: https://answers.microsoft.com/en-us/windows/forum/all/how-to-extend-file-path-characters-maximum-limit/691ea463-2e15-452b-8426-8d372003504f
+    [2023-09-10 19:49:52] Scott Babcock: Yet more secret options. I'm seeing if this helps.
+    [2023-09-10 20:32:09] Scott Babcock: No improvement from that. :disappointed:
+    [2023-09-10 20:34:53] Scott Babcock: I don't know why I didn't realize this before... Why are we using MSVC instead of GCC?
+    [2023-09-10 21:04:51] Scott Babcock: Is there a way to bypass the whole "crates" thing? This is what's producing the absurdly long file paths.
+    [2023-09-10 21:10:08] titusfortner: crates is the Rust things
+    [2023-09-10 21:10:27] dude-x: Only selenium manager uses it right?
+    [2023-09-10 21:15:27] titusfortner: yes
+    [2023-09-10 21:19:32] Scott Babcock: I guess I need to invest in a "real" development machine. Windows has too many issues. I don't know if Windows 11 performs any better, but my HP won't do the upgrade even though the installer claims that it's compatible.
+    [2023-09-10 21:19:50] dude-x: WSL is an option
+    [2023-09-10 21:19:55] dude-x: Linux on windows
+    [2023-09-10 21:20:16] dude-x: Also, VMs
+    [2023-09-10 21:21:19] Scott Babcock: This machine is underpowered even running "native". I can only imagine how sluggish it would be running an emulator.
+    [2023-09-10 21:22:24] dude-x: WSL ought to feel the same
+    [2023-09-10 21:23:09] Scott Babcock: I'll look into it.
+    [2023-09-10 22:15:41] Scott Babcock: Is there a recommended distro?
+    [2023-09-10 22:16:03] dude-x: I think Microsoft recommends  Ubuntu.
+    [2023-09-10 22:36:10] Scott Babcock: I'm more familiar with Arch... we'll see how this goes.
+    [2023-09-10 22:37:02] dude-x: Microsoft worked with canonical to get WSL to work right but you can use other Debian based images well
+    [2023-09-10 22:41:09] Scott Babcock: Now to tear down the Windows dev env and build up the Linux dev env
+    [2023-09-10 22:55:55] titusfortner: Can you file an issue on Selenium with the Windows + Bazel + Rust issue you had?
+    [2023-09-10 22:56:10] titusfortner: Did it work ok when you didn't have to build Manager, or was it still a problem?
+    [2023-09-10 22:56:57] Scott Babcock: Worked fine until the Rust portion of the build was activated. Works fine with the --stamp option.
+    [2023-09-10 22:57:29] Scott Babcock: With whom should I file this issue?
+    [2023-09-10 22:57:50] titusfortner: Might be easiest to just stick with that then?
+    [2023-09-10 22:58:00] Scott Babcock: Selenium, Bazel, or Rust?
+    [2023-09-10 22:58:39] Scott Babcock: (Seems like it might actually be an MSVC issue, though)
+    [2023-09-10 22:58:42] titusfortner: I guess I'm curious why you want to tear down your windows dev environment if it is working except for the rust things which right now no one should need to build with bazel
+    [2023-09-10 22:59:52] Scott Babcock: There's no global options in IntelliJ for Bazel. This means that every time I want to run a new target, I have to manually add the `--stamp` option.
+    [2023-09-10 23:01:16] Scott Babcock: I'll work around it for now, and I'll open an issue against MSVC for the `include` long path bug.
+    [2023-09-10 23:26:16] titusfortner: `echo build --stamp >>.bazelrc.local`
+    [2023-09-10 23:26:42] titusfortner: or we can prevent building it for windows, however we were doing it
+    [2023-09-10 23:27:11] Scott Babcock: Where would I run this command?
+    [2023-09-10 23:32:05] Scott Babcock: i.e. - Where should the file this produces live?
+    [2023-09-10 23:32:34] titusfortner: root of project
+      + :white_check_mark: Scott Babcock
+      + :tada: Scott Babcock
+    [2023-09-24 19:32:50] Scott Babcock: I finally took the time to report this MSVC bug: https://developercommunity.visualstudio.com/t/MCVS-143732822-include-fails-on-Windo/10474131
+    [2023-09-29 01:03:33] Scott Babcock: I got a cursory response to the MSVC issue I posted about the failure of the `#include` directive when the effective path length exceeds MAX_PATH (260 characters):
+      | `MSVC tools don't support long paths yet` :face_palm:
+      | 
+      | "Hello, Microsoft? 1995 called. They want their compiler back."
+    [2023-09-29 01:07:32] Scott Babcock: There may be a way to specify the base path as UNC path by adding the "\\?\" prefix, but this will take some digging to determine if this is possible.

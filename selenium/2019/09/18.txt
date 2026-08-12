@@ -1,0 +1,318 @@
+[2019-09-18 00:14:27] Jake Drzymala: @Salmon Mode I have one last question for the master.  After all of your help I have pretty much reached my end goal, however I have come across one final bottleneck.  Part of my tests require uploading images.  I found using VNC viewer that the files available are those in the `selenium-node-chrome-debug` container.  I looked at the docker file and at the top it says `# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+  | # NOTE: DO *NOT* EDIT THIS FILE.  IT IS GENERATED.
+  | # PLEASE UPDATE Dockerfile.txt INSTEAD OF THIS FILE
+  | # !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!` Despite the warning, I tried using the commands I used in other containers to copy over my image folder (when I thought the tests would need to access that container for the images) but the container would always fail to build.  You have already helped so much but could you provide me with some assistance on this last stumbling block I am facing?
+[2019-09-18 00:16:04] k19: Hi
+[2019-09-18 00:16:43] k19: driver.findElement(webdriver.By.id('ic-Form-control ic-Form-control--login')).click(); and source code is <div class="ic-Form-control ic-Form-control--login">
+[2019-09-18 00:17:08] k19: im not getting any error but button is not getting clicked can anyone help me??
+[2019-09-18 00:17:44] Jake Drzymala: @k19
+[2019-09-18 00:18:00] Salmon Mode: @Jake Drzymala I would just put the images in a volume, then mount the volume in that docker container as it's launched (this can be done through the command used to launch it), and then have the tests reference the images inside the volume
+[2019-09-18 00:18:33] Salmon Mode: k19: IDs don't have spaces, and that div has no ID anyway :wink:
+[2019-09-18 00:18:55] Jake Drzymala: K19 idk about best practices but I find it best to use xpaths in general
+[2019-09-18 00:19:04] Jake Drzymala: personally
+[2019-09-18 00:19:10] Salmon Mode: css selectors are always preferred
+[2019-09-18 00:19:21] Salmon Mode: except for the rare case where you actually need an xpath
+[2019-09-18 00:19:42] Jake Drzymala: I read that there was a time that css selectors were faster but recent research showed xpath was just as fst
+[2019-09-18 00:19:48] Salmon Mode: the reason being that more people will understand CSS selectors, and their syntax is cleaner
+[2019-09-18 00:20:00] Salmon Mode: @Jake Drzymala it was actually the opposite
+[2019-09-18 00:20:10] Salmon Mode: xpath used to be faster, but now CSS selectors are
+[2019-09-18 00:20:14] Jake Drzymala: ahh, I cut my teeth on xpath so I guess I'm stuck with my ways, i find it easier
+[2019-09-18 00:21:05] Salmon Mode: however, if you're optimizing for speed based on your locators, then you really need to take a step back and reevaluate how you are going about your tests haha
+[2019-09-18 00:21:41] k19: @Jake Drzymala I know Id is not there but Im not sure what to use we can use class and to use CssSelector It is throwing function not found error
+[2019-09-18 00:21:59] Salmon Mode: that shouldn't happen
+[2019-09-18 00:22:13] Salmon Mode: I would address that error directly, rather than going for a workaround
+[2019-09-18 00:22:29] Salmon Mode: workarounds lead to workarounds, and then your swimming in tech debt
+[2019-09-18 00:22:40] Salmon Mode: s/swimming/drowning
+[2019-09-18 00:22:40] Jake Drzymala: @Salmon Mode How would I go about doing it through the command that launches it? Do you mean roughly the `docker-compose up` equivalent?  Currently mine is a bit of a mess `BRANCH_NAPI=master BRANCH_NWC=dev BRANCH_WCT=master BRANCH_WCP=master BRANCH_DCJH=master SUITE=node_web_client docker-compose -f docker-test.yml up` and I don't know the commands well enough to know how to mount the volume
+[2019-09-18 00:23:54] Salmon Mode: @Jake Drzymala you can just create a volume through `docker volume create`, and that will let you create a "named" volume, which is standalone, and semi-persistent (so it won't just go away when your container does)
+[2019-09-18 00:24:15] Jake Drzymala: I see
+[2019-09-18 00:24:22] Salmon Mode: then, if you're using docker compose, you can use the volume keyword in your yaml file to reference that volume
+[2019-09-18 00:24:39] Salmon Mode: actually, I think you can alsocreate the volume in the docker compose file so it's all rolled up into that
+[2019-09-18 00:25:10] Jake Drzymala: how do I put files into the volume? Sorry if I should just be googling this stuff at this point, you have already helped me so much
+[2019-09-18 00:25:23] Salmon Mode: no worries, it is a bit janky
+[2019-09-18 00:26:09] Salmon Mode: this should help
+[2019-09-18 00:26:10] Salmon Mode: https://docs.docker.com/compose/compose-file/compose-file-v2/#volume-configuration-reference Compose file version 2 reference
+[2019-09-18 00:26:25] Jake Drzymala: Thank you as always, you've been a lifesaver
+[2019-09-18 00:26:33] Salmon Mode: remember, the order in that yaml file doesn't matter
+[2019-09-18 00:26:41] Salmon Mode: indentation does though
+[2019-09-18 00:27:08] Salmon Mode: so even if you declare your volume at the bottom of the yaml file, that doesn't mean you can't mount it in your container in the `services` section
+[2019-09-18 00:27:20] Salmon Mode: that link actually shows a good example at the very beginning
+[2019-09-18 00:27:49] Salmon Mode: and no problem!
+[2019-09-18 00:28:31] Salmon Mode: I would also provide the location the image volume is mounted to as an env var to the tests container so they can rely on that for configuration and your docker compose file is in complete control
+[2019-09-18 00:36:10] Jake Drzymala: So I messaged my boss (who does dev/ops stuff about this prior to asking you since his turn around time on answering questions is normally ages) and he linked me to a compose file and I noticed in the example there is a `.` preceding the directory whereas in the `selenium-node-chrome-debug` volumes section there is not a `.` proceeding the path.  Is that simply because the first one (and the way it would be done in my case) it would have the `.`/ because it is coming from a local directory? [file: Untitled]
+[2019-09-18 00:43:51] Jake Drzymala: And one last thing, when I was running my tests locally on our test environments rather than in docker containers, I used declared the variable/path like this: `var thumb = process.cwd()+ '/img/250fox.png';` for use in the docker container I was planning on having the images in `opt/images` would I need my variable to be `var thumb = opt/images/250fox.png';` or would `var thumb = process.cwd()+ 'opt/images/250fox.png';` work as well?
+[2019-09-18 00:45:50] Salmon Mode: the left one is relative to the build context on the host machine. The right one is the absolute path in the container that the volume will be mounted to. In this case, if the build context is `/home/some_user/dev/my_project`, then you would be mounting `/home/some_user/dev/my_project/test/tests/features` from the host machine to `/opt/test/features` in the container
+[2019-09-18 00:46:58] Salmon Mode: `/dev/shm` is shared memory and is used for fancy magic stuff that I don't udnerstand lol
+[2019-09-18 00:47:38] Salmon Mode: as for running the tests, I would rely on environment variables to have that provided
+[2019-09-18 00:49:08] Salmon Mode: for example, you could do this:
+  | 
+  |     volumes:
+  |       - ./test/tests/images:/opt/test/images
+  |     environment:
+  |       - IMAGES_DIR=/opt/test/images
+[2019-09-18 00:49:29] Salmon Mode: then the tests could pull that env var  and figure it out from there
+[2019-09-18 00:50:16] Jake Drzymala: I see
+[2019-09-18 00:50:48] Jake Drzymala: I think, heh
+[2019-09-18 00:51:17] Salmon Mode: also, to clarify, build context, by default is the folder the docker-compose file is in, or, if referencing a dockerfile for a service, it's the folder the dockerfile is in
+[2019-09-18 00:51:49] Salmon Mode: "build context" is just a fancy term for "folder from which all relative host file locations are relative to"
+[2019-09-18 00:52:58] Jake Drzymala: Maybe this was answered by one of your previous answers, but in my test file, when I declare the path to my file,  Is there a difference or preferred format of  `var thumb = opt/images/250fox.png';` or `var thumb = process.cwd()+ 'opt/images/250fox.png';` ?
+[2019-09-18 00:53:08] Salmon Mode: neither
+[2019-09-18 00:53:10] Salmon Mode: env var
+[2019-09-18 00:53:15] Jake Drzymala: ok
+[2019-09-18 00:54:13] Salmon Mode: that's if you're pulling from the volume though
+[2019-09-18 00:54:38] Jake Drzymala: So now I'm confused, I'm not super knowledgeable about environment variables, are you saying if I used `environment:
+  |      - IMAGES_DIR=/opt/test/images` I could just put the file name and not any of the directories?
+[2019-09-18 00:55:34] Salmon Mode: I have some images commited to my repo, and they're part of my package, so in the `__init__.py` for the folder that contains the image files, I do something like this:
+  | 
+  | path = os.path.abspath(__file__)
+  | dir_path = os.path.dirname(path)
+  | 
+  | IMAGE_1_JPG = f"{dir_path}/image_1.jpg"
+[2019-09-18 00:55:43] Salmon Mode: that way I can import the image location
+[2019-09-18 00:56:19] Salmon Mode: as for your last question, `IMAGES_DIR` is a reference to the folder location that contains the image files
+[2019-09-18 00:57:19] Salmon Mode: so you would basically do:
+  | 
+  | image_folder = env.get("IMAGE_DIR") (I don't remember the syntax lol)
+  | image_1 = f"{image_folder}/image_1.jpg"
+[2019-09-18 00:57:27] Jake Drzymala: `var thumb = IMAGES_DIR/250fox.png';` would be how I would do it?
+[2019-09-18 00:58:13] Salmon Mode: kinda
+[2019-09-18 00:58:17] Salmon Mode: but you get the idea
+[2019-09-18 00:58:48] Jake Drzymala: Yeah I figure I can stumble around a bit and figure it out
+[2019-09-18 00:59:02] Salmon Mode: the goal is to give yourself something easily maintained that can be easily customized
+[2019-09-18 01:00:05] Jake Drzymala: You just don't know how happy I am that the last thing stopping my tests from getting integrated into our CI/CD process is how to get images uploaded.  Thanks to your help and a lot of frustration and googling I've come a long way in ~2 weeks heh
+[2019-09-18 01:01:04] Salmon Mode: don't worry, you're taking in a lot of info right now, and a lot of it isn't going to sink in for a bit, so tomorrow, come back and re-read this after you've gotten a good night's sleep
+[2019-09-18 01:01:26] Salmon Mode: docker is incredibly easy to use once you know what the rules are
+[2019-09-18 01:01:53] Salmon Mode: but figuring out the rules is pretty complex
+[2019-09-18 01:02:05] Jake Drzymala: Yeah, realistically 80% of the issues I have had with using docker is realizing that service name = host name for everything
+[2019-09-18 01:02:16] Jake Drzymala: it's so simple
+[2019-09-18 01:02:17] Salmon Mode: yeah, that's a handy feature
+[2019-09-18 01:02:24] Jake Drzymala: but i had no clue how to approach it at first
+[2019-09-18 01:02:42] Salmon Mode: in 2 weeks, you're gonna look back and see just how well it all ties together
+[2019-09-18 01:02:43] Jake Drzymala: when i was first trying to write to our mariadb db it was driving me nuts
+[2019-09-18 01:04:08] Jake Drzymala: i could connect with 127.0.0.1:3306 on my gui, but I couldn't connect using the same settings in my file that made db changes, but if i changed my file to the docker container ip it would work, but as you know docker container ips change, little did I know that all i had to do was put `mariadb` as the host name and it was no longer an issue
+[2019-09-18 01:09:34] Jake Drzymala: Just one of the joys when you are a relatively new person to QA and the only person you report to is the VP of Engineering who also runs Dev-Ops and 1000x other things and doesn't have time to help with small questions.  Joys of working at a start up :smiley:
+[2019-09-18 01:12:00] Jake Drzymala: Anyway, thanks again for all the help, good night, and pm me your venmo address, all your help is worth something imo
+[2019-09-18 01:12:50] Salmon Mode: my reward comes in 2 parts:
+[2019-09-18 01:13:03] Salmon Mode: 1. I get to feel smort
+[2019-09-18 01:13:31] Salmon Mode: 2. It reduces the odds that I'll come across a disaster of a test suite in the future :wink:
+[2019-09-18 01:13:47] Salmon Mode: everyone wins when we share knowledge
+[2019-09-18 01:14:04] Salmon Mode: and good night!
+[2019-09-18 01:28:47] Jung: I'm confused about which webdriver for microsoft edge i need. looking in edge settings, i see version 44.xxxx but webdriver latest is 78.xxx (http://78.xxx)
+[2019-09-18 02:07:00] tibo123: Hi all. I'm trying the command selenium-side-runner test.side, but I'm getting The ChromeDriver could not be found on the current PATH. Please download the latest version of the ChromeDriver. I can type chromedriver at the command prompt and it responds with ChromeDriver 77.0.3865.40 which indicates it's already in the PATH. I also added it to the
+[2019-09-18 02:07:01] tibo123: path to no avail. What can I try?
+[2019-09-18 02:11:16] tibo123: I tried all these commands, Windows:
+[2019-09-18 02:11:17] tibo123: SET PATH=C:\Users\tibo123\AppData\Roaming\npm\node_modules;%PATH%
+[2019-09-18 02:11:18] tibo123: PATH=C:\Users\tibo123\AppData\Roaming\npm\node_modules\chromedriver\bin;%PATH%
+[2019-09-18 02:11:38] tibo123: one by one, all throw the same error
+[2019-09-18 02:15:13] tibo123: nevermind, I found the solution, I need the chromedriver.exe (executable) which is in the lib folder, not the bin folder
+[2019-09-18 03:36:43] tibo123: Hi, how do I run a Selenium IDE test script in Chrome Incognito mode? It launches a normal window, non-Incognito.
+[2019-09-18 06:01:11] ssunil: Hi i am facing issues running selenium chrome scripts on ec2 isntances...It works fine on local but chrome gets hung on ec2 instances
+[2019-09-18 06:01:41] ssunil: Could anyone provide some insight on the issue
+[2019-09-18 07:53:00] hazmeister: .online ssunil
+[2019-09-18 07:53:01] se-irc: No users are online matching 'ssunil'.
+[2019-09-18 07:53:05] hazmeister: :(
+[2019-09-18 08:11:04] Eero Vilpponen: Hey. I'm using the `selenium/hub:3.141.59` docker image to run my tests. Sometimes my nodes might be down (for one reason or the other) and I'd like the tests to fail pretty quickly in that case. Currently the hub seems to just wait up to 30mins for a node, is there a timeout I could use?
+[2019-09-18 08:25:07] Amine: @jairorudas hi do you launch `peru sync`
+[2019-09-18 08:36:06] anigma_: Anyone using SpecFlow here? Aren't the tests supposed to fail if any exceptions are thrown?
+[2019-09-18 08:38:23] anigma_: Am I forced to assert the method in order to fail the test?
+[2019-09-18 08:52:23] luke: providing the exceptions are thrown and not caught then yes.
+[2019-09-18 09:47:02] Eugenie Ordonneau: Hi, I've been working with zalenium and more specifically trying to create a container with AWS Fargate to run zalenium in it. I've posted a question on Stack Overflow but haven't received any response yet... Could you have a look at my question (https://stackoverflow.com/questions/57826226/how-to-make-zalenium-work-with-aws-fargate) and let me know what you think? How to make Zalenium work with AWS Fargate?
+[2019-09-18 11:20:20] Salmon Mode: @Eero Vilpponen that sounds like a bug. I believe there's a health checking system built into the nodes and the hub, so if a node goes offline, the hub should find out about it pretty quick, and it should also realize pretty quickly that it can't forward you to a node that went offline before the health check was done.
+[2019-09-18 11:22:10] Salmon Mode: I remember Simon was working on a new health check system a few months ago, so I might be mistaking it for something that's coming in version 4
+[2019-09-18 11:43:46] Eero Vilpponen: @Salmon Mode Oh, that's too bad. Also, I'm runnin the tests with pytest using `pytest-selenium`. It could also skip the timeout
+[2019-09-18 12:11:45] Salmon Mode: Try it without the plugin and just make a driver. Maybe it's something the plugin is doing
+[2019-09-18 12:44:16] diemol: @Eugenie Ordonneau I just replied in your StackOverflow question
+  + :+1: hazmeister
+[2019-09-18 12:49:37] Eugenie Ordonneau: @diemol Thanks! That helps a lot :slightly_smiling_face:
+  + :+1: diemol
+[2019-09-18 13:02:48] Andreu Tomàs: Hello everyone. I'm wondering what is the port 4444 used for in seleniumhq docker containers. Are they strictly necessary?
+  | 
+  | You can visit their github repository here https://github.com/SeleniumHQ/docker-selenium SeleniumHQ/docker-selenium
+[2019-09-18 13:03:21] hazmeister: hey @Andreu Tomàs
+[2019-09-18 13:03:29] hazmeister: port 4444 is the remote webdriver port
+[2019-09-18 13:03:43] hazmeister: it’s used to drive the browser from outside of the docker image
+  + :question: José Bayoán Santiago Calderón
+    [2019-09-18 17:50:35] José Bayoán Santiago Calderón: I could never interact with the Docker standalone… Every request goes to
+      | ```
+      | Whoops! The URL specified routes to this help page.
+      | ```
+    [2019-09-19 07:49:48] hazmeister: If you are using remote webdriver, you need to connect to localhost:4444/wd/hub even for standalone servers
+    [2019-09-19 15:50:42] José Bayoán Santiago Calderón: I am trying to connect from my local machine to the container following https://medium.com/p/d8640539ee23/responses/show… Responses – Medium
+[2019-09-18 13:03:55] hazmeister: so you only need to expose it if you are using remote webdriver
+[2019-09-18 13:04:19] hazmeister: it you extend the docker image to include your own test code, and launch the browser locally, you don’t need it
+  + :+1: Andreu Tomàs, elieljordan
+[2019-09-18 13:04:31] Andreu Tomàs: Oh thank you @hazmeister!
+[2019-09-18 13:04:37] hazmeister: no worries :thumbsup:
+  + :slightly_smiling_face: Andreu Tomàs
+[2019-09-18 14:25:48] rasjani: chrome webdriver (py) has support for executing commands to cdp - been looking into it a bit, any ideas if there's ways to catch events from cdp ?
+[2019-09-18 14:27:44] dude-x: i don't know...
+[2019-09-18 14:32:34] dude-x: huh my sauce account has 100 VM/s
+[2019-09-18 14:32:40] dude-x: how'd that happen
+[2019-09-18 14:42:05] luke: magic
+[2019-09-18 14:42:14] luke: good ole shia
+  + :grin: Joe
+[2019-09-18 16:06:48] ht27: hello everyone
+  + :wave: Spencer Horn
+[2019-09-18 16:12:17] dougpet: hello
+  + :wave: Spencer Horn
+[2019-09-18 17:11:02] jimevans: i _really_ need to stop reading the whole backlog of conversation when i log back in. especially if the preceding conversation includes a discussion about how to violate the ToS of a site using webdriver, and how to make it undetectable so one can accomplish that.
+[2019-09-18 17:19:13] Salmon Mode: @jimevans something productive at least came of that. I filed a chromedriver bug and the started working on it already, which is neat
+[2019-09-18 17:45:41] dougpet: ooo what did I miss about ToS breaking lol
+[2019-09-18 17:52:09] jimevans: essentially, it boiled down to “i want to reuse a browser instance, because when i start a new one every time, webdriver gets detected, and the site throws up a captcha.” from a previous conversation with the same correspondent yielded, “i want to make webdriver undetectable, because i’m trying to scrape data from a site i don’t own, and doing so with webdriver yields anti-automation measures. moreover, i don’t care about the ToS, because there’s a court case that says i can violate the ToS this way when scraping data.” (ed. note: i’m not sure that’s the correct legal interpretation of the case ruling)
+[2019-09-18 17:55:31] grant4: hehe
+[2019-09-18 17:56:00] Salmon Mode: it wasn't the correct interpretation btw
+[2019-09-18 17:56:03] grant4: i would be surprised if a chromedriver instance could attach to a browser instance it did not start.  But i know very little.
+[2019-09-18 17:56:54] grant4: I guess this potential automation means important money to the guy since he's remarkably dedicated to trying to make it work.
+[2019-09-18 17:58:05] Salmon Mode: the ruling was because of MS was competing directly with the individual company they blocked from scraping linkedin, but they weren't competing with companies like Google in this capacity, so they allowed other companies like Google to scrape them. The ruling stated that either everybody could scrape the publicly available resource, or no one could, but they couldn't pick and and choose who to block from scraping based on who was competing with them
+[2019-09-18 18:04:07] dougpet: honestly if it was that important he wouldn't have asked in the selenium chat tbh...
+[2019-09-18 18:04:19] dougpet: there is A LOT involved to bypass headless & automated fingerprinting
+[2019-09-18 18:13:18] ardesco: If I had a £1/$1 for every scheme I've heard that is "technically legal"  I still wouldn't have enough to pay the lawyers required to win one of those cases when it actually went to court...
+[2019-09-18 18:17:56] ardesco: Had my son try and tell me that streaming copyrighted tv shows from some dodgy website was "technically legal" the other day because the site wasn't shut down for hosting the links.  He know knows that while hosting a link to dodgy content is kind of a grey area in some places, actually downloading the stuff is clearly illegal and I'm not going to listen to any bullshit pseudo legal arguments he tries to come out with (10 for effort though). Suffice to say his computer suddenly couldn't access the internet for anything, apart from the website his school uses for revision for a week and said website is not accessible from the home network any more.
+  | 
+  | (sucks to have parents who really do own the network you use to access the internet and know how to lock it down)
+[2019-09-18 18:20:39] dougpet: hahahah
+[2019-09-18 18:20:56] dougpet: better than being hit with malicious ads or being hit with a copyright letter
+[2019-09-18 18:22:45] jimevans: current status: https://twitter.com/jimevansmusic/status/1174388036370599936?s=20 There are days when I wonder why I bother spend long so much of my time, without financial compensation, working so hard on a project (#Selenium) that is so reviled by so many.
+[2019-09-18 18:25:15] jimevans: because, yeah, what i needed was another whiny blog post about how selenium isn’t a single, one-stop test platform that does everything straight out of the box for automated testing of web sites.
+[2019-09-18 18:35:27] bdawson: "If you want a 'single, one-stop test platform that does everything straight out of the box for automated testing of web sites', then go ahead and start your own platform. Selenium is open-sourced, so you can even use it as a starting point. Good luck!"
+[2019-09-18 18:35:58] Anupriya: Hi..I have test suites on Selenium IDE that I want to run..what's the best way to run them?
+[2019-09-18 18:36:14] Anupriya: where I can see a summary of test results as well
+[2019-09-18 18:36:57] corevo: @Anupriya can you explain?
+[2019-09-18 18:37:26] corevo: You can use `selenium-side-runner` it can give a report in either a json format or a junit format
+[2019-09-18 18:37:40] corevo: https://www.seleniumhq.org/selenium-ide/docs/en/introduction/command-line-runner/
+[2019-09-18 18:39:38] Anupriya: what about screenshots on failing steps?
+[2019-09-18 18:39:54] Anupriya: Thanks a lot for your response..is there a way to include them?
+[2019-09-18 18:41:51] jimevans: @bdawson can you elaborate whether you are agreeing or criticizing my take there? it’s a little hard for me to tell. sorry. i’m quite distracted today, and nuance is likely to be very lost on me. :smile:
+[2019-09-18 18:44:31] bdawson: @jimevans no worries. I kinda forgot to include a chunk explaining it. I was agreeing w/ your take, but it was something I thought you should fire back at them or whoever complains about selenium.
+[2019-09-18 18:45:20] jimevans: fair enough.
+[2019-09-18 18:46:02] Janet Jackson: Will my selenium question get answered in this channel or am I wasting my time?
+[2019-09-18 18:46:22] dougpet: why not ask anyways and see?
+[2019-09-18 18:46:27] jimevans: @Janet Jackson what’s your question? (i’m sorry that I didn’t see it)
+[2019-09-18 18:46:55] Salmon Mode: they didn
+[2019-09-18 18:46:57] Salmon Mode: woops
+[2019-09-18 18:47:01] Salmon Mode: they didn't ask it yet
+[2019-09-18 18:48:02] * jimevans tries very, very hard to remember “assume good intent”
+[2019-09-18 18:48:53] humanBird: i have a bunch of fields with validation on them. any way to cut down on valdiation code/ is there a tool for this?
+[2019-09-18 18:49:20] humanBird: basically, type "blah". see if validation error pops up.  type "bleh". type "haha234234234!!@#$%^*()*&^" etc etc etc
+[2019-09-18 18:50:18] humanBird: guess the "normal for now" way would be to create a class. put all of those funny strings in them. then provide a method to get various strings such as "getAllSpecialCharStringsArray" and then parameterize the test based on the array returned?
+[2019-09-18 18:50:30] Janet Jackson: Question is I have a java test class that navigates a website, fills in form data, submits the form, and captures 'date time'.  My second java test class accesses  the database via JDBC API and I need to verify that form data was actually captured in the database (I figured using date time)  How do I make 'date time' variable available to my second java test class?
+[2019-09-18 18:51:08] dougpet: your tests shouldn't be structured to do that, bad practice
+[2019-09-18 18:51:11] Janet Jackson: I don't have a lot of Java or Selenium experience - I am just getting started - so if I am missing a simple concept, please educate me
+[2019-09-18 18:51:32] dougpet: your tests should be "atomic" so to speak, everything you're doing should be in 1 test case
+[2019-09-18 18:51:37] Janet Jackson: ok
+[2019-09-18 18:51:54] Janet Jackson: so what is a suggested work around?
+[2019-09-18 18:51:56] humanBird: eeh. when are end to end tests "atomic" ?
+[2019-09-18 18:52:35] jimevans: oh, ffs, here we go…
+[2019-09-18 18:53:16] humanBird: but yes, a test that depends on another test, even if the testing framework like testng supports dependencies or whatever it may be is kind of bad
+[2019-09-18 18:53:30] dougpet: I wouldn't say atomic, but I'd imagine what you're testing (if it's the same component) should be established in 1 test. someone better could probably expand or prove me wrong :stuck_out_tongue:
+[2019-09-18 18:53:33] humanBird: at least combine the tests together into one method.
+[2019-09-18 18:53:41] dougpet: that said, there are several ways. easiest: you could have it write to a file -- then when 2nd test case runs, load said file
+[2019-09-18 18:54:33] Salmon Mode: @Janet Jackson follow the scientific method. There should only be one variable (i.e. the behavior you're testing) per test.
+[2019-09-18 18:54:45] Salmon Mode: that means there should effectively be one assert per test
+[2019-09-18 18:54:52] jimevans: @Janet Jackson here’s the thing you need to ask yourself, really. is validating that the information entered in the web page is persisted properly to the database part of the verification of the data entry test?
+[2019-09-18 18:54:59] jimevans: it sounds like it probably is.
+[2019-09-18 18:55:05] grant4: @jimevans what whiny post were you referring to?  i didn't notice it in your tweets
+[2019-09-18 18:55:12] Salmon Mode: you can, however, take shortcuts in the form of hitting the API directly to set things up, or similar things
+[2019-09-18 18:55:19] jimevans: (because otherwise, why test the validation at all in a separate test)
+[2019-09-18 18:55:51] humanBird: sounds like the data dependency should be in a beforeTest/beforeClass/beforeMethod whatever
+[2019-09-18 18:55:52] jimevans: @grant4 i didn’t directly refer to it publicly anywhere.
+[2019-09-18 18:55:53] Salmon Mode: I try to involve the browser as little as possible in my tests
+[2019-09-18 18:56:04] jimevans: +1 to that, @Salmon Mode
+[2019-09-18 18:56:29] Janet Jackson: @Salmon Mode why?
+[2019-09-18 18:56:39] humanBird: what do you do when the back end is completely mocked up in apiary
+[2019-09-18 18:56:53] jimevans: browsers are slow, memory hungry, and flaky.
+[2019-09-18 18:57:05] Salmon Mode: @Janet Jackson it kind of sounds ironic coming from a selenium slack/IRC channel, but selenium and webdriver as a whole exists because dealing with a browser at all is cumbersome, slow, resource intensive, and takes a lot of preparation
+[2019-09-18 18:57:21] jimevans: the less time spent automating one, the better off and more stable your tests are going to be.
+[2019-09-18 18:57:25] grant4: speaking of "involving the browser as little as possible" let's pretend we have a test scenario which does all of:  exercises a website via selenium, makes API calls, and validates against db with DB calls.   What "layer" (for lack of a better word) would you call that test?
+[2019-09-18 18:57:45] humanBird: integration/api ?
+[2019-09-18 18:58:04] grant4: assuming it's a regression test
+[2019-09-18 18:58:10] Salmon Mode: I try to avoid hitting the DB at all
+[2019-09-18 18:58:35] Salmon Mode: but if you're using the browser, that would definitely be an e2e test by any definition
+[2019-09-18 18:58:40] Salmon Mode: it could also be seen as an integration test
+[2019-09-18 18:58:44] humanBird: aren't all the insert /select whatever queries tested in unit tests?
+[2019-09-18 18:59:15] grant4: that's my feeling also cnejame... the scenario takes on the highest "level" of the stack, even if lower levels are also utilized.
+[2019-09-18 18:59:21] Salmon Mode: humanBird: not usually, unless you're the one making the ORM framework itself (e.g. django, SQLAlchemy)
+[2019-09-18 18:59:35] humanBird: guess some places need to check if the data is stored in the database like transactions
+[2019-09-18 18:59:37] Anupriya: Hi..what is a way to include screenshots in your selenium test results?
+[2019-09-18 18:59:40] Salmon Mode: most tests should avoid dealing with the DB itself
+[2019-09-18 18:59:49] Salmon Mode: or at least dealing with it directly
+[2019-09-18 18:59:58] Janet Jackson: Assignment was to fill the form and submit it, verify in the database, and verify in the AWS  S3 bucket.  What would be the best approach for this?
+[2019-09-18 19:00:22] Salmon Mode: @Janet Jackson pick the most sensible place to validate it, and validate it in that one spot, nowhere else
+[2019-09-18 19:00:37] grant4: The reason I ask is my peer wanted to describe it as a "data" test because he thinks he's validating the data is correct in the DB.  whereas my feeling was... if you are using the UI to input the data, then you're necessarily validating the UI.   If your goal is not to test the UI, then we could & should instead make API calls, and classify it as an API test.
+[2019-09-18 19:00:44] Salmon Mode: you should focus on testing behavior, not implementation, so if this can be observed on the frontend, I would validate it thee
+[2019-09-18 19:01:40] Salmon Mode: a data test would more so be about the shape of the data itself, not how it got enterred into the DB. Otherwise, literally all tests that aren't performance, or load testing would be data tests
+[2019-09-18 19:02:33] Salmon Mode: @Anupriya depends on your test framework
+    [2019-09-18 19:50:47] Anupriya: Hi..I saw your message..what do you mean by it depends on test frmework?
+    [2019-09-18 19:50:53] Anupriya: Can you please elaboate?
+    [2019-09-18 19:51:00] Anupriya: elaborate*
+[2019-09-18 19:02:49] Janet Jackson: The concern was just because I get a success message in the front end does not mean that data was captured in DB and AWS
+[2019-09-18 19:03:08] grant4: @Salmon Mode well as you guys just discussed, using the browser is cumbersome, so often our goal is to simply confirm data is stored correctly.  Especially in situations where the submitted data cannot be viewed by the UI which is inputting it.
+[2019-09-18 19:05:34] Salmon Mode: @Janet Jackson (and grant4) that's a good instinct. But typically, you would want to avoid things like the DB because schemas can change on a dime, and those tests will require constant maintenance. One of the biggest reasons to have automated tests is to make sure that things haven't regressed after other changes have been made (i.e. you write the tests now, to make sure things still work later down the line), so if you're constantly maintaining tests, it's difficult to trust the tests because you can't be sure if they're failing because the behavior is broken, or just because the schema changed
+[2019-09-18 19:06:28] Salmon Mode: yes, using the browser is annoying, but you have to find the balance between the two extremes of a) end user,'s interface and b) the low-level implementation
+[2019-09-18 19:06:54] grant4: We also would need to check the database for situations where a bug could affect data transmission in both directions, masking a problem.   Eg. if the decimal handling is misconfigured on the front end, we could be seeing $4.00 on the front end when the DB is actually storing $400.00
+[2019-09-18 19:06:59] Salmon Mode: if you go towards end user interface, it's more resource intensive, and requires more setup, but it's usually more stable
+[2019-09-18 19:07:36] Salmon Mode: grant4: you could still test that without hitting the DB directly
+[2019-09-18 19:07:43] Salmon Mode: that would just be an integration test
+[2019-09-18 19:08:36] grant4: salmon funny you mention changing DB schemas.   My guy just finished mapping our DB schemas into our automation project.  I insisted our very first test be one which analyzes the DB and fails on any inconsistencies vs. our data model.  This provides us an alert that schema changes slipped in unnoticed.
+[2019-09-18 19:08:54] Salmon Mode: e.g. youhave a method that results in the record being inserted into the DB, and a method that results in that record being pulled, parsed and returned to you. You call the method that inserts, and then call the method that returns it
+[2019-09-18 19:09:49] Salmon Mode: grant4: I would recommend just using a system like SQLAlchemy where your data model is what creates your schemas
+[2019-09-18 19:10:00] grant4: Yes he created it in SQLAlchemy
+[2019-09-18 19:10:27] Salmon Mode: so it sounds like you're testing SQLAlchemy itself
+[2019-09-18 19:11:01] grant4: I am not familiar with SQLAlchemy.  His initial attitude was "changing our data models is trivial, we can just do it whenever the engineers update the schema"  and my response was "we are humans and always lose track of details.  We need an automated system to warn us when, inevitably, the humans fail to alert when the schema changes"
+[2019-09-18 19:11:53] grant4: We are not testing SQL alchemy.  We are testing that whatever data models he's programmed for SQLAlchemy to use, do not accidentally drift apart from the physical DB we are connected to.
+[2019-09-18 19:12:20] Salmon Mode: SQLAlchemy lets you define the schemas in python using their ORM. SQLAlchemy will then construct tables that follow those schemas
+[2019-09-18 19:12:48] grant4: Our data models are not the source for creating the DBs.
+[2019-09-18 19:13:02] Salmon Mode: it's more complex, but akin to doing `x = 4` and then running `assert isinstance(x, int)` to make sure it's an integer
+[2019-09-18 19:13:05] grant4: I would be so happy if the engineers provided source-of-truth models like that.
+[2019-09-18 19:13:42] grant4: I believe our engineers just started using something called DBMate to manage their DB schemas
+[2019-09-18 19:14:22] Salmon Mode: I believe SQLALchemy also provides tools for doing DB migrations, so you can commit schema changes and apply them progressively
+[2019-09-18 19:14:48] grant4: Also for no good reason, our DB schemas do not actually contain table relations.  So our model has been extended to include critical relations.
+[2019-09-18 19:19:40] Salmon Mode: yeah, I'd look into letting SQLA contorl your schemas so your DB engineers would just go through that to modify the schemas, and things stays in sync (plus, unit tests would tell them if they broke something, and you could leverage that to prevent them from deploying breaking changes)
+[2019-09-18 19:28:51] Janet Jackson: Thank you @Salmon Mode for the good testing perspective.
+[2019-09-18 19:33:47] Leviann: Hello, So, my Chrome got updated to version 77.0.3865.90 and now all my tests are dead. Driver simply won't start.I am receiving following error: org.openqa.selenium.WebDriverException: Unable to init driver after 3 attempts! Cause: session not created: No matching capabilities foundIs there any way to fix this somehow?Thanks!
+[2019-09-18 19:34:06] Salmon Mode: @Janet Jackson no problem!'
+[2019-09-18 19:34:13] Salmon Mode: Leviann: did you update chromedriver?
+[2019-09-18 19:34:35] Leviann: yep, it's using latest ChromeDriver 77.0.3865.40
+[2019-09-18 19:34:48] Leviann: there is no 77.0.3865.90 available
+[2019-09-18 19:35:21] jimevans: what’s your startup code look like? is it attempting to use `desiredCapabilities` in the new session command payload?
+[2019-09-18 19:37:00] Leviann: oh, it is heavily surrounded. I am using Teasy as framework, which is using webdrivermanager by bonigarcia
+[2019-09-18 19:54:21] grant4: @Salmon Mode schema control is outside my team's hands.  If the engineers ever get the equivalent of SQLAlchemy models created as their source of schema truth, then I'd pursue using them as our source instead.
+[2019-09-18 20:17:49] dude-x: latest chrome works fine for me.
+[2019-09-18 20:49:11] dude-x: chrome dev tools support in the current and beta bindings
+[2019-09-18 20:49:21] dude-x: can it support Event calls?
+[2019-09-18 20:59:34] jimevans: dude-x: in the .NET bindings, yes.
+[2019-09-18 20:59:45] jimevans: (java too)
+[2019-09-18 21:04:18] dude-x: @jimevans so if you use CDP to set it to report an event, how do you check for the event?
+[2019-09-18 21:04:47] jimevans: in .net, you set up  an event handler.
+[2019-09-18 21:05:28] dude-x: does it use threads to listen?
+[2019-09-18 21:05:32] dude-x: websocket?
+[2019-09-18 21:05:41] jimevans: https://github.com/SeleniumHQ/selenium/blob/master/dotnet/test/common/DevTools/DevToolsConsoleTest.cs#L20 dotnet/test/common/DevTools/DevToolsConsoleTest.cs:20
+[2019-09-18 21:05:45] jimevans: that’s an example
+[2019-09-18 21:06:16] jimevans: but yes, it listens on a websocket.
+[2019-09-18 21:07:26] dude-x: thank you @jimevans seems like the python client would need some mechanism for this aspect
+[2019-09-18 22:15:40] jasoft: hello
+[2019-09-18 22:17:32] jasoft: i wonder if it is possible to use selenium with another browser besides: chrome, firefox, ie or safari
+[2019-09-18 23:05:35] Jake Drzymala: @Salmon Mode I need some help from the master again.... I am having an issue with uploading images when running my tests in my docker container.  I did what we discussed yesterday and I am able to see the images in my docker chrome (and I can manually upload the images via the VNC viewer) but it fails when attempting to do so via my script.  At the top I showed a few ways I attempted to solve the problem but none of them have been successful.  I would appreciate some guidance.  Also, since you wouldn't accept a donation via Venmo, is there any charity you are fond of that I could donate to in your name? [file: Untitled]
+[2019-09-18 23:12:04] Salmon Mode: jasoft: yep. so long as it supports the webdriver protocol
+[2019-09-18 23:15:25] Salmon Mode: @Jake Drzymala my laptop is having issues with snippets in slack for some reason,so I could only look at yours for a brief moment, but it looked like you were interacting with select elements weirdly. normally there's a wrappign class the API provides so you are trying to treat the select element and the nested option elements as normal webelements
+[2019-09-18 23:15:30] Salmon Mode: that might be related to your issue
+[2019-09-18 23:15:49] Jake Drzymala: The select element part is working fine
+[2019-09-18 23:17:20] Jake Drzymala: For my first test it actually doesnt matter since reseller is the default option anyway so I can try running it without it, but i don't think that is the issue
+[2019-09-18 23:17:21] Salmon Mode: are you able to go into a debug mode and step through it line by line?
+[2019-09-18 23:19:23] Jake Drzymala: I don't know how I would do that unforunately.  Also, like I mentioned, I ran this exact script on our test servers and it has worked flawlessly many many times, it is only in the dockerized form that I have ever had any issues and I know for a fact that it is getting tripped up with the image upload.
+[2019-09-18 23:24:51] Salmon Mode: you don't have an IDE with a debugger?
+[2019-09-18 23:25:17] Salmon Mode: I"m not super familiar with JS stuff, so I can't really offer any tips for that exactly
+[2019-09-18 23:25:40] Salmon Mode: but I would try to find a way to step through it line by line
+[2019-09-18 23:25:42] Jake Drzymala: I use visual studio code, I'm pretty sure it has a debugger but I haven't used it
+[2019-09-18 23:25:44] Jake Drzymala: ok
+[2019-09-18 23:25:47] Salmon Mode: ah ok
+[2019-09-18 23:25:49] Salmon Mode: cool
+[2019-09-18 23:25:50] Salmon Mode: one sec
+[2019-09-18 23:27:20] Salmon Mode: https://code.visualstudio.com/docs/remote/containers Developing inside a Container using Visual Studio Code Remote Development
+[2019-09-18 23:27:36] Salmon Mode: they have a tutorial just for node
+[2019-09-18 23:27:46] Salmon Mode: and like 8 other languages too
+[2019-09-18 23:28:01] Jake Drzymala: Ok cool thanks, I have scrum of scrums in a min but I will check it out after.
+[2019-09-18 23:28:12] Salmon Mode: go through that and you can actually operate just like your test servers do
+[2019-09-18 23:28:16] Salmon Mode: but inside a container
+[2019-09-18 23:29:26] Salmon Mode: this will let you use the debugger built into vs code inside that environment, and if the node extension is anything like the python one (and I'm like 99% sure it is), then it will even give you a test explorer that will let you insert a break point and then click the debug icon on a specific test that will insert you into a debugger once it reaches that line
+[2019-09-18 23:29:45] Salmon Mode: the debugger will become your best friend

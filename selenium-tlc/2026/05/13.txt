@@ -1,0 +1,94 @@
+[2026-05-13 00:39:32] GitHub Workflows: Notification from action run `1414`, which ran against commit `210202bf90a29ad2f428ad4d9a400b00a2365e71` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2026-05-13 11:07:41] * AutomatedTester mutters about doing nothing and breaking iterm
+[2026-05-13 12:42:15] AutomatedTester: The age of AI is brought to you by "the age of `No space left on device`"
+    [2026-05-13 12:44:15] simonstewart: This is why my new laptop will have a 4TB disk
+    [2026-05-13 12:45:38] diemol: I’m also seeing that. Most of it goes away as bazel cache.
+    [2026-05-13 12:46:23] AutomatedTester: it's not just bazel...
+    [2026-05-13 12:59:17] simonstewart: Use a shared bazel repo and disk cache. That'll help a bit, though you'll still need to deal with the output base
+    [2026-05-13 13:00:01] AutomatedTester: shared disk cache should be the default imho
+    [2026-05-13 13:04:13] diemol: I am only using bazel with selenium, would that make a difference?
+    [2026-05-13 13:04:25] AutomatedTester: yes, if you're using worktrees
+    [2026-05-13 13:04:49] diemol: I am not, don’t have much time to do more than one thing at a time
+    [2026-05-13 13:05:26] AutomatedTester: hmmm then no, that shouldn't affect things too much
+    [2026-05-13 20:37:47] titusfortner: would it make sense to add:
+      | ```build:worktree --disk_cache
+      | build:worktree --experimental_disk_cache_gc_max_size=20G```
+      | and put in AGENTS.md to use --config=worktree if it is a worktree?
+    [2026-05-13 20:38:05] titusfortner: Because you can't just drop that into .bazelrc.local because the worktree won't copy it over
+    [2026-05-13 20:38:39] titusfortner: or we can make --disk_cache default?
+    [2026-05-13 21:11:39] simonstewart: You want a `~/.bazelrc` file that looks something like:
+      | 
+      | ```common --disk_cache=/Users/shs/.cache/disk
+      | common --repository_cache=/Users/shs/.cache/repo```
+      | That will be picked up by any bazel project you run on your machine
+    [2026-05-13 21:31:16] titusfortner: Oh... you can put something at the root of HOME
+    [2026-05-13 21:31:36] titusfortner: I had something in selenium/.bazelrc.local without realizing that it wasn't copied to worktrees :lolsob:
+    [2026-05-13 21:39:10] titusfortner: @simonstewart this look good to add to README? Too much?
+      | 
+      | ```### Using Worktrees
+      | 
+      | Bazel keeps its build outputs and downloaded dependencies under each checkout by default, which means
+      | working from multiple worktrees re-downloads dependencies and rebuilds artifacts unnecessarily.
+      | 
+      | Leverage cache by adding the following to `/path/to/your/home/.bazelrc`
+      | 
+      | ```
+      | common --disk_cache=/path/to/your/home/.cache/bazel-disk
+      | common --repository_cache=/path/to/your/home/.cache/bazel-repo
+      | ```
+      | 
+      | `--disk_cache` stores compiled action outputs; `--repository_cache` stores downloaded external
+      | dependencies (e.g. `http_archive` tarballs). Both directories grow unbounded over time — prune them
+      | periodically if disk space matters. Keep the cache on the same filesystem as your checkouts so Bazel
+      | can hardlink instead of copy.```
+    [2026-05-13 21:55:31] simonstewart: LGTM
+    [2026-05-13 22:27:44] titusfortner: pushed. thanks
+[2026-05-13 12:46:27] diemol: @AutomatedTester, is there anything related to the atoms changes here? https://github.com/SeleniumHQ/selenium/issues/17447
+[2026-05-13 12:47:29] AutomatedTester: maybe...
+[2026-05-13 12:48:17] AutomatedTester: arg... it's because IE is shit
+[2026-05-13 19:33:08] titusfortner: @simonstewart do we want to add a MODULE.bazel.lock now that we've updated bazel?
+    [2026-05-13 20:06:32] simonstewart: We can try it. It's meant to be stable now
+      + :+1: titusfortner
+[2026-05-13 20:05:45] titusfortner: Python people... (@Corey Goldberg / @AutomatedTester) are we migrating from requirements to pyproject to manage dependencies for both internal and external use? Do we need to update rules_python or something for this?
+[2026-05-13 20:10:58] Corey Goldberg: The modern way is to use depency groups inside `pyproject.toml` and the new lock file format: https://peps.python.org/pep-0751/ (https://peps.python.org/pep-0751/)  Then we could drop requirements.txt PEP 751 – A file format to record Python dependencies for installation reproducibility | peps.python.org
+[2026-05-13 20:14:10] titusfortner: does bazel support this?
+[2026-05-13 20:15:11] Corey Goldberg: I think so, but not totally sure. I can investigate
+[2026-05-13 20:16:54] titusfortner: I just realized that `py:update` has been getting skipped in release process, and isn't really doing what we need completely anyway :joy:
+[2026-05-13 20:17:47] Corey Goldberg: I've been running it every few weeks and merging the changes .. so everything is pretty up to date
+[2026-05-13 20:20:31] Corey Goldberg: Last updated 3 days ago: https://github.com/SeleniumHQ/selenium/pull/17434 (https://github.com/SeleniumHQ/selenium/pull/17434)
+[2026-05-13 20:21:21] titusfortner: yeah, but you shouldn't have to :smile:
+[2026-05-13 20:24:02] Corey Goldberg: I like knowing everything works with the latest dependencies pretty regularly, so if anything breaks we can fix it or lock a dependency version. That seems better than not knowing until you are in the middle of a release
+[2026-05-13 20:25:16] titusfortner: yeah, it's all a balance between ideal and convenient :slightly_smiling_face:
+[2026-05-13 21:30:50] titusfortner: @Corey Goldberg I did a quick look and it seems bazel can't do everything through pyproject.toml still
+  | What do you think of this as a first step? https://github.com/SeleniumHQ/selenium/pull/17452 #17452 Use pyproject for Python runtime deps lock input
+[2026-05-13 21:36:16] Corey Goldberg: I think that looks right
+[2026-05-13 21:48:51] Corey Goldberg: @titusfortner there's a tiny change i want me to add.. I'll just push it to your branch
+[2026-05-13 21:51:37] Corey Goldberg: @titusfortner https://github.com/SeleniumHQ/selenium/pull/17452/changes/2892c9d8b8db86552d1ccdc53de3321919709a66
+  | That should work for running locally with tox and doing local development
+[2026-05-13 21:54:14] Corey Goldberg: it's needed because `requirements.txt` won't have all dependencies, but ``requirements_lock.txt` will
+  + :+1: titusfortner
+[2026-05-13 22:03:00] AutomatedTester: Can we make sure the wheel generation still works?
+  + :+1: titusfortner
+[2026-05-13 22:06:33] AutomatedTester: Bazel builds and wheel generation do different things with deps
+[2026-05-13 22:06:56] titusfortner: It should use pip compile target
+[2026-05-13 22:07:01] titusfortner: But I'll verify
+[2026-05-13 22:07:47] AutomatedTester: That's my point, wheel generation needs to link things up and generate the file to tell systems how to install things
+[2026-05-13 22:08:42] AutomatedTester: Build and test makes sure they're effectively in a venv to work
+[2026-05-13 22:33:28] titusfortner: So, wheel uses requirements_lock.txt
+  | with this change, compile_pip_requirements is properly generating that file using dependencies in requirements.txt and pyproject.toml
+[2026-05-13 22:33:47] titusfortner: so it all looks good
+[2026-05-13 22:39:52] titusfortner: @harsha509 you broke the build. Any significant change needs to be a PR so we can verify all the tests pass
+[2026-05-13 22:40:08] harsha509: yup
+  | fixing it. figured out the issue
+[2026-05-13 22:40:12] titusfortner: :slightly_smiling_face:
+[2026-05-13 22:41:05] titusfortner: only a few of us have permissions to commit directly to trunk, but it needs to be super small things that don't need full tests, and you should have a pre-commit/pre-push hook to verify formatting/linting as well :slightly_smiling_face:
+  + :see_no_evil: harsha509
+  + :+1: diemol
+[2026-05-13 22:41:25] harsha509: Sure
+[2026-05-13 22:42:25] AutomatedTester: is this the .NET and grid failures?
+[2026-05-13 22:42:56] AutomatedTester: https://github.com/SeleniumHQ/selenium/pull/17451 is failing and it got zero to do with my changes
+[2026-05-13 22:43:51] harsha509: grid failures are on me. node 22 is not friendly with few tests!
+[2026-05-13 22:47:54] AutomatedTester: I'm not angry… just disappointed
+  + :grin: harsha509
+[2026-05-13 22:48:02] AutomatedTester: :wink:
+[2026-05-13 23:08:48] harsha509: All green now!

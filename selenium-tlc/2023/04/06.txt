@@ -1,0 +1,118 @@
+[2023-04-06 01:52:46] p0deje: If anyone has Windows VM, can you try running `bazel build rust:selenium-manager`? I get weird errors but I wonder if it’s Windows ARM64 problem:
+  | ```zstd/lib/dictBuilder\fastcover.c(27): fatal error C1083: Cannot open include file: '../compress/zstd_compress_internal.h': No such file or directory
+  | exit code: 2
+  | running: "C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.34.31933/bin/HostX64/x64/cl.exe" "-nologo" "-MD" "-Z7" "-Brepro" "/nologo" "/DCOMPILER_MSVC" "/DNOMINMAX" "/D_WIN32_WINNT=0x0601" "/D_CRT_SECURE_NO_DEPRECATE" "/D_CRT_SECURE_NO_WARNINGS" "/bigobj" "/Zm500" "/EHsc" "/wd4351" "/wd4291" "/wd4250" "/wd4996" "/showIncludes" "/MD" "/Od" "/Z7" "/wd4117" "-D__DATE__=\"redacted\"" "-D__TIMESTAMP__=\"redacted\"" "-D__TIME__=\"redacted\"" "-I" "zstd/lib/" "-I" "zstd/lib/common" "-I" "zstd/lib/legacy" "-fvisibility=hidden" "-DZSTD_DISABLE_ASM=" "-DZSTD_LIB_DEPRECATED=0" "-DXXH_PRIVATE_API=" "-DZSTDLIB_VISIBILITY=" "-DZDICTLIB_VISIBILITY=" "-DZSTDERRORLIB_VISIBILITY=" "-DZSTD_LEGACY_SUPPORT=1" "-FoC:\\users\\alex\\_bazel_alex\\cb4z2zem\\execroot\\selenium\\bazel-out/x64_windows-fastbuild/bin/external/crates__zstd-sys-2.0.7-zstd.1.5.4/zstd-sys_build_script.out_dir\\zstd/lib/dictBuilder\\zdict.o" "-c" "zstd/lib/dictBuilder\\zdict.c"```
+[2023-04-06 15:50:08] diemol: originally was only a Python PR, but well, now ir has JS as well
+  | https://github.com/SeleniumHQ/selenium/pull/11866
+  | @harsha509 I’d appreciate a review here, thanks! #11866 Passing options to the driver service
+    [2023-04-06 18:46:22] diemol: Seems I did something wrong. Need to check.
+    [2023-04-06 22:48:24] diemol: JS is working again
+[2023-04-06 16:31:40] jimevans: whimboo: Did I understand correctly that bidi Input is or soon will be in Firefox nightly, but hidden behind a preference?
+    [2023-04-06 16:45:37] whimboo: yes. It's already in nightly
+    [2023-04-06 16:46:17] whimboo: feel free to experiment with setting `remote.experimental.enabled` to `true`
+    [2023-04-06 16:50:52] whimboo: @jimevans: ^
+    [2023-04-06 16:52:25] jimevans: Brilliant. Thanks, mate.
+    [2023-04-06 16:55:44] whimboo: @jimevans: please keep in mind it's not working for a lot of cases yet
+    [2023-04-06 16:55:52] whimboo: as such its experimental
+    [2023-04-06 16:56:48] whimboo: especially invalid cases given that for classic the validation happened in geckodriver
+    [2023-04-06 17:04:01] jimevans: @whimboo: I'm far more interested in just making sure my client has a proper implementation, and to write tests using that client for the scenarios outlined in the spec roadmap.
+    [2023-04-06 17:09:22] whimboo: sure. lets us know if something doesn't work
+    [2023-04-06 17:13:40] jimevans: Will do. That's likely to be tomorrow's project.
+    [2023-04-06 17:20:39] whimboo: :) i will be back next week on tue
+    [2023-04-07 21:37:58] jimevans: Well, this will be me letting you know something doesn't work. I can't seem to get any key or pointer actions to work at all. I receive the error response over the wire that:
+      | 
+      | `{`
+      |   `"id":<commandId>,`
+      |   `"error":"invalid argument",`
+      |   `"message":"Expected 'id' to be a string, got [object Undefined] undefined",`
+      |   `"stacktrace":"..."`
+      | `}`
+      | 
+      | As a point of reference, the JSON sent over the wire is:
+      | 
+      | `{`
+      |   `"id":6,`
+      |   `"method":"input.performActions",`
+      |   `"params":{`
+      |     `"context":"b81d375a-c409-42ff-834d-fccb8957a16b",`
+      |     `"actions":[`
+      |       `{`
+      |         `"type":"key",`
+      |         `"actions":[`
+      |           `{`
+      |             `"type":"keyDown",`
+      |             `"value":"a"`
+      |           `},`
+      |           `{`
+      |             `"type":"keyUp",`
+      |             `"value":"a"`
+      |           `}`
+      |         `]`
+      |       `}`
+      |     `]`
+      |   `}`
+      | `}`
+      | 
+      | I _think_ the command payload is right, but tell me if you see any discrepancies.
+    [2023-04-08 17:23:43] jimevans: Following up on this, I know what the problem is. The classic spec payload for actions has an `id` property on the "device" object (where `"type": "key"` is). We've not included such an item in the BiDi spec.
+    [2023-04-08 17:27:25] jimevans: Which does, now that I think of it, pose a problem. Consider the case of two touch pointers (like trying to pinch or zoom). When you issue the `pointerDown/Move/Up` actions, how does the implementation keep track of which device is which?
+    [2023-04-08 17:27:31] whimboo: @jimevans: actions is an array. Above you have only a single action object
+    [2023-04-08 17:28:06] whimboo: actions are not different in BiDi compared to classic
+    [2023-04-08 17:28:21] jimevans: @whimboo: After adding the `id` property into the payload, it works in nightly.
+    [2023-04-08 17:28:26] whimboo: the payload is exact the same
+    [2023-04-08 17:29:05] whimboo: err, please drop my mesage from above
+    [2023-04-08 17:30:44] whimboo: https://w3c.github.io/webdriver/#dfn-process-an-input-source-action-sequence WebDriver
+    [2023-04-08 17:30:49] jimevans: Yeah, I just found where in the classic spec we look for the `id` property.
+    [2023-04-08 17:31:06] whimboo: as step 4 says an invali argument error needs to be raised if id is undefined
+    [2023-04-08 17:31:22] jimevans: But we don't define `id` as part of the payload in BiDi.
+    [2023-04-08 17:31:52] whimboo: each command needs an id
+    [2023-04-08 17:32:18] jimevans: That's not the ID that I'm talking about.
+    [2023-04-08 17:34:47] whimboo: then I don't know what you meant. Maybe you can paste a payload the works?
+    [2023-04-08 17:34:52] jimevans: What classic expects is:
+      | `"actions": [`
+      |   `{`
+      |     `"type": "key",`
+      |     `"id": "<some id>",`
+      |     `"actions": []`
+      |   `}`
+      | `]`
+    [2023-04-08 17:35:24] jimevans: (with more "devices" defined as needed in the top-level "actions" array.)\
+    [2023-04-08 17:35:53] jimevans: BiDi expects the same thing, but _doesn't_ have the `id` supplied.
+    [2023-04-08 17:37:05] jimevans: This is a payload that will work
+      | `{`
+      |   `"id":6,`
+      |   `"method":"input.performActions",`
+      |   `"params":{`
+      |     `"context":"b81d375a-c409-42ff-834d-fccb8957a16b",`
+      |     `"actions":[`
+      |       `{`
+      |         `"id": "someIdForKeyboardDevice"`
+      |         `"type":"key",`
+      |         `"actions":[`
+      |           `{`
+      |             `"type":"keyDown",`
+      |             `"value":"a"`
+      |           `},`
+      |           `{`
+      |             `"type":"keyUp",`
+      |             `"value":"a"`
+      |           `}`
+      |         `]`
+      |       `}`
+      |     `]`
+      |   `}`
+      | `}`
+    [2023-04-08 17:38:29] jimevans: Sorry, @whimboo, I didn't intend to intrude on your Saturday...
+    [2023-04-08 17:38:31] whimboo: which is the same as above
+    [2023-04-08 17:38:52] jimevans: No, it's not the same as above.
+    [2023-04-08 17:39:35] jimevans: There's the additional `"id": "someIdForKeyboardDevice"`. That id property, in that location is not defined in the BiDi spec.
+    [2023-04-08 17:39:37] whimboo: well, `id` is part of the top level actions entry
+    [2023-04-08 17:40:05] whimboo: this is the same as `some id`
+    [2023-04-08 17:40:37] jimevans: Yes, I agree. We are talking about the same `id` property, in the same place in the payload.
+    [2023-04-08 17:40:42] whimboo: or do you mean the CDDL definition?
+    [2023-04-08 17:41:04] jimevans: What I'm trying to get across is that the `id` property is not defined in the CDDL of the actions parameters definitions.
+    [2023-04-08 17:41:34] whimboo: looks like
+    [2023-04-08 17:41:52] whimboo: so yes please create an issue for that
+    [2023-04-08 17:42:01] jimevans: I'll do that.
+    [2023-04-08 17:50:11] jimevans: https://github.com/w3c/webdriver-bidi/issues/396 #396 input.SourceActions definition does not contain id property
+      + :+1: Element Bridge

@@ -1,0 +1,638 @@
+[2023-07-31 01:22:01] -> Sandeep Suryaprasad replied in thread started 2023-07-30 22:23:23 (see 2023/07/30.txt)
+[2023-07-31 01:23:18] -> Sandeep Suryaprasad replied in thread started 2023-07-30 22:23:23 (see 2023/07/30.txt)
+[2023-07-31 01:23:19] -> Sandeep Suryaprasad replied in thread started 2023-07-30 22:23:23 (see 2023/07/30.txt)
+[2023-07-31 07:57:45] -> Abdelrahman Abo Deba`a replied in thread started 2023-07-30 12:57:13 (see 2023/07/30.txt)
+[2023-07-31 08:00:20] -> Abdelrahman Abo Deba`a replied in thread started 2023-07-27 15:44:16 (see 2023/07/27.txt)
+[2023-07-31 09:00:16] diemol: Will start working on change logs and prepare for release
+[2023-07-31 10:05:12] simonstewart: Back online! On my list:
+  | • Bump the bazel version to the latest release
+  | • Bump the java toolchain to java 17 (though still target java :sunglasses:
+  | • See whether the latest “Chrome for Testing” is small enough to use (it used to be >800MB per binary)
+[2023-07-31 10:05:44] simonstewart: What else can I help with? My next item is the `rules_dotnet` version bump once those items are done….
+[2023-07-31 10:08:38] simonstewart: PR for bumping Bazel version (https://github.com/SeleniumHQ/selenium/pull/12449). Using a PR rather than a straight push to `trunk` so I can see if there are any wild failures. #12449 Bump bazel to 6.3.0
+    [2023-07-31 10:22:37] simonstewart: Hilariously, that skipped running the tests because the `.bazelversion` isn’t in the right place to be picked up for anything.
+    [2023-07-31 21:17:42] Scott Babcock: @simonstewart What does this mean? Where should the `.bazelversion` be specified? I applied this change along with the `rules_java` update, and things seem to work correctly with the `baselisk` command lines I've thrown at it.
+    [2023-07-31 22:04:51] simonstewart: Our CI runs use `Bazel query` to figure out which targets have changed, and then we run language-specific CI runs. The `.bazelversion` file isn’t under a language directory, and so changes to it don’t trigger any test runs.
+    [2023-07-31 22:08:11] Scott Babcock: Oops... how does the version spec percolate into the language specific runs, then? What does revising the specification in `.bazelversion` accomplish?
+    [2023-07-31 22:09:12] Scott Babcock: Or is this just an issue with failing to recognize the scope of the change when selecting tests to run?
+    [2023-08-01 07:11:12] simonstewart: The latter: we failed to recognise the scope of the change
+      + :bulb: Scott Babcock
+[2023-07-31 10:59:03] simonstewart: Hmmm… self-signed certificate generation errors when I switch to Java 17. Digging in to see if that’s a problem unique to Java 17 or not….
+[2023-07-31 11:17:40] simonstewart: I’m also going to get the Bazel RBE CI build sorted out. There are so many failures in it right now caused by tests not being run there.
+[2023-07-31 11:35:29] simonstewart: Currently using `git bisect` to figure out why the Firefox binary isn’t being set properly
+    [2023-07-31 11:50:21] diemol: probably related to the recent change we did, now Selenium Manager returns the driver and browser path,  and we pass that in the browser options
+    [2023-07-31 11:53:07] simonstewart: That won’t work in the EngFlow builds, but that’s okay because we’ve set the paths ourselves
+    [2023-07-31 12:08:58] simonstewart: Yup 7c5439883e96b620d674e90cc758ebb1eb48fae5 is the offender
+[2023-07-31 11:50:40] diemol: Change logs are ready, will start to draft the release blog post
+[2023-07-31 11:54:02] simonstewart: LMK when it’s safe to start pushing potentially breaking changes to `trunk` again
+[2023-07-31 12:06:34] diemol: can they be PRs?
+[2023-07-31 12:06:46] diemol: if not, then tomorrow :pray:
+[2023-07-31 12:11:36] diemol: Seems something is broken in Python? Some tests are failing
+[2023-07-31 12:16:58] symonk: I'll look as soon as I'm back
+[2023-07-31 12:21:07] simonstewart: @diemol the problem is here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java#L140-L144): that code block fails to take into account that the `options` may have set the binary location. FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java )
+    [2023-07-31 12:21:40] simonstewart: I suspect the same pattern will have been followed elsewhere, which is problematic, as it means that people without Net access who set the binary location will fail their tests
+    [2023-07-31 12:23:28] simonstewart: In fact, if `result.getBrowserPath` is ever `null`, then you’re going to have things fail, and that might happen if you’ve not got the binary installed on the local machine.
+    [2023-07-31 12:25:07] diemol: if they set the binary location, it was passed to Selenium Manager, and therefore returns the same
+    [2023-07-31 12:26:03] simonstewart: I’m not seeing that.
+    [2023-07-31 12:26:42] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverFinder.java#L18 DriverFinder.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverFinder.java )
+    [2023-07-31 12:26:46] diemol: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/manager/SeleniumManager.java#L244-L247 SeleniumManager.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/manager/SeleniumManager.java )
+    [2023-07-31 12:26:59] titusfortner: oops not that one
+    [2023-07-31 12:27:07] simonstewart: Yeah, we go through this path (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverFinder.java#L18), which only sets the driver path DriverFinder.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverFinder.java )
+    [2023-07-31 12:27:36] simonstewart: So the returned `Result` has a `null` `browserPath`
+    [2023-07-31 12:28:20] diemol: have you checked my link?
+    [2023-07-31 12:28:39] simonstewart: It doesn’t matter in this case, because we don’t touch the `SeleniumManager`
+    [2023-07-31 12:28:59] titusfortner: what is the case?
+    [2023-07-31 12:29:06] simonstewart: Starting a browser in the tests :slightly_smiling_face:
+    [2023-07-31 12:29:27] simonstewart: Lemme get some links with the code flow, so you can follow
+    [2023-07-31 12:29:48] diemol: Another change is that SM is checking the path now, instead of each binding
+    [2023-07-31 12:30:19] diemol: We might have overseen the case of the remote build
+    [2023-07-31 12:30:30] simonstewart: We start in the DefaultDriverSupplier (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/testing/drivers/DefaultDriverSupplier.java#L47-L57), which loads the various `WebDriverInfo` providers. DefaultDriverSupplier.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/testing/drivers/DefaultDriverSupplier.java )
+    [2023-07-31 12:31:07] simonstewart: This then calls the GeckoDriverInfo.createDriver() (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/GeckoDriverInfo.java#L95-L102) method GeckoDriverInfo.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/GeckoDriverInfo.java )
+    [2023-07-31 12:31:32] simonstewart: Which takes the existing `Capabilities` and merges them with the default `FirefoxOptions` (on line 101)
+    [2023-07-31 12:32:16] simonstewart: At this point, we call FirefoxDriver(FirefoxOptions) (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java#L111-L113) FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java )
+    [2023-07-31 12:32:48] simonstewart: (One moment as I trace things through again)
+    [2023-07-31 12:33:03] diemol: I understand that
+    [2023-07-31 12:33:33] simonstewart: And then we end up calling generateExecutor (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java#L135-L146) FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java )
+    [2023-07-31 12:33:50] simonstewart: We’ve not touched `SeleniumManager` at all, nor should we, since we’re setting all the paths ourselves
+    [2023-07-31 12:34:11] simonstewart: `service.getExecutable` returns `null` (expected)
+    [2023-07-31 12:34:34] simonstewart: So we then call into `DriverFinder.getPath`, which looks at the system property (correctly)
+    [2023-07-31 12:34:51] diemol: but why is `service.getExecutable()`  null?
+    [2023-07-31 12:35:15] diemol: if that value is null, Selenium Manager takes over
+    [2023-07-31 12:35:21] simonstewart: No it doesn’t
+    [2023-07-31 12:35:27] simonstewart: Not in this code flow
+    [2023-07-31 12:35:47] simonstewart: We’ve just walked it from the entry point to where we’re throwing an exception, and SM hasn’t been used at all
+    [2023-07-31 12:37:01] diemol: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java#L140 this is what I meant, the executable is null FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java )
+    [2023-07-31 12:37:08] simonstewart: I’m digging into why the `service.getExecutable` returns `null`, and I suspect it’s because we’re using the system property
+    [2023-07-31 12:37:23] diemol: ok, ok
+    [2023-07-31 12:37:25] titusfortner: we aren't checking system property for browser location?
+    [2023-07-31 12:37:59] simonstewart: Each browser handled using system properties for browser location differently.
+    [2023-07-31 12:38:14] titusfortner: We need to check the property the same place we check the driver property
+    [2023-07-31 12:38:27] titusfortner: or we might need a method to get the value from the property
+    [2023-07-31 12:39:27] titusfortner: because that needs to get passed in to Selenium Manager as well
+    [2023-07-31 12:39:32] simonstewart: I have no idea how these tests are passing normally.
+    [2023-07-31 12:39:36] diemol: what’s the property for browser binary?
+    [2023-07-31 12:40:14] titusfortner: https://github.com/SeleniumHQ/selenium/blob/60a054b593e269f09c1b680ba2f09fab6f8f01c4/java/src/org/openqa/selenium/firefox/FirefoxDriver.java#L396 FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/60a054b593e269f09c1b680ba2f09fab6f8f01c4/java/src/org/openqa/selenium/firefox/FirefoxDriver.java )
+    [2023-07-31 12:40:20] diemol: they are passing because `service.getExecutable()` is null and Selenium Manager takes over
+    [2023-07-31 12:40:29] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java#L396 FirefoxDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/FirefoxDriver.java )
+    [2023-07-31 12:40:48] simonstewart: They fail for me
+    [2023-07-31 12:40:54] simonstewart: I’ve only got Safari installed on this machine
+    [2023-07-31 12:41:34] simonstewart: So I always run with `--pin_browsers` locally
+    [2023-07-31 12:41:51] simonstewart: I guess I must be the only person doing this?
+    [2023-07-31 12:41:57] diemol: I think so
+    [2023-07-31 12:42:23] simonstewart: So users will see this problem if they don’t have a browser installed in the default location, but try and set the binary path
+    [2023-07-31 12:42:37] simonstewart: Wait, wait, wait
+    [2023-07-31 12:43:08] simonstewart: How come SM didn’t flag any errors when the browser wasn’t available locally?
+    [2023-07-31 12:43:38] simonstewart: And SM isn’t used in this code path, so the assertion that SM is being used isn’t right
+    [2023-07-31 12:44:21] diemol: it should flag errors
+    [2023-07-31 12:44:30] simonstewart: Only if it’s being called :slightly_smiling_face:
+    [2023-07-31 12:45:15] titusfortner: if browser isn't available locally, SM will download it
+    [2023-07-31 12:45:30] diemol: only Chrome, right?
+    [2023-07-31 12:45:43] titusfortner: is FF the only one that sets these?
+    [2023-07-31 12:46:07] diemol: I still do not understand the situation clearly.
+    [2023-07-31 12:46:31] diemol: I guess `service.getExecutable()` is null but the browser binary is being set?
+    [2023-07-31 12:46:35] titusfortner: yeah, I think this issue is FF only, so I'm not sure what Tests are doing to set browser location
+    [2023-07-31 12:47:07] simonstewart: @titusfortner I’m just running with no local browers and the `--pin_browsers` flag
+    [2023-07-31 12:47:19] simonstewart: So we _should_ be getting _everything_ from Bazel
+    [2023-07-31 12:47:37] titusfortner: what does pin_browsers do to set everything?
+    [2023-07-31 12:47:40] titusfortner: System properties?
+    [2023-07-31 12:47:56] simonstewart: System properties
+    [2023-07-31 12:48:02] simonstewart: The same ones we’ve used for years
+    [2023-07-31 12:48:27] titusfortner: which ones? I only see a browser binary location for firefox
+    [2023-07-31 12:49:04] simonstewart: The properties are set here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/selenium_test.bzl#L18-L57) selenium_test.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/selenium_test.bzl )
+    [2023-07-31 12:49:27] simonstewart: And other places. *sigh*
+    [2023-07-31 12:49:28] simonstewart: Lemme dig
+    [2023-07-31 12:50:29] simonstewart: Firefox flags are set here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/browsers.bzl#L61-L77) for java browsers.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/browsers.bzl )
+    [2023-07-31 12:50:44] diemol: can you share the command you are using to run tests locally, Simon?
+      | Maybe it is a matter of checking if the returned binary path is null or not
+    [2023-07-31 12:51:00] titusfortner: Yeah, if firefox is set there, we need to look there before we call SM
+    [2023-07-31 12:51:02] diemol: however, that is the only place where the binary is being set with the latest changes
+    [2023-07-31 12:51:03] titusfortner: that makes sense
+    [2023-07-31 12:51:25] titusfortner: We are overriding that system property with SM
+    [2023-07-31 12:51:29] diemol: I mean, it is only being set if the driver path is null
+    [2023-07-31 12:51:33] simonstewart: @diemol, first of all, delete Firefox and Chrome of your local system. Then run `bazel test java/test/org/openqa/selenium:WindowTest --test_filter=canMinimizeTheWindow --pin_browsers`
+    [2023-07-31 12:51:54] diemol: in theory, the driver path is never null when running with pinned browsers
+    [2023-07-31 12:52:14] titusfortner: (you can rename the apps instead of deleting them)
+    [2023-07-31 12:52:18] diemol: which is like, we can improve, but something else is weird
+    [2023-07-31 12:54:03] diemol: fails for me, :+1:
+    [2023-07-31 12:54:09] diemol: but how come `service.getExecutable()` is null?
+    [2023-07-31 12:54:09] simonstewart: @diemol, the path _is_ never `null`, but it’s set in the `options`, and not in the `result` from the `DriverFinder`
+    [2023-07-31 12:54:45] diemol: the driver path I mean
+    [2023-07-31 12:54:53] diemol: not the browser path
+    [2023-07-31 12:54:54] simonstewart: @diemol, you’re a line too high. The executable is fine. It’s the `getBrowserPath` that’s returning `null`
+    [2023-07-31 12:55:14] simonstewart: I’m getting the “driver path” read from the system property as expected
+    [2023-07-31 12:57:52] diemol: ok, we can fix that
+    [2023-07-31 12:58:13] titusfortner: What about this for the binary?
+      | https://github.com/SeleniumHQ/selenium/commit/a795aa47874b6d3628ef44a9dea14aa1afd158c0
+    [2023-07-31 12:59:00] simonstewart: Nope.
+    [2023-07-31 12:59:21] simonstewart: That will break people running against a Grid
+    [2023-07-31 12:59:38] titusfortner: gah, right
+    [2023-07-31 12:59:39] simonstewart: @barancev went round that loop a while ago
+    [2023-07-31 12:59:41] simonstewart: :slightly_smiling_face:
+    [2023-07-31 12:59:42] titusfortner: lol
+    [2023-07-31 13:00:24] titusfortner: also needs to be set in the constructor, then
+    [2023-07-31 13:00:25] diemol: to be fair, we have been ignoring those properties in Selenium Manager for a while
+    [2023-07-31 13:00:27] titusfortner: Driver constructor
+    [2023-07-31 13:00:50] titusfortner: we just implemented browser support
+    [2023-07-31 13:01:02] simonstewart: I think it might be worth taking a step back and drawing out how we expect browsers and drivers to be initialised.
+    [2023-07-31 13:01:06] titusfortner: haven't needed them before
+    [2023-07-31 13:01:16] simonstewart: There are quite a few entry points that need to be taken into account
+    [2023-07-31 13:01:37] simonstewart: @titusfortner I specifically don’t want the browser support in this case.
+    [2023-07-31 13:02:46] titusfortner: I get it
+    [2023-07-31 13:02:57] titusfortner: if a user sets something it needs to be used
+    [2023-07-31 13:03:15] titusfortner: we don't have the right conditionals
+    [2023-07-31 13:03:30] simonstewart: Right. That’s why I’m suggesting stepping back and drawing everything out
+    [2023-07-31 13:03:41] simonstewart: This is where a whiteboard is really helpful :slightly_smiling_face:
+    [2023-07-31 13:04:32] diemol: the only browser with the binary property is Firefox
+    [2023-07-31 13:04:37] titusfortner: I think adding browser path to the mix just complicated things
+    [2023-07-31 13:04:39] diemol: just checked the code
+    [2023-07-31 13:04:43] titusfortner: right
+    [2023-07-31 13:04:51] diemol: Chrome has that, but it is for internal testing
+    [2023-07-31 13:04:52] simonstewart: @diemol, we also use a system property for Chrome and Edge in the tests
+    [2023-07-31 13:05:08] diemol: yes, which reduces the scope of what we need to do
+    [2023-07-31 13:05:36] titusfortner: the system property in Chrome & Edge then set it on the Options class, though, right?
+    [2023-07-31 13:05:41] titusfortner: I still don't see where it is getting used
+    [2023-07-31 13:05:57] simonstewart: Everything ends up setting things in the `Options` instances
+    [2023-07-31 13:06:28] simonstewart: @diemol https://github.com/SeleniumHQ/selenium/pull/12450 #12450 [java] Only try and set the firefox binary from the DriverFinder result if necessary
+    [2023-07-31 13:07:18] diemol: Yes, that is the fix we need
+    [2023-07-31 13:08:04] titusfortner: I don't think so
+    [2023-07-31 13:08:27] titusfortner: SM should be getting that info
+    [2023-07-31 13:08:34] titusfortner: if it is there already we need to know about it
+    [2023-07-31 13:08:43] titusfortner: if we pass it in to SM then it gets returned
+    [2023-07-31 13:08:50] simonstewart: The problem is that each browser uses different properties, no?
+    [2023-07-31 13:08:56] titusfortner: only FF uses a property
+    [2023-07-31 13:08:57] diemol: not really, because the driver path is set, so SM is not called
+    [2023-07-31 13:09:06] titusfortner: what if it isn't
+    [2023-07-31 13:09:10] titusfortner: it is in our tests
+    [2023-07-31 13:09:14] titusfortner: someone else can do it differently
+    [2023-07-31 13:09:22] titusfortner: it should never come back null regardless
+    [2023-07-31 13:09:27] titusfortner: if it is coming back null something is wrong
+    [2023-07-31 13:10:20] titusfortner: Why is browser path null in this flow?
+    [2023-07-31 13:10:27] simonstewart: Because the value is never set
+    [2023-07-31 13:10:39] titusfortner: so SM should set it
+    [2023-07-31 13:10:44] titusfortner: and it shouldn't be null
+    [2023-07-31 13:10:45] diemol: because SM is not called
+    [2023-07-31 13:10:58] titusfortner: So SM should be called :slightly_smiling_face:
+    [2023-07-31 13:11:07] simonstewart: In the case where the system properties are being used, SM should never be called
+    [2023-07-31 13:11:14] titusfortner: then we need to set it
+    [2023-07-31 13:11:15] diemol: it should not because the browser driver property is set
+    [2023-07-31 13:11:34] simonstewart: @titusfortner, the value is set. It’s in the options
+    [2023-07-31 13:11:55] titusfortner: ohh
+    [2023-07-31 13:12:10] titusfortner: Ok, in the other languages I'm setting browser path in Driver Finder
+    [2023-07-31 13:12:15] titusfortner: if SM is called
+    [2023-07-31 13:12:24] titusfortner: not in the driver constructor
+    [2023-07-31 13:13:12] titusfortner: so it doesn't have this condition
+    [2023-07-31 13:13:28] diemol: it is just Java and its system properties
+    [2023-07-31 13:13:45] titusfortner: :slightly_smiling_face:
+    [2023-07-31 13:13:56] titusfortner: magic values outside the code flow :stuck_out_tongue_winking_eye:
+    [2023-07-31 13:14:52] diemol: I am just not sure `!options.getBinaryOrNull().isPresent()` is needed, double checking
+    [2023-07-31 13:16:06] titusfortner: that code is insanity
+    [2023-07-31 13:16:07] titusfortner: avoid
+    [2023-07-31 13:16:17] titusfortner: That gives you the `FirefoxBinary` instance
+    [2023-07-31 13:17:11] titusfortner: I'd love to pull out all of the special Firefox stuff that isn't needed after the xpi implementation
+    [2023-07-31 13:17:24] titusfortner: I guess we're using it as boolean
+    [2023-07-31 13:20:53] diemol: with the null check is enough for the pinned browsers to pass
+      + :+1: titusfortner
+    [2023-07-31 13:21:21] diemol: I will add the check for Chrome and Edge as well
+    [2023-07-31 13:22:39] titusfortner: we should discuss if we want to manage browsers even if user sets driver, but that's a conversation for next time as it applies to more than just Java
+    [2023-07-31 13:24:01] titusfortner: It would be good to throw warnings/errors if user provided driver location version does not match the options version, etc
+    [2023-07-31 13:38:33] simonstewart: Even once the XPI dependent stuff is removed, we’ll still need to find the firefox binary :slightly_smiling_face:
+    [2023-07-31 13:46:29] titusfortner: Firefox does a lot of things differently from the other browsers with a lot more code because of legacy reasons.
+    [2023-07-31 13:46:42] titusfortner: e.g., there is no ChromeBinary class
+[2023-07-31 12:44:45] simonstewart: In that last thread, I spotted a classic race condition in SM. Fixing it
+    [2023-07-31 12:57:23] simonstewart: Pushed this diff (https://github.com/SeleniumHQ/selenium/commit/c620c3702c1dc8d97fa71afca5292bff3e2617bb) to fix it
+      + :+1: titusfortner, bonigarcia
+    [2023-07-31 12:59:15] titusfortner: @joerg1985 might this be what you were trying to track down? ^^
+    [2023-07-31 13:02:08] joerg1985: I don't think so, but i will update my branch and give it a try.
+    [2023-07-31 13:04:04] simonstewart: @joerg1985, what problem are you chasing down?
+    [2023-07-31 13:05:56] joerg1985: I described it in #12425, the downloaded driver is not executable for some millis after the selenium manager returned.
+    [2023-07-31 13:07:53] simonstewart: Oh. Yeah. This diff won’t fix that
+[2023-07-31 13:03:52] symonk: python build should be fixed @diemol
+  + :heart: diemol
+[2023-07-31 13:14:08] simonstewart: @bonigarcia or maybe @joerg1985, any idea why the `SeleniumManager` is using `ProcessBuilder` directly rather than `OsProcess`? We wrote that latter to deal with all sorts of weird edge cases and horror
+    [2023-07-31 13:24:41] bonigarcia: Yes, I think I did that, since was not aware of `OsProcess`. Please migrate if that's better, thanks a lot!
+    [2023-07-31 13:28:28] joerg1985: What are these edge cases? I created a PR #12372 to replace the commons-exec with the process builder, in this PR the OsProcess is removed.
+    [2023-07-31 13:37:47] simonstewart: It was a long time ago, but ISTR that the main ones were:
+      | 1. There’s only a limited buffer for `sysout` and `syserr` and once that’s full nothing can be written, causing programs to hang.
+      | 2. Particularly on Windows, processes didn’t get killed cleanly by Java’s `Process` (which is why we took the dep on `commons-exec`)
+      | 3. We needed to properly drain `syserr` and `sysout` on process exit to ensure we actually had everything that was written
+    [2023-07-31 13:47:04] joerg1985: Okay, i will review the PR again to handle this.
+    [2023-07-31 14:32:31] simonstewart: A long time ago, we had support for Windows process groups too, but we ditched that
+[2023-07-31 13:14:39] titusfortner: I think that was one of the first things Boni wrote
+[2023-07-31 13:15:13] titusfortner: there's a lot of helper methods everywhere in the Java code :smile:
+[2023-07-31 13:15:16] simonstewart: That’ll explain it :slightly_smiling_face:
+[2023-07-31 13:15:35] simonstewart: Yeah, there’s all sorts of goodies in there, but you need to be aware of them :slightly_smiling_face:
+[2023-07-31 13:15:46] simonstewart: Mind if I migrate it to use `OsProcess`?
+    [2023-07-31 15:34:50] Krishnan: @joerg1985 - Your draft PR (https://github.com/SeleniumHQ/selenium/pull/12372) is leaning towards ProcessBuilder while @simonstewart is suggesting that we use `OsProcess` #12372 [grid] replaced commons-exec with the java process builder
+    [2023-07-31 15:36:18] simonstewart: My gut feel is to use `OsProcess` and remove the dependency that has on `commons-exec`
+    [2023-07-31 15:36:51] simonstewart: We wrote it to remove the need for people to know how to do the plumbing around executing commands
+      + :+1: joerg1985
+    [2023-07-31 15:38:24] simonstewart: I’d dearly love to reduce our dependencies, so getting rid of `commons-exec` would be a lovely bonus
+      + :100: titusfortner
+    [2023-07-31 15:39:27] Krishnan: So `OsProcess` is just what the codebase would use and underneath it what gets used would be something like an implementation detail.. Got it
+    [2023-07-31 15:39:47] joerg1985: I will rework the PR, might take some days
+      + :heart: Krishnan
+    [2023-07-31 15:42:45] simonstewart: Thank you!
+    [2023-07-31 15:42:50] simonstewart: It’s very much appreciated
+    [2023-07-31 15:43:09] simonstewart: @Krishnan, yeah `OsProcess` and `CommandLine` are our wrappers around process management in java
+      + :+1: Krishnan
+    [2023-07-31 15:44:20] simonstewart: Like @titusfortner says, there are plenty of utility classes and functions in the selenium repo
+[2023-07-31 13:18:26] diemol: That’d be nice
+[2023-07-31 13:18:32] titusfortner: So, one thing here
+[2023-07-31 13:18:41] titusfortner: we need to do a release
+[2023-07-31 13:19:09] titusfortner: If I didn't get so sick this past week, I would have forced us to do it mid-week, rather than jumping on a bunch of bug fixes
+[2023-07-31 13:20:00] diemol: As a PR so we merge it after the release
+[2023-07-31 13:21:44] titusfortner: I've lost 8 pounds in the past week. I haven't seen this number on the scales in 7 or 8 years
+    [2023-07-31 13:25:36] diemol: Oh wow, what did you have? I had a bug and lost a kilo 3 weeks ago. Gained it back in 3 days :smile:
+    [2023-07-31 13:35:21] simonstewart: That sounds horrific.
+    [2023-07-31 13:47:03] titusfortner: Katharine was also hit hard by it ¯\_(ツ)_/¯
+    [2023-07-31 13:48:57] titusfortner: Teddy also has some kind of bug, so we're blaming the daycare for everything. :smile:
+      | parenting when everyone is sick is a pain
+    [2023-07-31 13:50:03] diemol: that is how you get all those virus
+      | we almost always get sick like that
+    [2023-07-31 14:32:05] simonstewart: Kids are great for exercising your immune system
+[2023-07-31 13:24:31] titusfortner: @diemol where are we on change logs, which can I work on?
+[2023-07-31 13:25:53] diemol: Change logs are done, I was drafting the release post
+[2023-07-31 13:26:27] diemol: I guess we need to update docs
+[2023-07-31 13:51:40] titusfortner: what all needs to be updated in docs? are changelogs ready to push?
+[2023-07-31 13:53:17] diemol: Yes
+[2023-07-31 13:53:36] diemol: One second, let me push them
+[2023-07-31 13:56:49] diemol: Pushed
+[2023-07-31 14:50:30] bonigarcia: Although this message is not strictly related to Selenium, let me use this channel to share something.
+  | 
+  | I'm working with other colleague researchers to propose a special issue for the IEEE Software magazine (https://www.computer.org/csdl/magazine/so). The title of this proposal is "Next-generation Software Testing: AI-powered Test Automation." As the name suggests, it will focus on original articles related to using Artificial intelligence (AI) and Machine Learning (ML) approaches in the test automation domain (Selenium, Appium, etc.).
+  | 
+  | I'm writing @here since we need to gather a list of expert practitioners to act as potential reviewers (or authors). I would appreciate it if some of you could join this committee. If so, please send me a direct message with your name, country, affiliation, and email address (corporative preferably).
+  | 
+  | Thank you!
+[2023-07-31 16:03:47] titusfortner: Sounds like Rosetta is required to use Selenium Manager with Apple silicon. Should we specify that somewhere in our documentation?
+[2023-07-31 16:05:05] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:06:31] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:16:55] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:17:09] simonstewart: Why not ship an Apple Silicon binary?
+[2023-07-31 16:17:37] diemol: I have an M1 and I do not need Rosetta
+    [2023-07-31 16:18:38] simonstewart: There’s a chance you have rosetta already installed for something else?
+    [2023-07-31 16:19:41] diemol: Oh
+    [2023-07-31 16:19:44] diemol: ```/usr/bin/pgrep -q oahd && echo Yes || echo No```
+    [2023-07-31 16:19:47] diemol: Yes
+[2023-07-31 16:18:06] -> diemol replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:18:22] titusfortner: @simonstewart because that's extra size for each package
+[2023-07-31 16:18:36] titusfortner: trying to minimize how large our releases are with minimum binaries
+[2023-07-31 16:19:17] simonstewart: Lots of places are trying to wean themselves off the Intel stuff for macOS. We may just need to swallow the bloat until we stop supporting Intel macOS
+    [2023-07-31 16:23:28] titusfortner: That's still a few years off, though? M1 isn't even 3 years old?
+    [2023-07-31 16:23:46] titusfortner: oh you replied in the other thread
+[2023-07-31 16:19:29] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:19:39] titusfortner: We're covering 95% of use cases with 3 binaries, and it seems to "just work" for most ARM
+    [2023-07-31 16:21:24] simonstewart: Rosetta will go away at some point, so relying on it for macOS support isn’t smart
+    [2023-07-31 16:21:32] simonstewart: In the ideal world, we’d ship a fat binary for macOS
+    [2023-07-31 16:22:12] simonstewart: ARM Linux is also starting to get a little more popular, but thankfully people don’t have that running on their local machines normally.
+    [2023-07-31 16:23:21] simonstewart: FWIW, the M1 shipped in November 2020, so I’d expect there to be a large number of Apple silicon users out there already (given that typical laptop refresh cycles at companies is around 3 years….)
+    [2023-07-31 16:24:06] titusfortner: Sauce won't update my laptop, so I'm on Intel for foreseeable future
+    [2023-07-31 16:24:33] simonstewart: I hear those tables you’re using are mighty wobbly, and things are prone to falling off….
+    [2023-07-31 16:25:25] p0deje: Does anyone know how to build fat binary in Rust?
+    [2023-07-31 16:25:35] titusfortner: If there's a way to release something compiled by Rust that supports both better, of course
+    [2023-07-31 16:25:42] titusfortner: I thought that was only a Swift thing?
+    [2023-07-31 16:26:15] p0deje: I guess we can try https://stackoverflow.com/questions/66849112/how-do-i-cross-compile-a-rust-application-from-macos-x86-to-macos-silicon How do I cross compile a Rust application from macOS x86 to macOS Silicon?
+    [2023-07-31 16:26:38] diemol: Someone said it would have been easier to write it in Go :trollface:
+      + :stuck_out_tongue_winking_eye: titusfortner
+    [2023-07-31 16:27:06] p0deje: But then it also needs to be build on M1
+    [2023-07-31 16:27:16] p0deje: GHA doesn’t support it yet
+    [2023-07-31 16:28:20] simonstewart: Lemme ask around to see if `rules_rust` can do it
+    [2023-07-31 16:33:01] titusfortner: Wait, so, how does Mozilla cross-compile all their driver binaries? That's written in Rust?
+    [2023-07-31 16:33:32] titusfortner: Rust was supposed to be the easy option here.
+    [2023-07-31 16:37:38] titusfortner: chromedriver/edgedriver is C++ right?
+      + :+1: simonstewart
+    [2023-07-31 16:40:47] simonstewart: Rust was never the easy option. It was also the one that was most likely to avoid memory management issues :slightly_smiling_face:
+    [2023-07-31 16:44:36] titusfortner: I thought it was easy because we'd be doing what Mozilla already had working well
+    [2023-07-31 16:45:55] simonstewart: I love the idea of Rust, and the people who use it love it, but it’s never been anything but a massive PITA for me as a person working in build tooling
+    [2023-07-31 16:47:13] titusfortner: But seriously, how does Mozilla do it. I'm more than happy to avoid the C++ mess that Google/MS have to deal with, but shouldn't there be an approach we can follow via geckodriver?
+    [2023-07-31 16:48:19] simonstewart: ```error[E0658]: use of unstable library feature 'main_separator_str'
+      |    --> src/files.rs:192:59
+      |     |
+      | 192 |             .join(String::from(CACHE_FOLDER).replace('/', std::path::MAIN_SEPARATOR_STR));
+      |     |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |     |
+      |     = note: see issue #94071 <https://github.com/rust-lang/rust/issues/94071> for more information```
+    [2023-07-31 16:48:30] simonstewart: Why is nothing simple?
+    [2023-07-31 16:51:25] simonstewart: Running `rustup update` and let’s see if that works.
+    [2023-07-31 16:54:41] simonstewart: ```4	target/aarch64-apple-darwin/release/selenium-manager
+      | 4	target/x86_64-apple-darwin/release/selenium-manager
+      | 8	target/universal-apple-darwin/selenium-manager```
+    [2023-07-31 16:54:49] simonstewart: So, yeah, it looks like a binary that’s twice the size
+    [2023-07-31 16:56:04] p0deje: @simonstewart Can it be compiled on x64?
+    [2023-07-31 16:58:47] simonstewart: I dunno. I’ve not got an x86_64 machine readily available
+    [2023-07-31 17:00:03] whimboo: @titusfortner: we use https://searchfox.org/mozilla-central/source/taskcluster/ci/toolchain/geckodriver.yml#85
+    [2023-07-31 17:03:59] titusfortner: So you have your own CI that has the architectures you need to compile on
+    [2023-07-31 18:56:44] whimboo: you can just install it on your machine if you wnat to compile for that particular platform
+    [2023-07-31 18:57:22] whimboo: see https://rust-lang.github.io/rustup/cross-compilation.html
+    [2023-07-31 19:51:16] titusfortner: we tried this a few ways and were not very successful. I forget the specific limitations we ran into.
+    [2023-07-31 20:43:04] whimboo: k, not sure how much I can help then
+    [2023-07-31 20:47:51] titusfortner: I'm hoping @simonstewart can speak to it when he has time, he went much further down that path than I did
+    [2023-07-31 22:30:43] p0deje: I’ve a patch that builds universal macOS binary on GHA - https://github.com/SeleniumHQ/selenium/pull/12455, do we want to do that? It’s double size but hopefully solves some of the problems for users. It’s not working via Bazel though we can try hooking https://github.com/bazelbuild/apple_support/blob/master/rules/universal_binary.bzl into it. #12455 Build universal macOS Selenium-Manager on CI universal_binary.bzl (https://github.com/bazelbuild/apple_support/blob/master/rules/universal_binary.bzl )
+    [2023-08-01 05:36:36] whimboo: @p0deje: this binary seems to contain both architectures (universal build) and as such yes it's double in size. Otherwise you have to ship two different binaries
+[2023-07-31 16:20:02] diemol: Seems I do have Rosetta, I had no clue :man-facepalming:
+  + :joy: titusfortner
+[2023-07-31 16:20:06] diemol: ```/usr/bin/pgrep -q oahd && echo Yes || echo No```
+  | outputs Yes
+[2023-07-31 16:20:13] diemol: https://apple.stackexchange.com/questions/427970/how-to-tell-if-m1-mac-has-rosetta-installed How to tell if M1 Mac has Rosetta installed?
+[2023-07-31 16:20:41] diemol: I’ve been posting lies in GitHub
+[2023-07-31 16:24:52] diemol: Looking for feedback https://github.com/SeleniumHQ/seleniumhq.github.io/pull/1444/files
+[2023-07-31 16:25:06] diemol: draft post for 4.11.0
+[2023-07-31 16:25:41] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:27:25] titusfortner: This is not a highlight:
+  | >  Deprecated all the code inside the Java `lift` package (#12263 (https://github.com/SeleniumHQ/selenium/pull/12263))
+    [2023-07-31 16:32:37] diemol: Good point, I will remove it.
+[2023-07-31 16:27:47] titusfortner: I don't even think it needs to be in Java specific section
+[2023-07-31 16:28:46] titusfortner: I also think we want to highlight that SM processes PATH
+    [2023-07-31 16:32:02] diemol: I thought this might be an implementation detail. As people did not know how we check PATH
+    [2023-07-31 16:34:05] titusfortner: The cool thing about it is that it will throw warnings if you have an old version on your system
+    [2023-07-31 16:34:20] titusfortner: The other thing about it is that it is not strictly backwards compatible
+    [2023-07-31 16:34:43] titusfortner: Each of the bindings searched the system for the drivers in a slightly different way
+    [2023-07-31 16:34:58] titusfortner: its possible that SM finds something that wasn't the default in 4.10
+    [2023-07-31 16:35:04] titusfortner: (not sure how likely)
+    [2023-07-31 16:35:26] titusfortner: Maybe we can just say better warning and error messages
+    [2023-07-31 16:38:57] diemol: pushed a change for that
+[2023-07-31 16:28:54] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:29:13] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:30:06] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:30:13] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:30:24] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:30:37] titusfortner: the rest looks good
+[2023-07-31 16:30:47] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:30:55] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:31:32] -> titusfortner replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:32:28] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:34:02] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:34:30] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 16:43:45] diemol: ok, release post is ready
+  + :tada: simonstewart, harsha509, MichaelMintz
+[2023-07-31 16:44:50] simonstewart: Reading around, I think it’s easy enough to create a fat binary for macOS from multiple different binaries.
+[2023-07-31 16:45:54] titusfortner: Does that double the size?
+    [2023-07-31 16:46:10] simonstewart: “One way to find out”
+    [2023-07-31 16:46:46] simonstewart: I’ll do a quick test
+    [2023-07-31 16:47:23] simonstewart: Well, “quick” once the crates.io (http://crates.io) index has finished downloading
+    [2023-07-31 16:47:35] titusfortner: :slightly_smiling_face:
+[2023-07-31 16:45:58] diemol: Need to bump versions and update the SM binaries
+[2023-07-31 16:49:26] simonstewart: Can someone (@diemol or @titusfortner) try running `bazel test //java/test/org/openqa/selenium/federatedcredentialmanagement:FederatedCredentialManagementTest` please? I can’t get it to pass
+    [2023-07-31 17:14:23] diemol: Passes on my machine
+    [2023-07-31 17:15:10] simonstewart: Which version of Chrome do you have?
+    [2023-07-31 17:17:17] diemol: You need 115
+    [2023-07-31 17:18:18] titusfortner: should we note that in the blog post? (new feature in Chrome 115)
+    [2023-07-31 17:22:35] simonstewart: I have Chrome for Testing 115
+    [2023-07-31 21:56:16] Scott Babcock: Passes on my machine, too (Windows 10 Pro, Bazel 6.3.0, `rules_java` 6.4.0)
+[2023-07-31 16:55:38] diemol: I need to go to my kids but will push the release in a couple of hours
+[2023-07-31 16:59:09] titusfortner: Interesting numbers on latest geckodriver downloads by architecture:
+  | Linux aarch64.    2.1%
+  | Liniux 32	     0.7%
+  | Linux 64	            48.3%
+  | Mac aarch64	     4.8%
+  | Mac 64	             9.9%
+  | Win aarch64	     1.8%
+  | Win 32	             4.8%
+  | Win 64	           27.7%
+[2023-07-31 17:00:30] titusfortner: Generally I think we're fine asking 5% of users to ensure Rosetta is installed (which 95% likely already have) rather than have a larger releases for 95% of users.
+[2023-07-31 17:00:42] titusfortner: but if there's a better tradeoff
+[2023-07-31 17:04:24] Luis Correia: _if_ my opinion matters, I would vote for a fat binary instead of "forcing" Rosetta
+[2023-07-31 17:04:35] titusfortner: The people who most care about size are the ones who aren't M1 users
+[2023-07-31 17:04:55] titusfortner: we've already been fielding complaints about package bloat :joy:
+[2023-07-31 17:05:00] Luis Correia: we're talking one or two megabytes?
+[2023-07-31 17:05:48] Luis Correia: I mean, "people" are fine with gigabytes from node_modules and complain about a fat binary?
+  | ok
+[2023-07-31 17:06:18] titusfortner: Mac is 4
+[2023-07-31 17:07:16] MichaelMintz: What's the %-increase in bloat size if we add to the binary?
+[2023-07-31 17:07:49] titusfortner: Looking at compressed right now. Looks like Ruby went from 156KB to 5.5 MB
+[2023-07-31 17:08:03] titusfortner: So maybe another MB or 2 won't matter
+[2023-07-31 17:08:19] simonstewart: @titusfortner, your maths is wrong: you’re asking 33% of macOS users to install Rosetta
+[2023-07-31 17:09:18] titusfortner: only if all macOS users use Selenium
+[2023-07-31 17:09:24] titusfortner: it's 5% of Selenium users
+[2023-07-31 17:10:26] titusfortner: we're asking 95% of selenium users to download something that is only needed by 5% of Selenium users.
+  | That 5%... how many have Rosetta already? 80%? Then that's asking 1% of Selenium users to do something so that 95% of Selenium users don't have to download as much
+[2023-07-31 17:10:27] simonstewart: Depends on how we’re slicing the numbers :slightly_smiling_face:
+[2023-07-31 17:11:14] Luis Correia: so, the only downside of a fat binary is 5 megabytes?
+  | for me that's totally irrelevant
+[2023-07-31 17:11:16] titusfortner: And yeah looks like the python wheel went from ~1MB to ~7MB
+[2023-07-31 17:12:25] titusfortner: I don't have a strong opinion about this one, I'm just arguing in favor of status quo.
+  | We have had complaints about additional download size.
+[2023-07-31 17:13:18] MichaelMintz: I'd be against the option that increases the wheel size from 1MB to 7MB if those numbers are accurate. That could hurt.
+[2023-07-31 17:13:25] titusfortner: that's already done
+[2023-07-31 17:13:41] titusfortner: That's been the case since Selenium 4.6
+[2023-07-31 17:13:45] MichaelMintz: Ohhh
+[2023-07-31 17:13:51] titusfortner: we're now talking about if we should go from 7MB to 8 1/2
+[2023-07-31 17:14:02] titusfortner: or whatever it ends up being
+[2023-07-31 17:14:05] MichaelMintz: Ahh, that's nothing then
+[2023-07-31 17:14:19] MichaelMintz: (Relative to the previous increase)
+[2023-07-31 17:14:40] titusfortner: @simonstewart does the fat binary need to be built on Apple Siliccon?
+[2023-07-31 17:14:54] simonstewart: Nope. Any macOS machine should be fine
+[2023-07-31 17:14:58] simonstewart: I can write a bazel rule for it
+[2023-07-31 17:15:28] titusfortner: I was going to say it could be a moot point if we can't even build it in our CI
+[2023-07-31 17:16:21] titusfortner: Do we have on our list getting bazel to pull latest binaries from github so we don't have to check them in? :slightly_smiling_face:
+[2023-07-31 17:17:08] titusfortner: I think we're building locally for tests, but need to manually build/commit for release process
+[2023-07-31 17:22:05] simonstewart: If we’re releasing things built through Bazel, then we’ll be fine
+[2023-07-31 17:23:40] titusfortner: the binaries we check in are built with cargo
+[2023-07-31 17:25:03] titusfortner: bazel isn't even building it on Windows right now :confused:
+[2023-07-31 17:25:19] simonstewart: I can take the binaries built with cargo and make a fat binary with them
+[2023-07-31 17:25:21] simonstewart: That’s easy
+[2023-07-31 17:25:33] simonstewart: Hmmm… assuming we’re running on macOS
+[2023-07-31 17:26:07] titusfortner: https://github.com/SeleniumHQ/selenium/actions/runs/5717423581
+[2023-07-31 17:26:21] titusfortner: one on each architecture and a compressed artifact
+[2023-07-31 17:28:13] titusfortner: It would be nice if our build process could grab from github actions rather than the `common/manager` directory for adding to release packages
+[2023-07-31 17:28:22] titusfortner: so we don't have to check them in
+[2023-07-31 17:28:32] simonstewart: It can only do that if we know the location and sha256 of the binaries to download
+[2023-07-31 17:28:50] simonstewart: If we’re happy manually updating those, we can make it work
+[2023-07-31 17:29:08] titusfortner: just means we're making our repo bigger  as well :smile:
+[2023-07-31 17:29:13] simonstewart: Just use an `http_file` to download the binaries, and away we go
+[2023-07-31 17:30:08] titusfortner: You need github credentials to get it I think
+[2023-07-31 17:44:07] simonstewart: Then that won’t work
+[2023-07-31 17:44:27] simonstewart: Yet more grist to the “rewrite in Go mill”….
+[2023-07-31 17:56:22] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 17:59:22] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:01:39] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:02:43] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:07:08] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:08:29] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:12:09] -> simonstewart replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:13:08] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 18:34:31] simonstewart: This is my fork of selenium with java 17 and the latest bazel: https://gypsum.cluster.engflow.com/invocation/4869544d-9d46-4d08-b0b4-342ebad73ea9#highlights
+[2023-07-31 18:34:37] simonstewart: Will land things tomorrow
+[2023-07-31 18:35:25] simonstewart: Pretty sure we can drag that 30 minute time down.
+[2023-07-31 18:58:28] diemol: Pushed version bump and newly built SM binaries
+[2023-07-31 18:58:35] diemol: Will create a tag
+  + :tada: titusfortner
+    [2023-07-31 19:47:43] Luis Correia: I'm waiting for Java in order to create Docker images but I have a question.
+      | 
+      | is selenium-http-jdk-client-4.10.0.jar still in use?
+    [2023-07-31 19:49:01] Luis Correia: on the new version, that is
+[2023-07-31 19:23:10] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 19:29:18] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 19:30:52] -> Scott Babcock replied in thread started 2023-07-28 22:25:04 (see 2023/07/28.txt)
+[2023-07-31 19:38:30] diemol: .NET is out
+[2023-07-31 19:44:13] diemol: IEServer is out
+[2023-07-31 19:47:41] diemol: JS it out
+[2023-07-31 19:49:57] diemol: Python failed
+  | ```twine upload bazel-bin/py/selenium-4.11.0-py3-none-any.whl bazel-bin/py/selenium-4.11.0.tar.gz 
+  | Uploading distributions to https://upload.pypi.org/legacy/
+  | Uploading selenium-4.11.0-py3-none-any.whl
+  | 100% ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.2/7.2 MB • 00:02 • 5.4 MB/s
+  | WARNING  Error during upload. Retry with the --verbose option for more details.                          
+  | ERROR    HTTPError: 400 Bad Request from https://upload.pypi.org/legacy/                                 
+  |          The description failed to render in the default format of reStructuredText. See                 
+  |          https://pypi.org/help/#description-content-type for more information. ```
+[2023-07-31 19:50:17] diemol: Will do the others and then check back on Python
+[2023-07-31 19:51:19] diemol: Ruby is out
+[2023-07-31 19:52:33] titusfortner: did we change `long_description` for python?
+[2023-07-31 19:55:46] diemol: I think I did something when we wanted to have the nightly builds in Python
+[2023-07-31 19:55:57] diemol: need to check
+[2023-07-31 19:56:36] titusfortner: https://github.com/SeleniumHQ/selenium/commit/fbb0996e45ea899e6a8fb9c45ca7fbc9449f6257
+[2023-07-31 19:56:42] titusfortner: I'm guessing it is something in here?
+[2023-07-31 20:02:20] titusfortner: ```(venv) titusfortner@SL-1837 py % python setup.py check -r -s```
+  | > running check
+  | > warning: check: No directive entry for "toctree" in module "docutils.parsers.rst.languages.en".
+  | > Trying "toctree" as canonical directive name. (line 149)
+  | > warning: check: Unknown directive type "toctree". (line 149)
+  | > warning: check: No role entry for "ref" in module "docutils.parsers.rst.languages.en".
+  | > Trying "ref" as canonical role name. (line 154)
+  | > warning: check: Unknown interpreted text role "ref". (line 154)
+  | > warning: check: No role entry for "ref" in module "docutils.parsers.rst.languages.en".
+  | > Trying "ref" as canonical role name. (line 155)
+  | > warning: check: Unknown interpreted text role "ref". (line 155)
+  | > error: Please correct your package.
+[2023-07-31 20:02:49] titusfortner: So it's the "More docs" section it isn't happy with
+[2023-07-31 20:12:30] diemol: strange that it worked for read the docs
+[2023-07-31 20:20:31] diemol: Removed the section and pushed, Python is out
+  + :tada: MichaelMintz
+[2023-07-31 20:24:04] MichaelMintz: Just to confirm, PyPI says ``Python >=3.7`` for supported Python versions, but I recall something about 3.8 becoming the minimum. Is that in a later version? @diemol
+[2023-07-31 20:24:29] diemol: yes
+[2023-07-31 20:24:39] diemol: 4.12 most likely
+  + :+1: MichaelMintz
+[2023-07-31 20:32:10] Luis Correia: I've done a thing :slightly_smiling_face:
+  | 
+  | https://github.com/SeleniumHQ/docker-selenium/pull/1905 #1905 Bump to 4.11.0
+[2023-07-31 20:33:16] MichaelMintz: Seeing this now when running a Safari test after upgrading to `selenium` `4.11.0`:
+  | ```Expected a string value for capability 'browserVersion', but actual value was '<null>```
+[2023-07-31 20:33:36] MichaelMintz: @diemol Is a version expected now for Safari?
+[2023-07-31 20:35:03] MichaelMintz: ```[9] > /Users/michael/.virtualenvs/sbase11f/lib/python3.11/site-packages/selenium/webdriver/remote/webdriver.py(290)
+  |  ...
+  |  282         def start_session(self, capabilities: dict) -> None:
+  |  283             """Creates a new session with the desired capabilities.
+  |  284     
+  |  285             :Args:
+  |  286              - capabilities - a capabilities dict to start the session with.
+  |  287             """
+  |  288     
+  |  289             caps = _create_caps(capabilities)
+  |  290  ->         response = self.execute(Command.NEW_SESSION, caps)["value"]
+  |  291             self.session_id = response.get("sessionId")
+  |  292             self.caps = response.get("capabilities")
+  | (Pdb+) caps
+  | {'capabilities': {'firstMatch': [{}], 'alwaysMatch': {'browserName': 'safari', 'platformName': 'mac', 'pageLoadStrategy': 'normal', 'browserVersion': None, 'safari.options': {'binary': '/Applications/Safari.app/Contents/MacOS/Safari'}}}}```
+[2023-07-31 20:37:37] titusfortner: @MichaelMintz what's the code you are using?
+[2023-07-31 20:38:31] MichaelMintz: ```return webdriver.safari.webdriver.WebDriver(service=service, options=options)```
+[2023-07-31 20:38:48] titusfortner: ok, I see it, :eyes:
+[2023-07-31 20:41:03] titusfortner: hmm I think this is a SM bug
+[2023-07-31 20:44:56] titusfortner: no, I see. ok. hmm
+[2023-07-31 20:45:18] titusfortner: so. Safari should fail when trying to set binary_location
+[2023-07-31 20:46:00] titusfortner: Ohhh
+[2023-07-31 20:46:04] titusfortner: it's in the stupid superclass
+[2023-07-31 20:46:09] titusfortner: gah I hate bad OO
+[2023-07-31 20:46:30] MichaelMintz: I think selenium could use some of seleniumbase's unittests. Caught that one right away. :slightly_smiling_face:
+[2023-07-31 20:46:39] titusfortner: we just don't test on Safari
+[2023-07-31 20:46:45] titusfortner: We don't test on Mac
+[2023-07-31 20:46:59] titusfortner: the tests themselves don't matter, it isn't in our CI
+[2023-07-31 20:47:38] MichaelMintz: Easy enough in GitHub Actions: https://github.com/mdmintz/seleniumbase-examples/actions/runs/5719030740
+[2023-07-31 20:48:29] MichaelMintz: Anyway, I assume this is a quick fix so that we can ship 4.11.1?
+[2023-07-31 20:48:37] titusfortner: probably
+[2023-07-31 20:51:45] MichaelMintz: I'll hold off on the seleniumbase upgrade until selenium releases a fix. Lots of macOS Safari users.
+[2023-07-31 20:52:44] titusfortner: hmm, it isn't superclass
+[2023-07-31 20:52:52] titusfortner: it's getting added, but I don't think it can be used
+[2023-07-31 20:57:34] titusfortner: Yeah, trying to use the property `binary_location` on Safari Options gives a `invalid argument`
+[2023-07-31 20:57:45] titusfortner: so I think we can just remove that method
+[2023-07-31 20:59:26] titusfortner: looks like a copy/paste issue, lol
+  | > _# so if a binary or profile has _not_ been set,_
+  | > _# it will defer to geckodriver to find the system Firefox_
+[2023-07-31 20:59:57] MichaelMintz: Looks like you found the issue :slightly_smiling_face:
+[2023-07-31 21:00:23] titusfortner: I don't even think Safari supports "args"
+[2023-07-31 21:01:44] MichaelMintz: SafariService supports `quiet`
+[2023-07-31 21:01:52] MichaelMintz: That one I actually used
+[2023-07-31 21:03:36] titusfortner: ```        if quiet is not None:
+  |             warnings.warn("quiet is no longer needed to supress output", DeprecationWarning, stacklevel=2)```
+[2023-07-31 21:03:48] titusfortner: it hasn't applied since Apple took over I don't think
+[2023-07-31 21:04:22] titusfortner: the only way to get Safari logs is to turn them on and then look in a hard coded directory for the latest one :joy:
+  + :smile: MichaelMintz
+[2023-07-31 21:05:10] titusfortner: Nothing in the options file applies to Safari
+[2023-07-31 21:05:24] titusfortner: you can't set a log level
+  | you can't set arguments
+[2023-07-31 21:06:44] MichaelMintz: Do you know what to change to fix the new bug? Do you need debugging assistance?
+[2023-07-31 21:07:51] titusfortner: The root cause is that we support setting browserVersion to "dev" and "beta"
+[2023-07-31 21:08:03] titusfortner: then Selenium Manager knows how to get those
+[2023-07-31 21:08:17] titusfortner: but if you actually keep that as the `browserVersion` value, Firefox will fail
+[2023-07-31 21:08:48] titusfortner: So, if SM has obtained the browser location, the version value no longer matters, we have what we want, so I was nulling it out.
+[2023-07-31 21:09:10] titusfortner: this is fine for chrome/edge/firefox
+[2023-07-31 21:09:52] titusfortner: the others were supposed to throw an error trying to set the binary so it wouldn't matter
+[2023-07-31 21:09:54] titusfortner: actually, maybe I should just set it to empty string for now
+[2023-07-31 21:11:11] titusfortner: no, can't it'll still complain about what we set as the binary, lol
+[2023-07-31 21:13:54] titusfortner: this isn't a thing `safari.options`
+[2023-07-31 21:15:13] MichaelMintz: If you need assistance, let me know. Otherwise, I have work stuff to do...
+[2023-07-31 21:15:49] MichaelMintz: If we're not pulling the Python release, then hopefully we get a fix out soon before Mac Safari users start complaining.
+[2023-07-31 21:21:38] titusfortner: ohhh
+[2023-07-31 21:21:47] titusfortner: Safari used not to have any options class
+[2023-07-31 21:22:23] titusfortner: so it ended up with stuff copied in, this makes sense
+[2023-07-31 21:23:45] titusfortner: So all of our browser options classes inherit from `ArgOptions` which inherits from `BaseOptions` . Amusingly, the only Options class that shouldn't be inheriting ArgOptions does so.
+    [2023-08-01 02:18:00] dude-x: If Safari driver will never use arguments then a direct connection makes sense. But it will probably be better to override arg methods to say not supported or whatever for framework writers who assume a uniform interface.
+      + :+1: titusfortner
+[2023-07-31 21:24:13] titusfortner: which is better
+  | • Have SafariOptions inherit from BaseOptions directly
+  | • Overwrite the ArgOptions methods in SafariOptions saying it isn't supported
+[2023-07-31 21:27:17] MichaelMintz: Sounds like the first option will keep existing tests working without modification?
+[2023-07-31 21:27:52] MichaelMintz: Breaking everyone's Safari tests without some deprecation warning is a very bad idea.
+[2023-07-31 21:30:17] titusfortner: Right now it is SafariOptions < ArgOptions < BaseOptions
+  | Does Python care if the middle class is removed?
+[2023-07-31 21:30:25] titusfortner: it would break things for ~Python~ Java since typing
+[2023-07-31 21:30:27] titusfortner: Ruby wouldn't care
+[2023-07-31 21:31:12] MichaelMintz: I don't know the Safari status on Java or Ruby. I just know the Python situation.
+[2023-07-31 21:33:42] titusfortner: I'm talking about how subclassing works
+[2023-07-31 21:33:55] titusfortner: nothing to do with safari specifically
+[2023-07-31 21:34:06] titusfortner: Anyway, here's the PR - https://github.com/SeleniumHQ/selenium/pull/12454 #12454 [py] Remove unsupported safari parameters from Options
+[2023-07-31 21:36:12] titusfortner: One thing we didn't do this time, either is do a run of our documentation against the nightly releases
+[2023-07-31 21:40:58] titusfortner: I just bumped all the docs to 4.11 and we'll see what shakes out - https://github.com/SeleniumHQ/seleniumhq.github.io/actions
+[2023-07-31 21:41:19] MichaelMintz: If safari now works for you, I'd say no need to wait for the full run to finish. If you want to be sure it's all good, I can give you the test I ran that detected it.
+[2023-07-31 21:42:16] MichaelMintz: Clone seleniumbase, and then update the selenium dependency to verify it. Run any test with `pytest --safari`
+[2023-07-31 21:43:30] titusfortner: `webdriver.Safari()` reproduces it :joy:
+    [2023-07-31 21:57:36] MichaelMintz: Before the PR, correct? Assuming it's fixed in your PR?
+[2023-07-31 21:45:10] MichaelMintz: I guess that's a simple enough way to reproduce it. If Safari isn't part of the standard bazel tests, someone should just run a single safari test on their computer to verify before pushing out a new release.
+[2023-07-31 21:47:09] titusfortner: Yeah, we need to do better balancing completeness with breadth
+[2023-07-31 21:49:50] titusfortner: I think we're broken on Java as well
+  + :face_with_diagonal_mouth: MichaelMintz
+[2023-07-31 21:52:00] titusfortner: It maybe be Java 8?
+[2023-07-31 21:53:14] titusfortner: yeah, doesn't compile in Java 8
+[2023-07-31 21:53:50] titusfortner: oh wait
+[2023-07-31 21:53:53] titusfortner: maybe this is my tests
+[2023-07-31 21:53:57] titusfortner: please let it be my tests
+[2023-07-31 21:54:43] titusfortner: well, we changed the signature of a public method that I was using :confused:
+[2023-07-31 21:57:01] titusfortner: @diemol should we have marked DriverFinder as `@beta`?
+  | We should have at least changed that method name `getPath` doesn't make sense with a `SeleniumManagerOutput.Result` type
+[2023-07-31 21:57:28] titusfortner: but at least it is just my tests.
+[2023-07-31 21:57:53] titusfortner: I'm guessing I'm not the only one who wrote that line of Java code in my tests, either...
+[2023-07-31 21:58:11] titusfortner: @MichaelMintz https://github.com/SeleniumHQ/selenium/actions/runs/5719767797
+  + :white_check_mark: MichaelMintz
+[2023-07-31 22:00:18] MichaelMintz: OK, sounds like we can ship 4.11.1
+[2023-07-31 22:01:08] MichaelMintz: (Since tests passed - for Python)
+[2023-07-31 22:01:27] titusfortner: JS examples are complaining `TypeError: options.getBrowserName is not a function`
+[2023-07-31 22:01:46] titusfortner: https://github.com/SeleniumHQ/seleniumhq.github.io/actions/runs/5719915294/job/15498812127
+[2023-07-31 22:02:31] titusfortner: Ruby & .NET examples are happy
+[2023-07-31 22:02:42] titusfortner: ok, need to pick up my son, not sure when I'll be back on
+  + :+1: MichaelMintz
+[2023-07-31 22:03:13] MichaelMintz: Are we able to just ship a Python hotfix and then fix JS later?
+[2023-07-31 22:16:26] MichaelMintz: The spammers are back. I need Admin privileges to block them in channels.
+[2023-07-31 22:17:34] Luis Correia: I would like to be able to nuke those as well..
+[2023-07-31 22:22:04] Nikolay Borisenko: I want to kill everybody as well, please react accordingly, patently
+  + :laughing: Luis Correia
+    [2023-07-31 22:31:14] Nikolay Borisenko: my English is bad, please accept a correction
+      | *patiently
+[2023-07-31 22:27:27] Nikolay Borisenko: @titusfortner I thought we wanted to get rid off some .net frameworks in 4.11. Looks like later (given that Simon is progressing with bazel rules)
+    [2023-07-31 22:48:02] titusfortner: Yeah, let's shoot for next release
+[2023-07-31 22:33:16] MichaelMintz: Ever since the Oppenheimer movie came out, people have been using the word "nuke" a lot more lately.
+    [2023-08-01 08:17:55] Luis Correia: not really, I do use "nuke and pave" expression often
+      | 
+      | (and haven't seen either barbiehiemer)
+[2023-07-31 22:51:55] titusfortner: Spammers are coming from irc/matrix. Not a lot we can do but delete the posts
+[2023-07-31 23:12:25] MichaelMintz: It should be possible to block based on keywords.
+[2023-07-31 23:13:00] MichaelMintz: And a keyword block makes it easy for when it’s the exact same spam message.

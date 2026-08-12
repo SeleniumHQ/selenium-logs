@@ -1,0 +1,111 @@
+[2025-03-22 00:13:03] GitHub Workflows: Notification from action run `970`, which ran against commit `e164093b96db8c5491f8d1529df10e1c69522961` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2025-03-22 00:38:56] titusfortner: I fixed the documentation generation workflow.
+  | The output on this is a lot, especially in .NET, so I tried running them in parallel and spitting out a PR for each language:
+  | https://github.com/SeleniumHQ/selenium/pulls?q=is%3Apr+is%3Aopen+label%3Adocumentation
+  | 
+  | Let me know if you think that's excessive and I can put them all back into one PR again
+  | Might be easier to review this way, but also if we aren't really reviewing them, this just leaves more things to click :slightly_smiling_face:
+[2025-03-22 01:22:02] titusfortner: Ooh, I broke something in Ruby. But, looks like we toggle off bidi in our tests so the test that would have alerted me to what I'd done doesn't run...
+[2025-03-22 01:24:28] titusfortner: I think I was preparing to toggle between states last year as we started to implement webdriver classic with bidi, but... I ended up just hiding things
+  + :see_no_evil: Scott Babcock
+[2025-03-22 02:13:55] titusfortner: Oh, we are running those tests in RBE
+[2025-03-22 02:14:08] titusfortner: but we added files without adding targets in the bazel file
+[2025-03-22 02:14:12] titusfortner: so that's why they don't run
+[2025-03-22 02:14:38] titusfortner: 4.30.1-ruby in the works
+[2025-03-22 03:44:25] titusfortner: @simonstewart I do not understand how we are using this flag:
+  | ```--test_tag_filters=-exclusive-if-local```
+  | I think it is supposed to mean that tests tagged with this shouldn't be run at the same time as other tests
+  | But if RBE shards tests, can't we still run them on Engflow?
+    [2025-03-23 18:53:19] simonstewart: It’s one of the “well-known” tags in Bazel land: https://bazel.build/reference/be/common-definitions#common.tags
+    [2025-03-23 18:53:29] simonstewart: > • `exclusive-if-local` will force the test to be run in the “exclusive” mode if it is executed locally, but will run the test in parallel if it’s executed remotely.
+    [2025-03-23 18:54:01] simonstewart: So this means that when we’re running on EngFlow, they’re parallelised, but when running on your local machine, they’re not
+    [2025-03-23 18:54:17] titusfortner: So we shouldn't be filtering them out from rbe?
+    [2025-03-23 18:54:22] simonstewart: Nope
+    [2025-03-23 18:54:41] simonstewart: That flag at the start of the thread says to run the tests that are tagged that way
+    [2025-03-23 19:03:32] titusfortner: Hmm, removing that tag runs the ruby bidi tests on rbe where they aren't on trunk
+    [2025-03-23 19:03:58] titusfortner: I made a PR with the change to see what it does
+    [2025-03-23 20:53:29] titusfortner: This gives us the BiDi tests running on Ruby: https://github.com/SeleniumHQ/selenium/pull/15483 #15483 [build] allow tests tagged exclusive-if-local to run on rbe
+[2025-03-22 04:31:17] titusfortner: @Augustin Gottlieb Pequeno the tests in the bidi directory haven't been running, can you take a look at them:
+  | ```bazel test //rb/spec/integration/selenium/webdriver/bidi/... --test_tag_filters chrome```
+  | or if you run via IDE, run with `ENV['WEBDRIVER_BIDI'] = 'true'`
+    [2025-03-22 09:50:50] Augustin Gottlieb Pequeno: I'm working on them now, I will create a PR soon, I can see some of them failing locally now
+    [2025-03-22 12:36:13] Augustin Gottlieb Pequeno: Here is the PR: https://github.com/SeleniumHQ/selenium/pull/15482
+      | 
+      | Here are the screenshots of the tests passing locally with the environment variable: #15482 [rb] Fix BiDi tests errors [file: file] [file: file]
+    [2025-03-22 12:49:07] Augustin Gottlieb Pequeno: Also documentation changes approved and merged for ruby @titusfortner
+    [2025-03-22 13:47:44] Augustin Gottlieb Pequeno: The fixes for the tests is merged into trunk:blush:
+    [2025-03-22 18:16:46] titusfortner: thanks, now I just need to figure out where those tests need to actually run since right now they are skipped everywhere in our CI :joy:
+    [2025-03-22 18:26:03] Augustin Gottlieb Pequeno: No problem, if there is something that can wait until tomorrow, I can try to make a PR and figure it out, I need to learn more about our CI:sweat_smile:
+    [2025-03-22 18:26:45] titusfortner: honestly, me too, still :joy:
+      + :laughing: Augustin Gottlieb Pequeno
+    [2025-03-22 18:47:41] titusfortner: These are still failing:
+      | https://github.com/SeleniumHQ/selenium/actions/runs/14011161885/job/39231137209
+    [2025-03-22 18:59:56] titusfortner: feel free to commit changes to this PR to see if they pass on RBE
+    [2025-03-22 18:59:57] titusfortner: https://github.com/SeleniumHQ/selenium/pull/15483 #15483 [build] allow tests tagged exclusive-if-local to run on rbe
+    [2025-03-22 21:03:35] Augustin Gottlieb Pequeno: I can see the network tests are not failing anymore but for some reason the browsing context one regarding viewport is failing on the RBE tests
+      | 
+      | I will push a commit now [file: file]
+[2025-03-22 04:31:31] titusfortner: I don't think those tests are generating a prompt, so the commands to handle them are erroring
+[2025-03-22 04:32:33] titusfortner: you can see more here - https://github.com/SeleniumHQ/selenium/actions/runs/14004961927/job/39217584948
+[2025-03-22 04:41:00] Pallavi: I have created two PRS-
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2230
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2229
+  | 
+  | these were to be used for demo purpose for my talk at conference. as of now both are failing, and i am unable to understand the reason of failure.
+  | -i although have seen error messages and i am assuming as of now that it is not because of the code and the changes i have done in the web site.
+  | 
+  | if someone can kindly please let me know if this assumption is correct, or if there is an error i have made, it would help me say it better while presenting.
+  | i am not looking for them to pass as of now, i can present these examples even with failure, my question is -
+  | is it the because of the PR done, or some other underlying concern? that is all. this information will help me.
+  | Thanks. #2230 Cookie code for ruby #2229 added code for frames ruby
+    [2025-03-22 05:16:38] titusfortner: Update the gemfile to use selenium-devtools 0.134
+    [2025-03-22 05:19:53] Pallavi: ok. trying that now.
+    [2025-03-22 05:20:10] Pallavi: thanks.
+    [2025-03-22 07:22:34] Pallavi: it passed for ubuntu stable only. timeout error is one i could understand.
+    [2025-03-22 07:43:43] Pallavi: created a new PR for frame- https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2236
+      | only passing for ubuntu stable. failing for rest. requested review on git.
+      | once i understand this, i will do for cookie.
+      | i am doing this for talk.
+      | added comment for previous two PRs. once i understand I will close previous PRs.
+      | thank you. #2236 added frame code
+    [2025-03-22 18:13:23] Augustin Gottlieb Pequeno: Hey guys, I hope you are doing well, I was talking with @Pallavi yesterday about this and I fixed a couple of the errors, there is still and issue with the logger tests that work locally but they fail  in the pipeline:
+      | 
+      | I have not fixed everything but @Pallavi if you want to take some inspiration and work on your PR maybe you can look at some of the changes, I tried
+      | 
+      | I will keep working tomorrow on this but I need to jump to something else for now:blush:
+      | 
+      | https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2100 #2100 Add BiDi network examples and documentation for Ruby
+    [2025-03-23 05:50:57] Pallavi: Ok, the gemfile in docs is this-
+      | # frozen_string_literal: true
+      | 
+      | source 'https://rubygems.org'
+      | 
+      | gem 'ffi', '~> 1.15', '>= 1.15.5' if Gem.win_platform? # Windows only
+      | gem 'rake', '~> 13.0'
+      | gem 'rspec', '~> 3.0'
+      | gem 'rubocop', '~> 1.35'
+      | gem 'rubocop-rspec', '~> 3.0'
+      | gem 'selenium-devtools', '= 0.133.0'
+      | gem 'selenium-webdriver', '= 4.29.1'
+    [2025-03-23 05:51:07] Pallavi: I am looking at the PR you have shared and making changes.
+    [2025-03-23 05:51:35] Pallavi: seleniumhq.github.io (http://seleniumhq.github.io)\examples\ruby\GemFile
+    [2025-03-23 07:12:12] Pallavi: Hey @Augustin Gottlieb Pequeno.. tried to fix 2236 by seeing 2100.. now all fails ..
+      | i can't add you as reviewer there, your name doesn't comeup . but i left a comment. thank you for your time and help.
+      | you mentioned about logger test failing in pipeline. Kindly whenever you get time, if you can review this PR, and help me understand reason for failure.
+      | many thanks. happy sunday.
+[2025-03-22 07:20:09] -> p0deje replied in thread started 2025-03-21 21:07:34 (see 2025/03/21.txt)
+[2025-03-22 09:35:53] Nikolay Borisenko: LOL [file: file]
+  + :melting_face: Augustin Gottlieb Pequeno, Velo
+  + :scream: Scott Babcock, Velo
+    [2025-03-22 19:09:09] Nikolay Borisenko: Oh, I spent only 2 days to review it. I am superman! I would request changes, but recall you are not superman :slightly_smiling_face:
+    [2025-03-22 19:09:20] Nikolay Borisenko: merged
+    [2025-03-22 19:09:50] Nikolay Borisenko: @titusfortner meaning docs will be deployed soon?
+    [2025-03-22 19:17:30] Nikolay Borisenko: right, it is deployed
+    [2025-03-22 19:22:55] titusfortner: That PR is just from running:
+      | ```dotnet tool install --global --version 2.78.2 docfx```
+      | any fixes need to be made so that command does better
+    [2025-03-22 19:27:50] Nikolay Borisenko: my point is just push into `gh-pages` without any PRs
+    [2025-03-22 19:30:15] Nikolay Borisenko: nobody will review auto-generated stuff
+    [2025-03-22 19:35:18] titusfortner: yeah, that's probably better
+    [2025-03-22 19:35:50] titusfortner: I'm reluctant to have CI merging things automatically, but it is just gh-pages
+[2025-03-22 19:37:02] -> titusfortner replied in thread started 2025-03-21 21:05:43 (see 2025/03/21.txt)

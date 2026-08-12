@@ -1,0 +1,70 @@
+[2021-01-04 09:16:28] AutomatedTester: I am back to work tomorrow, hope everyone is doing well
+[2021-01-04 09:20:31] simonstewart: @diemol The Distributor can’t use the `score` method from the driver service, since there’s no requirement for the Distributor to have linked the driver jars
+[2021-01-04 09:20:54] simonstewart: Making the distributor depend on the actual drivers is a mistake, IMO
+[2021-01-04 09:21:46] simonstewart: The “Chrome on Win8” problem is interesting, since the “Chrome on macOS” shouldn’t have been selected by the distributor in the first place
+[2021-01-04 09:22:10] simonstewart: Also, I’m back at work today :slightly_smiling_face:
+[2021-01-04 09:48:30] simonstewart: From a different perspective, it’s fine if the distributor and node use different algorithms to pick a slot.
+[2021-01-04 09:48:55] simonstewart: The Distributor just needs to figure out the best node to use.
+[2021-01-04 09:49:02] simonstewart: The Node needs to figure out the best slot to use.
+[2021-01-04 09:49:42] simonstewart: Those are different things that _could_ be solved using the same algorithm, but there’s no hard requirement for that.
+[2021-01-04 10:08:56] diemol: I think they need to use the same algorithm because the Distributor at some point checks for the stereotypes in the Nodes and tries to match one with the new session capabilities, this through the GridModel. And the Node before serving the session also needs to do a match to find the appropriate slot.
+  | Well, I pushed something that is doing that last night. We can adjust it as needed. It is a very simple and naive capability matcher. The code might be not elegant but I believe the behavior is correct now.
+[2021-01-04 10:13:55] simonstewart: You’re absolutely right that the distributor shouldn’t be sending requests to the node that the node can’t satisfy
+[2021-01-04 10:14:27] simonstewart: And you’re also correct that the node needs to match the incoming capabilities to find the appropriate slot
+[2021-01-04 10:14:47] simonstewart: But, and here’s the key point, they don’t need to use the same algorithm
+[2021-01-04 10:15:01] simonstewart: In fact, I’d expect nodes to have a variety of implementations
+[2021-01-04 10:15:38] simonstewart: A Docker node could just claim to have every version of every linux-based browser, and just do a pull on demand
+[2021-01-04 10:15:46] simonstewart: (for example)
+[2021-01-04 10:16:19] simonstewart: A Sauce node might do all sorts of balancing to avoid using up the available session count that Sauce offers
+[2021-01-04 10:16:34] simonstewart: A lambda-based node might just always start the same browser regardless
+[2021-01-04 10:16:48] simonstewart: (Just off the top of my head)
+[2021-01-04 10:20:48] simonstewart: Having said all that, the implementation you’ve landed looks like a good starting point
+[2021-01-04 10:21:00] simonstewart: And having some shared logic in a common place is never a bad idea
+[2021-01-04 10:22:16] simonstewart: I may tweak things, since the logic for matching is in the webdriver spec and is pretty easy to implement
+[2021-01-04 10:28:01] diemol: True, I only wanted to have something that is a starting point and reflects a correct behavior and consistent behavior between the nodes and distributor. It is a place where we can start.
+  | 
+  | I also wanted to allow people to plug their own marchers at some point.
+[2021-01-04 10:29:30] simonstewart: Sounds good
+[2021-01-04 10:29:32] diemol: Same thing for the a lot matcher
+[2021-01-04 10:29:41] simonstewart: I was worried that there was a dep on the drivers for the distributor
+[2021-01-04 10:29:41] diemol: Slot*
+[2021-01-04 10:30:03] diemol: No, that would be going backwards instead of forwards :)
+[2021-01-04 10:30:06] simonstewart: :slightly_smiling_face:
+[2021-01-04 10:30:34] diemol: Btw, I simplified the logic of the slot selector based on the document you wrote some weeks ago
+[2021-01-04 10:30:34] simonstewart: (Updating IJ to the latest version and refreshing the project. This will be slow)
+[2021-01-04 10:30:51] simonstewart: Makes sense
+[2021-01-04 10:37:10] rajendra: Whats the command to run java linter locally?
+  | I have some code smells from the sonar run.
+[2021-01-04 10:39:48] simonstewart: `bazel test --test_tag_filters=lint java/…`
+[2021-01-04 10:40:08] simonstewart: You can make the target more specific if you don’t want to lint everything :slightly_smiling_face:
+  + :+1: rajendra
+[2021-01-04 10:40:26] simonstewart: Slot matching: do we want to include extension capabilities?
+[2021-01-04 10:41:01] simonstewart: And, since the matching of those is implementation specific, do we just want to check that the capability names match, but not the value?
+[2021-01-04 10:43:12] diemol: Do you mean, mostly, the ones from Firefox and Chrome?
+[2021-01-04 10:46:25] simonstewart: And edge, and safari, and …
+    [2021-01-04 11:37:29] diemol: I was checking those as part of the driver configuration implementation I’ll push  later today. What I see so far is that maybe we do not need to match them, because those options are normally used to tell the browser how to start or some logging preferences to the browser driver, and I think matching that won’t bring a lot of benefits.
+[2021-01-04 10:46:40] simonstewart: Anything that contains a colon in the capability name
+[2021-01-04 10:55:40] simonstewart: @diemol why does the test about browser versions (https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/test/org/openqa/selenium/grid/data/DefaultSlotMatcherTest.java#L134-L146) expected to fail? java/server/test/org/openqa/selenium/grid/data/DefaultSlotMatcherTest.java:134-146
+[2021-01-04 10:56:03] simonstewart: The stereotype contains just the browser name and the platform, and those do match
+[2021-01-04 10:56:45] simonstewart: In this case, I’d expect the request to match at the distributor but for the node to complain (or the driver itself)
+[2021-01-04 11:34:23] diemol: Because the user is asking for a specific version and the Distributor and the Node cannot guarantee the user will get that browser version
+[2021-01-04 11:35:03] diemol: Which could end with unexpected results in their tests
+[2021-01-04 11:40:43] simonstewart: Using the logic for the browser version, why not do the same with the platform?
+[2021-01-04 11:42:07] simonstewart: Oh huh. Maybe you meant that to happen too? Looking at this test (https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/test/org/openqa/selenium/grid/data/DefaultSlotMatcherTest.java#L119-L131), the version numbers differ, which is why this will be rejected. java/server/test/org/openqa/selenium/grid/data/DefaultSlotMatcherTest.java:119-131
+[2021-01-04 11:49:02] simonstewart: Was that deliberate? I can imagine I’m missing something….
+[2021-01-04 11:55:17] simonstewart: Alright then. So the behaviour of the `DefaultSlotMatcher` should be to do exact matches against all capabilities, and _in addition_ verify that a subset of capabilities in the requested capabilities are matched, even if they’re not in the stereotype.
+[2021-01-04 12:35:00] simonstewart: @diemol I’ve just pushed a minor update to the `DefaultSlotMatcher` LMK if you spot anything obviously wrong with it.
+[2021-01-04 12:35:18] simonstewart: I’ve kept your logic for browser name, version, and platform intact, but added some additional checks
+[2021-01-04 12:54:53] diemol: Thanks! I’ll have a look later, mostly been replying from my phone.
+[2021-01-04 14:25:29] simonstewart: Oh hey! I was right. I do need to do this:
+  | ```// TODO(simon): Push back into the remote jar and centralise all error decoding and encoding.```
+[2021-01-04 14:30:52] simonstewart: This is looking nice now: `CommandExecutor executor = command -> toReq.andThen(handler::execute).andThen(toRes).apply(command);`
+  + :+1: titusfortner
+[2021-01-04 19:33:44] diemol: The only way we offer for now to configure a custom browser driver path location is through system properties, right?
+[2021-01-04 21:01:42] titusfortner: So... Looking at Java lib dependencies from 3.141.59 vs 4.0 alpha 7... Looks like if I want to install all the jars I need, it went from 6 jars to 61 jars? I see we used to do a client-combined.jar is the idea to eventually do one of those as well (with maybe exceptions for some of these newly generated ones)?
+[2021-01-04 21:37:30] diemol: Do you have an example of that @titusfortner? I am not aware of what you mean
+[2021-01-04 21:55:03] titusfortner: https://selenium-release.storage.googleapis.com/4.0-alpha-7/selenium-java-4.0.0-alpha-7.zip
+[2021-01-04 21:55:44] titusfortner: @diemol I need to pull 61 jars out of that zip file in order to use Selenium in a project (without Maven)
+[2021-01-04 21:56:04] titusfortner: which is what I do for workshops because someone invariably has a problem with maven
+[2021-01-04 21:56:08] titusfortner: usually on windows
+[2021-01-04 21:56:15] titusfortner: and life is too short for that

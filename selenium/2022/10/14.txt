@@ -1,0 +1,197 @@
+[2022-10-14 00:09:08] -> ArCiGo replied in thread started 2022-10-13 17:38:45 (see 2022/10/13.txt)
+[2022-10-14 00:11:05] -> Matthew Keenum replied in thread started 2022-10-13 17:38:45 (see 2022/10/13.txt)
+[2022-10-14 04:01:27] Tom: I have a grid set up on my machine with 8 nodes (the machine has 8 cores) using `docker-compose`.
+  | I am running some tests with Selenium `4.5.0` using Java/Scala/ScalaTest. My `RemoteWebDriver` is started like this:
+  | ```    System.setProperty("webdriver.http.factory", "jdk-http-client");
+  |     val remoteUrl = new URL("http://192.168.1.20:4444")
+  |     val options = new ChromeOptions().setAcceptInsecureCerts(true)
+  |     new RemoteWebDriver(remoteUrl, options)```
+  | When I run 64 specs in parallel, I get a `TimeoutException` at some point. I realised that it is about 3 minutes after tests started. I can’t see any exception on the logs for the grid (hub/node). It is shown only on the CI tool.
+  | ```mycompany.test.selenium.cases.calendar.MySpec *** ABORTED *** (3 minutes, 1 second)
+  |   org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.
+  |   at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:565)
+  |   at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:242)
+  |   at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)
+  |   at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:139)
+  |   at mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec.createRemoteWebdriver(CalendarFunSpec.scala:59)
+  |   at com.worldmanager.test.selenium.cases.calendar.tests.CalendarFunSpec.beforeAll(CalendarFunSpec.scala:27)
+  |   at org.scalatest.BeforeAndAfterAll.liftedTree1$1(BeforeAndAfterAll.scala:212)
+  |   at org.scalatest.BeforeAndAfterAll.run(BeforeAndAfterAll.scala:210)
+  |   at org.scalatest.BeforeAndAfterAll.run$(BeforeAndAfterAll.scala:208)
+  |   at mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec.run(CalendarFunSpec.scala:16)
+  |   ...
+  |   Cause: org.openqa.selenium.TimeoutException: java.net.http.HttpTimeoutException: request timed out
+  | Build info: version: '4.5.0', revision: 'fe167b119a'
+  | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.4.0-124-generic', java.version: '11.0.16'
+  | Driver info: driver.version: RemoteWebDriver
+  |   at org.openqa.selenium.remote.http.jdk.JdkHttpClient.execute(JdkHttpClient.java:238)
+  |   at org.openqa.selenium.remote.tracing.TracedHttpClient.execute(TracedHttpClient.java:55)
+  |   at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:120)
+  |   at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:102)
+  |   at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:67)
+  |   at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:156)
+  |   at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:51)
+  |   at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:547)
+  |   at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:242)
+  |   at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)```
+  | I would guess, it is because inside the `RemoteWebDriver` it is created with the `defaultConfig`, which has:
+  | ```    return new ClientConfig(
+  |       null,
+  |       Duration.ofSeconds(10),
+  |       Duration.ofMinutes(3),
+  |       DEFAULT_FILTER,
+  |       null,
+  |       null);
+  |   }```
+  | I have tried 2 things, with no success.
+  | 1. Create the `WebDriver` with the `RemoteWebDriver.builder()`
+  | 2. Create the `WebDriver` with the `ChromeDriver.builder()`
+  | 
+  | In both cases, I increased the timeouts to `10 minutes`.
+  | When I run tests after that, they fail after the class is instantiated with the following:
+  | ```13:43:18   mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec *** ABORTED *** (14 seconds, 79 milliseconds)
+  | 13:43:18     java.util.concurrent.CompletionException: java.net.http.HttpConnectTimeoutException: HTTP connect timed out
+  | 13:43:18     at java.base/java.util.concurrent.CompletableFuture.encodeRelay(CompletableFuture.java:367)
+  | 13:43:18     at java.base/java.util.concurrent.CompletableFuture.completeRelay(CompletableFuture.java:376)
+  | 13:43:18     at java.base/java.util.concurrent.CompletableFuture$UniCompose.tryFire(CompletableFuture.java:1074)
+  | 13:43:18     at java.base/java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:506)
+  | 13:43:18     at java.base/java.util.concurrent.CompletableFuture.completeExceptionally(CompletableFuture.java:2088)
+  | 13:43:18   Reporter completed abruptly with an exception after receiving event: SuiteAborted(Ordinal(1, 1, 44, 1),Exception encountered when invoking run on a nested suite - java.net.http.HttpConnectTimeoutException: HTTP connect timed out,CalendarFunSpec,mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec,Some(mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec),Some(java.util.concurrent.CompletionException: java.net.http.HttpConnectTimeoutException: HTTP connect timed out),Some(14071),Some(IndentedText(mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec,Exception encountered when invoking run on a nested suite - java.net.http.HttpConnectTimeoutException: HTTP connect timed out,0)),Some(SeeStackDepthException),Some(mycompany.test.selenium.cases.calendar.tests.CalendarFunSpec),None,ScalaTest-45,1665715398519).
+  | 13:43:18     at java.net.http/jdk.internal.net.http.Http1Exchange.lambda$cancelImpl$9(Http1Exchange.java:482)
+  | 13:43:18     at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1128)
+  | 13:43:18     at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:628)
+  | 13:43:18     at java.base/java.lang.Thread.run(Thread.java:829)
+  | 13:43:18     ...
+  | 13:43:18     Cause: java.net.http.HttpConnectTimeoutException: HTTP connect timed out
+  | 13:43:18     at java.net.http/jdk.internal.net.http.MultiExchange.toTimeoutException(MultiExchange.java:512)```
+  | The code to set up the `ChromeDriver.build()` is:
+  | ```    System.setProperty("webdriver.http.factory", "jdk-http-client")
+  |     val remoteUrl = new URL("http://192.168.1.27:4444")
+  |     val options = new ChromeOptions().setAcceptInsecureCerts(true)
+  | 
+  |     val config = ClientConfig
+  |         .defaultConfig
+  |         .connectionTimeout(Duration.ofMinutes(10))
+  |         .readTimeout(Duration.ofMinutes(10))
+  | 
+  |     RemoteWebDriver.builder.address(remoteUrl).oneOf(browserOptions).config(config).build```
+  | Could this be a bug?
+  | There is the issue 10064 (https://github.com/SeleniumHQ/selenium/issues/10064) , but it should be related ONLY for local webdriver.
+  | There is the issue 9528 (https://github.com/SeleniumHQ/selenium/issues/9528), but it seems to be related to sockets, although the behaviour I see is quite similar.
+  | P.S.: Sorry for the long message.
+[2022-10-14 04:23:35] Tom: About the official Selenium Docker Images. Is there a plan to have any variable to define if the Grid can be started using `jdk-http-client`?
+[2022-10-14 07:23:27] diemol: we need to release 4.5.1 so we can have the Java 11 http client there, this should happen early next week
+  + :+1: Everton Schneider
+[2022-10-14 11:10:18] Kiran: i want selenium jar file to add in eclipse
+[2022-10-14 15:35:31] titusfortner: Happy :friday to everyone!
+  + :raised_hands: Matthew Keenum
+[2022-10-14 15:35:47] selbot2: https://www.youtube.com/watch?v=kfVsfOSbJY0 Rebecca Black - Friday
+  + :raised_hands: Sergiu Bcn, simonstewart
+[2022-10-14 16:18:20] elgatov: hi guys, one question
+[2022-10-14 16:19:42] elgatov: when clicking on a button, the page will show a toast and immediately start loading a new page, trying to find the toast element will fail (probably because the loading command is already executing), is there something i can do to delay the page loading for some time?
+[2022-10-14 16:21:26] archana: Hi Team
+[2022-10-14 16:21:47] jimevans: @elgatov Maybe with a proxy or network interception. But you'd need to be careful that the DOM was still available in that case, and it's likely to be quite complicated.
+[2022-10-14 16:24:27] elgatov: @jimevans i will hack the code, it's devs fault for not letting a couple of seconds for the user to clearly see the toast before loading the next page
+[2022-10-14 16:24:29] elgatov: thank you!
+[2022-10-14 18:00:13] Budi Surjanto: hi all, has anyone been successfully running chrome headless tests with selenium-side-runner in a CI pipeline on linux preferably? if so, can you share the dockerfile and pipeline code? thanks!
+[2022-10-14 21:08:36] Tom: Should `ClientConfig` work when setting it in `RemoteWebDriver.builder().config(config)` in `4.5.0`?
+  | I’ve tried the following and always get an exception (Java/JUnit - Grid using a simple `docker-compose`):
+  | ```        ClientConfig config = ClientConfig
+  |                 .defaultConfig()
+  |                 .connectionTimeout(Duration.ofSeconds(5))
+  |                 .readTimeout(Duration.ofMinutes(5));
+  | 
+  |         return (RemoteWebDriver) RemoteWebDriver.builder()
+  |                 .address(getSeleniumGridURL())
+  |                 .oneOf(options)
+  |                 .config(config)
+  |                 .build();```
+  | Exception:
+  | ```org.openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://192.168.240.10:4444/session/4d39bb734bb60cd870ee1e2ecdb91011/se/cdp
+  | Build info: version: '4.5.0', revision: 'fe167b119a'
+  | System info: os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '12.4', java.version: '17.0.4'
+  | Driver info: driver.version: unknown
+  | 	at app//org.openqa.selenium.remote.http.netty.NettyWebSocket.<init>(NettyWebSocket.java:102)
+  | 	at app//org.openqa.selenium.remote.http.netty.NettyWebSocket.lambda$create$3(NettyWebSocket.java:128)
+  | 	at app//org.openqa.selenium.remote.http.netty.NettyClient.openSocket(NettyClient.java:107)
+  | 	at app//org.openqa.selenium.devtools.Connection.<init>(Connection.java:77)
+  | 	at app//org.openqa.selenium.devtools.SeleniumCdpConnection.<init>(SeleniumCdpConnection.java:34)
+  | 	at app//org.openqa.selenium.devtools.SeleniumCdpConnection.lambda$create$0(SeleniumCdpConnection.java:56)
+  | 	at java.base@17.0.4/java.util.Optional.map(Optional.java:260)
+  | 	at app//org.openqa.selenium.devtools.SeleniumCdpConnection.create(SeleniumCdpConnection.java:54)
+  | 	at app//org.openqa.selenium.devtools.SeleniumCdpConnection.create(SeleniumCdpConnection.java:47)
+  | 	at app//org.openqa.selenium.devtools.DevToolsProvider.getImplementation(DevToolsProvider.java:50)
+  | 	at app//org.openqa.selenium.devtools.DevToolsProvider.getImplementation(DevToolsProvider.java:31)
+  | 	at app//org.openqa.selenium.remote.Augmenter.augment(Augmenter.java:186)
+  | 	at app//org.openqa.selenium.remote.RemoteWebDriverBuilder.build(RemoteWebDriverBuilder.java:375)
+  | 	at app//org.evertones.selenium.WebDriverFactory.createRemoteChromeWithConfigInstance(WebDriverFactory.java:34)
+  | 	at app//org.evertones.AppTest.createChromeWithConfigInstance(AppTest.java:73)
+  | 	at app//org.evertones.AppTest.test(AppTest.java:31)
+  | 	at java.base@17.0.4/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+  | 	at java.base@17.0.4/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+  | 	at java.base@17.0.4/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+  | 	at java.base@17.0.4/java.lang.reflect.Method.invoke(Method.java:568)
+  | 	at app//org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:50)
+  | 	at app//org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+  | 	at app//org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:47)
+  | 	at app//org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+  | 	at app//org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:325)
+  | 	at app//org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:78)
+  | 	at app//org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:57)
+  | 	at app//org.junit.runners.ParentRunner$3.run(ParentRunner.java:290)
+  | 	at app//org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:71)
+  | 	at app//org.junit.runners.ParentRunner.runChildren(ParentRunner.java:288)
+  | 	at app//org.junit.runners.ParentRunner.access$000(ParentRunner.java:58)
+  | 	at app//org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:268)
+  | 	at app//org.junit.runners.ParentRunner.run(ParentRunner.java:363)
+  | 	at app//org.junit.runners.Suite.runChild(Suite.java:128)
+  | 	at app//org.junit.runners.Suite.runChild(Suite.java:27)
+  | 	at app//org.junit.runners.ParentRunner$3.run(ParentRunner.java:290)
+  | 	at app//org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:71)
+  | 	at app//org.junit.runners.ParentRunner.runChildren(ParentRunner.java:288)
+  | 	at app//org.junit.runners.ParentRunner.access$000(ParentRunner.java:58)
+  | 	at app//org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:268)
+  | 	at app//org.junit.runners.ParentRunner.run(ParentRunner.java:363)
+  | 	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.runTestClass(JUnitTestClassExecutor.java:110)
+  | 	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:58)
+  | 	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:38)
+  | 	at org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestClassProcessor.processTestClass(AbstractJUnitTestClassProcessor.java:62)
+  | 	at org.gradle.api.internal.tasks.testing.SuiteTestClassProcessor.processTestClass(SuiteTestClassProcessor.java:51)
+  | 	at java.base@17.0.4/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+  | 	at java.base@17.0.4/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+  | 	at java.base@17.0.4/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+  | 	at java.base@17.0.4/java.lang.reflect.Method.invoke(Method.java:568)
+  | 	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:36)
+  | 	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:24)
+  | 	at org.gradle.internal.dispatch.ContextClassLoaderDispatch.dispatch(ContextClassLoaderDispatch.java:33)
+  | 	at org.gradle.internal.dispatch.ProxyDispatchAdapter$DispatchingInvocationHandler.invoke(ProxyDispatchAdapter.java:94)
+  | 	at jdk.proxy1/jdk.proxy1.$Proxy2.processTestClass(Unknown Source)
+  | 	at org.gradle.api.internal.tasks.testing.worker.TestWorker$2.run(TestWorker.java:176)
+  | 	at org.gradle.api.internal.tasks.testing.worker.TestWorker.executeAndMaintainThreadName(TestWorker.java:129)
+  | 	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:100)
+  | 	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:60)
+  | 	at org.gradle.process.internal.worker.child.ActionExecutionWorker.execute(ActionExecutionWorker.java:56)
+  | 	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:133)
+  | 	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:71)
+  | 	at app//worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69)
+  | 	at app//worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74)```
+  | I can’t understand if this should be used in any other way.
+[2022-10-14 21:43:38] goopgoop: Hello, I'm using Selenium ChromeDriver on Ubuntu (chromedriver is located in usr/bin/). I'm having an issue whereby selenium will randomly crash and hang indefinitely without throwing an exception (python3) during a 'driver.get()' attempt. I will then find that I have a bunch of 'crashpad\_handler' type processes running.
+  | I have no idea why this is happening, but I thought perhaps a selenium/chrome generated log file somewhere might give me an idea. However, I can't find any such log file, where is it located by default?
+  | 
+  | Thanks!
+[2022-10-14 23:01:19] Mark Tinsley: Any known issues with `5.10.124-linuxkit`? Our M1 users that end up with that in /wd/hub/status, keep getting timeout issues.
+  | Our M1 users with  `5.10.104-linuxkit`  don't have these issues.
+    [2022-10-14 23:03:26] Mark Tinsley: We're using seleniarm/standalone-chromium.
+      | 
+      | Here is the output from that container's logs:
+    [2022-10-14 23:03:48] Mark Tinsley: [file: Untitled.txt]
+    [2022-10-14 23:05:00] Mark Tinsley: That was with 4GB shm_size
+    [2022-10-14 23:06:07] Mark Tinsley: These seem most interesting:
+      | 
+      | ```20:09:16.339 INFO [LocalDistributor.newSession] - Session created by the Distributor. Id: 726df977dbaae96c5d3118dcb829f9cb
+      |  Caps: Capabilities {acceptInsecureCerts: false, browserName: chrome, browserVersion: 103.0.5060.53, chrome: {chromedriverVersion: 103.0.5060.53 (a1711811edd7..., userDataDir: /tmp/.org.chromium.Chromium...}, goog:chromeOptions: {debuggerAddress: localhost:38545}, networkConnectionEnabled: false, pageLoadStrategy: normal, platformName: LINUX, proxy: Proxy(), se:cdp: <ws://172.20.0.3:4444/sessio>..., se:cdpVersion: 103.0.5060.53, se:vnc: <ws://172.20.0.3:4444/sessio>..., se:vncEnabled: true, se:vncLocalAddress: <ws://172.20.0.3:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:virtualAuthenticators: true}
+      | 
+      | 
+      | [1665778166.483][SEVERE]: Timed out receiving message from renderer: 9.097
+      | [1665778166.484][SEVERE]: Timed out receiving message from renderer: 9.097```

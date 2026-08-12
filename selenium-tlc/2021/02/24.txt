@@ -1,0 +1,119 @@
+[2021-02-24 00:00:02] diemol: this happens when there are requests in the queue
+[2021-02-24 05:05:56] -> Puja Jagani replied in thread started 2021-02-23 10:12:55 (see 2021/02/23.txt)
+[2021-02-24 08:37:34] diemol: Pushed a fix for that :arrow_up:
+[2021-02-24 08:41:43] AutomatedTester: @titusfortner looks like you found a bug in the spec
+[2021-02-24 08:48:49] AutomatedTester: or at least in Firefox
+[2021-02-24 09:39:36] Puja Jagani: @diemol I was attempting to re-create https://github.com/SeleniumHQ/selenium/issues/9171. While running tests concurrently against the Grid, with Node configured with `--max-sessions 1` , I am seeing Timeout exceptions  and tests run as desired if I increase the timeout values for the http client. However, after multiple runs I am not seeing `I/O exception (java.net (http://java.net).SocketException) or java.net (http://java.net).BindException` . Have you come across this anytime while running lot of tests? #9171 Selenium Prerelease Beta causes WebDriver exception- I/O exception (java.net.SocketException) or java.net.BindExceptioncaught when processing request to {}->http://HUB:4447
+[2021-02-24 09:49:15] diemol: No, I have not
+  + :+1: Puja Jagani
+[2021-02-24 09:50:40] diemol: but that report was using `(selenium-server-4.0.0-prerelease-beta-1-0f2429af7a.jar)`
+  | so maybe you can reply that you cannot reproduce it, and ask them to try the beta-1 release
+    [2021-02-24 09:51:19] Puja Jagani: Sure! Will do. Thank you
+[2021-02-24 09:58:38] AutomatedTester: yay for bazel targets working locally but not on github actions
+[2021-02-24 09:59:20] AutomatedTester: could someone please run `bazel test //py:unit` and tell me if it errors
+[2021-02-24 10:01:11] diemol: after accepting many of these [file: file]
+[2021-02-24 10:01:17] diemol: it worked
+[2021-02-24 10:04:35] AutomatedTester: maybe, since you work at a python shop, you sort the sec warning
+[2021-02-24 10:06:31] AutomatedTester: the GA failures can't find an import
+[2021-02-24 10:13:20] AutomatedTester: so... I think GA has changed their images
+[2021-02-24 10:13:30] AutomatedTester: because it's not working as intended
+[2021-02-24 10:13:47] AutomatedTester: https://github.com/SeleniumHQ/selenium/pull/9207/checks?check_run_id=1969095265
+[2021-02-24 10:14:36] AutomatedTester: says its a python 3.7.10 and then the generate code fails saying it's not 3.7
+[2021-02-24 10:21:38] AutomatedTester: great... github broke actions
+[2021-02-24 10:21:50] * AutomatedTester goes to find a way to raise an issue
+[2021-02-24 10:36:48] AutomatedTester: raised a ticket with github over it
+[2021-02-24 10:37:08] AutomatedTester: https://github.com/SeleniumHQ/selenium/runs/1968720880
+[2021-02-24 10:37:25] AutomatedTester: We ask for python 3.7 and get given 3.6
+[2021-02-24 10:41:30] AutomatedTester: https://support.github.com/ticket/1034886 if you can see it
+[2021-02-24 10:48:31] diemol: at some point I thought you were complaining about Google Analytics :slightly_smiling_face:
+[2021-02-24 10:57:16] AutomatedTester: not sure
+[2021-02-24 12:00:25] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2021-02-24 12:11:09] diemol: I have the impression some tasks are getting blocked for the `NewSessionRunnable`, and this is keeping the objects in memory, which could make sense for the leak in the Distributor
+[2021-02-24 12:11:35] diemol: [file: file]
+[2021-02-24 12:12:16] diemol: this is currently, and I am not running any tests
+[2021-02-24 12:14:31] diemol: in other news, seems that `small_tests` are broken in Java :confused:
+[2021-02-24 12:21:35] diemol: looks like it is `ChromeFilterTest`, seems they are doing the opposite, how should they work, @barancev?
+    [2021-02-24 13:25:19] barancev: fixed. sorry
+    [2021-02-24 13:59:41] diemol: no worries, glad it was an easy fix
+[2021-02-24 12:47:03] diemol: @simonstewart do you know in which case this would not return?
+  | https://github.com/SeleniumHQ/selenium/blob/02e339864631924e47430321abc3be878e5f2b[…]src/org/openqa/selenium/remote/http/netty/NettyHttpHandler.java
+[2021-02-24 12:47:08] diemol: https://github.com/SeleniumHQ/selenium/blob/02e339864631924e47430321abc3be878e5f2b[…]src/org/openqa/selenium/remote/http/netty/NettyHttpHandler.java (https://github.com/SeleniumHQ/selenium/blob/02e339864631924e47430321abc3be878e5f2b6a/java/client/src/org/openqa/selenium/remote/http/netty/NettyHttpHandler.java#L59) java/client/src/org/openqa/selenium/remote/http/netty/NettyHttpHandler.java:59
+[2021-02-24 12:49:01] diemol: I see the thread that processes the new session requests, goes through the process of validating slots and so on, and then it is the moment to send the HTTP request to the Node (I am running fully distributed), looks like some AsyncHttpClients stay blocked at that `get()`
+[2021-02-24 12:49:25] diemol: [file: file]
+[2021-02-24 12:50:02] diemol: this is the stack trace for that thread
+  | ```java.util.concurrent.CompletableFuture.get(long, java.util.concurrent.TimeUnit)
+  | org.asynchttpclient.netty.NettyResponseFuture.get(long, java.util.concurrent.TimeUnit)
+  | org.openqa.selenium.remote.http.netty.NettyHttpHandler.makeCall(org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.AddSeleniumUserAgent.lambda$apply$0(org.openqa.selenium.remote.http.HttpHandler, org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(org.openqa.selenium.remote.http.HttpHandler, org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.netty.NettyHttpHandler.execute(org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.AddSeleniumUserAgent.lambda$apply$0(org.openqa.selenium.remote.http.HttpHandler, org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(org.openqa.selenium.remote.http.HttpHandler, org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.netty.NettyClient.execute(org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.tracing.TracedHttpClient.execute(org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.grid.security.AddSecretFilter.lambda$apply$0(org.openqa.selenium.remote.http.HttpHandler, org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(org.openqa.selenium.remote.http.HttpHandler, org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.grid.node.remote.RemoteNode.newSession(org.openqa.selenium.grid.data.CreateSessionRequest)
+  | org.openqa.selenium.grid.distributor.local.LocalDistributor.lambda$reserve$4(org.openqa.selenium.grid.node.Node, org.openqa.selenium.grid.data.CreateSessionRequest, org.openqa.selenium.grid.data.SlotId)
+  | org.openqa.selenium.grid.distributor.Distributor.newSession(org.openqa.selenium.remote.http.HttpRequest)
+  | org.openqa.selenium.grid.distributor.local.LocalDistributor$NewSessionRunnable.handleNewSessionRequest(org.openqa.selenium.remote.http.HttpRequest, org.openqa.selenium.grid.data.RequestId)
+  | org.openqa.selenium.grid.distributor.local.LocalDistributor$NewSessionRunnable.run()
+  | java.util.concurrent.ThreadPoolExecutor$Worker.run()```
+[2021-02-24 13:32:00] simonstewart: Maybe we ran out of threads?
+[2021-02-24 13:36:36] barancev: if a thread stays blocked here then the client can't get a response. did you try to watch the trafic?
+[2021-02-24 13:37:52] diemol: not yet, I started noticing this after lunch
+[2021-02-24 13:38:24] diemol: what I find strange is that all tests I start are able to finish successfully
+[2021-02-24 13:39:20] barancev: because the distributor retries after a failure maybe?
+[2021-02-24 13:47:28] diemol: I am not sure if there were failures, I didn’t see anything on the logs
+  | I will add more logging to see what is being retried and try again
+[2021-02-24 13:58:39] diemol: Hm, I only see retries for Safari
+[2021-02-24 13:58:46] diemol: which makes sense
+[2021-02-24 14:06:04] Puja Jagani: While addressing this https://github.com/SeleniumHQ/selenium/issues/9183 , I observed that when the node registers with the Hub with a wrong registration secret, it retries the registration for a timeout and stops firing the event but the it continues sending the heartbeat. If the registration fails, I am thinking we should shut the node down #9183 Can not re-connect a node in Grid 4 after failing registration-secret check
+[2021-02-24 14:10:09] Puja Jagani: The heartbeat keeps firing rejected events, which are picked up by other nodes too
+[2021-02-24 14:33:25] diemol: is the heartbeat send even if the node has not been registered?
+    [2021-02-24 15:11:48] Puja Jagani: Yes, resulting in rejected events
+    [2021-02-24 15:34:15] diemol: Hm, that does not sound right.
+    [2021-02-24 15:34:38] diemol: We should send those only after the node was registered. That could be a small PR :slightly_smiling_face:
+    [2021-02-24 15:41:42] Puja Jagani: Yep, I am going to fix it :)
+    [2021-02-25 09:42:32] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/9213 Please review when time permits. Thank you! #9213 [grid] Send node heartbeat only on successful node registration
+[2021-02-24 14:33:29] diemol: sent*
+[2021-02-24 14:36:50] diemol: I am also seeing some other `AsyncHttpClient` waiting while the “distributor host checker” runs
+[2021-02-24 14:37:12] diemol: Let’s see what WireShark says
+[2021-02-24 17:05:12] diemol: Didn’t see anything strange in WireShark, no requests pending or clients waiting
+[2021-02-24 17:05:42] diemol: I will have a look at all the streams later again, but maybe it is what Simon said, running out of threads
+[2021-02-24 17:05:53] diemol: or a lock is blocking
+[2021-02-24 17:14:10] barancev: @simonstewart I've rewritten the upload script, but it needs a different set of python libs to be installed: https://github.com/SeleniumHQ/selenium/blob/trunk/third_party/py/googlestorage/publish_release_v4.py third_party/py/googlestorage/publish_release_v4.py
+[2021-02-24 17:14:48] barancev: should I try to fix the Rakefile? or are you going to integrate it to the bazel build?
+[2021-02-24 17:14:58] simonstewart: Bazel, please
+[2021-02-24 17:15:31] simonstewart: @AutomatedTester can tell you for sure whether the https://github.com/SeleniumHQ/selenium/blob/trunk/py/requirements.txt can be modified without those new deps appearing in python selenium releases py/requirements.txt
+[2021-02-24 17:16:09] simonstewart: But for now, assume it's safe to modify
+    [2021-02-24 18:58:14] AutomatedTester: The ones with version numbers need care taken, the others are pinned by the ones with numbers anyway
+[2021-02-24 17:17:49] barancev: hmm... this list of packages seems to be not related to the upload script
+[2021-02-24 17:19:27] barancev: the old version needs `gflags` and `oauth2client`, the updated one requires `google-cloud-storage` and `google_auth_oauthlib`
+[2021-02-24 17:25:21] simonstewart: The current upload script is not built by bazel
+[2021-02-24 17:25:42] simonstewart: But the new one should be, and to do that, we should list the deps somewhere
+[2021-02-24 17:25:50] barancev: ah, I see
+[2021-02-24 17:26:04] simonstewart: So we never, never need to `pip install` those things as we try and push a new java release
+[2021-02-24 17:26:53] barancev: would it make things more simple if I rewrite it in Java?
+[2021-02-24 17:27:32] simonstewart: I don't think the upload library is available in java
+[2021-02-24 17:27:38] simonstewart: And "probably not" :slightly_smiling_face:
+[2021-02-24 17:27:54] barancev: it's googeapis
+[2021-02-24 17:28:16] barancev: 8 officially supported languages, Java included
+[2021-02-24 17:28:24] barancev: *googleapis
+[2021-02-24 17:28:57] barancev: https://googleapis.dev/java/google-cloud-storage/latest/index.html
+[2021-02-24 17:29:22] barancev: but, ok, let it be Python
+[2021-02-24 17:53:27] diemol: If someone has time, I’d appreciate some help to figure out what is going with the waiting threads created by the AsyncHttpClient 
+  | I’ve been checking for 3 days and probably an extra pair of eyes would be helpful
+[2021-02-24 18:13:21] barancev: @simonstewart do we want to fix this issue too? https://github.com/SeleniumHQ/selenium/issues/4317 #4317 Invalid "Content-Encoding: None" header when downloading "IEDriverServer_x64_3.4.0.zip" from SeleniumHQ
+[2021-02-24 18:13:53] simonstewart: I've literally no idea how to fix that
+[2021-02-24 18:14:03] barancev: (change content encoding property in the metadata of the uploaded artifacts)
+[2021-02-24 18:14:13] simonstewart: If it's easy, then "yes" :slightly_smiling_face:
+[2021-02-24 18:14:22] barancev: ok, should be easy
+[2021-02-24 19:16:47] barancev: well, not as easy as I expected: "barancev@gmail.com does not have storage.objects.update access to the Google Cloud Storage object", I can't change metadata of existing blobs
+[2021-02-24 20:50:14] simonstewart: No. Once a blob is uploaded it’s immutable.
+[2021-02-24 21:27:00] AutomatedTester: *sigh* Github have said that we should move to containers for the broken python version
+[2021-02-24 21:27:55] AutomatedTester: and "watch this bug that's over 8 months old"
+[2021-02-24 21:27:57] AutomatedTester: https://github.com/actions/setup-python/issues/125 #125 Seemingly correct version and environment not being recognized
+[2021-02-24 21:59:58] diemol: Containers are the future
+[2021-02-24 22:02:33] AutomatedTester: what if... they took our yaml and generated a container for us
+[2021-02-24 22:02:40] AutomatedTester: I honestly assumed thats how it worked

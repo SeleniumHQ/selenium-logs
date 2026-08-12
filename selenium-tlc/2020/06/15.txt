@@ -1,0 +1,116 @@
+[2020-06-15 06:21:32] -> Saksham Gupta replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 06:22:11] -> Saksham Gupta replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 06:25:04] -> Dharin replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 06:52:19] rajendra: If there is a method `default <X> Optional<Class<X>> getClass(...){...}`
+  | `Class<X>`  can be anything like `SessionMap` , `Distributor` , how do I return the `Class<X>` object from the `getClass` method so that wherever getClass will be used, the return object is as expected ?
+[2020-06-15 07:06:37] rajendra: More details:
+  | Method I implemented on `Config`
+  | ```default <X> Optional<Class<X>> getClass(String section, String option, Class<X> typeOfClass, String defaultClazz) {
+  |     String clazz = get(section, option).orElse(defaultClazz);
+  | 
+  |     try {
+  |       Class<?> ClassClazz = Class.forName(clazz);
+  |       Method create = ClassClazz.getMethod("create", Config.class);
+  | 
+  |       if (!Modifier.isStatic(create.getModifiers())) {
+  |         throw new IllegalArgumentException(String.format(
+  |             "Class %s's `create(Config)` method must be static", clazz));
+  |       }
+  | 
+  |       if (!typeOfClass.isAssignableFrom(create.getReturnType())) {
+  |         throw new IllegalArgumentException(String.format(
+  |             "Class %s's `create(Config)` method must be static", clazz));
+  |       }
+  | 
+  |       return (Optional<Class<X>>) create.invoke(null, this);
+  |     } catch (NoSuchMethodException e) {
+  |       throw new IllegalArgumentException(String.format(
+  |           "Class %s must have a static `create(Config)` method", clazz));
+  |     } catch (ReflectiveOperationException e) {
+  |       throw new IllegalArgumentException("Unable to find class: " + clazz, e);
+  |     }
+  |   }```
+  | Method where above method will be used
+  | ```public Class<Distributor> getDistributor() {
+  |     return config.getClass(DISTRIBUTOR_SECTION, "implementation", Distributor.class, DEFAULT_DISTRIBUTOR_SERVER).get();
+  |   }```
+  | `getDistributor` is used in `Distributor distributor = distributorOptions.getDistributor();`
+  | So we have a mismatch here.
+[2020-06-15 07:11:21] rajendra: `Distributor distributor = distributorOptions.getDistributor().cast(Distributor.class);` This removed the compile error, but is it the right way?
+[2020-06-15 07:11:29] rajendra: @diemol thoughts?
+[2020-06-15 07:13:26] -> Saksham Gupta replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 07:19:59] -> Dharin replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 07:20:58] diemol: I need a bit of more context, what are you trying to do?
+[2020-06-15 07:28:42] rajendra: So while reviewing my PR #8403
+  | This block - https://github.com/SeleniumHQ/selenium/pull/8403/files#diff-2c3daaf32ba0d6195dd24a4ae77ee285R80-R103
+  | is repeated, at multiple places. Same method is added here too -https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/grid/sessionmap/config/SessionMapOptions.java#L80
+  | 
+  | So Simon had an idea to add a `default <X> Optional<Class<X>> getClass(String section, String option, Class<X> typeOfClass, String defaultClazz)` method in the config which would do the same job as above mentioned methods.
+[2020-06-15 07:29:24] rajendra: In both places where the method is added, only the classes are different (One has `SessionMap`, other has `Distributor`)
+[2020-06-15 07:31:29] rajendra: PR in question - https://github.com/SeleniumHQ/selenium/pull/8403/
+[2020-06-15 07:32:20] rajendra: And the rest of details about the method are above before.
+[2020-06-15 07:34:59] -> Saksham Gupta replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 07:40:18] -> Saksham Gupta replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 07:44:08] -> Dharin replied in thread started 2020-06-14 07:58:39 (see 2020/06/14.txt)
+[2020-06-15 07:58:08] rajendra: Using a `.cast` has solved the issue and I am able to build.
+[2020-06-15 07:58:14] rajendra: Build grid*
+[2020-06-15 09:09:37] rajendra: @diemol About your comment on https://github.com/SeleniumHQ/seleniumhq.github.io/pull/451
+  | Should I just add a new grid 4 section and we can the merge the PR?
+  | Since addidng `JdbcBackedSessionMap` docs would need some time as there is an unknown issue with JDBC drivers which I have kept on hold.
+    [2020-06-16 15:59:29] rajendra: @diemol Just in case if this slipped off your radar :sweat_smile:
+    [2020-06-17 09:40:48] diemol: I will be looking into that now, I had to many meetings, sorry
+    [2020-06-17 09:40:59] diemol: also the other two PRs
+    [2020-06-17 09:44:52] rajendra: Thanks @diemol
+      | No problem.
+      | Out of the other 2, David has merged one (https://github.com/SeleniumHQ/selenium/pull/8426), I am working on the other :slightly_smiling_face:
+      + :+1: diemol
+[2020-06-15 12:31:42] rajendra: @AutomatedTester for the JS CDP support, seems like webdriverio is building things from scratch - https://github.com/webdriverio/webdriverio/tree/master/packages/devtools
+    [2020-06-15 17:43:56] anonymous_hans: It uses Puppeteer under the hood. The idea behind the devtools package is to allow run the WebdriverIO API without WebDriver and just on Puppeteer primitives so you can run tests without a browser driver in the same way as with.
+    [2020-06-16 15:58:10] rajendra: :astonished:
+[2020-06-15 12:31:48] rajendra: :stuck_out_tongue:
+[2020-06-15 12:51:07] rajendra: Seems useful to me - https://github.com/ChromeDevTools/devtools-protocol
+[2020-06-15 12:51:47] rajendra: https://github.com/ChromeDevTools/devtools-protocol/blob/master/scripts/protocol-dts-generator.ts
+[2020-06-15 12:53:08] rajendra: I think we dont use typescript for our js stuff right? :thinking_face:
+[2020-06-15 13:15:07] AutomatedTester: No but wonder if we can use the compiled ts
+    [2020-06-15 13:50:58] Dharin: https://raw.githubusercontent.com/Microsoft/TypeScript/02547fe664a1b5d1f07ea459f054c34e356d3746/lib/tsc.js
+      | its inbuilt in the lib. Can be used :stuck_out_tongue:
+[2020-06-15 14:00:40] rajendra: Yeah, let me try it out, doing ts for first time :sweat_smile:
+[2020-06-15 14:05:52] Dharin: Hi everyone, does anyone have any clue why ‘setWindowRect’ capability fails in >3.7 versions of selenium.
+  | https://developer.mozilla.org/en-US/docs/Web/WebDriver/Commands/SetWindowRect Set Window Rect
+[2020-06-15 14:09:30] AutomatedTester: @Dharin explain more please?
+  + :heavy_plus_sign: rajendra
+[2020-06-15 14:18:48] diemol: @Dharin that would be a better question for #selenium, isn't it?
+[2020-06-15 14:18:59] diemol: @rajendra, sorry I am catching up with the comments
+[2020-06-15 14:19:27] Dharin: sure, will do. @diemol @AutomatedTester. Also let me grab more data
+[2020-06-15 14:19:34] Dharin: thanks
+[2020-06-15 14:20:27] rajendra: No issues @diemol I started some work in parallel on js CDP
+[2020-06-15 14:23:29] diemol: from the first impression, the PR is not only about "Support RedisBacked Distributor" anymore, it is mixing that and the method that you mention above
+[2020-06-15 14:24:01] diemol: I have more time this week to help, but I think the PR should address only one concern at a time
+[2020-06-15 14:24:15] diemol: maybe we get one thing merged and then we work on the next one?
+[2020-06-15 14:25:49] rajendra: Umm. Yes we could, Simon and I kind of discovered new changes which somehow relate to RedisBacked Distrubutor. And one change led to another… :disappointed:
+[2020-06-15 14:26:29] rajendra: Let me try to cherry pick some commits first which I think are required for `RedisBackedDistributor`, raise a PR with it, then you can help with a review and we can merge it
+[2020-06-15 14:26:56] rajendra: And in the end, then we can have the PR only with Redis Distributor code. WDYT?
+[2020-06-15 14:27:28] diemol: that would be nice, I can also help to test it :slightly_smiling_face:
+[2020-06-15 14:28:26] rajendra: :+1:
+[2020-06-15 14:28:44] rajendra: My day is about to end today, so I will do it first thing tomorrow morning. :smile:
+[2020-06-15 14:30:08] diemol: thank you!
+  + :pray: rajendra
+[2020-06-15 14:49:58] AutomatedTester: now that I have 1) finished all my meetings 2) made my house water tight again after an external wall tile fell on a roof tile and broke it, I can look at code again
+[2020-06-15 14:50:47] AutomatedTester: also... today I learned Bazel folk use their example directory as their test suite... which is interesting
+[2020-06-15 14:57:02] diemol: that does not sound as a bad idea
+[2020-06-15 15:02:05] AutomatedTester: It makes discoverability harder
+[2020-06-15 15:02:16] AutomatedTester: but working examples are always good
+[2020-06-15 15:05:06] diemol: I saw if from the user perspective
+[2020-06-15 15:07:50] AutomatedTester: oh yea, for me it's a case of "why not both?"
+[2020-06-15 15:08:58] diemol: which reminds me that this workspace needs more emojis
+[2020-06-15 15:09:45] rajendra: And editing messages capability too :sweat_smile:
+[2020-06-15 15:10:17] AutomatedTester: I use IRCCloud so editing messages won't exist
+[2020-06-15 15:13:24] AutomatedTester: I am proper old school
+[2020-06-15 15:13:30] rajendra: Ohh. Message to any workspace from a single client?
+[2020-06-15 15:13:34] rajendra: Haha
+[2020-06-15 15:13:57] AutomatedTester: https://xkcd.com/1782/ was made about me... pretty sure about it Team Chat
+  + :joy: Dharin, Ken S
+[2020-06-15 15:14:43] rajendra: :laughing:
+[2020-06-15 15:48:49] rajendra: Night folks :sleeping: See ya tomorrow!
+[2020-06-15 16:18:19] AutomatedTester: what was the reasoning behind sticking the devtools code in a support library?
+[2020-06-15 16:18:30] AutomatedTester: s/library/namespace

@@ -1,0 +1,90 @@
+[2021-09-03 09:09:23] Ben eriksson: Any selenium guru can help me out with why this element
+  | 
+  | ```<input type="checkbox" ng-model="ngModel" ng-disabled="ngDisabled" ng-change="ngChange()" ,="" data-id="cust-checkbox" class="ng-pristine ng-untouched ng-valid ng-not-empty">```
+  | is never considered clickable?
+[2021-09-03 09:10:02] luke: maybe one of those properties renders it non-clickable
+[2021-09-03 09:10:43] luke: I've never seen a checkbox with so many additional properties, I'd question why it needs all those.
+[2021-09-03 09:10:44] Ben eriksson: yeah, but i checked the clickable function
+  | 
+  | ```if element and element.is_enabled():```
+  | and it just seems to check if it exists and if it is enabled
+[2021-09-03 09:11:01] Ben eriksson: and the element exist in the DOM and is enabled
+[2021-09-03 09:11:24] luke: so what happens when you send a click to the checkbox. Do you get an error if so, what kind of error.
+[2021-09-03 09:13:31] Ben eriksson: yeah so i tried to sleep 10 seconds before clicking(instead of wait for clickable) and i get
+  | 
+  | ```selenium.common.exceptions.ElementNotInteractableException: Message: element not interactable```
+[2021-09-03 09:13:40] Ben eriksson: using javascript to click the element work however :thinking_face:
+[2021-09-03 09:13:58] luke: there you go then
+[2021-09-03 09:14:03] luke: that tells you all you need to know.
+[2021-09-03 09:14:37] luke: So problem solved right? Whoever has setup the checkbox has made it non-interactable.
+[2021-09-03 09:15:01] Ben eriksson: sure, but not for regular users :thinking_face: it only seems to affect my tests
+[2021-09-03 09:15:16] luke: well the way they've set up the checkbox, it "is" non-interactable.
+[2021-09-03 09:15:22] luke: so regular users couldn't interact with it.
+[2021-09-03 09:15:35] luke: using JS hacks is kinda cheating, as regular users wouldn't do that.
+[2021-09-03 09:18:16] Ben eriksson: ohhh
+[2021-09-03 09:18:44] Ben eriksson: it’s weird, the input was wrapped in a label. and it seems from the page perspective the label is one that takes the click :thinking_face:
+[2021-09-03 09:31:18] luke: yes, that's common web practices.
+[2021-09-03 09:31:21] luke: it improves accessibilirty.
+[2021-09-03 09:57:28] Ben eriksson: but that makes clicking it rather annoying since you first need to check the checkbox if it is already toggled (which is the input element) then you need to click the label element :thinking_face:
+[2021-09-03 09:59:44] Luis Correia: @Ben eriksson you should see how we do things with Primefaces enabled websites
+  | 
+  | it's completely insane
+[2021-09-03 10:02:37] Ben eriksson: haha :smile: yeah i was trying to make a wrapper to specifically click checkboxes. but it’s turning rather ugly
+  | 
+  | ```get the label
+  | check if its enabled
+  | get the input
+  | check if the input selection is the same as the desired toggle
+  | click the label if false```
+[2021-09-03 10:04:16] Luis Correia: just to explain he insanity, in Primefaces wverything is tables, with CSS decorations and JS events to make them look like checkboxes and radio buttons...
+[2021-09-03 10:09:27] luke: Well no, all of what you've described is poor UX. You shouldn't be checking states to decide if you're checking things. You should know what state it's in from your OO design. Unless you're trying to just brute force stuff.
+[2021-09-03 10:21:16] Ben eriksson: what do you mean @luke
+  | 
+  | how can the state be known on a checkbox without checking the element?
+[2021-09-03 10:21:32] Ben eriksson: for the automated tests that is
+[2021-09-03 10:23:58] luke: so when you load a page up, a checkbox should not be checked. At least the whole shibang about opt in/opt out should be known from your business rules.
+[2021-09-03 10:24:44] luke: also you should only be checking the checked state on the checkbox proper. The label shouldn't really carry any state, as that can confuse screen readers.
+[2021-09-03 10:26:28] Ben eriksson: yeah but you can’t guarantee the state before hand.
+  | 
+  | say you log in do some stuff that requires the toggle of a checkbox.
+  | you do some other stuff
+  | you toggle the checkbox off.
+  | your test crashes
+  | 
+  | now the next time you launch this test the checkbox that is required for the first step will not be toggled
+[2021-09-03 13:21:32] luke: correct, because tests are independent, as is the state.
+[2021-09-03 13:21:48] luke: If you're mixing state across tests that's poor test design. Remember TIP/TIL (Test Isolation Principle/Law).
+[2021-09-03 14:13:12] paul_n: Currently running beta4 with `selenium/standalone-chrome:90.0` but I am getting a lot of pressure to revert back to 3.14 as our flaky tests have increased a lot since the change. Most of the errors  finish the error chain with `Net::ReadTimeout: Net::ReadTimeout with #<TCPSocket:` which we didn’t experience at all on earlier versions - has anyone else seen anything similar? not sure where to start looking with this
+[2021-09-03 14:14:49] simonstewart: How many tests are you running in parallel?
+[2021-09-03 14:15:03] simonstewart: And do you have some sample tests you can share that demonstrate the problem?
+[2021-09-03 14:18:38] ardesco: May be worth trying rc1 as well to see if that has changed anything
+[2021-09-03 14:26:32] titusfortner: I'm trying to think of a time I've seen net read timeout errors that weren't network related
+[2021-09-03 14:26:49] paul_n: We are running multiple CI runs at the same time and each selenium stage would probably contain 150 test files. These are run in parallel but not sure if all of them are run at the same time or just a subset
+[2021-09-03 14:27:59] paul_n: But I have seen the error when running locally just a single test at a time so I guess I can’t blame CI resources
+[2021-09-03 14:44:58] paul_n: Tests tend to fail like this but it could be on any action click, etc I don’t really see a pattern there
+  | ```/bundle/ruby/2.7.0/gems/watir-7.0.0.beta4/lib/watir/elements/element.rb:341:in `block in attribute_value'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/common/element.rb:127:in `attribute'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/remote/bridge.rb:450:in `element_attribute'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/atoms.rb:32:in `execute_atom'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/remote/bridge.rb:332:in `execute_script'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/remote/bridge.rb:576:in `execute'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/remote/http/common.rb:59:in `call'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/remote/http/default.rb:77:in `request'
+  | /bundle/ruby/2.7.0/gems/selenium-webdriver-4.0.0.beta4/lib/selenium/webdriver/remote/http/default.rb:124:in `response_for'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/http.rb:1492:in `request'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/http.rb:1519:in `transport_request'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/http.rb:1519:in `catch'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/http.rb:1528:in `block in transport_request'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/http/response.rb:31:in `read_new'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/http/response.rb:42:in `read_status_line'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/protocol.rb:201:in `readline'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/protocol.rb:191:in `readuntil'
+  | /root/.rbenv/versions/2.7.3/lib/ruby/2.7.0/net/protocol.rb:217:in `rbuf_fill'
+  | Error: test_summary_report_populates_with_expected_content(AdvertiserAnalyticsReportsTest): Net::ReadTimeout: Net::ReadTimeout with #<TCPSocket:(closed)>```
+[2021-09-03 14:53:20] titusfortner: ReadTimeout is whenever the code never hears back from the driver and gives up. Usually this is because of some network thing that is keeping the command the driver is attempting to execute from completing.
+[2021-09-03 14:53:55] titusfortner: it's much more frequent in a click; it's interesting that it's happening in attribute_value since that's a request on a previously located element
+[2021-09-03 14:55:48] titusfortner: when you do the same thing with Selenium 3 right now it isn't an issue?
+[2021-09-03 15:01:19] paul_n: I am sure I have seen it fail on the same error in Selenium 3 but it never ends up in a Net::ReadTimeout so not sure what is happening there. Could this be a resources thing? does Selenium 4 and Chromedriver 90 consume so much more resource than previously?
+[2021-09-03 15:04:04] titusfortner: This is almost always an issue with the system under test. So if you think it might be Selenium, then I'd be interested in having you run the tests and see the problem in Selenium 4, then run them with Selenium 3 and see there isn't a problem.
+[2021-09-03 15:06:59] paul_n: Ok I will give that a go and see what falls out. i will try and run one of the flaky tests multiple times in CI and then do the same with selenium 3 - I am guessing I would have to rollback our Chromedriver as well
+  + :eyes: Raptor GH

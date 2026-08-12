@@ -1,0 +1,183 @@
+[2023-03-17 09:09:26] -> JWik replied in thread started 2023-02-19 20:35:52 (see 2023/02/19.txt)
+[2023-03-17 09:31:32] simonstewart: @diemol you should be able to use the `--test_filter` flag
+[2023-03-17 09:39:30] diemol: in Python?
+[2023-03-17 09:57:16] simonstewart: Should work everywhere, but I’ve no idea how it interacts with `pytest` instead of `unittest`
+[2023-03-17 09:57:42] simonstewart: Not got much bandwidth right now, but we if I have some time I’ll have a look at it
+[2023-03-17 10:05:40] diemol: thank you
+[2023-03-17 10:11:16] Krishnan: @diemol - Should I get started with creating user facing documentation for the Grid downloads feature ?
+    [2023-03-17 10:12:52] diemol: Would be great, thank you!
+      | I think it is mostly this https://www.selenium.dev/documentation/grid/configuration/cli_options/#specifying-path-from-where-downloaded-files-can-be-retrieved CLI options in the Selenium Grid
+    [2023-03-17 10:14:24] Krishnan: Yeah thanks for sharing that link.. I was searching for that only.. couldnt remember where it was.. I will work on having it updated to reflect the latest changes..
+    [2023-03-17 10:15:09] diemol: :+1:
+[2023-03-17 10:13:21] diemol: I cannot figure out what the issue is with Ruby, @p0deje @titusfortner @Tamsil Amani I would appreciate a hand here
+  | https://github.com/SeleniumHQ/selenium/actions/runs/4441817793/jobs/7797586370
+  + :eyes: p0deje
+    [2023-03-17 14:57:13] Tamsil Amani: I am not able to expand the error and see the details. Is it normal or just me? [file: file]
+    [2023-03-17 15:39:14] p0deje: @Tamsil Amani something is wrong with Grid
+    [2023-03-17 15:39:29] p0deje: https://seleniumhq.slack.com/archives/CBH302726/p1679067058686189 ```08:30:08.144 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:60295/devtools/browser/6d415537-1b8c-41ec-a4ab-b63bd5e07d0e>
+      | 08:30:08.149 WARN [ProxyNodeWebsockets$ForwardingListener.onError] - Error proxying websocket command
+      | java.io.IOException: Invalid Status code=403 text=Forbidden```
+[2023-03-17 10:13:39] diemol: All other bindings look “ok”
+[2023-03-17 10:19:13] Krishnan: @diemol quick question.. Can I house the distributor behind a Load balancer such as haproxy (or) nginx and have it work with multiple distributors ?
+  | 
+  | From what I have looked at as the current implementation, I dont think its possible to run multiple distributors, because it is the one that knows about the nodes that are available to distribute the sessions it reads from the sessionmap.. So we may have to add ability to customise it, similar to how we have the external data store for session map..
+  | 
+  | Wanted to just check with you, before I file a feature request for this..
+[2023-03-17 10:20:36] diemol: It is not possible because the Grid model lives only in memory for now
+[2023-03-17 10:21:48] Krishnan: Got it.. So shall I go ahead and create a feature request that tracks this need?  Very recently someone had posted about the scalability of the grid on the selenium users google forums.. and they had highlighted on this aspect that the distributor is still a bottleneck when it comes to scaling the distributed grid horizontally
+[2023-03-17 10:23:34] diemol: Sure, makes sense. Thank you.
+[2023-03-17 10:52:18] simonstewart: The design of the Distributor would allow you to have a new implementation that could be written as (eg) a Lambda Function or similar. Someone “just” needs to write the code
+[2023-03-17 11:05:17] Krishnan: @simonstewart oh ok. I was thinking that if I can put the models and the nodes map (today we use a concurrent hashmap) behind an interface which can give me a map, then I can plugin in an implementation of this interface via a configuration for the distributor and if none was provided, I could use the default implementation (which would just give me a ConcurrentHashMap)
+  | 
+  | Am I on the right track ?
+[2023-03-17 11:05:49] Krishnan: That way I dont need to create a new distributor, but just provide the data structures backed by an external source and it would work
+[2023-03-17 11:08:27] simonstewart: The Distributor needs to have access to the New Session Queue, and the Nodes, and it’s responsible for figuring out what can go where. You can, most definitely, use a distributed data structure to store the model of the Grid that the Distributor uses, and if that supports concurrent access, you’re fine.
+[2023-03-17 11:10:11] simonstewart: For example, if you really wanted to scale the beast, you could use Kafka as the message bus and possibly the new session queue, auto-scale nodes as required, stash the model in Cassandra and use lambdas to process the queue.
+[2023-03-17 11:11:46] Krishnan: Yeah.. I was actually wanting to atleast create a documentation for that, so that if someone needs to do it then can refer to our documentation..
+  | Like how we have now documentation that talks about how to use an external data store for storing sessions https://www.selenium.dev/documentation/grid/advanced_features/external_datastore/ External datastore
+[2023-03-17 11:12:24] Krishnan: I will play around more on this @simonstewart and see what all needs to be available for creating that document.. Thank U so much for adding more context..
+[2023-03-17 11:25:45] symonk: if you can pass `-k` through bazel to the underlying pytest call that would match on keyword expressions, can't recall 100% how it works with bazel off the top of my head, will take a look
+[2023-03-17 14:00:18] titusfortner: @symonk can we add details here for that? https://github.com/SeleniumHQ/selenium/#python
+  + :+1: symonk
+[2023-03-17 14:00:34] titusfortner: I really like what Tamsil & Alex put together for Ruby in the README
+[2023-03-17 14:30:34] -> titusfortner replied in thread started 2023-03-16 14:47:11 (see 2023/03/16.txt)
+[2023-03-17 15:05:37] titusfortner: This issue really gets to the heart of what I see as perhaps the most significant issue with Selenium right now: https://github.com/SeleniumHQ/seleniumhq.github.io/issues/1338
+  | 
+  | Essentially are options are:
+  | 1. Continue to leave it up to people to figure it out themselves
+  | 2. Write better documentation and suggested strategies and tutorials
+  | 3. Send people to existing all-in-one frameworks that use Selenium
+  | 4. Find a way to promote small add-on libraries that provide these "one-off thing" solutions
+  | I'm not sure I've done a good job pitching why I think option 4 is the best choice for us going forward.
+[2023-03-17 15:06:29] titusfortner: I think there are too few opinionated frameworks to make option 3 the only thing we do
+[2023-03-17 15:06:52] titusfortner: If an opinionated framework does one thing that doesn't work for me, then the whole framework isn't as useful
+[2023-03-17 15:08:16] titusfortner: and when there is only one or two options per language it's not as workable
+[2023-03-17 15:30:43] luke: I think the above is why I'm so anti-js.
+[2023-03-17 15:30:44] p0deje: @diemol re: Ruby failures on CI, I think there is something wrong with Grid websocket proxy
+[2023-03-17 15:30:57] luke: Because every other language wraps selenium, whereas most JS ones want to replace it.
+[2023-03-17 15:30:58] p0deje: ```08:30:08.144 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:60295/devtools/browser/6d415537-1b8c-41ec-a4ab-b63bd5e07d0e>
+  | 08:30:08.149 WARN [ProxyNodeWebsockets$ForwardingListener.onError] - Error proxying websocket command
+  | java.io.IOException: Invalid Status code=403 text=Forbidden```
+    [2023-03-17 20:44:26] diemol: How did you trigger this? @p0deje
+    [2023-03-17 21:59:01] p0deje: I ran grid locally and then the following Ruby script
+      | ```require 'selenium-webdriver'
+      | require 'seelnium/devtools'
+      | 
+      | driver = Selenium::WebDriver.for(:remote, options: Selenium::WebDriver::Options.chrome)
+      | driver.devtools.page.enable```
+    [2023-03-20 20:21:06] diemol: thanks @p0deje
+    [2023-03-20 20:21:18] diemol: @titusfortner I will use this to reproduce the issue
+    [2023-03-20 20:26:46] diemol: I think I found the issue
+    [2023-03-20 20:26:55] diemol: Grid is starting Chrome with this caps
+      | ```[Capabilities {browserName: chrome, goog:chromeOptions: {}}]```
+    [2023-03-20 20:27:24] diemol: and the `--remote-allow-origins=*` is needed
+    [2023-03-20 20:27:41] diemol: because we are using the Java 8 client
+    [2023-03-20 20:28:29] titusfortner: isn't that what we supposedly fixed?
+    [2023-03-20 20:28:40] diemol: for the client, yes
+    [2023-03-20 20:28:56] diemol: but Grid receives a payload
+    [2023-03-20 20:29:11] diemol: and just sends it over
+    [2023-03-20 20:29:22] diemol: using the HTTP client
+    [2023-03-20 20:29:34] diemol: I will check that a bit later
+    [2023-03-20 20:29:58] titusfortner: I think we need to fix it in grid as well...
+    [2023-03-20 20:35:34] diemol: yes, we need to do that
+    [2023-03-20 20:35:42] diemol: good catch, @p0deje and @titusfortner
+    [2023-03-20 20:38:13] titusfortner: there wasn't a way to set it in service like with firefox?
+    [2023-03-20 20:38:28] titusfortner: seems like Google should support that
+    [2023-03-20 20:49:13] diemol: it is a flag for the browser not the driver
+    [2023-03-20 20:50:05] titusfortner: the driver adds a bunch of flags automatically
+    [2023-03-20 20:50:40] titusfortner: well, I guess it adds prefs
+    [2023-03-20 20:50:55] titusfortner: but if you look at the logs of when the driver starts the browser, the command line is huge
+    [2023-03-20 20:51:07] titusfortner: no reason the driver shouldn't have a toggle for something that gets passed to the browser
+    [2023-03-20 22:08:12] diemol: The thing is that it needs to go inside goog:chromeOptions
+    [2023-03-20 22:16:45] titusfortner: Isn't this issue literally the same issue that Firefox had, but geckodriver has a toggle for it?
+    [2023-03-20 22:16:53] titusfortner: or are these two separate things?
+    [2023-03-21 05:21:12] diemol: It is conceptually the same issue, but ChromeDriver does not have a flag for it because it is browser flag
+    [2023-03-21 10:39:36] diemol: Ruby is green :green_heart:
+      + :green_heart: titusfortner, p0deje
+[2023-03-17 15:33:30] p0deje: This is what I see when I try to establish devtools connection via grid
+[2023-03-17 15:33:51] titusfortner: I'm working on Windows/Edge issue
+[2023-03-17 15:33:57] titusfortner: can't speak to the BiDi stuff :smile:
+[2023-03-17 15:34:02] MichaelMintz: My conference talk is all about #3. :) This issue really gets to the heart of what I see as perhaps the most significant issue with Selenium right now: https://github.com/SeleniumHQ/seleniumhq.github.io/issues/1338
+  | 
+  | Essentially are options are:
+  | 1. Continue to leave it up to people to figure it out themselves
+  | 2. Write better documentation and suggested strategies and tutorials
+  | 3. Send people to existing all-in-one frameworks that use Selenium
+  | 4. Find a way to promote small add-on libraries that provide these "one-off thing" solutions
+  | I'm not sure I've done a good job pitching why I think option 4 is the best choice for us going forward.
+[2023-03-17 15:34:22] titusfortner: yeah, I think it is one of those "necessary but not sufficient" things
+[2023-03-17 15:34:54] titusfortner: @luke that's a weird reason to be anti-JS :slightly_smiling_face:
+[2023-03-17 15:35:06] luke: Sorry anti-js-web-automation
+[2023-03-17 15:35:13] luke: as opposed to anti-js
+[2023-03-17 15:35:37] titusfortner: There are a ton of people, many of whom have different ideas of how things should work and they create their own options for it
+[2023-03-17 15:36:17] luke: but for me, enhance/support/modify is good. Replace / kill I am against. I think cos I do a lot of OSS that's why I disagree.
+[2023-03-17 15:36:34] luke: probably as well cos I started mainly with ruby and then a bit of java, where it's common there.
+[2023-03-17 15:37:36] titusfortner: it's interesting because that ethos exists more in JS overall than other industries
+[2023-03-17 15:37:43] titusfortner: <insert left-pad joke>
+[2023-03-17 15:37:59] titusfortner: but Testing because of the Synchronization requirements is a bit special
+[2023-03-17 15:38:35] titusfortner: Selenium was ahead of its time in providing a synchronous solution executing commands
+[2023-03-17 15:38:46] titusfortner: but that meant making choices that were hard to follow
+[2023-03-17 15:39:21] titusfortner: I'm actually curious to hear the Nightwatch story for what was involved and the upsides/downsides to re-implementing on top of Selenium
+[2023-03-17 15:39:50] titusfortner: because the Nightwatch approach and the Selenium approach didn't seem entirely aligned based on my very limited usage of each
+[2023-03-17 15:42:30] titusfortner: @AutomatedTester is there anything interesting in this or not really? ^^
+[2023-03-17 15:44:40] titusfortner: Hmm, looks like the Edge/Windows failure might be a Selenium Manager bug
+[2023-03-17 15:50:14] titusfortner: 2 issues:
+  | 1. Says incompatible release in PATH, but looks right?
+  | 2. The warning message is overriding the output for the location of the driver, so bindings can't parse it correctly
+  | ```2023-03-17 15:37:56 DEBUG Selenium Selenium Manager found at D:/_bazel/execroot/selenium/bazel-out/x64_windows-fastbuild/bin/rb/spec/integration/selenium/webdriver/edge/service.rb.cmd.runfiles/selenium/rb/bin/windows/selenium-manager.exe
+  | 2023-03-17 15:37:56 DEBUG Selenium Executing Process D:/_bazel/execroot/selenium/bazel-out/x64_windows-fastbuild/bin/rb/spec/integration/selenium/webdriver/edge/service.rb.cmd.runfiles/selenium/rb/bin/windows/selenium-manager.exe --driver msedgedriver
+  | 2023-03-17 15:37:58 DEBUG Selenium Driver found at WARN	Incompatible release of msedgedriver (version 111.0.1661.41) detected in PATH: C:\SeleniumWebDrivers\EdgeDriver\msedgedriver.exe
+  | C:\Users\runneradmin\.cache\selenium\msedgedriver\win64\111.0.1661.44\msedgedriver.exe
+  | 2023-03-17 15:37:58 DEBUG Selenium Unable obtain driver using Selenium Manager
+  |  not a file: "WARN\tIncompatible release of msedgedriver (version 111.0.1661.41) detected in PATH: C:\\SeleniumWebDrivers\\EdgeDriver\\msedgedriver.exe\nC:\\Users\\runneradmin\\.cache\\selenium\\msedgedriver\\win64\\111.0.1661.44\\msedgedriver.exe"```
+[2023-03-17 15:50:29] symonk: i think alot of the problem comes from 'selenium' being seen as a _testing framework_ incorrectly, as a general perception in part, thats my experience of talking to people anyway so it's always compared to things that are promoted as such
+[2023-03-17 15:51:05] symonk: i'll take a look at python ci now
+[2023-03-17 15:51:08] titusfortner: Yeah, I'm not sure if "Platform" is the right word for it, but I want people to think of us as "a platform not a framework"
+[2023-03-17 15:53:20] symonk: think I fixed the only outlier on the python side already actually
+  + :+1: titusfortner
+[2023-03-17 15:54:04] titusfortner: People don't really parse: "We're browser automation not test automation"
+[2023-03-17 15:57:38] symonk: probably because 99% of consumers are solely looking for test automation as a deliverable
+[2023-03-17 16:00:11] titusfortner: which makes sense
+[2023-03-17 16:00:16] titusfortner: @symonk is this still relevant? https://github.com/SeleniumHQ/selenium/issues/10755 #10755 [:bug: Bug]: [Python] WebDriver constructor must not assume that BaseOptions instance has _ignore_local_proxy property
+[2023-03-17 16:00:44] symonk: Yeah it is
+[2023-03-17 16:02:20] titusfortner: Can you remove the stale label and/or make comment on it?
+[2023-03-17 16:03:20] symonk: sure thing, sadly its not as simple as slapping types on everything, they are often highlighting real issues (liskov issues etc)
+[2023-03-17 16:16:32] titusfortner: get it
+[2023-03-17 16:46:26] titusfortner: Yeah, ok, not having Selenium Manager in a place where we can actually test how it works with the bindings is a huge pain
+[2023-03-17 16:47:22] titusfortner: Ruby Windows / Edge tests are failing because there is a warning in the output instead of just the INFO line that the code is expecting
+[2023-03-17 16:51:58] titusfortner: this particular one gets solved by changing to JSON output
+[2023-03-17 16:52:51] titusfortner: but we shouldn't be getting that error in the first place, and would be nice to know what change in the binary would do to the existing implementations. It'll affect all the bindings and only Ruby is testing for it right now
+[2023-03-17 18:29:17] -> Nikolay Borisenko replied in thread started 2023-03-16 15:27:03 (see 2023/03/16.txt)
+[2023-03-17 18:30:22] -> titusfortner replied in thread started 2023-03-16 15:27:03 (see 2023/03/16.txt)
+[2023-03-17 18:37:12] -> Nikolay Borisenko replied in thread started 2023-03-16 15:27:03 (see 2023/03/16.txt)
+[2023-03-17 20:33:57] diemol: wasn’t the idea that Selenium Manager only prints WARN and above? @titusfortner
+[2023-03-17 20:34:12] diemol: if you wanted INFO you had to pass a log level
+[2023-03-17 20:35:24] titusfortner: It is what we wanted, it just isn't what the bindings currently support
+[2023-03-17 20:35:35] titusfortner: without testing we can't keep them properly in sync
+[2023-03-17 20:35:58] titusfortner: INFO is only there for the actual output that we're parsing
+[2023-03-17 20:36:11] diemol: so we cannot release without that then
+[2023-03-17 20:36:47] titusfortner: Yes, we should implement the json output in all the bindings
+[2023-03-17 20:37:07] titusfortner: or othrwise make sure that the bindings are filtering out the WARN statements when parsing the location of the driver
+[2023-03-17 20:37:39] diemol: cannot find the issue about that
+[2023-03-17 20:37:45] diemol: unless this is it https://github.com/SeleniumHQ/selenium/issues/11385 #11385 [:rocket: Feature]: Display information about Selenium Manager activity
+[2023-03-17 20:40:12] diemol: seems Java tests magically fixed themselves in the most recent run
+[2023-03-17 20:40:46] titusfortner: https://github.com/SeleniumHQ/selenium/pull/11663 #11663 [java] Process Selenium Manager output as JSON
+[2023-03-17 20:41:05] titusfortner: need it for the other languages
+[2023-03-17 20:42:22] diemol: ok, I reopened this https://github.com/SeleniumHQ/selenium/issues/11365 #11365 [:rocket: Feature]: Selenium Manager change outputs
+[2023-03-17 20:42:54] diemol: how is Ruby using Selenium Manager always for testing?
+[2023-03-17 20:43:10] diemol: Are you removing the drivers from the path so SM kicks in?
+[2023-03-17 20:44:11] titusfortner: I was building locally, copying the binary into the common/manager directory and then running tests locally
+[2023-03-17 20:44:29] titusfortner: but I was testing the possible outputs manually
+[2023-03-17 20:45:14] diemol: so running with bazel does not trigger Selenium Manager usage even if there are no drivers on the path?
+[2023-03-17 20:54:03] titusfortner: Yes, but it uses the version checked, it isn't building it from trunk
+[2023-03-17 20:54:24] titusfortner: Like, we probably *should be building from trunk, then overwriting what is in common/manager for the test
+[2023-03-17 20:54:32] diemol: An ok, that’s not that bad
+[2023-03-17 20:54:46] titusfortner: but I wasn't sure how to do that with bazel for testing, but not for build/release
+[2023-03-17 20:54:53] diemol: Not ideal but not really bad
+[2023-03-17 20:55:20] titusfortner: but also that just tests that it can locate the drivers on Github Actions Runner
+[2023-03-17 20:55:33] diemol: I guess I should remove the drivers from the path in GitHub actions and see what happens
+  + :100: titusfortner
+[2023-03-17 20:55:55] titusfortner: I don't think we have tests for the various outputs we can get from Selenium Manager and that bindings handles them propertly
+[2023-03-17 20:56:02] diemol: And then update the Selenium manager bindings in a pr to run tests
+[2023-03-17 20:56:32] titusfortner: and for a test, we don't need to update all the binaries, just the one that is used for the test
+  + :+1: diemol

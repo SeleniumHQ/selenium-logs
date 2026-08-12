@@ -1,0 +1,54 @@
+[2024-09-27 18:24:44] Nikolay Borisenko: @simonstewart we are blocked for improvements by bazel issue https://github.com/bazelbuild/rules_dotnet/issues/443. Is there any way to influence on prioritization to make it fixed?
+[2024-09-27 18:27:22] simonstewart: I wasn’t aware that was a blocker.
+[2024-09-27 18:28:00] simonstewart: @Daníel P. Purkhús would be the right person to gently nudge
+[2024-09-27 18:28:48] simonstewart: But the short fix would be to disable strict deps, assuming that fixes the problem for now
+    [2024-09-27 18:32:26] Nikolay Borisenko: any specific tip for me to try? (you know I am noob in bazel)
+    [2024-09-27 18:42:07] simonstewart: Try adding `build --@rules_dotnet//dotnet/settings:strict_deps=false` to the `.bazelrc`
+    [2024-09-27 18:43:11] simonstewart: (He says, after a quick read of the `rules_dotnet` source)
+      + :joy: Scott Babcock
+    [2024-09-27 18:55:45] Nikolay Borisenko: I would say "trying now", but no: I have local problems with my git after migration to new file system
+    [2024-09-27 18:56:20] simonstewart: A new FS in Windows? Is NTFS finally being deprecated?
+    [2024-09-27 18:57:35] Nikolay Borisenko: no, new FS as Dev Drive where copy operation is fast
+    [2024-09-27 18:58:13] Nikolay Borisenko: https://learn.microsoft.com/en-us/windows/dev-drive/
+    [2024-09-27 19:02:19] simonstewart: That’s interesting. Thank you for sharing the link
+    [2024-09-27 19:12:40] Nikolay Borisenko: fixed local issue, it is building
+    [2024-09-27 19:20:35] simonstewart: Good :slightly_smiling_face:
+    [2024-09-27 19:24:14] Nikolay Borisenko: even worse: `dotnet\src\webdriver\SeleniumManager.cs(249,28): error CS8646: 'IJsonTypeInfoResolver.GetTypeInfo(Type, JsonSerializerOptions)' is explicitly implemented more than once.`
+    [2024-09-27 19:24:43] simonstewart: Is it?
+    [2024-09-27 19:24:52] simonstewart: (I mean, is the error message correct?)
+    [2024-09-27 19:25:19] Nikolay Borisenko: I mean I resolved my local issues, executed the build process (with you tips)
+    [2024-09-27 19:25:33] simonstewart: What target did you build?
+    [2024-09-27 19:25:44] simonstewart: I can try a local build on my machine
+    [2024-09-27 19:25:53] Nikolay Borisenko: ``` bazel build //dotnet/src/webdriver:webdriver-netstandard2.0```
+    [2024-09-27 19:26:10] Nikolay Borisenko: it worked before changes
+    [2024-09-27 19:26:44] simonstewart: That builds fine for me with `HEAD` of `trunk`
+    [2024-09-27 19:27:14] Nikolay Borisenko: ah, no, switch to PR branch..
+    [2024-09-27 19:27:24] simonstewart: Which PR?
+    [2024-09-27 19:27:40] simonstewart: (I’m at TPAC right now, so am a little distracted and doing this in the background)
+    [2024-09-27 19:28:08] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/14481
+    [2024-09-27 19:28:24] simonstewart: Thanks
+    [2024-09-27 19:30:04] simonstewart: Plenty of `warning CS8632: The annotation for nullable reference types should only be used in code within a '#nullable' annotations context.` warnings are making it hard to read the actual errors
+    [2024-09-27 19:30:09] Nikolay Borisenko: thanks you ,not to me
+    [2024-09-27 19:30:26] Nikolay Borisenko: it is ok, I will fix it soon
+    [2024-09-27 19:30:34] simonstewart: Thank you
+    [2024-09-27 19:30:43] simonstewart: OK. Now I see `System.Text.Json.SourceGeneration/System.Text.Json.SourceGeneration.JsonSourceGenerator/SeleniumManagerSerializerContext.SeleniumManagerResponse.g.cs(13,128): error CS0102: The type 'SeleniumManagerSerializerContext' already contains a definition for '_SeleniumManagerResponse'`
+    [2024-09-27 19:30:56] simonstewart: It’s lunch soon, so I’ll try and look at this
+    [2024-09-27 19:41:19] simonstewart: @Nikolay Borisenko, what does this code block do? https://github.com/SeleniumHQ/selenium/pull/14481/files#diff-df9a0140c4ef310382b15de2b26d228971d00530d18f4c1bd3c74f735c3af665R248-R252
+    [2024-09-27 19:41:25] simonstewart: Are there some docs for me to read?
+    [2024-09-27 20:38:00] Nikolay Borisenko: https://learn.microsoft.com/en-us/dotnet/csharp/roslyn-sdk/source-generators-overview
+    [2024-09-28 11:05:41] Daníel P. Purkhús: Hey, I can take a look at this after the weekend. Could you give me the exact command and branch you are having this problem on in the Selenium repo? Even better would be a minimal repro that I could use as a test case in rules_dotnet.
+    [2024-09-28 11:25:10] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/14481
+    [2024-09-28 18:39:24] Nikolay Borisenko: ```bazel build //dotnet/src/webdriver:webdriver-netstandard2.0```
+    [2024-10-02 08:37:23] Daníel P. Purkhús: I'm looking into this
+    [2024-10-03 12:37:35] Daníel P. Purkhús: I have a probable fix for this here https://github.com/bazelbuild/rules_dotnet/pull/452
+      | Could you try out the build from the branch?
+    [2024-10-03 12:49:27] Nikolay Borisenko: I am newbie, @simonstewart probably you are able to try?
+    [2024-10-03 12:51:31] simonstewart: Sure. I’m in the middle of a release of some pretty complicated infrastructure at work, but I’ll make some time tomorrow
+    [2024-10-04 09:09:01] Daníel P. Purkhús: I tested this and the problem is fixed. Commented on the PR
+    [2024-10-04 09:09:40] Daníel P. Purkhús: I'll be cutting a new release soon, until then you can use the override
+    [2024-10-04 09:39:58] Nikolay Borisenko: That's great news! I will also test it locally. Thank you so much!
+    [2024-10-04 18:54:28] Nikolay Borisenko: it works, thanks again
+    [2024-10-04 18:54:56] Nikolay Borisenko: last question in this thread: do you know any ETA for release?
+    [2024-10-04 19:11:05] Daníel P. Purkhús: I might get a couple of bug fixes in before I create another release. But will probably create it on monday at the latest
+    [2024-10-04 19:12:38] Nikolay Borisenko: amazing, it makes sense just to wait, great job!
+    [2024-10-04 19:12:47] Nikolay Borisenko: thread is resolved

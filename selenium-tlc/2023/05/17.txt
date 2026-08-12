@@ -1,0 +1,65 @@
+[2023-05-17 10:47:01] Luis Correia: Hey all!
+  | got a question about rebundling browser for grid containing out internal CA certificates
+  | 
+  | I'm reading the docker-selenium instructions which only mention Chrome. Are there any hints related to Firefox as well?
+  | 
+  | (also, while trying to build grid locally, it seems it isn't finding a /tmp/cs file
+  | > Dockerfile:92
+  | > --------------------
+  | >   90 |       && chmod -R 775 /external_jars
+  | >   91 |     
+  | >   92 | >>> RUN /tmp/cs fetch --classpath --cache /external_jars io.opentelemetry:opentelemetry-exporter-jaeger:1.22.0 io.grpc:grpc-netty:1.52.1 > /external_jars/.classpath.txt
+  | )
+[2023-05-17 10:48:59] Luis Correia: please disregard the /tmp/cs part of my question
+[2023-05-17 11:13:27] diemol: Hi,
+  | I believe, in short, the certificate needs to be added to the Java trusted CA store, so it can be used properly
+[2023-05-17 12:33:50] Luis Correia: it's more a problem on the actual browser
+[2023-05-17 13:08:55] diemol: ah ok, you need to add them to the browser
+[2023-05-17 13:09:20] diemol: I do not remember how to do that for Firefox. Would need to google that.
+[2023-05-17 13:14:59] Luis Correia: we're working on that right now
+  | (got scolded by our security officer by running "untrusted" tests on our sel grid)
+[2023-05-17 13:15:29] Luis Correia: also, our internal sites will soon have HSTS and that'll break a LOT of systems
+  | fun time ahead
+[2023-05-17 15:13:38] Luis Correia: We're now respinning Docker images for Grid with Chrome and Firefox browsers, including our own CA
+  | 
+  | (that's some extra work I was not planning to have to do...)
+[2023-05-17 16:04:07] titusfortner: @diemol - https://github.com/SeleniumHQ/selenium/issues/11978
+  | I'm not familiar with how webview works. Might the issue be that Java is requiring a socket response from Chrome/Edge in a way that .NET isn't?
+[2023-05-17 16:10:55] diemol: I am not sure, because the first time support was requested for webview2 I made some changes in Grid and it worked.
+  + :+1: titusfortner
+[2023-05-17 16:22:55] diemol: I do not think that code is correct
+[2023-05-17 16:23:04] diemol: https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webdriver Automate and test WebView2 apps with Microsoft Edge WebDriver - Microsoft Edge Development
+[2023-05-17 16:23:20] diemol: in theory they just need to set the binary of the “browser”
+[2023-05-17 16:26:30] diemol: I will reply
+[2023-05-17 16:41:08] titusfortner: the issue is they want to connect to something already running
+[2023-05-17 16:41:20] titusfortner: setting the binary is to start something
+[2023-05-17 16:41:36] titusfortner: using remote debugger port is for connecting to something already running, doesn't matter how it was started
+[2023-05-17 16:41:57] titusfortner: I'm not sure why it has to connect with something already running
+[2023-05-17 17:21:01] diemol: I requested the C# code that works to understand better
+[2023-05-17 17:21:25] titusfortner: yeah, that's what we need to compare what it's doing
+[2023-05-17 17:21:39] titusfortner: I'm wondering if it's the same issue we had with Opera
+[2023-05-17 17:22:12] titusfortner: where our Java code is expecting socket responses that the app doesn't provide?
+[2023-05-17 17:22:30] titusfortner: (total guess)
+[2023-05-17 17:27:39] diemol: Hm, then a recent pr might fix that
+[2023-05-17 21:27:56] diemol: I think we are not reporting the correct version in the User Agent header in .NET
+[2023-05-17 21:28:01] diemol: it is always 4.0.0
+[2023-05-17 21:29:43] diemol: I think it is because we always leave this in 4.0.0.0 https://github.com/SeleniumHQ/selenium/blob/bc7e0c7341fdde78cdd80ce572002a7866fd1769/dotnet/selenium-dotnet-version.bzl#L4 selenium-dotnet-version.bzl (https://github.com/SeleniumHQ/selenium/blob/bc7e0c7341fdde78cdd80ce572002a7866fd1769/dotnet/selenium-dotnet-version.bzl )
+[2023-05-17 21:36:50] -> whimboo replied in thread started 2023-05-15 21:25:06 (see 2023/05/15.txt)
+[2023-05-17 21:40:26] titusfortner: So we are referencing ASSEMBLY_VERSION somewhere when we should be referencing SE_VERSION?
+[2023-05-17 21:52:54] diemol: I think we need to update both, I was checking some numbers in Sauce, and C# always shows up as 4.0.0
+[2023-05-17 21:53:20] diemol: https://github.com/SeleniumHQ/selenium/blob/5764ff99bb95055bf57becda1f19bb903510f980/dotnet/src/webdriver/Internal/ResourceUtilities.cs#L48 ResourceUtilities.cs (https://github.com/SeleniumHQ/selenium/blob/5764ff99bb95055bf57becda1f19bb903510f980/dotnet/src/webdriver/Internal/ResourceUtilities.cs )
+[2023-05-17 22:59:21] titusfortner: There's a reason Jim did it that way, though.
+    [2023-05-18 07:23:57] diemol: @jimevans do you know? I guess we are missing something :slightly_smiling_face:
+    [2023-05-18 11:40:09] Nikolay Borisenko: to avoid often binding redirections on user side when the assembly was strongly signed
+    [2023-05-18 11:40:24] Nikolay Borisenko: I can help here, seems easy fix
+    [2023-05-18 12:11:18] diemol: I know a fix I just wanted to know if it is a correct fix
+    [2023-05-18 12:14:58] Nikolay Borisenko: https://learn.microsoft.com/en-us/dotnet/standard/library-guidance/versioning#assembly-informational-version Versioning and .NET libraries
+    [2023-05-18 12:19:03] diemol: but yeah, if you have an idea for the fix, happy to check a PR
+      + :+1: Nikolay Borisenko
+    [2023-05-18 12:59:38] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/12061 #12061 [dotnet] Correct product version in http user agent
+      + :+1: diemol
+    [2023-05-18 14:14:48] jimevans: @diemol The reason, as @Nikolay Borisenko points out, is for the strong-named assembly case. Users who insist on strong-named assemblies, though a minority of Selenium users (by far), are both incredibly vocal and incredibly rude about their opinions on the subject when things break.
+      + :lolsob: titusfortner
+    [2023-05-19 09:01:19] diemol: Thanks for the feedback, @jimevans!
+[2023-05-17 22:59:44] titusfortner: Can we pull the other constant and use that in the header?
+[2023-05-17 22:59:52] titusfortner: We're adding that not dotnet

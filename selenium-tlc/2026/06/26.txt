@@ -1,0 +1,237 @@
+[2026-06-26 00:51:59] Pallavi: In yestd tlc meeting, I have a question
+  | When we start the bidi session with selenium, can selenium know if the browser being launched supports bidi or not? 
+  | If browser doesn't support will bidi session fail?
+  | If that's the case 
+  | Then why is there a scenario that end user might want to switch back to classic during a bidi session?
+[2026-06-26 00:52:06] Pallavi: Asking to understand
+[2026-06-26 08:13:15] AutomatedTester: yes we know by what is returned from the session capabilities
+[2026-06-26 08:27:12] Pallavi: ok, if we know, so once driver creates a session [means browser] - if browser supports bidi - with selenium 5, would it mean it is now a bidi session?
+  | if with selenium 5- browser launched doesn't support bidi- then selenium does what-? falls on classic protocol or says browser not compatible?
+  | will within a session - we allow switchin between protocols ? would end user want it for any scenario? considering all classic exisits in bidi [i have this understanding]
+[2026-06-26 08:29:35] simonstewart: There's one weird wrinkle. If you start the browser using the webdriver bidi new.session command (https://w3c.github.io/webdriver-bidi/#command-session-new), there's no requirement to return the websocket url, so if all you're doing is looking at the returned capabilities, you'd think you'd have a classic session.
+[2026-06-26 08:31:17] Pallavi: what is a session here?
+[2026-06-26 08:41:24] simonstewart: The webdriver session
+[2026-06-26 09:18:27] AutomatedTester: why return the url when you have connected to it?
+[2026-06-26 09:19:38] AutomatedTester: I feel in the minority for wanting the drivers to still do the process/profile work
+[2026-06-26 09:20:05] simonstewart: If you're an intermediary node, you need to know where to re-connect to if the websocket is ever reestablished
+[2026-06-26 09:20:31] simonstewart: The current design requires there to be no interruption at the transport layer
+[2026-06-26 09:20:39] simonstewart: Which is... unlikely in the real world
+[2026-06-26 09:21:22] simonstewart: If you drop a connection, then Grid has no way to figure out which node the session is living on
+[2026-06-26 09:30:35] AutomatedTester: The grid can fall back to using a driver to start it as a work around
+[2026-06-26 09:39:02] simonstewart: That's not what I meant.
+[2026-06-26 09:40:46] simonstewart: Consider:
+  | 
+  | 1. local end establishes a bidi connection to grid
+  | 2. local end sends a bidi `session.new`
+  | 3. grid finds a node that can work 
+  | 4. node starts session
+  | 5. local end drops connection
+  | 6. local end re-establishes the connection
+  | 7. grid doesn't know which node to connect to
+[2026-06-26 09:41:25] simonstewart: The spec should also say that if the `session.new` comes back with a websocket url, a new connection to the url should be established and the session is assumed to be running there
+[2026-06-26 09:41:38] simonstewart: Right now everything is handled by an in-place update to the connection
+[2026-06-26 09:42:22] diemol: Wouldn’t the session map in Grid help?
+[2026-06-26 09:43:23] simonstewart: How? There's no session id any more, and the url is just the grid's url
+[2026-06-26 09:44:48] simonstewart: We used to use the session id encoded in the url to allow us to use the session map. The BiDi spec doesn't allow for that to be hooked up
+[2026-06-26 09:45:02] simonstewart: It only works if you start your bidi session with a classic New Session
+[2026-06-26 09:47:18] AutomatedTester: thinking about it, how do 4 happen then? if it didn't know in the first place?
+[2026-06-26 09:48:52] simonstewart: Because we've got websocket forwarding, and we're good at this
+[2026-06-26 09:49:12] AutomatedTester: Client needs to know where on the grid to connect to send `session.new` then grid node needs to know where to connect to when it passes the `session.new` on
+[2026-06-26 09:49:13] simonstewart: TBH, we _can't_ start a pure bidi session now in the grid
+[2026-06-26 09:49:43] AutomatedTester: ignore where the code is now... where we want to be
+[2026-06-26 09:49:49] simonstewart: I started implementing it, ran into this, and never got further because I got distracted by the required spec change, which I was then distracted from making
+[2026-06-26 09:50:08] simonstewart: We can just hold the websocket open and stream responses
+[2026-06-26 09:50:12] simonstewart: We have the tech for _that_
+[2026-06-26 09:50:24] simonstewart: (I landed some improvements to it recently)
+    [2026-06-26 09:53:00] diemol: and thank you for that
+    [2026-06-26 09:55:51] simonstewart: NP. It fit in the janitorial work I like to do to help out
+[2026-06-26 09:52:03] diemol: seems I have not been following the spec
+  | so a new session in bidi has no session id, interesting
+[2026-06-26 09:52:16] AutomatedTester: i'm not being obtuse here...
+  | 
+  | My mental model is
+  | 
+  | ```client = new session("<wss://url>:port")
+  | 
+  | // I got you fam, let's cook, I have this at <wss://url2>:port
+  | 
+  | nodeClient = new session("<wss://url2>:port")```
+[2026-06-26 09:52:28] simonstewart: That's not what the spec says
+[2026-06-26 09:52:52] simonstewart: Your mental model was also mine
+[2026-06-26 09:53:24] AutomatedTester: ok so how would grid get
+  | ```<wss://url2>:port```
+[2026-06-26 09:53:29] AutomatedTester: in grid normally?
+[2026-06-26 09:53:57] simonstewart: If `session.new` returns a websocket url, the local end must drop the current connection and establish one to the new url
+[2026-06-26 09:54:05] AutomatedTester: from starting up the browser and saying "start the port at <1234>"?
+[2026-06-26 09:54:48] AutomatedTester: ooooooooh
+[2026-06-26 09:55:56] AutomatedTester: so back to my mental model... you're saying it should be ?
+  | 
+  | ```client = new session("<wss://url>:port")
+  | 
+  | // I got you fam, let's cook, I have this at <wss://url2>:port
+  | 
+  | nodeClient = new session("<wss://url2>:port") 
+  | client.reconnect("<wss://url2>:port") // let's pretend to be humans baby```
+  + :+1: simonstewart
+[2026-06-26 09:56:08] AutomatedTester: and then node would lose that or ?
+[2026-06-26 09:57:32] diemol: There is a point in the middle where the Grid Hub/Distributor needs to know which Node is running that session.
+  | If there is no session id, the Hub/Distributor does not know where to reconnect that session to
+[2026-06-26 09:58:06] AutomatedTester: but we could manage that ourselves... can't we?
+[2026-06-26 09:58:32] diemol: nodeClient connects to a local browser, usually
+  | client talks to the public endpoint of Grid
+[2026-06-26 10:01:05] AutomatedTester: I get that... and hub redirects accordingly right? so can't we do
+  | 
+  | ```nodeClient = new session("<wss://url2>:port") 
+  | hub.distributionMap(nodeClient.sessionId /* we create */, "<wss://url2>:port")```
+[2026-06-26 10:02:34] AutomatedTester: why can't we have the grid redirect the wss connection so we don't do the reconnect part?
+[2026-06-26 10:02:41] AutomatedTester: or have I missed something in the spec?
+[2026-06-26 10:06:04] diemol: I guess the spec should say how to do that, otherwise everyone has to figure it out
+[2026-06-26 10:06:30] AutomatedTester: everyone... you mean us :stuck_out_tongue:
+    [2026-06-26 10:09:56] diemol: and Sauce Labs, BD, TestMu, etc…
+    [2026-06-26 10:14:11] AutomatedTester: BStack uses grid... they have a thing in front for authentication but that's it
+[2026-06-26 10:06:46] simonstewart: @AutomatedTester because we don't return the websocket url, and even if we did the _bidi_ spec doesn't tell people how to use it
+[2026-06-26 10:07:24] simonstewart: Grid should be listening on the end point, and it should only really be attempting to handle things like status and `session.new`
+[2026-06-26 10:08:19] simonstewart: @AutomatedTester for
+  | 
+  | ```nodeClient = new session("<wss://url2>:port") 
+  | hub.distributionMap(nodeClient.sessionId /* we create */, "<wss://url2>:port")```
+  | That implies a new host per session....
+[2026-06-26 10:08:20] AutomatedTester: ok... so it's the `reconnect` part above... got it
+[2026-06-26 10:09:04] AutomatedTester: do you mean host or browser? why can't a node have more than one and the grid keep a map?
+[2026-06-26 10:14:27] simonstewart: I understood your example to mean: "each connection should be made to a unique url to begin with, and that way we can just keep a map"
+[2026-06-26 10:14:43] AutomatedTester: that is correct
+[2026-06-26 10:15:02] AutomatedTester: but 1 host can have multiple unique URLs thanks the magic of .... ports
+[2026-06-26 10:15:07] simonstewart: We had the discussion about allowing the local end to set the session id early in the classic spec and rejected it
+[2026-06-26 10:15:42] simonstewart: We need the remote end to assign the url
+[2026-06-26 10:15:59] simonstewart: And there's no mechanism in the spec for that to happen
+[2026-06-26 10:16:56] AutomatedTester: I concede that and, for clarity, it's because the client needs to do a `reconnect` after grid tells it where to go?
+[2026-06-26 10:18:59] AutomatedTester: if we do do *snigger* the `reconnect` what happens to the grid knowing that node has things running on it? e.g. People can view the grid ui for that now now
+[2026-06-26 10:22:00] simonstewart: I think we do what we do now: rewrite the returned capabilities to set the websocket url to one with a session id, and then use that to map to the node we selected to start the session
+[2026-06-26 10:24:26] Nikolay Borisenko: chrome/firefox (driver?) doesn't allow to create new sessions via websocket (at least if browser was launched via classic http)
+  | ```session not created: Maximum number of active sessions```
+    [2026-06-26 10:33:00] Nikolay Borisenko: and edge
+      | ```session not created: session already exists```
+    [2026-06-26 11:01:45] AutomatedTester: As expected, with Bidi you either go through the upgrade path or you manage the profile/processes yourself
+      + :white_check_mark: Nikolay Borisenko
+[2026-06-26 10:26:12] simonstewart: @jimevans, how do you handle this in webdriverbidi.net (http://webdriverbidi.net)?
+    [2026-06-26 13:27:01] jimevans: I don't. From the project's README:
+      | > This library does not manage browser launching and/or profile information. It expects a browser to already be launched, and for the WebDriver BiDi websocket to already be open and available for communication. Moreover, it is the user's responsibility to know what the URL of the websocket connection is to initiate a session.
+      | Strictly following the spec, you have to know _a priori_ whether the open socket has a bidi session enabled on it (started from a classic driver) or not (started with the socket open via a browser command-line flag, but no session initiated yet). I have a (not publicly shipped) client in the repo that launches browsers, either using a browser driver (the former case), or by launching the browser process and creating/managing the profile on its own (the latter case). The BiDi new session response does include a session ID, but it's not referenced anywhere else by any other commands in the spec.
+[2026-06-26 11:01:36] Pallavi: @simonstewart, i am trying to understand.. what you all are talking its a bit tough for me to follow, but i will be trying so...
+  | i wanted to understand - this session - the link u sent.. i went to session, from classic - session returns a http flag if its classic
+[2026-06-26 11:02:36] Pallavi: so.. if session is from bidi-newsession command- will it return any flag for bidi, or no flag for http to help understand it isn't classic..
+  | i wanted to understand from yestd talk, if selenim 5 by default will be making bidi connection why would someone switch to go back to classic?
+[2026-06-26 11:03:46] AutomatedTester: if you started a session via classic you don't need to do `session.new` as that is implied and you then review the capabilities that tells you were the websocket is... and that's how we speak to bidi.
+[2026-06-26 11:04:47] Pallavi: ok, i will try and rephrase the question.
+  | can user switch from classic to bidi and vice versa once a session is made?
+[2026-06-26 11:05:58] AutomatedTester: so if you started the session with classic then yes you can move between the 2
+[2026-06-26 11:06:37] Pallavi: classic to bidi - ok. but bidi to classic - not ?
+    [2026-06-26 11:07:23] AutomatedTester: either way... they are independent transport mechanisms
+[2026-06-26 11:06:58] AutomatedTester: if you, as a client, only want to do pure bidi like Jim's webdriverbidi .NET client then you need to manage the profile creation and you need to manage the processes of the browser
+[2026-06-26 11:07:36] Pallavi: why would i want to switch to bidi from classic within a session?
+[2026-06-26 11:07:49] Pallavi: if i have a scenario why won't i simply start bidi in first place?
+[2026-06-26 11:08:05] Pallavi: i understand that one is http other is websocket
+[2026-06-26 11:11:06] AutomatedTester: because you've not written your code with bidi in mind and for the average user the transport shouldn't matter which is the crux of the debates between @titusfortner and me at the moment.
+  | 
+  | In the python example a person would do
+  | 
+  | ```driver = Firefox()
+  | driver.network.add_interceptor(... some handler too do stuff as we navigate ...)
+  | driver.get("https://pallavisbakery.in")```
+  | In this example we have classic and bidi, as the code is currently written, living side by side. The user is unaware of how that works under the hood
+[2026-06-26 11:13:11] Pallavi: :slightly_smiling_face: pallavisbakery ... cool...
+  | here -- command 1 - bidi - add interceptor.. the get is classic? is this what ur saying?
+[2026-06-26 11:14:51] AutomatedTester: yes
+[2026-06-26 11:15:13] Pallavi: i thought the old script will be making a websocket connection, which is bidi... i would be using previous classic commands plus new bidi commands more... for me the end user i don't bother how are we talking.. so again why would the ones making be worried about user can shift from classic to bidi?
+[2026-06-26 11:15:21] Pallavi: wont all classic be mapped to bidi ?
+[2026-06-26 11:15:33] AutomatedTester: it will eventually
+[2026-06-26 11:17:49] Pallavi: so it means then
+[2026-06-26 11:18:06] Pallavi: we have a state in which we have given end user bidi commands, but not all classic are in bidi
+[2026-06-26 11:18:15] Pallavi: so we are allowing user to do this?
+[2026-06-26 11:18:19] AutomatedTester: but the client, if it wants to understand bidi, knows it can by what is returned from the classic `session.new`
+[2026-06-26 11:37:41] Pallavi: i can make three kinds of scenarios - pure bidi , pure classic, bidi +classic mix. [ then shouldn't bidi be just a flag which i can set if i want to get that kind of information which is only accessible if we are on a websocket protocol? ]
+  | or being on websocket protocol in totality is more advantageous? but we the end browser[version or make or some internal policy] [may not allow it ]
+[2026-06-26 11:38:08] Pallavi: i will read some more and ask later... interesting, and thank u Simon and David for answers and ur time.
+[2026-06-26 11:55:55] AutomatedTester: the main thing is end user should not care about the transport, only the features available to them and webdriver bidi is essentially webdriver++ in features
+  + :+1::skin-tone-2: Pallavi
+[2026-06-26 13:44:20] jimevans: This is correct. The end user should not care at all about what protocol is being used with Selenium commands. The flow is this:
+  | • The user creates a new WebDriver session via a constructor (e.g., `driver = new FirefoxDriver()`), passing the `webSocketUrl: true` capability.
+  | • The remote end responds with a response that includes `webSocketUrl: <some WebSocketUrl>` in its response if it supports BiDi, and you can use BiDi commands over this session.
+  | • You *do not* separately need to call the BiDi `session.new` command for this type of session, and, indeed, this command will error in this case.
+  | • The session is a "hybrid" session, which can accept commands over both classic and BiDi protocols. There have been some pains taken in the BiDi spec to ensure some level of interop between classic and BiDi commands, though no user should ever care about that.
+  | The implications of this are:
+  | • You can establish a hybrid session, and never make any calls using the BiDi protocol, even thought it's available to you.
+  | • You can establish a "BiDi-only" session, but not through using a browser driver like `geckodriver` or `chromedriver`. With this type of session, no classic commands will work.
+  | • You can establish a "classic-only" session by omitting the `webSocketUrl: true` capability at session creation time that cannot understand BiDI commands, and, crucially, *cannot be upgraded after the fact* to a hybrid session.
+  | I hope this makes sense.
+  + :bulb: Pallavi
+    [2026-06-26 14:01:28] Pallavi: thanks Jim, points help me see it in more structured manner. i will note this down . thank u.
+    [2026-06-26 14:16:57] simonstewart: > The remote end responds with a response that includes `webSocketUrl: <some WebSocketUrl>` in its response if it supports BiDi, and you can use BiDi commands over this session.
+      | This is only true in the classic spec
+    [2026-06-26 14:20:03] jimevans: Yes, my first bullet point was imprecise, though it mentioned using a driver constructor, implying a classic session initiation. I should have said "The user creates a new WebDriver session via HTTP, implying a WebDriver Classic session (e.g., using a Selenium constructor `driver = new FirefoxDriver()`), passing the `webSocketUrl: true` capability."
+    [2026-06-26 14:23:15] simonstewart: Indeed. My hope is that even when we move to bidi people will still use a regular constructor to create their browser instance
+    [2026-06-26 14:40:34] jimevans: For my testing in the independent implementation, I've eschewed the use of a browser driver executable altogether, launching the browser directly*, though I do have a mode that I _can_ use that to make sure I don't break stuff there. Yes, that means I have to create and manage the browser's anonymous profile myself, which involves a bit of detective work, primarily spelunking through the Puppeteer, Playwright, ChromeDriver and Geckodriver repos to see what they expect in their profiles, but it's _mostly_ stable. Because of the library architecture, starting the browser process and initiating the WebDriver BiDi session are separate operations. That's the right design for what I'm doing; in Selenium those operations are, and ought to be, a single operation (because Resource Allocation Is Instantiation).
+      | 
+      | *Yes, I've duplicated a fair amount of Selenium Manager, downloading browser binaries/driver executables on demand and caching them, Admittedly, though, my implementation of that functionality is probably, and admittedly, naive. I don't actually ship that to any users; it's provided in the repo's `WebDriverBiDi.Client` project which is a demonstration-level (explicitly not production-ready) collection of "things you'll probably want to have if you take WebDriverBiDi.NET (http://WebDriverBiDi.NET), and want to make a useful test automation library with it."
+      + :+1::skin-tone-2: Pallavi
+    [2026-06-26 14:46:22] simonstewart: Always liked your work, Jim :slightly_smiling_face:
+      + :heart: jimevans
+[2026-06-26 13:52:05] titusfortner: @AutomatedTester at the meeting yesterday we briefly talked about rebranding "Selenium Manager" as "Selenium CLI" if it might do things like agent things. It got me thinking... Could it theoretically also start the browser so the driver doesn't have to and let us connect to it? Would that be better than putting browser start code back into all the bindings? (I don't think this is short term, just thinking through what we've been discussing)
+[2026-06-26 13:52:46] AutomatedTester: in theory it could and I don't see why not especially as it drifts more into the CLI space
+[2026-06-26 13:52:52] AutomatedTester: AI CLI space that is
+[2026-06-26 13:55:28] titusfortner: My mental model for the grid is... lacking to say the least, but could we do something where the Selenium CLI also manages the node connection with the hub to address the above issues?
+[2026-06-26 13:56:41] AutomatedTester: yes... in the same way that a driver could
+[2026-06-26 13:57:24] titusfortner: Hmm, right, I guess there's no difference between how it can support things and the java node itself, disregard all that...
+[2026-06-26 13:57:33] titusfortner: Another thing we discussed yesterday how to handle a remote end with a partially implemented BiDi spec
+[2026-06-26 13:57:44] titusfortner: And if it is even possible to have "per-command" fallback
+[2026-06-26 13:57:52] AutomatedTester: magic
+[2026-06-26 13:58:05] titusfortner: How much of BiDi assumes that everything else is being done by BiDi and not classic?
+[2026-06-26 13:58:47] titusfortner: If Safari releases a driver that is missing Actions class support for instance, Can we try BiDi actions command, rescue the returned unsupported command error and retry it with classic?
+[2026-06-26 13:59:28] AutomatedTester: I think Safari will be a special case and I am leaning towards yes because part of their security model is safari driver
+[2026-06-26 13:59:45] titusfortner: but it wouldn't work for Chrome/Firefox?
+[2026-06-26 14:00:08] AutomatedTester: if went pure Bidi no, I don't think so
+[2026-06-26 14:00:23] AutomatedTester: pure bidi is we own the browser process and profile creation
+[2026-06-26 14:00:31] titusfortner: I'm talking before that piece
+[2026-06-26 14:00:59] AutomatedTester: so if we do the upgrade route  as in start classic, upgrade to bidi then we can move between the 2 easily
+[2026-06-26 14:01:19] AutomatedTester: upgrade is pull the websocket from returned capabilities and then connect to it
+  + :bulb: Pallavi
+[2026-06-26 14:01:27] titusfortner: And I guess it relates to if we support starting a new user context via bidi within a driver session if that messes up what we might otherwise be able to do with "fallback to classic"
+[2026-06-26 14:02:21] AutomatedTester: in the case of fall back to classic the behaviour is undefined (and not in a good undefined way)
+[2026-06-26 14:04:09] titusfortner: The conversation yesterday was whether we needed to have a strategy in place for handling incomplete BiDi support in remote end as part of Selenium 5. Lots of potential options and I'm not sure what use cases are most likely (which I think is one of the reasons the group thought it best to defer any decision until later)
+[2026-06-26 14:08:13] AutomatedTester: I need to pop out but let's make an informed decision based on what's passing on wpt.fyi
+[2026-06-26 14:08:35] AutomatedTester: Firefox was leading implementations and chrome was catching up
+[2026-06-26 14:11:31] jimevans: Element identifiers are supposed to be interoperable between classic and BiDI. So, in theory, a Safari driver could implement BiDi `browsingContext` and `script` modules, allowing you to find nodes (elements), and _not_ implement the BiDi `input` module, and still use classic actions commands using elements found with BiDi commands.
+[2026-06-26 14:18:14] simonstewart: Indeed. This kind of interop is exactly why we wanted it
+[2026-06-26 14:56:34] AutomatedTester: yea... my Safari patch has been sitting for quite some time now with now feedback
+[2026-06-26 15:11:39] simonstewart: If only we knew people to poke about that....
+[2026-06-26 15:12:03] simonstewart: The pressure is off now that WWDC is over, so maybe they have some bandwidth now
+[2026-06-26 16:01:35] titusfortner: whoa, I didn't realize you could force a BiDi connection to Safari right now with both: `{ "webSocketUrl": true, "safari:experimentalWebSocketUrl": true }`
+  + :raised_hands: Nikolay Borisenko
+  + :eyes: jimevans
+    [2026-06-29 16:46:40] jimevans: Can confirm that you can establish a BiDi connection, and at least the `session.status` command works. Not much else does, but it proves the plumbing for basic BiDi protocol support is there, and the rest is implementation details.
+    [2026-06-29 18:01:49] jimevans: Also, bare-bones navigation works. Script execution doesn't yet (JSON response for `script.callFunction` has incorrect schema).
+    [2026-06-30 12:58:47] titusfortner: Biggest issue is that things that do not work are not giving errors, they are silently no-op :disappointed:
+      | So I can't even try to turn it on in Ruby right now
+    [2026-06-30 13:02:43] jimevans: @titusfortner You don't have strict JSON response schema checking in Ruby (e.g., "some properties are required")?
+    [2026-06-30 13:05:11] titusfortner: Ruby has it so that if you enable bidi you use BiDi navigation instead of classic navigation.
+      | So `driver.navigate.back` is doing `browsing_context.traverse_history(-1)`
+    [2026-06-30 13:05:31] titusfortner: sending that over the socket doesn't error, it just doesn't do anything
+    [2026-06-30 13:06:08] titusfortner: So the way Ruby is right now, allowing BiDi to be enabled on Safari would disable forward/back and the user couldn't do anything about it
+    [2026-06-30 13:07:26] titusfortner: We discussed how to manage incomplete BiDi implementations last Thursday, but my thoughts on it all assume that the driver is giving us errors when it is supposed to, so I can rescue the error and try again with Classic. Really not sure what to do with silent failures.
+    [2026-06-30 13:11:42] jimevans: Yeah, the Safari implementation is so raw, it doesn't respond with "unsupported operation" if it's not implemented. Sounds like that would be a great next step item for them.
+    [2026-06-30 13:12:27] jimevans: Just out of curiosity (I know I could try it myself), what JSON does the browser return for that command?
+    [2026-06-30 13:16:10] titusfortner: empty object like it is supposed to, just doesn't do the navigation
+    [2026-06-30 13:16:33] titusfortner: So, maybe it is supposed to be supported which is why it doesn't error
+    [2026-06-30 13:16:37] titusfortner: and it is just a standard bug :slightly_smiling_face:
+    [2026-06-30 13:18:02] titusfortner: And the strict JSON response schema checking in Ruby is coming soon :slightly_smiling_face:
+    [2026-06-30 13:18:59] jimevans: What would be really, _really_ interesting would be to enable the capability and run the WPT BiDi tests against it... (maybe @AutomatedTester could mention that to someone; I don't have time to push a WPT PR right now).
+    [2026-06-30 13:22:34] titusfortner: Actually, this is a good question, though.
+      | _should_ we be doing strict response validation?
+      | One scenario is that the spec adds support for something. If things are strict, then older versions of Selenium won't support the new thing.
+    [2026-06-30 13:29:48] jimevans: So by "strict response validation," there are two things that are important. First, that required properties in the response are present, and second, that the values have the correct shape. The spec explicitly supports "extra" properties, so any schema validation must accept extra, new properties on response objects. Where you'd run into issues is where a browser implementation is non-compliant (sending wrong data types, etc.). How I've handled that in an independent implementation, specifically when Firefox sent invalid responses for certain commands, is that I'd file an issue against the browser, file an issue in the BiDi implementation GitHub repo referencing, relax the strictness for the specific commands with comments in the code referencing both issues, and do a point release with the relaxed schema validation. Then, when the bug is fixed browser-side, I've fixed the issue in the repo and reinstated the strictness check.
+      + :thinking_face: titusfortner
+    [2026-06-30 13:32:15] titusfortner: Except for what I've done the code is all going to be dynamically generated, so I need to figure out how to bake in the behavior we want
+[2026-06-26 16:11:01] simonstewart: I bet the Technology Preview has better support
+[2026-06-26 16:19:02] titusfortner: I'm putting my best people on it to try it out
+[2026-06-26 20:32:20] Nikolay Borisenko: fable 5? :slightly_smiling_face:
+[2026-06-26 20:33:12] Nikolay Borisenko: I tried, something really works

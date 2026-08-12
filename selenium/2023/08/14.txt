@@ -1,0 +1,78 @@
+[2023-08-14 03:58:20] -> Peddaprolu Nagaraju replied in thread started 2023-08-11 10:03:26 (see 2023/08/11.txt)
+[2023-08-14 10:30:36] -> Soumyajit Nath replied in thread started 2023-08-13 05:46:39 (see 2023/08/13.txt)
+[2023-08-14 12:18:47] Naomi Fleisher: Hi all, I'm getting 2 strange errors attempting to update our ancient java version to java 11. The run is using chrome/chromedriver 115, selenium 4.11.0, webdriver 1.14.0 (php-webdriver bindings:sweat_smile:), running on a linux server. Running with args --headless=new and --disable-gpu (note that --no-sandbox and --disable-dev-shm-usage did not help. the latter actually made the browser crash situation a lot worse.) The first of the below errors we already had a bit of before the update but with the version updates I'm pretty sure I'm seeing more while the 2nd is only since the update.
+  | 1. Facebook\WebDriver\Exception\UnknownErrorException: unknown error: session deleted because of page crash from unknown error: cannot determine loading status from tab crashed
+  | ex:
+  | ```35) SlTests\CategoryLandingAdsTestsAtvTabletV::testLongActivityAds
+  | 13:54:57 Facebook\WebDriver\Exception\UnknownErrorException: unknown error: session deleted because of page crash
+  | 13:54:57 from unknown error: cannot determine loading status
+  | 13:54:57 from tab crashed
+  | 13:54:57   (Session info: chrome=115.0.5790.170)
+  | 13:54:57 
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Exception/WebDriverException.php:146
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/HttpCommandExecutor.php:359
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/RemoteWebDriver.php:605
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/RemoteWebDriver.php:264
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/Drivers/Selenium.php:119
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Page.php:180
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Activities/ActivityPage.php:38
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Page.php:143
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/Tests/SlTests/Ads/AdsTestsBase.php:16
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/Tests/SlTests/Ads/CategoryLanding/Atv/CategoryLandingAdsTestsAtvTabletV.php:23```
+  | 2. Facebook\WebDriver\Exception\UnknownCommandException: Unable to find handler for (POST) /session/ ex:
+  | ```SlTests\LoggedInHomepageAdsTestsTtacDesktop::testHomepageTakeover
+  | 13:54:57 Facebook\WebDriver\Exception\UnknownCommandException: Unable to find handler for (POST) /session/f9f235971db61d6f315c5249a1d93cad/url
+  | 13:54:57 
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Exception/WebDriverException.php:144
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/HttpCommandExecutor.php:359
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/RemoteWebDriver.php:605
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/RemoteWebDriver.php:264
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/Drivers/Selenium.php:119
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Page.php:180
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Page.php:143
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/Tests/SlTests/Ads/Homepage/HomepageAdsTestsBase.php:19
+  | 13:54:57 /home/jenkins/ht-selenium/lexus/app/Classes/Tests/SlTests/Ads/Homepage/LIHP/Ttac/LoggedInHomepageAdsTestsTtacDesktop.php:21```
+  | Any ideas?
+    [2023-08-14 12:23:09] Naomi Fleisher: also wanted to add that this is on selenium grid. running like this:
+      | _hub_:
+      | ```java -jar ${SELENIUM_JAR} hub --healthcheck-interval 300 &```
+      | _nodes_:
+      | ```java -Dwebdriver.chrome.driver=${CHROMEDRIVER} -jar ${SELENIUM_JAR} node --host `hostname` --port $port_num --override-max-sessions false --session-timeout 150 --hub ${HUB_REGISTER_URL}  &```
+    [2023-08-16 12:45:47] Naomi Fleisher: updating in case this helps someone that our nodes are running on gcp and though using --disable-dev-shm-usage did not help in our case, it _was_ a memory issue and allocating more memory did get rid of the errors (and sped up the time considerably at not much more cost:tada:).
+    [2023-08-24 11:47:42] pooja manna: How did you increase the memory size as I am facing the same issue
+    [2023-08-28 06:15:34] Naomi Fleisher: hey @pooja manna - so for the instance templates that we were using to run the nodes we had previously been using a machine type called n1-highcpu-4 (4 cpu, 2 core, 3.6 GB memory) which costs $0.03 hourly and as you can see doesn't include much memory. We switched this to a different machine type called Standard or more specifically to n1-standard-4 (4 vCPU, 2 core, 15 GB memory) which retains the same level of CPU but includes a meaningful increase in memory since that seemed to be our limiting factor. cost is $0.04 hourly. Not sure if this is ideal for your setup, always worth some experimentation but this has been working well for us for now. I have also since been able to use --override-max-sessions to use 5 browsers per node instead of the default (which is set to how many cpu you have, 4 in our case) to avoid under utilizing the excess memory that we added. Still experimenting to confirm that this is actually the more efficient configuration in terms of cost for us but for now stability has been the same. goodluck!!
+[2023-08-14 14:01:28] aurelien: Hello everyone! :wave:
+  | 
+  | I've been diving into something quite intriguing and wanted to seek your thoughts. :thinking_face: I've been exploring the possibility of integrating Selenium's official docker images (https://github.com/SeleniumHQ/docker-selenium/tree/trunk/Standalone) into our CI/CD pipelines. What caught my attention, though, is the rather substantial size of the standalone image options.
+  | In my quest for a solution, I decided to tinker a bit. I created a docker image using an Ubuntu base (you can find it here: https://releases.ubuntu.com/jammy/), and I added Firefox, Chrome, and their corresponding drivers. Interestingly, this approach turned out to be more resource-efficient. :rocket:
+  | I'm genuinely curious to know if any of you have encountered similar size concerns with the official Selenium images. Or perhaps some of you have ingeniously trimmed down their bulk? Your insights would be like a beam of light in unraveling this mystery!
+  | 
+  | :sparkles: Looking forward to your thoughts! :star2::speech_balloon:
+  | 
+  | ```docker images |grep selenium/standalone-firefox
+  | selenium/standalone-firefox                                   latest            0d7ad6e7b8b5    1.17GB```
+[2023-08-14 14:04:55] simonstewart: @aurelien, if there are patches that can be applied to make the official images smaller, I’m sure people will happily accept them
+    [2023-08-14 15:09:27] aurelien: yes I should have a look deeper but I don't think that the ubuntu version can be the root cause thought
+      | ```Ubuntu 22.04 LTS (Jammy Jellyfish) ›
+      | Ubuntu 20.04.4 LTS (Focal Fossa) ›```
+[2023-08-14 14:12:49] KARTHIKEYAN SANKAR: Hi Team, I have upgraded the selenium grid setup to selenium 4.11.0 along with selenium manager (1.0.0.M4). After I started the node server from command line, node is connected to the hub server and I can see all the available browsers like chrome, Firefox, IE and edge in the node slots. But if I start the node via task scheduler ( it will trigger the vbs script which contains the command to start the selenium server in the cmd ), I can see only Firefox browser in the node slot status. Why is it so? I did not face this issue for selenium 4.9
+    [2023-08-15 11:20:12] KARTHIKEYAN SANKAR: @titusfortner could you pls help me to resolve this issue?
+    [2023-08-15 11:27:33] titusfortner: I can't tell what is happening from your description. If you can turn on logging that could help
+      | The other option is to start the node with `--selenium-manager true`
+    [2023-08-15 11:32:29] KARTHIKEYAN SANKAR: Yes I am running the node with --selenium-manager true. The problem is that if I start the node in the cmd directly, all 4 browsers (chrome, ff, ie, edge) are available. But if I run it via task scheduler job, only FF browser is available. I did not face this issue for selenium 4.9.1
+    [2023-08-15 11:38:12] titusfortner: need to see the logs :confused:
+    [2023-08-15 11:39:19] KARTHIKEYAN SANKAR: Pls tell me Which log you want to solve this issue and how can I take it?
+    [2023-08-15 11:40:52] titusfortner: https://www.selenium.dev/documentation/grid/configuration/cli_options/#logging CLI options in the Selenium Grid
+    [2023-08-15 11:41:10] titusfortner: set log level to FINE
+    [2023-08-15 11:41:31] KARTHIKEYAN SANKAR: Sure, I will take the log and share to you
+    [2023-08-15 17:49:14] Soumyajit Nath: @titusfortner please share the code to get the selenium logs (by setting log level to FINE)
+    [2023-08-15 20:52:36] titusfortner: Grid documentation is in the link above, the bindings documentation is here - https://www.selenium.dev/documentation/webdriver/troubleshooting/logging/ Logging Selenium commands
+    [2023-08-16 06:51:25] KARTHIKEYAN SANKAR: @titusfortner pls find the log details ( starting the node server from cmd and task scheduler)
+      | 
+      | VB script to start node server :
+      | 
+      | Set objShell = WScript.CreateObject("WScript.Shell")
+      | objShell.Run("cmd.exe /k java.exe -jar C:\\Automation\\Selenium\\selenium-server-4.11.0.jar node --selenium-manager true --hub http://96.107.39.194:4444 (http://96.107.39.194:4444) --grid-url http://96.107.39.194:4444 (http://96.107.39.194:4444) --bind-host true --publish-events <tcp://96.107.39.194:4442|tcp://96.107.39.194:4442> --subscribe-events <tcp://96.107.39.194:4443|tcp://96.107.39.194:4443> --max-sessions 2 --port 4444 --log C:\Automation\Selenium\node_server.log --log-level FINE")
+      | Set objShell = Nothing [file: Starting_node_server_from_task_scheduler.log] [file: Starting_node_server_from_cmd.log]
+    [2023-08-25 17:49:55] Auto mation: is it possible to spin up more than 1 instances of browser (to run testcases in parallel)using selenium-docker image?
+    [2023-08-26 04:28:17] Soumyajit Nath: @KARTHIKEYAN SANKAR can you please share the code which generated the logs by setting Log level to FINE

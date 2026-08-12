@@ -1,0 +1,71 @@
+[2025-09-29 06:22:54] -> Andrei Solntsev replied in thread started 2025-09-20 16:38:05 (see 2025/09/20.txt)
+[2025-09-29 12:27:53] diemol: @titusfortner @p0deje @Augustin Gottlieb Pequeno do you folks know what the plan is with these profile tests? https://github.com/SeleniumHQ/selenium/actions/runs/18096108198/job/51488669273?pr=16332#step:18:1524
+[2025-09-29 12:28:33] diemol: I believe that is the only thing we need to fix to do a release.
+[2025-09-29 12:34:13] diemol: Hm, there seems to be an error with rules ruby :confused:
+  | https://github.com/SeleniumHQ/selenium/actions/runs/18096108155/job/51487391754?pr=16332#step:18:584
+    [2025-09-29 12:38:34] diemol: Seems the issue is here:
+      | 
+      | ```
+      | An error occurred while installing prism (1.5.1), and Bundler cannot continue.
+      | 
+      | In Gemfile:
+      |   rubocop-performance was resolved to 1.26.0, which depends on
+      |     rubocop was resolved to 1.80.2, which depends on
+      |       rubocop-ast was resolved to 1.46.0, which depends on
+      |         prism```
+    [2025-09-29 12:48:26] diemol: I need to see how to downgrade that dependency
+[2025-09-29 12:44:07] -> titusfortner replied in thread started 2025-09-20 16:38:05 (see 2025/09/20.txt)
+[2025-09-29 12:46:41] titusfortner: can install extension (FAILED - 1)
+  |   can install web extension without id (FAILED - 2)
+[2025-09-29 12:47:04] titusfortner: Those are expected not to work any longer?
+[2025-09-29 12:47:38] titusfortner: about to head over to client, so won't be able to look at code today
+[2025-09-29 12:50:49] -> Andrei Solntsev replied in thread started 2025-09-20 16:38:05 (see 2025/09/20.txt)
+[2025-09-29 14:53:57] Corey Goldberg: @diemol while you are messing around with Ruby dependencies, can you try to upgrade rack (from `2.2.17` to `2.2.18`)? We got a security alert for a vulnerability in `2.2.17`: https://github.com/SeleniumHQ/selenium/security/dependabot/212
+  | 
+  | Let me know if you want me to create a PR or try getting the dependencies fixed up.. I have some time today.
+[2025-09-29 14:54:30] diemol: I actually have not figured out how to downgrade the dependency
+[2025-09-29 14:56:18] Corey Goldberg: I'll try to fix it... but my Ruby-fu is pretty weak :smile:
+  + :thankyou: diemol
+[2025-09-29 15:00:38] diemol: I am just trying to understand what was bumped to get the dependency conflict.
+[2025-09-29 15:02:49] Corey Goldberg: I'm building Ruby on the release PR branch right now, so I'll let you know in a little bit
+[2025-09-29 15:07:52] diemol: Thanks
+[2025-09-29 15:32:13] diemol: Did you find something, @Corey Goldberg?
+[2025-09-29 15:32:56] Corey Goldberg: not yet.. it builds fine for me and all the unit tests pass on Linux.  The PR build failure was on Mac.  I'm still looking
+[2025-09-29 15:34:21] diemol: Which one were you checking? I meant this https://github.com/SeleniumHQ/selenium/actions/runs/18096108155/job/51487391754?pr=16332#step:18:727
+[2025-09-29 15:37:53] Augustin Gottlieb Pequeno: Hey guys, I can help out in around an hour and look into it:blush:
+  + :thankyou: diemol
+[2025-09-29 15:39:56] Corey Goldberg: I'm just trying to build and run the unit tests.. it's all working fine. I saw `macruby.rb` on the line before the error you linked, so thought it was failing on Mac
+[2025-09-29 15:50:32] diemol: No, it is that error in the ruby build when running tests.
+[2025-09-29 16:19:35] Corey Goldberg: CI is failing to build prism 1.51 .. I can get through Bazel build and unit tests, and I also built prism 1.5.1 by itself using Ruby and JRuby, and everything works fine on my machine :shrug:
+[2025-09-29 16:23:19] titusfortner: Are you using jruby, Diego?
+[2025-09-29 16:24:44] diemol: I switched to jruby and I get the same error we get on CI
+[2025-09-29 16:25:35] diemol: I updated locally the checksums shown here https://github.com/SeleniumHQ/selenium/actions/runs/18096108155/job/51487391754?pr=16332#step:18:61, and did `bazel build @bundle` but there was no difference.
+[2025-09-29 16:32:14] diemol: This is what chatgpt says:
+  | > Short version: your remote Bazel action is running *JRuby* and bundle install, which pulls rubocop → rubocop-ast → prism. The prism gem tries to compile its native extension (libprism.so). On EngFlow’s Linux workers the C compiler treats warnings as errors (-Werror), and prism 1.5.1 trips on a *sign-conversion* warning, so the build fails.
+[2025-09-29 16:40:22] Augustin Gottlieb Pequeno: I will document better but I'm trying on this PR: https://github.com/SeleniumHQ/selenium/pull/16357/files
+  | 
+  | Prism released an update the 13th of September: https://github.com/ruby/prism/releases
+  | 
+  | So I'm trying to downgrade to 1.4.0 the previous version that was working since march
+[2025-09-29 16:43:17] diemol: I think that is a good idea.
+[2025-09-29 16:43:21] diemol: Thank you.
+  + :+1: Augustin Gottlieb Pequeno
+[2025-09-29 16:43:47] Augustin Gottlieb Pequeno: Let's see if that helps and I will continue with the other issues
+[2025-09-29 17:08:24] -> titusfortner replied in thread started 2025-09-20 16:38:05 (see 2025/09/20.txt)
+[2025-09-29 17:17:45] Augustin Gottlieb Pequeno: @diemol it seems to be building now: https://github.com/SeleniumHQ/selenium/actions/runs/18104111456/job/51514235229?pr=16357
+  + :+1: Corey Goldberg
+[2025-09-29 17:21:56] diemol: Yeah, there are other minor errors that I can sort out. Thank you!
+[2025-09-29 17:22:05] diemol: I will merge and continue with the release.
+[2025-09-29 17:22:59] Augustin Gottlieb Pequeno: no problem, please ping me if you need anything else! I'm back online now
+  + :thankyou: diemol
+[2025-09-29 17:27:40] -> titusfortner replied in thread started 2025-09-27 20:01:27 (see 2025/09/27.txt)
+[2025-09-29 17:35:03] -> titusfortner replied in thread started 2025-09-27 20:01:27 (see 2025/09/27.txt)
+[2025-09-29 17:41:18] diemol: Now it seems I need to run bundle update, let’s see
+[2025-09-29 17:41:54] -> titusfortner replied in thread started 2025-09-27 20:01:27 (see 2025/09/27.txt)
+[2025-09-29 17:42:03] titusfortner: :smile:
+[2025-09-29 21:56:36] diemol: Got another set of failures :confused:
+  | https://github.com/SeleniumHQ/selenium/actions/runs/18105804871/job/51532817046?pr=16332
+  | https://github.com/SeleniumHQ/selenium/actions/runs/18105804814/job/51519899990?pr=16332
+    [2025-09-30 08:35:24] Augustin Gottlieb Pequeno: I can give them a look tonight:blush:
+    [2025-09-30 16:30:40] diemol: That’d be nice. Thank you.
+    [2025-09-30 20:21:17] Augustin Gottlieb Pequeno: I'm working on this PR and looking if my change will fix the Jruby failures and I will continue looking into the firefox and chrome issues

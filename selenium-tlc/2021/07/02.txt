@@ -1,0 +1,103 @@
+[2021-07-02 06:31:34] Puja Jagani: So I wanted to discuss regarding the change made in https://github.com/SeleniumHQ/selenium/commit/14800bbe94d3f1031b8017c92cc953b41ab54b52
+[2021-07-02 06:31:59] Puja Jagani: I agree Node should be sending the heartbeat as soon as it start and not only when it is added to the Grid
+[2021-07-02 06:32:25] Puja Jagani: However, we also want to ensure we handle re-registering the node https://github.com/SeleniumHQ/selenium/issues/9297 #9297 [Selenium 4] [Grid] Node: Allow infinite register-period (https://github.com/SeleniumHQ/selenium/issues/9297)
+[2021-07-02 06:33:41] Puja Jagani: So to ensure both use-cases are well met, I was thinking of removing the NodeStatusEvent and the retry mechanism done in https://github.com/SeleniumHQ/selenium/blob/d2333a2049e7f5c30448b1f47fe2156c4465f3[…]/server/src/org/openqa/selenium/grid/node/httpd/NodeServer.java (https://github.com/SeleniumHQ/selenium/blob/d2333a2049e7f5c30448b1f47fe2156c4465f312/java/server/src/org/openqa/selenium/grid/node/httpd/NodeServer.java#L192) NodeServer.java (https://github.com/SeleniumHQ/selenium/blob/d2333a2049e7f5c30448b1f47fe2156c4465f312/java/server/src/org/openqa/selenium/grid/node/httpd/NodeServer.java )
+[2021-07-02 06:34:05] Puja Jagani: And just use the heartbeat to register and refresh and re-register
+[2021-07-02 06:34:33] Puja Jagani: @diemol @simonstewart What do you think? I might have missed a use-case or some context here. Appreciate your thoughts.
+[2021-07-02 06:35:16] Puja Jagani: Thank you!
+[2021-07-02 06:39:41] diemol: @Puja Jagani the idea is to use the register event by default to register the node when it start in intervals of 10 seconds, during two minutes. This would ideally bring a node to get registered quickly.
+  | The issue with the heartbeat is that we send it by default every 60 seconds by default , so relaying on that one would mean that nodes will try to register every 60 seconds when they start, and users rarely change default values.
+[2021-07-02 06:40:32] diemol: The initial version of this had a complex logic of back off while retrying, and this made debugging complicated.
+[2021-07-02 06:42:24] diemol: The change Simon did only removes the wait until the event is listened after the node registers to simplify the logic. Since node registration in the distributor is well guarded by locks, sending these events at the same time for some period is fine.
+[2021-07-02 06:46:41] Puja Jagani: This is a very valid point. We definitely do not want to delay the Node registration since heartbeat period is configurable. I was trying to see why the tests are breaking and my brain totally decided to look over the default heartbeat period. I was thinking it was because the heartbeat is pre-registering the Node and causing the test failures. Thank you Diego. Things are clear now.
+[2021-07-02 06:46:47] Puja Jagani: I will go fix the tests accordingly :slightly_smiling_face:
+[2021-07-02 06:55:27] diemol: Tests are breaking because of that change? :disappointed:
+  | We really need to check the pipeline after our commits
+    [2021-07-02 07:31:55] Puja Jagani: If I undo the change, it seems to be fine. Though  different tests fail each time with the change when sending NodeStatus using events, these tests are the ones that use the Node. Hence, I suspected the re-registering bit.
+    [2021-07-02 07:38:47] diemol: Then I think it should be reverted, things were working fine and this was just an attempt to simplify things
+    [2021-07-02 07:45:22] Puja Jagani: Okay, I will revert and check if everything looks okay. Meanwhile, will also try to find and fix the root cause in the tests.
+[2021-07-02 06:55:35] diemol: Thank you, @Puja Jagani !
+  + :slightly_smiling_face: Puja Jagani
+[2021-07-02 06:56:22] diemol: Btw, I’m on holiday from today till next week, will be around every now and then.
+    [2021-07-02 07:32:14] Puja Jagani: Have a nice break :slightly_smiling_face:
+    [2021-07-02 07:38:55] diemol: Thanks!
+[2021-07-02 09:01:45] simonstewart: Makes sense. The thing we want to preserve is that just because the Node can reach the Distributor on the event bus, there’s no guarantee that the Distributor can reach the Node using HTTP (which basically means we can only mark a Node as `UP` when the Distributor can get the Node’s status)
+[2021-07-02 09:02:16] simonstewart: We also need to be careful not to accidentally mark a node as “up” when it’s draining, but that’s handled elsewhere….
+[2021-07-02 14:19:26] simonstewart: @diemol are you okay to host the (delayed from yesterday) status meeting today? 4:30 BST
+[2021-07-02 14:19:34] simonstewart: Reads up.
+[2021-07-02 14:19:37] simonstewart: Ah! Probably not!
+[2021-07-02 15:34:21] simonstewart: Right then! It’s 4:30 BST That can only mean one thing!
+[2021-07-02 15:35:08] Luis Correia: tea time?
+[2021-07-02 15:35:09] simonstewart: Calling @barancev, @jimevans, @p0deje, @titusfortner, @AutomatedTester, @harsha509 and anyone else who’s interested
+  + :wave: harsha509, Puja Jagani
+[2021-07-02 15:35:15] simonstewart: Project status meeting
+[2021-07-02 15:35:28] simonstewart: I’m not as organised as @diemol, so now stats this week
+[2021-07-02 15:36:11] simonstewart: But I suggest an agenda of:
+  | • What do we need to do for rc1?
+  | • How’s the queue time bug going
+  | Does anyone else want to add anything?
+[2021-07-02 15:36:18] simonstewart: (Also pinging @Puja Jagani!)
+[2021-07-02 15:37:51] simonstewart: I’m going to take silence to mean that you’re all in agreement.
+[2021-07-02 15:37:54] titusfortner: I'm on a plane, but I'm not sure I have anything useful to contribute.
+[2021-07-02 15:38:08] simonstewart: Welcome back to plane travel!
+[2021-07-02 15:38:18] titusfortner: Right?
+[2021-07-02 15:39:12] titusfortner: Not sure if @p0deje wants to implement shadow Dom stuff, but I'm probably going to wait until there's a working implementation, otherwise I'll screw it up
+[2021-07-02 15:39:35] titusfortner: Unless that's needed for rc
+[2021-07-02 15:39:54] simonstewart: On my list for rc1, I have:
+  | • Feature parity between language bindings (shadow DOM APIs, CDP-based ones)
+  | • Capturing and handling http responses when intercepting network traffic
+  | • Dealing with the slow queue times in the new Grid
+  + :+1: titusfortner, Puja Jagani
+[2021-07-02 15:40:43] simonstewart: Since @jimevans has already done the work of capturing responses, I’ll likely be basing the java stuff of the .Net bindings
+[2021-07-02 15:41:02] titusfortner: Maybe worth being explicit about ensuring documentation is happy? Is that rc or production release?
+[2021-07-02 15:41:08] simonstewart: Yes!
+[2021-07-02 15:41:13] simonstewart: • Documentation!
+[2021-07-02 15:41:17] simonstewart: Thank you, @titusfortner
+[2021-07-02 15:41:41] titusfortner: I think Diego is close to getting the unified theme
+[2021-07-02 15:41:53] simonstewart: That’s what I understand too
+[2021-07-02 15:42:00] simonstewart: Which is really good news
+[2021-07-02 15:42:04] titusfortner: Once we have a code tab template for it, I can help out with adding ruby things
+[2021-07-02 15:42:30] simonstewart: Good to hear. :slightly_smiling_face:
+[2021-07-02 15:42:40] titusfortner: If we do the docs right, it'll ensure we have feature parity among bindings
+[2021-07-02 15:43:51] simonstewart: I think there may be quality of life things we might want to do with the Grid when configuring it, but that can likely wait
+  + :+1: titusfortner
+[2021-07-02 15:44:09] titusfortner: I would like to see a different organization of categories, but that's always difficult
+[2021-07-02 15:46:13] simonstewart: Since it appears to be you and me alone here, I think we can chat about that
+[2021-07-02 15:46:20] simonstewart: How would you like to change things?
+[2021-07-02 15:48:28] titusfortner: I don't know exactly. I just think we can make it more obvious to a user who is browsing around.
+  | Tbh, might be worth consulting a knowledge management expert.
+[2021-07-02 15:49:17] Luis Correia: about documentation, I've been saying it needs more context, and what does thins mean exactly?
+[2021-07-02 15:49:36] Luis Correia: it means that yes, you can explain something in good detail
+[2021-07-02 15:49:45] titusfortner: Ontologies are hard
+[2021-07-02 15:49:59] simonstewart: I’m going to be terrible at this, since I’ve been so close to the code for so long
+[2021-07-02 15:50:03] Luis Correia: but usually, you don't explain *why* that is needed
+[2021-07-02 15:50:41] Luis Correia: I have the very same problema with my team, they are close to the code and can document it very well in wikies
+[2021-07-02 15:51:31] Luis Correia: problem is always explaininig it in an *helicopter view* (or some similar view point)
+[2021-07-02 16:03:14] simonstewart: Documentation is hard.
+[2021-07-02 16:04:06] Luis Correia: it is, yes
+  | best way of validating it is to ask a loved one to read it
+[2021-07-02 16:04:29] jimevans: i’m here, but lurking. i’ve a knotty problem i’m trying to solve, in that i can find an element using `document.querySelector`, but `findElement` fails…
+[2021-07-02 16:04:45] jimevans: (there may or may not be a shadow DOM involved).
+[2021-07-02 16:06:48] simonstewart: Ugh
+[2021-07-02 16:06:59] simonstewart: The Shadow DOM makes for fun and games
+[2021-07-02 16:07:02] p0deje: I’m here as well now
+  | > Capturing and handling http responses when intercepting network traffic
+  | @simonstewart Do you have an idea how API would look like? I’d just reimplement it in Ruby then. Or do you want to simply re-implement the same API as in .NET?
+[2021-07-02 16:07:27] simonstewart: I want to take a look at the .Net one, but I may well end up using that.
+[2021-07-02 16:08:09] simonstewart: The alternative for the Java tree is that we have HTTP `Filter` classes, that allow us to wrap a downstream HTTP connection
+[2021-07-02 16:08:54] simonstewart: So if you pass one of those to the `NetworkInterceptor` we can just do whatever we want to do
+[2021-07-02 16:09:00] simonstewart: Which might be very neat
+[2021-07-02 16:10:37] p0deje: I’ve been trying to come up with something that looks nice in Ruby but no luck
+[2021-07-02 16:11:28] p0deje: For the shadom DOM. is it implemented in any bindings?
+[2021-07-02 16:12:36] jimevans: .NET has shadow DOM methods implemented.
+[2021-07-02 16:12:41] simonstewart: Java too
+[2021-07-02 16:12:45] simonstewart: Based on the .Net ones
+[2021-07-02 16:13:43] p0deje: Ok, I can add to Ruby then
+[2021-07-02 16:16:49] p0deje: For the CDP, I think Ruby only misses script pinning, but I’ll add as well
+[2021-07-02 16:17:11] p0deje: Then Ruby should be good for RC
+[2021-07-02 16:22:13] Todd Tarsi: I've been lurking as well, Selenium IDE is uhh, going well. Sorta. This week I decided to "clean up" my code, and now my types are all broken and nothing works -_-
+[2021-07-02 16:37:55] simonstewart: Ah! That sounds like “coding” to me
+  + :100: titusfortner
+  + :sweat_smile: Todd Tarsi
+[2021-07-02 17:09:16] simonstewart: Have a lovely weekend, folks!
+[2021-07-02 17:12:14] Luis Correia: you too, mate!

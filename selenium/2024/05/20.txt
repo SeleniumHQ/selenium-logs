@@ -1,0 +1,130 @@
+[2024-05-20 00:01:19] -> Jack Wang replied in thread started 2024-05-17 03:31:52 (see 2024/05/17.txt)
+[2024-05-20 07:09:56] Ashish: Hi,
+  | I am trying Deep Link testing.
+  | • with adb
+  | ```adb shell am start -W -a android.intent.action.VIEW -d "https://myurl.com" com.myapp```
+  |     This launches the chrome browser and navigates the link in chrome url
+  | • with appium
+  | ```org.openqa.selenium.WebDriverException: An unknown server-side error occurred while processing the command. Original error: Error attempting to start URI. Original error: Error: Starting: Intent { act=android.intent.action.VIEW```
+  | Getting this error.
+  | Script
+  | ```        Map<String, Object> params = new HashMap<>();
+  |         params.put("url", dynamicUrl);
+  |         params.put("package", appPackage);
+  |         params.put("appActivity", appActivity);
+  | 
+  |         mobileDriver.executeScript("mobile: deepLink", params);```
+  | Please suggest
+[2024-05-20 10:31:30] Esther S: Hey everyone! Has someone encountered an issue where selenium chrome browser adds an underscore to the end of the address in url? Like this - https://225.182.120.226_/ui
+    [2024-05-20 15:10:54] Josh: Stack trace would be helpful in diagnosing the root cause.
+[2024-05-20 17:38:15] Oleksandr Kulychok: Hi, everyone
+  | I'm trying to connect to chrome on remote grid and then augment webDriver. But this operation failed at that step.
+  | Code example:
+  | ```DesiredCapabilities capabilities = new DesiredCapabilities();
+  | capabilities.setBrowserName("chrome");
+  | WebDriver driver = new RemoteWebDriver(new URL("https://xxxx/wd/hub"), capabilities);
+  | driver.get("https://www.google.com");
+  | driver = new Augmenter().augment(driver);  // failing at this step```
+  | stacktrace:
+  | ```org.openqa.selenium.remote.http.ConnectionFailedException: JdkWebSocket initial request execution error
+  | Driver info: driver.version: unknown
+  | 	at org.openqa.selenium.remote.http.jdk.JdkHttpClient.openSocket(JdkHttpClient.java:250)
+  | 	at org.openqa.selenium.devtools.Connection.<init>(Connection.java:87)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.<init>(SeleniumCdpConnection.java:36)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.lambda$create$3(SeleniumCdpConnection.java:103)
+  | 	at java.base/java.util.Optional.map(Optional.java:260)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.create(SeleniumCdpConnection.java:103)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.create(SeleniumCdpConnection.java:49)
+  | 	at org.openqa.selenium.devtools.DevToolsProvider.getImplementation(DevToolsProvider.java:50)
+  | 	at org.openqa.selenium.devtools.DevToolsProvider.getImplementation(DevToolsProvider.java:29)
+  | 	at org.openqa.selenium.remote.Augmenter.augment(Augmenter.java:207)
+  |     .....
+  | Caused by: java.net.http.HttpConnectTimeoutException: HTTP connect timed out```
+  | The same situation I have in a local subnet on amazon (when execute tests from the jenkins, located in the same subnet with the http protocol and local url)
+  | I have the next question:
+  | 1. Is it OK to have error during augmentation? Can I augment webdriver without CDP extension or use the 'lazy' CDP connection when it is actually required by my tests?  
+  | 2. Lets assume I need the CDP. What I should do to avoid this error?  Unfortunately I don't manage the grid server  and currently I have low details about exact configuration. But at the same time I need to provide as much adjustments to the grid configuration as I can ((
+    [2024-05-20 17:45:56] Oleksandr Kulychok: Additional info:
+      | grid version: 4.17.0.   It seems it use docker-based nodes. chrome v120
+      | I tried to tests with client libraries 4.17, 4.18, 4.20, 4.21
+      | 
+      | By googling I've found that the
+      | ```start chromedriver.exe --allowed-ips="some-remote-ip"```
+      | may help. Should it?  But I don't know how to configure this on grid (actually on node).
+      | + is there any way to pass this parameter from client code (with capabilities etc)?
+    [2024-05-21 07:41:40] diemol: The augmenter needs to check the CDP connection to offer all available features
+    [2024-05-21 07:42:04] diemol: The error should be solved by following https://github.com/SeleniumHQ/docker-selenium?tab=readme-ov-file#grid-url-and-session-timeout
+    [2024-05-22 11:02:44] Oleksandr Kulychok: Thanks, @diemol
+      | This partially solves my issue but I have few more challenges with connection.
+      | We have Kubernetes claster. _(I don't know much about Kubernetes and I don't manage it, so my terminology can be wrong)_ Cluster contains grid hub, nodes (docker) and jenkins.
+      | When I use the internal address (`SE_NODE_GRID_URL=http://selenium-hub.cluster.local:4444`) everything works OK from the jenkins.
+      |   But I need to create cdp session from my local PC. The grid URL is exposed as https://my-grid-server.com.
+      | I can open web- console from this url,
+      |   can create web-driver session by connecting to "https://my-grid-server.com/wd/hub,
+      |   and I *can* open vnc connection from web-console (it use `<wss://my-grid-server.com/session/4349..../se/vnc>`
+      | But I cannot create  augmented driver, because it tries to use the internal URL from capabilities.
+      | 
+      | As I understand, it will be incorrect to set the  `SE_NODE_GRID_URL` to my external url  `https://my-grid-server.com`
+      | Am I correct? What are the other ways  to get connection working?
+      | 
+      | P.S.
+      | When I tried  to debug the code/selenium libraries, I change (hack) the "se:cdp" capability: I replaced the internal local  URL to the external:
+      | `<ws://selenium-hub.cluster.local:4444/>...` --> `<wss://my-grid-server.com/>....`
+      | and seems I get opened connection (but did not tested if cdp actually works)
+      | 
+      | it there any standard way to provide a correct url for CDP?
+    [2024-05-22 11:59:27] diemol: What if you always use the URL you use for the web-console?
+    [2024-05-22 12:11:00] Oleksandr Kulychok: It should be tested more carefully.
+      | When we (me and devops engineer) set this url, it did not work for some reason. But we don't investigate this in details. It can be the case, that we should do additional things with cluster to make this working.
+      |   Then we try to use internal URL and it starts to work for Jenkins , located inside cluster. Then we just stopped experiments because of luck of time and other tasks (I have the remote communication with devop and it is too hard to reach him for more time)
+      | 
+      | If you'll say that "it should work", than I just ask him to repeat experiment with that URL.
+      | For now I just tying to understand (by digging repos) how the `SE_NODE_GRID_URL` is used by nodes and what is the possible impact if I'll use external URL
+    [2024-05-22 12:12:46] diemol: Ah ok. Maybe the request inside cluster cannot leave the network and use the external URL.
+    [2024-05-22 12:13:27] diemol: Could you please create a feature request where you explain the situation and ask for a way to configure different Node Grid URL in the same Grid?
+      + :+1: Oleksandr Kulychok
+    [2024-05-22 12:13:51] Oleksandr Kulychok: maybe. Also note that we have different protocols: http/ws inside and https/wss from external side
+    [2024-05-22 12:38:31] Oleksandr Kulychok: Until the feature will be implemented -- is there any way to exclude CDP from augmentation? (Except to create our custom Augmenter)
+      | 
+      | We have an internal framework on java, where webdriver is prepared before the tests. (lets say, in WebDriverFactory)
+      | The main idea is that TA engineers should not care about driver configuration (augmentation/decorators etc)
+      | This factory: 1) creates remoteDriver, 2) augments it, and 3) add required (logging)decorators.
+      | But this fails at step 2, even if our tests are not going to use CDP.   Possible solution is to remove(skip) augmentation and use it when required. As a result we'll have a decorated ('logging') driver. But on other side, in sources we have an warning, that _" In future versions, passing a decorated driver will no longer be allowed"._
+    [2024-05-23 10:07:10] Oleksandr Kulychok: For those, who may read this thread:
+      | My temporary workaround is to use my custom augmenter - MyAugmenter:
+      | ```webDriver = MyAugmenter().augment(webDriver);```
+      | MyAugmenter is modified copy of the Augmenter from the official lib (I use java, selenium v4.21.0).  I've replaced all
+      | ```Capabilities caps = ImmutableCapabilities.copyOf(((HasCapabilities) driver).getCapabilities());```
+      | with a
+      | ```Capabilities caps = getDriverCapabilities(driver);```
+      | Below the content of getDriverCapabilities:
+      | ```protected Capabilities getDriverCapabilities(WebDriver driver){
+      | 
+      |     // replace 'internal' web-socket uris for cdp, vnc, SeBidi with external grid address
+      |     MutableCapabilities caps = new MutableCapabilities(((HasCapabilities)driver).getCapabilities());
+      | 	final Pattern p = Pattern.compile("^wss?://.*?/");           // ws:// or wss:// with host&port/
+      | 	String webSocketBaseUrl = "<wss://my-public-grid-host.com/>";  // must contain trailing '/', use ws:// for http connection 
+      | 
+      | 	if(caps.getCapability("se:cdp") instanceof String val)
+      | 		caps.setCapability("se:cdp", p.matcher(val).replaceFirst(webSocketBaseUrl));
+      | 
+      | 	if(caps.getCapability("se:vnc") instanceof String val)  // actually not required for tests
+      | 		caps.setCapability("se:vnc", p.matcher(val).replaceFirst(webSocketBaseUrl));
+      | 
+      | 	if(caps.getCapability("webSocketUrl") instanceof String val)
+      | 		caps.setCapability("webSocketUrl", p.matcher(val).replaceFirst(webSocketBaseUrl));
+      | 
+      |       return ImmutableCapabilities.copyOf(caps);
+      | }```
+      | Notes:
+      | • that it is a temporary workaround, so I use code smell when hardcode url in  _webSocketBaseUrl._ The better way is to pass this argument into constructor
+      | • I looked for a way to inherit MyAugmenter from the original Augmenter, but it extracts capabilities in every (private) methods.
+    [2024-05-23 10:19:51] diemol: If you do not need CDP, you can start the Grid with it disabled
+    [2024-05-23 10:20:19] diemol: ```--enable-cdp false```
+    [2024-05-23 10:20:22] diemol: in the Node
+    [2024-05-23 10:22:12] Oleksandr Kulychok: Is there any way to do this from client? Our grid is shared between different teams, which use different frameworks/languages. So I want to avoid to limit them
+    [2024-05-23 10:22:32] diemol: No, not from the client side
+    [2024-05-23 10:23:30] Oleksandr Kulychok: Thanks for the support. In any case, I already found the workaround with the custom augmenter
+    [2024-05-23 10:25:40] diemol: :+1:
+    [2024-05-23 10:25:52] diemol: Did you create the issue? I haven’t checked
+    [2024-05-23 10:27:39] Oleksandr Kulychok: Not yet. Will do this later. Many meetings/tasks ))

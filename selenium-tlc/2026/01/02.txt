@@ -1,0 +1,62 @@
+[2026-01-02 03:16:00] Corey Goldberg: I'm getting weird CI failures on Windows with `ERROR: error loading package '@@protobuf+//java/core': Label '@@protobuf+//upb/cmake:build_defs.bzl' is invalid because 'upb/cmake' is not a package`
+[2026-01-02 03:20:13] Corey Goldberg: trying again.. maybe the runners need to be warmed up for the new year  :man-shrugging:
+[2026-01-02 03:20:36] titusfortner: Haven't seen that one yet
+[2026-01-02 10:10:28] Andrei Solntsev: Do we need this file, or they were committed occasionally?  @simonstewart
+  | At least it’s located in a strange place…
+  | • java/src/org/openqa/selenium/pom.xml
+    [2026-01-02 11:19:21] simonstewart: We need it. It's the template used to create our pom files when we push to maven. The reference is here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/BUILD.bazel#L30) and the definition is here (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/BUILD.bazel#L5-L9).
+      + :+1: Andrei Solntsev
+    [2026-01-02 11:20:12] Andrei Solntsev: Then I would move it to another location.
+      | E.g. `/scripts` folder.
+    [2026-01-02 11:21:02] simonstewart: It's specific to the java tree. Nothing outside of `java` uses it
+    [2026-01-02 11:21:19] simonstewart: The pattern we've followed is that resources are kept close to where they're actually used
+    [2026-01-02 11:22:12] simonstewart: That way, if we ever remove something from the tree, it's less likely we'll have orphan files left behind.
+    [2026-01-02 11:22:43] simonstewart: It's not vastly dissimilar to how the Maven world does it, but we've collapsed the "resources" and "java" trees into a single tree.
+    [2026-01-02 11:22:52] Andrei Solntsev: Then probably in “java” folder?
+      | 
+      | Just, why it’s in “org.openqa.selenium” package? We don’t want it to be in jar file together with “*.class” files…
+    [2026-01-02 11:23:05] simonstewart: It doesn't end up in a jar file.
+    [2026-01-02 11:24:00] simonstewart: The mental model I have is that "what if all the code I write went into a single repo?" I want the selenium-specific bits to be in the selenium packages
+    [2026-01-02 11:24:36] simonstewart: (And, FWIW, my own personal repos are organised the same way --- I have a `monorepo` project tucked away with a pile of useful code in, written in multiple languages, all built using bazel)
+    [2026-01-02 11:25:26] simonstewart: But put the file wherever makes you happy. It doesn't really matter, as we can always just change the target used by the `pom_template` attribute.
+    [2026-01-02 11:30:57] simonstewart: You're doing far more work in the repo than I am, so please arrange it the way that feels best for you
+      + :+1: Andrei Solntsev
+    [2026-01-02 11:32:02] Andrei Solntsev: clear, thanks.
+      + :green_heart: simonstewart
+[2026-01-02 14:38:51] Corey Goldberg: I'm still getting that `'@@protobuf+//java/core'` failure in CI on my branch.. it's definitely nothing I changed in my PR :confused:  It only happens on the Windows runners
+[2026-01-02 14:57:39] titusfortner: I haven't gotten it on any of the windows tests I've been running and I've been running a lot of them :slightly_smiling_face:
+[2026-01-02 14:57:56] titusfortner: link?
+[2026-01-02 15:02:12] Corey Goldberg: Tests seem to be working in trunk, so I don't know what's wrong with my branch. It works fine for me locally on Linux and also on RBE and GHA Linux/Mac runners. https://github.com/SeleniumHQ/selenium/actions/runs/20659491649/job/59321321757?pr=16828
+  + :eyes: titusfortner, Aleksandr Popov
+    [2026-01-02 15:24:43] titusfortner: ¯\_(ツ)_/¯
+    [2026-01-02 15:24:51] titusfortner: not obvious why yours and not elsewhere
+    [2026-01-02 15:25:17] Corey Goldberg: it's strange.. I've tried to run it several times too
+    [2026-01-02 15:25:23] titusfortner: I think updating to use `MODULE.bazel.lock` might help with these
+    [2026-01-02 15:25:39] titusfortner: I think as part of Bazel 8 update
+    [2026-01-02 15:26:32] titusfortner: @simonstewart would it make sense to add a specific `bazel_dep` to MODULE for this?
+    [2026-01-02 15:27:38] Corey Goldberg: I wonder if I should bump the version of protobuf-java we are using? There is a newer one available, but I checked their repo and didn't see any issues about this
+    [2026-01-02 15:33:50] titusfortner: Might be worth seeing if it fixes the issue?
+    [2026-01-02 15:36:59] simonstewart: As part of the Bazel 8 PR (https://github.com/SeleniumHQ/selenium/pull/16757), we move to a prebuilt protoc toolchain.
+    [2026-01-02 15:37:53] simonstewart: I've not been able to land that because of test failures that only happen on Windows, where the minimatch library can't be found (https://github.com/SeleniumHQ/selenium/actions/runs/20457220712/job/58782338974?pr=16757#step:19:155)
+    [2026-01-02 15:38:12] simonstewart: If I can find out why that's happening, I could land the update, and we'd be set.
+      + :fire: titusfortner
+    [2026-01-03 17:39:00] Corey Goldberg: so weird.. I took all the changes in that failing branch, squashed them into one commit on a new branch, and opened another PR... and Bazel seems to work again :man-shrugging:
+      + :joy: titusfortner
+    [2026-01-03 18:40:38] titusfortner: See, squashing is good :stuck_out_tongue_winking_eye:
+    [2026-01-04 13:08:11] simonstewart: We're now skipping the builds that were failing....
+    [2026-01-04 13:14:38] simonstewart: I've been spending some time setting up a Windows 11 VM to see if I can replicate the issues.
+    [2026-01-04 14:54:29] titusfortner: I ran into a bunch of issues trying to get bazel to work on windows VM with apple silicon.
+    [2026-01-04 15:04:08] simonstewart: I've used `choco` to install `bazelisk` and `msys64`, and things are looking okay so far. I've had to enable developer mode for Windows, and set the `BAZEL_SH` env var. I'm also using the PR with Bazel 8 enabled, so I've got a hermetic pre-compiled `protoc`, which means that C++ isn't part of the build.
+    [2026-01-04 15:07:49] simonstewart: Also had to put my user account in a path with no spaces.
+    [2026-01-04 15:20:34] simonstewart: Hmmm... `Cannot read directory` because `Access is denied` while compiling JS. Hmph!
+    [2026-01-04 15:21:32] simonstewart: Why are there shopping links in my Start menu? And links to games I neither have nor want to install?
+    [2026-01-04 15:23:46] Corey Goldberg: Because Microsoft wants to make your life easier :laughing:
+      + :rolling_on_the_floor_laughing: simonstewart
+    [2026-01-04 16:40:32] titusfortner: I ran into issues I thought would be solved by switching to arm, then ran into problems with packages not available for arm with versions in trunk
+    [2026-01-04 16:40:53] titusfortner: Llm couldn't find solution that worked :joy:
+    [2026-01-04 16:41:17] titusfortner: I switched to my Intel machine for VM, but it is just so slow....
+[2026-01-02 17:55:48] simonstewart: As a holiday project, I've been looking at putting my money where my mouth is where it comes to migrating the atoms from the closure library to TS. Since it's the holidays, and TBH I'm not well-versed in TypeScript, I've been using `amp` to help the migration along. The draft PR is here (https://github.com/SeleniumHQ/selenium/pull/16829).
+  + :fire: titusfortner, MichaelMintz, diemol, Augustin Gottlieb Pequeno
+    [2026-01-02 17:57:01] simonstewart: One thing I've been doing is making sure that the tests are unchanged. That provides a guard against me accidentally changing something, as would happen if I rewrote _everything_ in one go.
+    [2026-01-02 17:58:23] simonstewart: ATM, the fragments are pretty large, but once everything is migrated properly we'll be able to do some more optimisations using either `esbuild` or `terser` (or both, if we want to really be fancy)
+[2026-01-02 20:55:20] -> Nikolay Borisenko replied in thread started 2025-12-25 16:39:18 (see 2025/12/25.txt)

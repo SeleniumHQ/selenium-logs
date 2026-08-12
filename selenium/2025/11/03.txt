@@ -1,0 +1,57 @@
+[2025-11-03 14:09:29] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 14:36:43] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:12:53] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:14:57] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:15:55] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:15:57] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:17:39] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:18:01] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:19:47] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:19:53] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:21:29] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:22:07] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 15:23:42] -> simonstewart replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-11-03 16:13:06] Theo: Can someone verify what ChatGPT is saying here is true? I've updated my Selenium Grid from 4.31 to 4.38 and am trying to debug why TOML relay config isn't being picked up the Appium Server anymore. I can't see anything in the logs so don't where the LLM is getting this from [file: file]
+    [2025-11-03 16:37:08] titusfortner: It would probably be easier to create an issue in our github tracker with what you used to be able to do but can't do now
+    [2025-11-03 16:37:23] titusfortner: whatever the reason, we will want to fix it, and need a place to track it.
+    [2025-11-03 16:39:00] Theo: Shall I log that as a Bug report or a Feature proposal? Could be something I'm doing wrong as it's a just a simple hub and node setup
+    [2025-11-03 16:40:47] titusfortner: If you had something that worked in 4.31 and it no longer works in 4.38 file it as a bug and we'll figure it out
+    [2025-11-03 16:41:22] titusfortner: and If you can tell us which specific version it stopped working, that would make it even easier for us
+    [2025-11-03 16:42:24] Theo: Cool will do, I'll do a bit more digging first as I also updated Appium from v2 to v3 on the same branch. Not the best idea in hindsight lol
+      + :joy: titusfortner
+    [2025-11-03 17:41:22] VietND96: Last 2 weeks I saw one thread discussed on the relay session to Appium https://seleniumhq.slack.com/archives/C0ABCS03F/p1760032923334399
+      | Check this out to see any relevant info to your issue
+    [2025-11-03 17:44:11] titusfortner: Well, we definitely want to make sure it works. I'd love to have good documentation for this specifically
+    [2025-11-03 17:46:18] Theo: I've managed to get the tests running again about 10 minutes ago, been debugging this issue the whole day :relieved:
+      | 
+      | It seems the issue was that I was still setting `deviceName` and `platformVersion` in the TOML:
+      | 
+      | ```[relay]
+      | url = "http://localhost:${APPIUM_PORT}"
+      | status-endpoint = "status"
+      | protocol-version = "HTTP/1.1"
+      | configs = [
+      |     "1", "{\"platformName\": \"iOS\", \"appium:platformVersion\": \"$iOS_VERSION\", \"appium:deviceName\": \"$TEST_SIMULATOR\", \"appium:automationName\": \"XCUITest\"}"
+      | ]```
+      | So I was getting the error:
+      | ```�[38;5;65m[e3119174]�[0m�[38;5;95m[XCUITestDriver@974f]�[0m No real device udid has been provided in capabilities. Will select a matching simulator to run the test.
+      | �[38;5;65m[e3119174]�[0m�[38;5;95m[XCUITestDriver@974f]�[0m iOS SDK Version set to '26.0'
+      | �[38;5;65m[e3119174]�[0m�[38;5;95m[XCUITestDriver@974f]�[0m No platformVersion specified. Using the latest version Xcode supports: '26.0'. This may cause problems if a simulator does not exist for this platform version.
+      | �[38;5;65m[e3119174]�[0m�[38;5;95m[XCUITestDriver@974f]�[0m Looking for an existing Simulator with platformName: iOS, platformVersion: 26.0, deviceName: undefined```
+      | I guess in one of the Selenium Grid updates those capabilities no longer can be read, the fix was to move those two over the yaml set up i.e.
+      | 
+      | ```server:
+      |   port: $APPIUM_PORT
+      |   use-drivers:
+      |     - xcuitest
+      |   default-capabilities:
+      |     appium:wdaLocalPort: $WDA_LOCAL_PORT
+      |     appium:derivedDataPath: $DERIVED_DATA_PATH_WD
+      |     appium:mjpegServerPort: $MJPEG_PORT
+      |     appium:mjpegScreenshotUrl: $MJPEG_SCREENSHOT_URL
+      |     appium:maxTypingFrequency: 30
+      |     appium:deviceName: "$TEST_SIMULATOR"
+      |     appium:platformVersion: "$iOS_VERSION"```
+    [2025-11-03 17:47:30] Theo: The Appium docs  (https://appium.io/docs/en/3.1/guides/grid/)probably need updating Appium and Selenium Grid - Appium Documentation
+    [2025-11-06 17:12:40] Theo: Just an update on this, I created a PR in the Appium repo updating the documentation and it's been merged https://github.com/appium/appium/pull/21701. Not sure if anything else needs updating on the Selenium side? But happy to help if so
+      + :fire: titusfortner

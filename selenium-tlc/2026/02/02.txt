@@ -1,0 +1,94 @@
+[2026-02-02 05:14:35] -> VietND96 replied in thread started 2026-02-01 21:04:35 (see 2026/02/01.txt)
+[2026-02-02 07:28:32] -> Andrei Solntsev replied in thread started 2026-02-01 20:52:58 (see 2026/02/01.txt)
+[2026-02-02 08:19:35] Andrei Solntsev: Is it expected that `./go format` and `./scripts/format.sh` produce different results?
+  | For example, the latter doesn’t add llicense header to new *.java files.
+    [2026-02-02 13:38:39] Corey Goldberg: `format.sh` doesn't run `//scripts:update_copyright` ... @titusfortner just did some work on the rake/bazel formatting stuff.  I'm not sure we really need `format.sh` anymore
+    [2026-02-02 15:58:59] titusfortner: we do
+    [2026-02-02 15:59:04] titusfortner: I'm updating it in another PR
+    [2026-02-02 15:59:21] titusfortner: Sorry, my brain completely shuts off when I have my son for a weekend
+    [2026-02-02 15:59:31] titusfortner: going to take a bit to get it rebooted :smile:
+      + :laughing: Andrei Solntsev
+    [2026-02-02 15:59:43] titusfortner: I'll explain what we have soon
+      + :+1: Andrei Solntsev
+    [2026-02-02 16:41:00] Andrei Solntsev: No rush, it’s just a curiosity. :slightly_smiling_face:
+    [2026-02-02 16:46:01] titusfortner: The answer to your specific question is that I keep going back and forth on where copyright goes. I added it to format.sh back when we needed it to run somewhere. But is it "formatting" or is it a static check? So as I differentiate: "auto-fix formatting things" from "do a static analysis with linting, docs building, type checking, etc" which one is it? It doesn't matter if both are running in the CI, but if we're looking to do a quick check to fix stuff that's not right, it should be there. So it's back in the format.sh PR
+    [2026-02-02 16:47:47] Corey Goldberg: Does format.sh do anything that go format doesn't?
+    [2026-02-02 16:50:33] titusfortner: it will
+    [2026-02-02 16:51:31] titusfortner: At least, it will do it smarter
+    [2026-02-02 16:52:55] titusfortner: 1. Only run stuff based on what is changed
+      | 2. `--pre-push` and `--pre-commit` flags to put in your .git/hooks if you want
+      | 3. `--lint` to include static checks not just format changes
+    [2026-02-02 16:55:19] titusfortner: My original plan was to make the `./go` commands the smart one, but what we need for CI is different from a user might want to do locally
+    [2026-02-02 16:55:44] titusfortner: and I don't want shell scripts to call ./go commands, only the other way
+    [2026-02-02 16:57:51] Corey Goldberg: cool... I think we can add `--fix` to python's ruff script to autofix lint issues but still fail on errors.. that's what tox.ini has.. it's super useful for sorting imports when you run it locally
+    [2026-02-02 17:04:03] titusfortner: that should be there
+    [2026-02-02 17:05:27] Corey Goldberg: It's not. Want me to add it?
+    [2026-02-02 17:05:31] titusfortner: `./go lint` should be "fix-what-you-can" but fail
+      | `./go format` should be fix stuff and don't fail
+    [2026-02-02 17:05:42] titusfortner: which is why we wrap the format calls with git diff checks
+    [2026-02-02 17:05:56] titusfortner: maybe, my brain is hitting its capacity to think through what I've done and what I was going to do
+    [2026-02-02 17:06:19] titusfortner: it's amazing how 2 days away from code breaks my brain a bit
+    [2026-02-02 17:06:47] Corey Goldberg: I'll add what I'm talking about in a PR.. 1 sec
+    [2026-02-02 17:08:58] titusfortner: oh, we're doing `//py:ruff -- check` not `//py:ruff -- fix`
+    [2026-02-02 17:09:19] titusfortner: is it the same just one fixes and the other doesn't??
+    [2026-02-02 17:09:30] titusfortner: That's probably like the rubocop -a
+    [2026-02-02 17:10:54] Corey Goldberg: like this: https://github.com/SeleniumHQ/selenium/pull/17042
+    [2026-02-02 17:13:21] Corey Goldberg: it's the same thing, but without that, you have to fix what it complains about yourself. It won't fix everything, but some things it can.. there's another arg you can pass to make it more aggressive
+    [2026-02-02 17:14:55] Corey Goldberg: it will still fail in CI if it hits errors, but useful for running locally to autofix things
+    [2026-02-02 17:17:36] Corey Goldberg: hmm.. is it already doing that? my PR failed with `error: the argument '--fix' cannot be used multiple times`
+    [2026-02-02 17:18:51] Corey Goldberg: ah.. `python.rake`already adds it
+    [2026-02-02 17:23:44] Corey Goldberg: but right now it will still pass if it autofixes things
+    [2026-02-02 17:23:55] titusfortner: yeah, I thought so but couldn't remember for sure. At first I was going to be no fixing in lint, just fail, but that's not as helpful when running locally
+    [2026-02-02 17:24:13] titusfortner: oh, hmm that's not good :smile:
+    [2026-02-02 17:24:35] titusfortner: we can do the git diff check for linting as well
+    [2026-02-02 17:24:44] titusfortner: unless there's another setting for it in ruff
+    [2026-02-02 17:25:22] Corey Goldberg: check my updated PR... i moved them from rake to the ruff_check script and added the arg to make it fail
+    [2026-02-02 17:26:30] titusfortner: I kept changing all these scripts. hard to keep track. The goal at some point was to keep the bazel target flexible so you can pass in whatever flags you want
+    [2026-02-02 17:26:48] titusfortner: and wrap it the way you want it exactly in Rake tasks
+    [2026-02-02 17:27:35] Corey Goldberg: either way is fine by me.. but I can't think of why you'd want to run `ruff check` without `--fix`
+    [2026-02-02 17:27:42] titusfortner: but then also... it would make more sense for the bazel commands to be tests not binaries and included in `bazel test //...` without needing something extra
+    [2026-02-02 17:29:01] titusfortner: maybe I was thinking of making it just ruff and not ruff_check so only one target?
+    [2026-02-02 17:29:22] titusfortner: ¯\_(ツ)_/¯
+    [2026-02-02 17:29:31] titusfortner: I've spent way more time on this than I should have
+    [2026-02-02 17:29:45] Corey Goldberg: i always run `ruff check --fix` and `ruff format` back to back
+      + :+1: titusfortner
+    [2026-02-02 17:29:45] titusfortner: I keep trying to optimize everything too much
+    [2026-02-02 17:31:40] Corey Goldberg: well.. we should either merge my PR.. or I can change it to keep it like it was and add `--exit-non-zero-on-fix` to the rake task... the effect is the same
+    [2026-02-02 17:40:40] titusfortner: Do whatever makes the most sense to you and I'll tell my brain to get over it because it doesn't actually matter
+    [2026-02-02 17:41:15] Corey Goldberg: ok.. I'll merge my PR.. it will always call it with `--fix`
+      + :+1: titusfortner
+[2026-02-02 11:03:09] AutomatedTester: @Corey Goldberg I wanted to play with copilot agents and got it to do https://github.com/SeleniumHQ/selenium/pull/17041. Looks good to me but a 2nd set of eyes would be better
+    [2026-02-02 13:41:15] Corey Goldberg: I saw that.. I'm not sure we want to do that validation. If we do, the unit tests are probably enough.. I don't think we need to keep launching a browser just to ensure the validation works.
+    [2026-02-02 15:56:41] titusfortner: Didn't we have a conversation about url validation last year?
+    [2026-02-02 15:57:02] titusfortner: I seem to recall deciding it was more complicated than it seemed and we should avoid it.
+    [2026-02-02 15:57:23] titusfortner: oh, you made that comment in the github
+    [2026-02-02 15:57:27] titusfortner: still waking up
+    [2026-02-02 15:57:36] Corey Goldberg: yea..  https://github.com/SeleniumHQ/selenium/pull/17041#issuecomment-3835051764
+      | :)
+    [2026-02-02 15:57:53] titusfortner: Also, I'm very against copilot PRs at this point
+    [2026-02-02 15:58:08] titusfortner: We should create a policy for it
+    [2026-02-02 15:58:40] titusfortner: @Corey Goldberg what was the link you shared before? Can we copy it over?
+    [2026-02-02 15:58:50] titusfortner: or tweak it to apply to selenium
+    [2026-02-02 16:01:01] Corey Goldberg: this was the policy LLVM is using: https://www.phoronix.com/news/LLVM-Human-In-The-Loop LLVM Adopts "Human In The Loop" Policy For AI/Tool-Assisted Contributions
+    [2026-02-02 20:27:59] diemol: I remember this. And yes, we voted to not include this validation.
+    [2026-02-02 20:28:33] diemol: And I am ok with Copilot PRs if they come from a contributor who has already reviewed the PR.
+    [2026-02-02 20:28:53] diemol: I meant committer, not contributor.
+    [2026-02-02 21:19:31] titusfortner: I made a PR with what I think the policy should be. I strongly believe need a contributor to sign their name to it not have it be only copilot.
+[2026-02-02 18:46:55] titusfortner: Here's my proposed AI policy: https://github.com/SeleniumHQ/selenium/pull/17043 #17043 [docs] Add AI-assisted contribution policy
+[2026-02-02 19:08:28] -> Ed Manlove replied in thread started 2026-02-01 20:52:58 (see 2026/02/01.txt)
+[2026-02-02 19:50:39] titusfortner: yay major github outages
+[2026-02-02 20:29:33] diemol: @titusfortner pushing to `trunk` ? :lolsob: :melting_face:
+    [2026-02-02 21:18:18] titusfortner: if it's a small change, does not need review/feedback, and is unlikely to break anything and/or I test it locally first, then yes, I push to trunk. Did I break something?
+    [2026-02-02 21:18:39] titusfortner: I'm finding even stuff I PR and thoroughly review has caused issues, so...
+    [2026-02-02 21:19:49] diemol: ok, no problem
+      | I just thought we wanted to have everything through a PR
+    [2026-02-02 21:20:05] titusfortner: 98% of what I'm doing is through PR
+    [2026-02-02 21:20:49] titusfortner: but I'm not going to PR things like:
+      | https://github.com/SeleniumHQ/selenium/commit/997e5b5887e534584efa26210695b893060ad132
+    [2026-02-02 21:21:17] titusfortner: or this (I did run test locally and made sure it passed)
+      | https://github.com/SeleniumHQ/selenium/commit/832f16e4f75e537b89856fcdef10ebe73dcf8a8c
+    [2026-02-02 21:24:36] diemol: ok
+    [2026-02-02 23:13:05] titusfortner: One metric I'm using is whether it is worth noting in a changelog now that changelogs are only showing PR squash merge commits for the affected language
+[2026-02-02 20:30:29] Corey Goldberg: works on my machine™  (for now)
+[2026-02-02 21:16:29] titusfortner: It's github actions that's down
+[2026-02-02 21:16:38] titusfortner: not finding runners, etc

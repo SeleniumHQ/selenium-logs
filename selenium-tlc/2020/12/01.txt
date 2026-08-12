@@ -1,0 +1,220 @@
+[2020-12-01 08:41:12] barancev: ahaha! https://docs.microsoft.com/en-us/deployedge/edge-learnmore-neededge Redirection from Internet Explorer to Microsoft Edge for compatibility with modern web sites
+[2020-12-01 08:41:34] barancev: let's add this feature to IE driver too :)
+[2020-12-01 10:01:00] simonstewart: ISTR that @jimevans took a look at this a while ago, and it’s a freaking nightmare to implement, but I could be mistaken
+[2020-12-01 10:14:40] barancev: @simonstewart it seems like your recent bazel-related changes broke server tests
+[2020-12-01 10:20:33] simonstewart: Damn it
+[2020-12-01 10:22:28] simonstewart: Hmmm… why are those large tests being run?
+[2020-12-01 10:22:58] barancev: server tests include e2e tests
+[2020-12-01 10:23:38] simonstewart: We run firefox tests as GH Actions? `ie|edge|edgehtml|safari`?
+[2020-12-01 10:23:53] barancev: yes
+[2020-12-01 10:24:04] barancev: chrome and firefox
+[2020-12-01 10:24:09] simonstewart: So it seems
+[2020-12-01 10:25:06] barancev: other ones are coming later when I get familiar with Windows and MacOS images
+[2020-12-01 10:25:29] simonstewart: Are these ones stable already?
+[2020-12-01 10:25:59] barancev: yes, firefox and chrome tests are stable
+[2020-12-01 10:26:05] simonstewart: Good. That helps :slightly_smiling_face:
+[2020-12-01 10:26:17] simonstewart: Have the changes I landed improved build times for you?
+[2020-12-01 10:26:52] barancev: no idea, i did not try locally yet, just watching GH actions logs
+[2020-12-01 10:26:57] simonstewart: kk
+[2020-12-01 10:30:48] simonstewart: Huh. That suite is tagged as being `manual`
+[2020-12-01 11:12:57] simonstewart: Reworked things a little.
+[2020-12-01 11:12:59] simonstewart: That should be better now
+[2020-12-01 12:13:57] simonstewart: That is better now
+[2020-12-01 12:17:41] barancev: true. a Firefox jobs is red because "callingQuitAfterClosingTheLastWindowIsANoOp is marked as not yet implemented with MARIONETTE but already works!"
+[2020-12-01 12:17:48] barancev: I should check this locally
+[2020-12-01 12:24:44] simonstewart: LMK if you have any problems running that test through bazel
+[2020-12-01 12:25:06] simonstewart: The downside of the fast build times is that running an individual test just got a little more fiddly
+[2020-12-01 12:33:27] simonstewart: I wish I knew what I was doing here :slightly_smiling_face:
+[2020-12-01 12:33:57] simonstewart: Slowly exploring ways of handling browser pinning, sniffing what’s on the current system, and how to make these things play nicely together
+[2020-12-01 12:34:28] simonstewart: Ultimately, I want to be able to do something like `bazel test --nopin_browsers --geckodriver=/some/path java/...`
+[2020-12-01 12:36:00] simonstewart: So, let’s do this slowly
+[2020-12-01 12:36:14] simonstewart: First step: let’s just use what’s available locally
+[2020-12-01 12:44:15] simonstewart: Second step: figure out what to do when the local driver is missing
+[2020-12-01 12:44:33] simonstewart: We don’t really want to fail the build, since that would prevent things like “bazel build //…” from working
+[2020-12-01 12:45:11] simonstewart: So, I’m going to create a stub file and see whether I can set a build setting or not
+[2020-12-01 12:47:03] barancev: please don't make a copy of a browser for every single test :slightly_smiling_face:
+[2020-12-01 12:48:17] barancev: btw, what if we implement this on the binding level?
+[2020-12-01 12:48:35] simonstewart: Browser pinning?
+[2020-12-01 12:48:42] barancev: much like "webdrivermanager" libs download automatically the driver executable files
+[2020-12-01 12:48:46] simonstewart: I want to avoid leaking $PATH into the action env
+[2020-12-01 12:49:00] simonstewart: And I want to be able to build remotely
+[2020-12-01 12:49:16] barancev: we can download both the driver and the browser
+[2020-12-01 12:49:41] simonstewart: Lemme push my WIP somewhere for you to look at
+[2020-12-01 12:49:53] simonstewart: I’m getting bazel to do that as part of the build
+[2020-12-01 12:51:40] barancev: or let's implement a "firefoxw" wrapper (like gradlew or bazelisk)
+[2020-12-01 12:52:10] simonstewart: How will that work on a bazel build grid where there’s no Net access?
+[2020-12-01 12:52:36] simonstewart: which is the problem I’m solving
+[2020-12-01 12:53:09] barancev: no way. but we have already external maven dependencies that require network anyway
+[2020-12-01 12:53:35] simonstewart: That’s fine
+[2020-12-01 12:53:36] barancev: as well as bazelisk
+[2020-12-01 12:53:48] simonstewart: If bazel fetches things, then bazel can upload them into the CAS used by the build grid
+[2020-12-01 12:54:19] barancev: "firefoxw" could download and cache browser versions locally too
+[2020-12-01 12:54:41] simonstewart: It’s not as simple as that
+[2020-12-01 12:54:54] simonstewart: For example, I’m running on macOS, but the build grids are typically on Linux
+[2020-12-01 12:55:06] simonstewart: So I need to know to download the linux version when running a remote build
+[2020-12-01 12:55:12] simonstewart: and the macOS versions when running locally
+[2020-12-01 12:55:29] simonstewart: I’ve got browser pinning working
+[2020-12-01 12:55:57] simonstewart: But I also don’t want to have to copy it everywhere in the common developer case where you have the drivers and browsers available locally
+[2020-12-01 12:56:08] simonstewart: Bazel offers configurable build flags
+[2020-12-01 12:56:21] simonstewart: So I’ll use one of those to indicate whether or not we’re using pinned browsers
+[2020-12-01 12:56:54] simonstewart: We can use a custom repository rule to symlink to system drivers
+[2020-12-01 12:57:00] simonstewart: (I’m hacking on that now)
+[2020-12-01 12:57:19] simonstewart: So if we’re not using pinned browsers, we can use the local ones
+[2020-12-01 12:58:09] simonstewart: Ultimately, it’ll cascade through (for the java code, other languages will be similar) to adding some `data` dependencies (which may be empty) and the `jvm_flags` to point to the right place.
+[2020-12-01 12:58:38] simonstewart: If we do this right, then an unpinned build will be like what we have now, with the same amount of file copying
+[2020-12-01 12:58:48] simonstewart: And a pinned build will use what you tell it to
+[2020-12-01 12:59:10] simonstewart: Where “what we tell it to” is going to be “things we’ve pinned in the bazel build files somewhere”
+[2020-12-01 12:59:41] simonstewart: I’ve been laying the groundwork for a while
+[2020-12-01 13:00:02] simonstewart: Which is why you’ll notice local build times have got better, as I’ve reduced the number of test cases we generate
+[2020-12-01 13:03:37] simonstewart: A while ago @AutomatedTester was working on a driver downloader. I’ve no idea what happened to that
+[2020-12-01 13:07:41] AutomatedTester: it got paused but I will start it up again soon
+[2020-12-01 13:08:18] AutomatedTester: people really want it now according the survey and I will get it done
+[2020-12-01 13:08:41] simonstewart: What about webdrivermanager and its ilk? Why not just point to those?
+[2020-12-01 13:09:22] AutomatedTester: because we would need to do it for every language
+[2020-12-01 13:09:31] diemol: that is a good point, I don’t know what happened, but I started to see that project everywhere
+[2020-12-01 13:09:40] AutomatedTester: my plan was to have something that was language agnostic
+[2020-12-01 13:10:00] simonstewart: But doesn’t each language already have something functionally equivalent?
+[2020-12-01 13:10:21] simonstewart: I mean, I’ve absolutely no problem with that being something that ships as part of selenium
+[2020-12-01 13:10:37] simonstewart: But do we even need to write it?
+[2020-12-01 13:11:02] AutomatedTester: People want something that comes from the selenium project otherwise they would already be using the other tools
+[2020-12-01 13:11:13] simonstewart: “Batteries included”
+[2020-12-01 13:11:19] AutomatedTester: exactly
+[2020-12-01 13:11:42] AutomatedTester: I stopped work on it before because I had more pressing things to do
+[2020-12-01 13:11:52] AutomatedTester: but I will get the project up and running again
+[2020-12-01 13:12:02] simonstewart: Good news: you can build rust with bazel :slightly_smiling_face:
+[2020-12-01 13:12:03] diemol: so you imagine a binary that gets called as a OS process from each language binding?
+[2020-12-01 13:12:20] AutomatedTester: @diemol pretty much
+[2020-12-01 13:12:26] AutomatedTester: and that works on all platforms
+[2020-12-01 13:12:53] simonstewart: Probably best written in java, then
+[2020-12-01 13:12:57] * simonstewart nods knowingly
+[2020-12-01 13:13:15] AutomatedTester: and isn't reliant on people installing a language on their machine to make it work
+[2020-12-01 13:13:44] simonstewart: Probably best write in lua, then
+[2020-12-01 13:13:50] AutomatedTester: It should just work:tm:
+[2020-12-01 13:13:51] simonstewart: or JS
+[2020-12-01 13:14:01] diemol: everyone has Node installed, that works
+[2020-12-01 13:14:08] simonstewart: “Everyone”
+[2020-12-01 13:14:13] simonstewart: Hahahaha!
+[2020-12-01 13:14:14] diemol: and I believe you can now even debug in JS
+[2020-12-01 13:14:15] simonstewart: I don’t
+[2020-12-01 13:14:28] * AutomatedTester goes to have lunch and leave the trolls to their trolling
+[2020-12-01 13:14:40] simonstewart: :troll:
+  + :trollface: diemol
+[2020-12-01 13:16:05] AutomatedTester: [file: file]
+[2020-12-01 13:16:36] simonstewart: I don’t think anyone’s disagreeing
+[2020-12-01 13:16:49] AutomatedTester: I know, I am sharing the data
+[2020-12-01 13:16:54] simonstewart: But I’m getting an unreasonable amount of enjoyment teasing about it :slightly_smiling_face:
+[2020-12-01 13:17:14] diemol: I lost the link to see the aggregated results, could you please share it again?
+[2020-12-01 13:17:19] AutomatedTester: Im looking forward to writing rust in anger
+[2020-12-01 13:17:27] simonstewart: I write all code angry
+[2020-12-01 13:17:36] diemol: is that a new framework? “anger”?
+[2020-12-01 13:17:47] AutomatedTester: @diemol yes, and it's JS only
+[2020-12-01 13:18:07] simonstewart: https://media.giphy.com/media/rB91PxAlkWMc8/giphy.gif 500x241px image
+[2020-12-01 13:18:08] AutomatedTester: because "The Web"
+[2020-12-01 13:21:49] diemol: what a great reply in the #selenium channel
+[2020-12-01 13:23:01] simonstewart: Reading from excel? Is that still something people are doing?
+[2020-12-01 13:23:23] diemol: I referring to what “MassDebates” wrote
+[2020-12-01 13:23:30] simonstewart: Indeed.
+[2020-12-01 13:23:43] simonstewart: And then I scrolled up and saw what was being asked :eyes:
+  + :eyes: diemol
+[2020-12-01 13:53:24] AutomatedTester: hmmm... is wgxpath typescriptable...
+[2020-12-01 13:53:49] simonstewart: Maybe?
+[2020-12-01 13:53:57] simonstewart: It was written with types in it, right?
+[2020-12-01 13:58:51] AutomatedTester: I need to figure it out
+[2020-12-01 14:00:51] simonstewart: I feel like I’m starting to make some progress.
+[2020-12-01 14:03:05] diemol: How do I run the end to end tests now?
+  | I was using the command you shared once to run all tests to make sure I am not breaking something with the Grid
+[2020-12-01 14:04:14] simonstewart: Use `//java/server/test/org/openqa/selenium/grid/router:LargeTests`
+[2020-12-01 14:04:44] simonstewart: Sorry: `java/server/test/org/openqa/selenium/grid/router:large-tests`
+[2020-12-01 14:06:02] diemol: thank you
+[2020-12-01 15:04:11] AutomatedTester: @diemol could we send out the survey via the Selenium Twitter account?
+[2020-12-01 15:04:30] diemol: yes, I thought we did that
+[2020-12-01 15:04:38] diemol: if not, let’s do it
+[2020-12-01 15:04:46] AutomatedTester: oh, I might have missed it
+[2020-12-01 15:04:47] diemol: do you have a text that I can copy & paste?
+[2020-12-01 15:04:59] diemol: with lots of emojis?
+[2020-12-01 15:05:41] AutomatedTester: Selenium is doing it's first ever public survey. If you, or any of your
+  | colleagues, use it in any way could you fill it in? It's helping shape
+  | the roadmap for the future! https://forms.gle/P9fyjUQufhvLLSqS9 Selenium Setup
+[2020-12-01 15:05:53] AutomatedTester: LOTS OF EMOJIS!!!!!!!
+[2020-12-01 15:08:47] diemol: let me finish a meeting and then I will add those emojis and tweet :slightly_smiling_face:
+[2020-12-01 15:13:50] AutomatedTester: [file: file]
+  + :joy: diemol, dude-x
+[2020-12-01 15:34:15] simonstewart: :man-facepalming::skin-tone-2:
+[2020-12-01 15:41:59] luke: TestThatTwoPlusTwoEqualsFour
+[2020-12-01 15:44:56] simonstewart: We don’t write junit3 code any more
+[2020-12-01 15:45:06] simonstewart: “TwoPlusTwoEqualsFour” :slightly_smiling_face:
+[2020-12-01 15:46:13] luke: ah oki. Well I learnt java first time round about 7 years ago. And failed miserably.
+[2020-12-01 15:46:42] luke: when I re-picked it up at barclays I understood loads more, although that was after a couple of years of doing ruby. Think that helped a lot.
+[2020-12-01 15:46:44] simonstewart: If you want to pick it up again, I’ll happily answer questions
+[2020-12-01 15:47:04] luke: I'm not quite the standard of polyglot of you / david or aslak perhaps.
+[2020-12-01 15:47:05] simonstewart: Heh. I did some work with Barclays ages ago
+[2020-12-01 15:47:18] luke: Was the worst time of my life, the paycheque helped a little, but not much
+[2020-12-01 15:47:32] simonstewart: I learnt a hell of a lot on that project.
+[2020-12-01 15:47:34] luke: ironically if i was there now i'd stay. It's the only job where i've felt ultra-secure yet ultra-useless
+[2020-12-01 15:47:45] simonstewart: Awful feeling
+[2020-12-01 15:48:11] luke: My Computer was a joke. The speed I worked at was a joke. Yet compared to others I was fast.... It was just mindblowing. I wondered how they could afford it all, then realised they had trillions of capital.
+[2020-12-01 15:49:12] simonstewart: Being close to money always helps
+[2020-12-01 15:51:34] luke: CA is kinda the opposite, we don't have a lot of money, but I get the feeling lots of people want to give us money and we spent it super fast.
+[2020-12-01 15:51:50] luke: Also we have almost the opposite of barclays. A golden reputation.
+[2020-12-01 15:54:09] simonstewart: Poor old Barclays
+[2020-12-01 15:54:39] luke: the 4 months I was there was also when the CEO got done for trying to trace a whistleblower.
+[2020-12-01 15:54:55] luke: And there I was doing "whistleblower" training.
+[2020-12-01 15:55:08] simonstewart: It’s an amazing message to send to people
+[2020-12-01 15:55:28] luke: the amount he forfeited in shares and salary certainly made me chuckle. Probably close to what i'll see in my lifetime.
+[2020-12-01 15:55:49] simonstewart: Landed the first step on the bazel managed pinned browsers. All this bit does is hunt for your local drivers and makes them available to the build
+[2020-12-01 16:27:42] simonstewart: My brain is melting as I try and get pinned browsers working, however.
+[2020-12-01 16:28:26] luke: @simonstewart Can i Ask a very high level question. Probably more 2022-2023 timeframe.
+[2020-12-01 16:29:56] simonstewart: Sure
+[2020-12-01 16:30:10] simonstewart: Though be quick, because The Boy is almost home from school, and then I stop working
+[2020-12-01 16:30:35] luke: haha no probs.
+  | 
+  | Is there anyway the text that appears on a screen reader could be detectable. long term
+[2020-12-01 16:30:52] luke: so when voice-over reads stuff out it appears on screen. If we could tap into that we could do primitive voice-over testing.
+[2020-12-01 16:30:53] simonstewart: The ARIA stuff?
+[2020-12-01 16:31:07] luke: not quite. So when it goes things like
+  | 
+  | h2 - button - closed
+[2020-12-01 16:31:24] simonstewart: “Subtitles for Voice Over”?
+[2020-12-01 16:31:26] luke: And sometimes physical text appears on the screen, like an overlay.
+[2020-12-01 16:31:28] luke: yeh kind of.
+[2020-12-01 16:31:45] simonstewart: You could probably build that now if you wanted
+[2020-12-01 16:32:24] luke: haha. Me.... Think you're optimistic.
+[2020-12-01 16:32:51] simonstewart: Walk the DOM, find ARIA nodes, and then use something like “growl” or similar to display them
+[2020-12-01 16:33:05] simonstewart: It’s not inconcievable
+[2020-12-01 16:33:12] luke: but doesn't the voice-over say other stuff as well.
+[2020-12-01 16:33:22] simonstewart: I’ve not looked
+[2020-12-01 16:33:26] simonstewart: As it were
+[2020-12-01 16:33:28] luke: I'm not sure. I'm still kinda new to this. I've only spent 6-9months on this stuff.
+[2020-12-01 16:34:08] luke: Only thing I know is it's a new field (ish), in terms of testing.
+[2020-12-01 16:35:10] simonstewart: Hang on. I’ve well and truly botched this merge
+[2020-12-01 16:36:51] simonstewart: Reverted that so I’ve time to fix things
+[2020-12-01 16:42:40] simonstewart: @luke it is an interesting field
+[2020-12-01 16:43:13] simonstewart: Jason Huggins and I long ago assumed the next generation of testing tools would use accessibility hooks to do everything that they needed
+[2020-12-01 16:45:13] simonstewart: @barancev or @jimevans when you get a chance, could you let me know whether `bazel test java/client/test/org/openqa/selenium/support/ui:MediumTests` works for you with the current `HEAD` of `trunk`
+[2020-12-01 16:45:25] simonstewart: I may need to do some tweaking for Windows
+[2020-12-01 16:46:30] simonstewart: If it’s working, you’ll see Firefox pop up and do interesting things
+[2020-12-01 16:46:44] simonstewart: If I’ve bodged it, then you’ll not see a browser at all
+[2020-12-01 17:15:40] jimevans: @simonstewart i’ll likely not get to that today, but i’ll put it on the backlog as the first thing i try when i get back to selenium.
+[2020-12-01 17:44:12] AutomatedTester: @diemol did you do the tweet?
+[2020-12-01 17:48:38] diemol: Yes, I did
+[2020-12-01 17:49:15] diemol: just a moment ago, (your reminder was completely unrelated :slightly_smiling_face:)
+[2020-12-01 17:49:16] diemol: https://twitter.com/SeleniumHQ/status/1333830343368077319 :wave: @SeleniumHQ (https://twitter.com/SeleniumHQ) is doing it's first ever public survey. If you, or any of your
+  | colleagues, use it in any way could you fill it in? It's helping shape
+  | the roadmap for the future! https://forms.gle/P9fyjUQufhvLLSqS9
+[2020-12-01 20:53:17] diemol: Did we release the JS bindings?
+[2020-12-01 20:55:33] AutomatedTester: not by the looks
+[2020-12-01 21:46:58] simonstewart: https://techcrunch.com/2020/12/01/salesforce-buys-slack/ (https://techcrunch.com/2020/12/01/salesforce-buys-slack/) Salesforce buys Slack in a $27.7B megadeal – TechCrunch
+[2020-12-01 21:47:14] AutomatedTester: I was about to paste that too
+[2020-12-01 21:47:18] AutomatedTester: JFC...
+[2020-12-01 21:47:19] * jimevans whistles quietly while looking around
+[2020-12-01 21:47:34] AutomatedTester: I should have tried to get a job there...
+[2020-12-01 21:47:54] simonstewart: So sales force could have more of the core team? ;)
+[2020-12-01 21:49:25] AutomatedTester: no... literally so I could make obscene amounts of money from my RSUs
+[2020-12-01 22:01:56] simonstewart: True
+[2020-12-01 22:02:07] simonstewart: But you’ve still got your Mozilla stock.
+[2020-12-01 22:05:06] AutomatedTester: yea... from when we were the Godzilla of search
+[2020-12-01 22:20:47] AutomatedTester: `if (goog.userAgent.GECKO && !bot.userAgent.isEngineVersion('1.9.1')) {`
+[2020-12-01 22:20:57] lukeis: maybe one day jim and I can make this slack instance a premium version again :smirk:
+  | (in the meantime, happy for slackers to get their $$$ … sad to see my $CRM value effectively transferred to them :confused: )
+[2020-12-01 22:21:01] AutomatedTester: what year is it
+[2020-12-01 22:38:50] AutomatedTester: I'm deleting a lot of code...

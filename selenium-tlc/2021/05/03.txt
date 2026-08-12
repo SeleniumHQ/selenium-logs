@@ -1,0 +1,58 @@
+[2021-05-03 12:24:44] Dharin: hi, any plans to develop selenium apis for combination of commands, for eg -> elementClick(cssSelector), which will call findElement and click action in a single command (stateful) ?
+    [2021-05-03 12:26:27] Dharin: this will help improving performance for large number of test cases which rely on such combinations most of the time
+[2021-05-03 12:29:15] diemol: :wave:
+  | I don’t think so
+  | So far, Selenium bindings try to implement what is specified in the W3C WebDriver spec, and there is no command for what you mention
+[2021-05-03 12:30:15] diemol: Historically, what I have seen, is that those commands should be implemented on frameworks built on top of Selenium. As Selenium provides a fine grained set of commands.
+[2021-05-03 12:31:01] diemol: However, it could be interesting to leverage a set of chained commands that could be send to the remote endpoint. Similar to the Actions API.
+    [2021-05-03 14:44:32] Dharin: yep was thinking on similar lines, like action api
+[2021-05-03 12:32:07] diemol: (that last comment implies that a spec needs to be discusses and written, so its implementation is clear for a browser vendor)
+  + :+1: Dharin
+[2021-05-03 14:24:39] titusfortner: Yeah, I really like the idea of an `element/click` endpoint that takes a locator. It would also make implicit wait more useful
+[2021-05-03 14:24:54] titusfortner: I think @AutomatedTester was talking about features like this a couple years ago
+[2021-05-03 14:39:41] p0deje: How is it better than `findElement(…).click()` . Better in terms of concurrency to avoid race conditions between find and click element? Or are we trying to reduce the number of HTTP requests?
+[2021-05-03 14:43:29] Dharin: @p0deje yes reducing number of rrequests
+[2021-05-03 14:44:11] Dharin: makes the test case on cloud/grid much faster due to reduction in number of calls
+[2021-05-03 14:44:53] titusfortner: that said, the vast majority of people have ridiculously poor performance in their commands
+[2021-05-03 14:45:11] titusfortner: this might not make much of a difference to most people
+[2021-05-03 14:45:33] titusfortner: So many Sauce customers make ~5-20 unnecessary commands for every click :)
+[2021-05-03 14:45:37] Dharin: usually what i have seen in browserstack is a lot of folks have many action commands writtin like this, findElemnent -> performAction
+[2021-05-03 14:46:18] titusfortner: This is the minimum I see: following commands (https://titusfortner.com/2021/02/03/page-factory-optimization.html#:~:text=following%20commands) Optimizing Page Factory
+[2021-05-03 14:46:23] Dharin: and if a combined call is available, the performance boost will be quite significant and impacting
+[2021-05-03 14:46:41] titusfortner: often that gets put into loops
+[2021-05-03 15:05:05] Dharin: yes
+[2021-05-03 15:08:26] AutomatedTester: My suggestion in the past, and it was from a chat with Jason Leyba, was that we extend how the actions API transport layer is done. So do _x_ commands, send over to the browser and execute. This is partly why we made click be actions under the hood
+[2021-05-03 15:09:35] titusfortner: actions requires a POST & a DELETE, though, so just chaining 2 commands wouldn't improve things directly
+[2021-05-03 15:09:44] AutomatedTester: The actions API I designed was to allow commands to be grouped together and then passed to browser to be executed
+[2021-05-03 15:09:51] AutomatedTester: Sorry what?
+[2021-05-03 15:10:17] titusfortner: DELETE clears after the run, doesn't that happen automatically on build method?
+[2021-05-03 15:10:28] titusfortner: I can double check, I haven't spent any time in actions class implementation
+[2021-05-03 15:10:46] AutomatedTester: The POST takes multiple commands and sends it to the browser for it to execute
+[2021-05-03 15:11:02] diemol: Could this be a part of the spec that only intermediary nodes need to implement?
+    [2021-05-03 17:42:04] Dharin: I like this idea
+[2021-05-03 15:11:31] diemol: (Grid, cloud vendors…)
+[2021-05-03 15:11:40] AutomatedTester: Move, mouse down, move, mouse up could be in 1 POST
+[2021-05-03 15:11:41] titusfortner: looks like you have to call a separate method for `#release_actions`
+[2021-05-03 15:11:51] titusfortner: I thought that was bundled into the perform
+[2021-05-03 15:11:59] titusfortner: but that makes sense if you don't need it
+[2021-05-03 15:14:51] p0deje: Have we considered using HTTP/2 to stop caring about number of requests?
+[2021-05-03 15:16:14] titusfortner: you still need to locate element, get the result, then send it back in with the click command
+[2021-05-03 15:16:41] titusfortner: like, you have to deal with the latency regardless
+[2021-05-03 15:16:58] titusfortner: we've defaulted to http clients to use keep alive already
+[2021-05-03 15:17:09] titusfortner: so the overhead is lower, but still there
+[2021-05-03 15:17:34] p0deje: Yes, but with a single command you simply offload the element locate to the driver
+[2021-05-03 15:17:53] p0deje: The behavior doesn’t change, it’s just now in a single command
+[2021-05-03 15:18:25] p0deje: So we only save on time of transportation, don’t we?
+[2021-05-03 15:22:07] diemol: which is very important for cloud vendors and folks with large Grids
+[2021-05-03 15:22:54] p0deje: Yes, so I wonder if we considered using HTTP/2 to solve this
+[2021-05-03 15:25:20] diemol: I think we have not, probably some things in the Java stack need to happen before that
+  | and I imagine cloud vendors would need to change more things as well
+[2021-05-03 15:33:02] titusfortner: >  Yes, but with a single command you simply offload the element locate to the driver
+  | I don't understand what this means or how the transport layer can affect the info you need to get to send future commands
+[2021-05-03 15:34:03] titusfortner: how does the client allow you to replicate get the results of one call and send it in a second call without the second call?
+[2021-05-03 15:39:38] p0deje: that would still be multiple calls, but with lightweight transport
+[2021-05-03 15:40:30] p0deje: the transport is the main part that is slow, as far as I understand
+[2021-05-03 15:40:43] titusfortner: the distance between servers won't change
+[2021-05-03 15:45:02] p0deje: I know, just not sure if it is a problem here
+[2021-05-03 16:12:54] titusfortner: For running on Sauce it definitely is
+[2021-05-03 16:12:55] titusfortner: :slightly_smiling_face:

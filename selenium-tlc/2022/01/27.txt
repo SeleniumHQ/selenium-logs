@@ -1,0 +1,70 @@
+[2022-01-27 05:06:16] -> Puja Jagani replied in thread started 2022-01-26 14:17:22 (see 2022/01/26.txt)
+[2022-01-27 13:51:14] AutomatedTester: the main reason for `base64` is that the spec never makes the distinction between the different types of remote end points. We have intermediary nodes and end points. None of these have to be on the same machine as the machine initiating the call.
+  | 
+  | Now, using `base64` is computationally heavy for sending things about. We use it because it works well when we need it but if we have an opportunity to not use it then we should try not use it. `LocalFileDetector` allows us to check if we're in "remote" mode which for selenium means  we have an intermediary node. Again, we don't know where the intermediary node is so we package up this file, and don't forget users will try upload GB, so we do a computationally large conversion, ship it across the wire for another computationally large conversion that's mostly done in memory (remember do silly things like uploading GB files). We create speedups by passing the `file:///` when no intermediary node and when there is we upload, write the file and return the path to our newly created file so it can be used elsewhere.
+[2022-01-27 13:55:19] AutomatedTester: this is partly why we have upload on `/session/{session id}/se/file`
+[2022-01-27 13:59:01] titusfortner: ah, right needing to decode in memory is a large burden if it isn't needed
+[2022-01-27 13:59:17] titusfortner: wasn't thinking about especially large files
+[2022-01-27 14:00:14] titusfortner: at the same time, that's happening anyway just in the non-standard /file endpoint, and I'd be interested in avoiding that middle step with an official /upload endpoint
+[2022-01-27 15:40:31] -> diemol replied in thread started 2022-01-26 14:17:22 (see 2022/01/26.txt)
+[2022-01-27 15:40:43] -> diemol replied in thread started 2022-01-26 14:17:22 (see 2022/01/26.txt)
+[2022-01-27 21:05:31] AutomatedTester: anyone else getting this error in the Java tests?
+  | ```30) canAddRemoveTempExtensions(org.openqa.selenium.firefox.FirefoxDriverTest)
+  | java.io.UncheckedIOException: java.io.IOException: Self-signed certificate problem.
+  |         at org.openqa.selenium.netty.server.NettyServer.<init>(NettyServer.java:99)
+  |         at org.openqa.selenium.netty.server.NettyServer.<init>(NettyServer.java:72)
+  |         at org.openqa.selenium.environment.webserver.NettyAppServer.initValues(NettyAppServer.java:136)
+  |         at org.openqa.selenium.environment.webserver.NettyAppServer.<init>(NettyAppServer.java:75)
+  |         at org.openqa.selenium.environment.InProcessTestEnvironment.<init>(InProcessTestEnvironment.java:28)
+  |         at org.openqa.selenium.environment.GlobalTestEnvironment.getOrCreate(GlobalTestEnvironment.java:40)
+  |         at org.openqa.selenium.testing.JUnit4TestBase.prepareEnvironment(JUnit4TestBase.java:54)
+  |         ... 32 trimmed
+  | Caused by: java.io.IOException: Self-signed certificate problem.
+  |         ... 40 more
+  | Caused by: java.security.cert.CertificateException: No provider succeeded to generate a self-signed certificate. See debug log for the root cause.
+  |         at io.netty.handler.ssl.util.SelfSignedCertificate.<init>(SelfSignedCertificate.java:249)
+  |         at io.netty.handler.ssl.util.SelfSignedCertificate.<init>(SelfSignedCertificate.java:166)
+  |         at io.netty.handler.ssl.util.SelfSignedCertificate.<init>(SelfSignedCertificate.java:115)
+  |         at io.netty.handler.ssl.util.SelfSignedCertificate.<init>(SelfSignedCertificate.java:90)
+  |         at org.openqa.selenium.netty.server.NettyServer.<init>(NettyServer.java:95)
+  |         ... 39 more
+  |         Suppressed: java.lang.NoClassDefFoundError: org/bouncycastle/jce/provider/BouncyCastleProvider
+  |                 at io.netty.handler.ssl.util.SelfSignedCertificate.<init>(SelfSignedCertificate.java:240)
+  |                 ... 43 more
+  |         Caused by: java.lang.ClassNotFoundException: org.bouncycastle.jce.provider.BouncyCastleProvider
+  |                 at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:636)
+  |                 at java.base/jdk.internal.loader.ClassLoaders$AppClassLoader.loadClass(ClassLoaders.java:182)
+  |                 at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:519)
+  |                 ... 44 more
+  | Caused by: java.lang.IllegalAccessError: class io.netty.handler.ssl.util.OpenJdkSelfSignedCertGenerator (in unnamed module @0x654b5005) cannot access class sun.security.x509.X509CertInfo (in module java.base) because module java.base does not export sun.security.x509 to unnamed module @0x654b5005
+  |         at io.netty.handler.ssl.util.OpenJdkSelfSignedCertGenerator.generate(OpenJdkSelfSignedCertGenerator.java:52)
+  |         at io.netty.handler.ssl.util.SelfSignedCertificate.<init>(SelfSignedCertificate.java:246)
+  |         ... 43 more```
+[2022-01-27 21:06:17] diemol: haven’t seen that, might be the java version?
+[2022-01-27 21:06:38] AutomatedTester: I haven't changed anything...
+[2022-01-27 21:07:22] AutomatedTester: well...that's a lie but it shouldnt affect that. lemme roll it back
+[2022-01-27 21:21:42] AutomatedTester: it's not my change
+[2022-01-27 21:22:48] AutomatedTester: I don't think
+[2022-01-27 21:23:39] AutomatedTester: ```davidburns in ~/development/selenium on trunk λ javac -version
+  | javac 16.0.1
+  | davidburns in ~/development/selenium on trunk λ which javac
+  | /usr/bin/javac
+  | davidburns in ~/development/selenium on trunk λ which java
+  | /usr/bin/java
+  | davidburns in ~/development/selenium on trunk λ java -version
+  | openjdk version "16.0.1" 2021-04-20
+  | OpenJDK Runtime Environment AdoptOpenJDK-16.0.1+9 (build 16.0.1+9)
+  | OpenJDK 64-Bit Server VM AdoptOpenJDK-16.0.1+9 (build 16.0.1+9, mixed mode, sharing)```
+[2022-01-27 21:23:46] AutomatedTester: those look normal to me...
+[2022-01-27 21:25:22] diemol: what if you try Java 11?
+[2022-01-27 21:25:47] diemol: I think I saw an issue with a similar error and changing Java versions made it work
+[2022-01-27 21:39:21] AutomatedTester: what's the best way to manage java versions with homebrew these days?
+[2022-01-27 21:41:04] AutomatedTester: is it temurin?
+[2022-01-27 21:51:05] * AutomatedTester mutters about `package-lock.json`
+[2022-01-27 21:51:35] AutomatedTester: I've just updated the `rules_jvm_external` in trunk
+[2022-01-27 21:51:43] AutomatedTester: this is part of the prep to get up to bazel 5
+[2022-01-27 22:51:34] AutomatedTester: I have updated the `bazel_5` branch. JS rules are working* but we have  issues in our internal code for bazel in Java
+  | 
+  | *Haven't managed to get the grid building so not sure if the UI works and I am expecting to not build but should be simple to fix
+[2022-01-27 23:13:16] diemol: Was this done in trunk?
+[2022-01-27 23:14:05] diemol: Did the rules jvm external update in trunk break the Grid UI?

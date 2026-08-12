@@ -1,0 +1,160 @@
+[2021-07-12 13:05:33] diemol: Hm, I still see the queue issue
+[2021-07-12 13:06:02] diemol: even though the queue size is 0, I see lots of `reserved` sessions and no more than 2 sessions are actually running
+[2021-07-12 13:06:40] diemol: I can see this when I run the stress test with 40 sessions and I open the Grid UI
+[2021-07-12 13:16:52] Puja Jagani: I have see sessions hang eventually
+[2021-07-12 13:17:49] Puja Jagani: After trying for a while, the only fix I figured was to use a lock  while calling Node's newSession method :sweat_smile: That improves things as I observe it
+[2021-07-12 13:19:33] Puja Jagani: seen*
+[2021-07-12 13:20:16] Puja Jagani: Did you notice that the Grid does not follow the max session count while creating the sessions? I see a lot more sessions start up together. The above mentioned lock fixes that too
+[2021-07-12 13:20:30] Puja Jagani: But I know that is not the ideal solution
+[2021-07-12 13:20:44] diemol: yes, it does not follow that
+[2021-07-12 13:21:05] diemol: I think it is because we are reporting sessions with `reserved` state as actual running sessions
+[2021-07-12 13:21:13] diemol: so we could improve that in the UI
+[2021-07-12 13:21:34] Puja Jagani: UI bit fix is easy, we can filter that information out
+[2021-07-12 13:21:55] diemol: but the issue is that only a few sessions are created
+  | I have 12 cores and I only see two browsers open while the test runs
+  | I should see 12 browsers open most of the time
+    [2021-07-12 13:22:23] Puja Jagani: What kind of test were you running?
+    [2021-07-12 13:22:32] Puja Jagani: Like could you share a snippet
+    [2021-07-12 13:22:34] diemol: `StressTest`
+    [2021-07-12 13:22:47] diemol: but using 40 instead of 10
+      + :+1: Puja Jagani
+    [2021-07-12 13:23:04] Puja Jagani: I see the same but when I run a test that waits longer things seem to look better utilized
+    [2021-07-12 13:23:24] Puja Jagani: I have patch on my local that filters the reserved sessions from the UI
+    [2021-07-12 13:26:07] diemol: I think that should be the last fix to apply
+      + :+1: Puja Jagani
+    [2021-07-12 13:26:19] diemol: so we can still see the wrong behaviour
+    [2021-07-12 13:27:15] diemol: I added a 10 second sleep and now I see the sessions timing out
+    [2021-07-12 13:45:37] Puja Jagani: I agree
+    [2021-07-12 13:47:53] Puja Jagani: Ahh I think we need to ensure the sessions can run in parallel first
+    [2021-07-12 14:10:11] diemol: I found something
+    [2021-07-12 14:10:45] diemol: @Puja Jagani why did we change this?
+      | https://github.com/SeleniumHQ/selenium/commit/5d58b8e1456c99b10759fecb55a3e8d151c5c280
+    [2021-07-12 14:11:20] diemol: If I remove the `static` I see many browsers open
+      | (more than the limit, but that is another problem to solve)
+    [2021-07-12 14:11:32] Puja Jagani: I was just pushing a change to fix that
+    [2021-07-12 14:11:55] Puja Jagani: I was thinking of having as many threads as the processors
+    [2021-07-12 14:12:18] Puja Jagani: I saw a lot of threads span up when it was not static while profiling few weeks ago hence
+    [2021-07-12 14:13:09] Puja Jagani: What do you think Diego?
+    [2021-07-12 14:13:36] diemol: I see, but then that is the reason sessions are created two by two
+      | (so two at a time after the first round of session creation)
+    [2021-07-12 14:14:09] Puja Jagani: Yes, I noticed the same thing too
+    [2021-07-12 14:14:16] diemol: the original reason to include `ExecutorService` was a a workaround to the `junit` thing?
+    [2021-07-12 14:14:28] Puja Jagani: Yes
+    [2021-07-12 14:15:02] diemol: I think `static` is not helpful for us there, as it limits the `Node` capacity to create sessions quickly
+    [2021-07-12 14:15:13] diemol: I will make the change locally and then run tests before pushing
+    [2021-07-12 14:15:34] Puja Jagani: Oh okay
+    [2021-07-12 14:15:43] Puja Jagani: Thank you for pointing that out
+    [2021-07-12 14:15:57] diemol: :slightly_smiling_face:
+    [2021-07-12 14:16:08] Puja Jagani: Removing the static helps for sure. I see it!
+    [2021-07-12 14:16:28] diemol: after pushing that, we will have now the problem of creating too many sessions, more than the limit
+      | which is the next thing to fix, so we can iterate
+    [2021-07-12 14:17:14] Puja Jagani: We also having randomly failing tests due to https://github.com/SeleniumHQ/selenium/commit/9b1f2d792b870036447514eaeea23fb5c9020c11
+    [2021-07-12 14:17:27] diemol: I was also wondering why we removed this listener?
+      | https://github.com/SeleniumHQ/selenium/commit/2263fb753ddb4117fb5c38986583df7024ce57a9#diff-29cf255e421f82d5d273b1a2[…]cd940119db68bde56efbfebf1L172 (https://github.com/SeleniumHQ/selenium/commit/2263fb753ddb4117fb5c38986583df7024ce57a9#diff-29cf255e421f82d5d273b1a26d22bb5a2cfb875cd940119db68bde56efbfebf1L172)
+    [2021-07-12 14:19:22] Puja Jagani: It was causing the Grid to hang after running a bunch of sessions. The code to create the session was single threaded.
+    [2021-07-12 14:19:39] Puja Jagani: It is also the reason sessions hang now that we have multiple threads.
+    [2021-07-12 14:20:49] diemol: I do not follow, what do you mean by:
+      | > It was causing the Grid to hang after running a bunch of sessions.
+    [2021-07-12 14:21:26] diemol: (and yeah, we have some failing tests that we need to check :confused:)
+    [2021-07-12 14:21:56] Puja Jagani: Sessions would be stuck and the new sessions in the queue would sit until they timed out.
+    [2021-07-12 14:22:52] diemol: do you know why sessions were getting stuck?
+    [2021-07-12 14:24:00] diemol: I am asking because if I add it back and then I remove the threading Simon added, things still work and the queue looks better in the UI
+    [2021-07-12 14:24:51] diemol: looks better in the UI means that items are actually in the queue, not in a thread waiting for a session to be created
+    [2021-07-12 14:24:58] Puja Jagani: I am suspecting since we are now multithread in the session creation part and that code is not thread safe. Something is amiss there
+    [2021-07-12 14:26:34] diemol: ok, let me try a couple of things without adding the listener back
+    [2021-07-12 14:26:41] Puja Jagani: Okay, but it definitely remember sessions hanging after running a few 100 sessions. I can try and check again.
+    [2021-07-12 14:27:07] Puja Jagani: Also, I tried a few things and it did make the utilization better as I saw it. I will push it to a branch just in case.
+    [2021-07-12 14:27:28] Puja Jagani: But the listener bit is a good catch
+    [2021-07-12 14:30:42] diemol: pushed the `static` fix
+      | now I will look into the other bit
+    [2021-07-12 14:30:55] Puja Jagani: Awesome. Thank you so much :slightly_smiling_face:
+    [2021-07-12 14:31:10] diemol: thank you for debugging as well :slightly_smiling_face:
+    [2021-07-12 14:50:15] diemol: for the session creation I see that slot reservation is thread safe, which should be enough
+    [2021-07-12 14:53:34] diemol: I will try to add back the listener to the distributor and remove the threading Simon added and see how it behaves
+    [2021-07-12 15:27:08] Puja Jagani: Out of all the attempts, this seemed to do well https://github.com/pujagani/selenium/tree/utilize-grid
+    [2021-07-12 15:27:17] Puja Jagani: Not necessarily ideal but we can work on it
+    [2021-07-12 15:27:44] Puja Jagani: Keep up posted Diego. I will have a look tomorrow. Have a nice day!
+    [2021-07-12 15:49:35] diemol: conceptually I have a similar idea in mind, but that should be at the node level
+    [2021-07-12 15:49:44] diemol: and have a nice day, too!
+    [2021-07-12 16:43:17] Puja Jagani: I did try something at Node level too. Then I got lost. I think that is a good idea. So far we use synchronized for the factories.
+    [2021-07-12 16:48:27] Puja Jagani: It will help ensure the number of maximum concurrent sessions is followed
+    [2021-07-13 10:10:04] diemol: :wave:
+      | I found a configuration issue in the `StressTest` which was duplicating the amount of available slots.
+      | The Node starts and it uses `detect-drivers` set to `true` by default, so it added 12 slots for Firefox, then the `StressTest` configuration added 12 slots more, that is why I was seeing up to 24 sessions
+      | I improved the config, running tests locally and will push soon
+      + :raised_hands: Puja Jagani
+    [2021-07-13 11:00:17] Puja Jagani: That is a good find! Thank you Diego :slightly_smiling_face:
+      + :slightly_smiling_face: diemol
+    [2021-07-13 11:38:09] diemol: I think the queue issue is solved now, probably we need to adjust something in the Node in case a user reports over utilisation, but the `GridModel` is doing its job properly as far as I can see
+      | I will dig into the `reserved` sessions, because we have more a UI issue now, it can be confusing for users.
+    [2021-07-13 11:40:04] diemol: actually, I will do a pre-release first, then the `reserved` thing, and then dig into the failing tests in the CI
+    [2021-07-13 11:48:09] Puja Jagani: Thank you for the update. I will pull in the latest changes and check it out.
+      + :+1: diemol
+[2021-07-12 13:22:01] Puja Jagani: I see browsers start up. Example: Max session is set to 4 and I see 8 browsers start up
+[2021-07-12 13:29:48] simonstewart: I’m out for a while folks
+[2021-07-12 13:30:23] simonstewart: But the problem with the queue being drained too fast is that the distributor doesn’t do a check against the `GridModel` to ensure that we’ve not hit capacity yet
+[2021-07-12 13:30:44] simonstewart: So it just sits in a loop, pulling everything out and assigning to nodes until no slots are free
+[2021-07-12 13:31:27] diemol: that is true
+  | but I think we can solve that once we actually create enough sessions in parallel
+  + :+1: Puja Jagani
+[2021-07-12 13:31:32] simonstewart: (whereas if we pay attention to the maximum grid capacity, we shouldn’t be attempting to do any more work, even if slots are free when the grid is at “max session capacity”
+[2021-07-12 13:31:47] simonstewart: We are definitely creating sessions in parallel now
+[2021-07-12 13:32:05] simonstewart: The distributor starts as many sessions in parallel as the machine it’s running on has cores
+[2021-07-12 13:32:23] simonstewart: If you’re running Grid on Docker, that may mean only one or two sessions at a time
+[2021-07-12 13:32:39] diemol: hm, but I am not seeing that, I run the `StressTest` with 40 sessions, and I only see between 2-4 browsers open at the same time, and I have 12 cores
+[2021-07-12 13:33:06] diemol: not using Docker for now
+  | but I am digging into the issue and see what is missing
+[2021-07-12 13:35:00] simonstewart: Weird. I saw better utilisation locally
+[2021-07-12 13:35:08] simonstewart: I’ll need to have a look.
+[2021-07-12 13:35:24] simonstewart: But first, I need to do some filing, because, well, that’s my day today
+[2021-07-12 13:35:54] diemol: that sounds fun… :slightly_smiling_face:
+[2021-07-12 13:36:18] simonstewart: I’ve spent a few hours getting to the point where I can do filing. This is definitely progress
+[2021-07-12 14:59:16] diemol: do we count the Grid capacity somewhere, as in the maximum amount of concurrent sessions?
+[2021-07-12 14:59:36] diemol: I did not find it anywhere, so I thought about adding it to the `GridModel`
+[2021-07-12 15:02:12] diemol: or maybe in the `LocalDistributor` as it is the only place where it is needed for now
+[2021-07-12 15:08:10] simonstewart: It should be a calculated field on the `GridModel`
+[2021-07-12 15:08:23] simonstewart: That knows about all the nodes and slots
+[2021-07-12 15:08:31] diemol: sounds goos
+[2021-07-12 15:08:33] diemol: good*
+[2021-07-12 15:08:55] diemol: I also notice we do not have a count of sessions currently running
+[2021-07-12 15:09:08] diemol: seems we need that for a proper comparison, right?
+[2021-07-12 15:09:09] simonstewart: Again, we can calculate that in the `GridModel`
+[2021-07-12 15:09:42] diemol: perfect, I will add those two so we can use them in the session creation
+[2021-07-12 15:09:42] simonstewart: Re-reads up-thread
+[2021-07-12 15:10:02] simonstewart: I mis-thought: the distributor is the only thing that needs to know about max session count
+[2021-07-12 15:10:21] simonstewart: The model can calculate how many slots are being used (including the reserved ones in that count)
+[2021-07-12 15:12:33] simonstewart: @titusfortner I just pushed a fix for the json issue you reported
+  + :+1: titusfortner
+[2021-07-12 15:12:43] diemol: did we discuss once the possibility of using the `GridModel` in the `GraphQL` endpoint?
+[2021-07-12 15:13:17] diemol: as having the `GridModel` to be the single source of truth for all queries
+[2021-07-12 15:13:38] simonstewart: It’s designed to be the single source of truth
+[2021-07-12 15:13:44] simonstewart: Since tracking this stuff is a PITA
+[2021-07-12 15:14:30] simonstewart: It’s currently only used in the distributor, so it may need some tweaking
+[2021-07-12 15:14:37] diemol: ok, I can have a look into that because the `GraphQL` code is calculating the things we need (max session count and current amount of sessions)
+[2021-07-12 15:14:39] simonstewart: (particularly for listening out to sessions starting)
+[2021-07-12 15:15:03] diemol: (after fixing the session creation stuff, now we are creating too many sessions)
+[2021-07-12 15:15:46] simonstewart: Indeed we are
+[2021-07-12 15:16:04] simonstewart: I think we’re draining the queue too fast….
+[2021-07-12 15:17:15] diemol: that and the node is not respecting the max session limit
+  | we never spent time making the node code thread safe to validate amount of sessions
+[2021-07-12 15:17:41] simonstewart: Oops
+[2021-07-12 15:18:03] simonstewart: Once that’s done, what do we need before we ship rc1
+[2021-07-12 15:18:04] simonstewart: ?
+[2021-07-12 15:19:14] diemol: not sure if something major is missing, there are some bug reports we need to have a look
+  | but queue issue and timeout issue are the main ones, which are almost fixed
+[2021-07-12 15:19:32] simonstewart: OK.
+[2021-07-12 15:19:55] diemol: also, feature parity is missing
+  | missing in the sense that we need to do the list of features for Se4 and check if all bindings have it
+[2021-07-12 15:20:11] simonstewart: I’m out until 2021-08-01.
+  + :raised_hands: Todd Tarsi
+[2021-07-12 15:20:24] simonstewart: Who’s up for shipping a release that week?
+  + :hand: diemol, p0deje
+[2021-07-12 15:21:36] diemol: enjoy your time off
+[2021-07-12 15:23:21] simonstewart: I fully intend to
+[2021-07-12 15:25:09] p0deje: I’ve finished Shadow DOM and script pinning via CDP if anyone wants to do those in other bindings
+  + :confetti_ball: titusfortner
+[2021-07-12 15:25:23] p0deje: Ruby is ready for release (even CI is green)
+[2021-07-12 16:31:23] AutomatedTester: I love how things fail on the CI but not locally
+[2021-07-12 19:16:50] simonstewart: If this is some of the Java tests, then it’s something to do with port allocations.
+[2021-07-12 21:46:38] AutomatedTester: No, python
+[2021-07-12 21:49:12] titusfortner: is it that weird selenium.types failure?

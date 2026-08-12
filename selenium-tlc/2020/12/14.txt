@@ -1,0 +1,71 @@
+[2020-12-14 09:12:48] barancev: @simonstewart we've recently accepted a PR that changes `FluentWait` to run expected conditions in a separate thread (to avoid blocking the main thread). that causes issues with using thread local varables in the conditions (we have several bug reports so it's a widely used practice). I'm going to revert this PR and create *two* implemenations: `FluentWait` with legacy behavior (using current thread with possible blocking) and a new `FluentWaitAsync` that runs conditions in a separate thread
+[2020-12-14 09:43:46] barancev: this was dangerous when we had 3 hr defaut read timeout in HTTP client, but now with 3 min default timeout it's safe enough to run commands in the main thread
+[2020-12-14 10:21:54] AutomatedTester: @barancev if you have time could you review https://github.com/SeleniumHQ/selenium/pull/8838 please #8838 Expose server config, session queue and node as MBeans for JMX monitoring.
+[2020-12-14 11:07:57] simonstewart: @barancev I don’t think two versions will be helpful
+[2020-12-14 11:08:19] simonstewart: The main problem we’re trying to avoid is “something long running blocking the main thread for an excessive length of time”, right?
+[2020-12-14 11:08:33] simonstewart: It may be enough to just say “don’t do that”
+[2020-12-14 11:08:39] barancev: exactly
+[2020-12-14 11:09:00] simonstewart: The Russian was fine. I have Google Translate :slightly_smiling_face:
+[2020-12-14 11:09:08] barancev: so we simply revert to the legacy behavior?
+[2020-12-14 11:09:47] simonstewart: I think so
+[2020-12-14 11:09:55] barancev: ok
+[2020-12-14 11:09:59] barancev: btw, that it was not Russian, it was "exactly" typed with Russiak keyboard layout on :)
+[2020-12-14 11:09:59] simonstewart: We’re jumping through hoops to avoid it, and it’s fine in almost all cases
+[2020-12-14 11:10:08] simonstewart: TIL :slightly_smiling_face:
+[2020-12-14 11:10:43] simonstewart: I would like to find a general solution to executing things on the main thread and interrupting them, but I don’t think there’s a lot of call for it.
+[2020-12-14 11:11:11] simonstewart: Probably by creating an executor that stores the current thread on creation and pretends to be a single-threaded executor
+[2020-12-14 11:11:33] barancev: too sophisticated
+[2020-12-14 11:11:39] simonstewart: Indeed.
+[2020-12-14 11:18:51] barancev: btw, a new Rust binding: https://github.com/stevepryde/thirtyfour stevepryde/thirtyfour
+  + :heart_eyes: AutomatedTester
+[2020-12-14 11:46:10] simonstewart: Oh! That’s nice to see!
+[2020-12-14 12:05:26] AutomatedTester: https://github.com/SeleniumHQ/selenium/issues/8962 #8962 webElement.isObscured()
+[2020-12-14 12:05:54] AutomatedTester: Going to answer it later but I'm guessing they have no idea...
+[2020-12-14 12:08:00] AutomatedTester: Google is dying...
+[2020-12-14 12:08:23] AutomatedTester: been getting a raft of 400 and 5XX errors from different systems
+[2020-12-14 12:08:25] luke: yep
+[2020-12-14 12:08:32] luke: it's down worldwide. CA has gone into meltdown
+[2020-12-14 12:08:37] luke: as we use Google suite for all internal stuff.
+[2020-12-14 12:09:36] AutomatedTester: same
+[2020-12-14 12:10:06] simonstewart: Just in time for the holidays
+  + :smile: luke
+[2020-12-14 12:13:42] AutomatedTester: HugOps to the SRE teams at Google
+[2020-12-14 12:13:53] AutomatedTester: I hope they're wearing their brown pants today
+[2020-12-14 12:31:56] barancev: omg... all services are red: https://www.google.com/appsstatus#hl=ru&v=status Google Workspace Status Dashboard
+[2020-12-14 12:33:38] simonstewart: They better be hosting that on AWS
+[2020-12-14 12:35:14] barancev: on Azure :)
+[2020-12-14 12:35:47] simonstewart: Ha!
+[2020-12-14 12:35:52] simonstewart: Poor souls
+[2020-12-14 12:51:58] Puja Jagani: Can someone please help me understand what is the status on https://github.com/SeleniumHQ/selenium/issues/8167 ? I can pick it up if the issue is valid/ready to be worked upon. Thank you! #8167 [Grid]Add support for retries to HttpHandlers
+[2020-12-14 12:56:23] simonstewart: It’s on my list
+[2020-12-14 12:57:09] simonstewart: It’s basically hooking https://jodah.net/failsafe/ into the `HttpClient` Fault tolerance and resilience patterns for the JVM
+[2020-12-14 12:57:17] simonstewart: Probably most useful in the Grid
+[2020-12-14 12:57:25] simonstewart: And probably done by modifying the `ClientConfig`
+[2020-12-14 12:58:18] barancev: note that retries can cause command duplication
+[2020-12-14 12:59:02] simonstewart: Indeed.
+[2020-12-14 12:59:29] barancev: at least we should analyze a command result and make a smart decision about a retry
+[2020-12-14 13:00:00] simonstewart: Indeed
+[2020-12-14 13:00:04] simonstewart: Exactly that
+[2020-12-14 13:00:16] barancev: what failures do we want to recover from by using retries?
+[2020-12-14 13:00:20] simonstewart: If the response code is successful, then you’re fine
+[2020-12-14 13:00:36] simonstewart: Let’s start with connection failures
+[2020-12-14 13:00:46] simonstewart: And when there’s a 500 response, but no payload
+[2020-12-14 13:00:54] simonstewart: DNS look up failures too
+[2020-12-14 13:01:33] simonstewart: A DNS failure should be a hard fail
+[2020-12-14 13:01:51] simonstewart: A connection failure should cause “n retries”, probably with some kind of back-off
+[2020-12-14 13:02:15] simonstewart: A 500 response without a payload should cause “x retries”
+[2020-12-14 13:02:29] simonstewart: Where, as a start “x” == 2, and “y” == 3
+[2020-12-14 13:03:40] barancev: do cloud provides have some statistics how often these failures happen in grid? (e.g. lost nodes that can be found again by a retry)
+[2020-12-14 13:34:25] Puja Jagani: So we retry based on specific error cases and we retry using maybe exponential backoff and upto n retries
+[2020-12-14 13:34:36] Puja Jagani: After n retries we want the request to fail?
+[2020-12-14 13:34:49] simonstewart: Yes. After n retries, we want the request to fail.
+[2020-12-14 13:36:13] Puja Jagani: Sounds good, can get started with this Let’s start with connection failures
+[2020-12-14 13:37:52] Puja Jagani: Retries for transient failures is a good start I think
+[2020-12-14 13:41:34] jimevans: I’m thinking about landing the .NET network interceptor class (which includes auth handling) and the JS enhancements (exception notification and “script pinning”) this week. I have DOM mutation notification ready too but I don’t know the right place in the api to attach it.
+[2020-12-14 13:43:49] simonstewart: Sounds great, @jimevans
+[2020-12-14 13:43:57] simonstewart: Do it! I want to compare notes :slightly_smiling_face:
+[2020-12-14 13:44:07] simonstewart: @Puja Jagani sounds great to me. Thank you
+[2020-12-14 13:44:28] simonstewart: I was thinking of implementing this as a `Filter` that can be applied around any `HttpHandler`
+    [2020-12-14 13:46:05] Puja Jagani: Sure! That is the reason we have the Filter pattern in place. Thank you!
+      + :heart: simonstewart
+[2020-12-14 13:44:36] simonstewart: (which includes `HttpClient`)

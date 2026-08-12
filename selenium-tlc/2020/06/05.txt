@@ -1,0 +1,343 @@
+[2020-06-05 05:55:35] rajendra: For the JDBC implementation I had to add the EventBus in constructor too. Now when I try to run, I see the following
+  | ```java -jar bazel-bin/java/server/src/org/openqa/selenium/grid/selenium_server_deploy.jar sessions --jdbc-url "jdbc:hsqldb:mem:hsqldb/demodb" --jdbc-user "SA" --jdbc-password ""
+  | 11:24:46.118 INFO [SessionMapOptions.getSessionMap] - Creating session map: org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap
+  | 11:24:46.123 INFO [LoggingOptions.getTracer] - Using OpenTelemetry for tracing
+  | 11:24:46.124 INFO [LoggingOptions.createTracer] - Using OpenTelemetry for tracing
+  | 11:24:46.158 INFO [EventBusOptions.createBus] - Creating event bus: org.openqa.selenium.events.zeromq.ZeroMqEventBus
+  | 11:24:46.206 INFO [UnboundZmqEventBus.<init>] - Connecting to tcp://*:4442 and tcp://*:4443
+  | 11:24:46.249 INFO [UnboundZmqEventBus.<init>] - Sockets created
+  | 11:24:46.251 INFO [UnboundZmqEventBus.lambda$new$2] - Bus started
+  | Exception in thread "main" java.lang.IllegalArgumentException: Unable to find event bus class: org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap
+  | 	at org.openqa.selenium.grid.sessionmap.config.SessionMapOptions.getSessionMap(SessionMapOptions.java:102)
+  | 	at org.openqa.selenium.grid.sessionmap.httpd.SessionMapServer.execute(SessionMapServer.java:86)
+  | 	at org.openqa.selenium.grid.TemplateGridCommand.lambda$configure$2(TemplateGridCommand.java:97)
+  | 	at org.openqa.selenium.grid.Main.launch(Main.java:154)
+  | 	at org.openqa.selenium.grid.Main.go(Main.java:88)
+  | 	at org.openqa.selenium.grid.Main.main(Main.java:54)
+  | Caused by: java.lang.reflect.InvocationTargetException
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)
+  | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+  | 	at java.base/java.lang.reflect.Method.invoke(Method.java:564)
+  | 	at org.openqa.selenium.grid.sessionmap.config.SessionMapOptions.getSessionMap(SessionMapOptions.java:97)
+  | 	... 5 more
+  | Caused by: org.openqa.selenium.grid.config.ConfigException: java.sql.SQLException: No suitable driver found for Optional[jdbc:hsqldb:mem:hsqldb/demodb]
+  | 	at org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap.create(JdbcBackedSessionMap.java:83)
+  | 	... 10 more```
+[2020-06-05 05:56:24] rajendra: Same happens when I try to run with just grid..
+[2020-06-05 06:07:10] rajendra: I have created the db on hsqldb
+  | ```java -classpath lib/hsqldb.jar org.hsqldb.server.Server --database.0 mem:demodb --dbname.0 sessions_map
+  | [Server@2e5d6d97]: Startup sequence initiated from main() method
+  | [Server@2e5d6d97]: Could not load properties from file
+  | [Server@2e5d6d97]: Using cli/default properties only
+  | [Server@2e5d6d97]: Initiating startup sequence...
+  | [Server@2e5d6d97]: Server socket opened successfully in 13 ms.
+  | [Server@2e5d6d97]: Database [index=0, id=0, db=mem:demodb, alias=sessions_map] opened successfully in 259 ms.
+  | [Server@2e5d6d97]: Startup sequence completed in 273 ms.
+  | [Server@2e5d6d97]: 2020-06-05 06:03:39.256 HSQLDB server 2.5.0 is online on port 9001
+  | [Server@2e5d6d97]: To close normally, connect and execute SHUTDOWN SQL
+  | [Server@2e5d6d97]: From command line, use [Ctrl]+[C] to abort abruptly```
+[2020-06-05 06:07:15] rajendra: And it’s up.
+[2020-06-05 06:07:52] rajendra: for the sake of trying to run it, I added hsqldb driver as dep for jdbcbackedsessionmap, but still I get the same error
+[2020-06-05 06:39:31] rajendra: Did this before to pick the jdbc implementation for session map - `export SESSIONS_IMPLEMENTATION="org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap`
+[2020-06-05 07:09:49] AutomatedTester: Does bazel have the relevant deps described ?
+[2020-06-05 07:11:40] rajendra: Yes
+[2020-06-05 07:11:50] rajendra: The tests run fine..
+[2020-06-05 07:43:36] AutomatedTester: maybe @barancev can help as he is the Java expert
+[2020-06-05 07:56:09] rajendra: Alright
+[2020-06-05 07:59:00] rajendra: @diemol - For https://github.com/SeleniumHQ/selenium/issues/8173
+  | 
+  | The idea is to support storage mechanism for the status that we read from
+  | ``` public DistributorStatus getStatus() ```
+  | right?
+[2020-06-05 08:01:50] diemol: The distributor knows the nodes and their status, the basic idea is to store that info in a way concurrency is not affected
+[2020-06-05 08:02:12] diemol: so more than one distributor can read and write from it
+[2020-06-05 08:03:00] rajendra: Okay
+[2020-06-05 08:03:49] rajendra: So its not the Distributor’s status, rather node info and node’s status.
+[2020-06-05 08:04:13] diemol: no
+[2020-06-05 08:04:24] rajendra: Hm :thinking_face:
+[2020-06-05 08:04:33] diemol: the distributor status is basically the collection of all nodes info and status
+[2020-06-05 08:04:54] rajendra: Okay….
+[2020-06-05 08:05:41] diemol: a node registers to a distributor, and when that happens the distributor gets to know the node, its url and capabilities, and its status (UP, DOWN, etcc..)
+[2020-06-05 08:08:37] rajendra: Okay. So we would like to store update on `AddNode` and `RemoveNode` in a way that concurrent additions/deletion of node is not affected?
+[2020-06-05 08:08:47] rajendra: Sorry for the basic questions, just trying to map changes.. :sweat_smile:
+[2020-06-05 08:08:57] diemol: no worries :slightly_smiling_face:
+[2020-06-05 08:09:27] diemol: I think there is a `refresh()` method where most of the things happen
+[2020-06-05 08:10:08] diemol: but yeah, for sure in `AddNode` and `RemoveNode`, and I think in `refresh()` is where the status is changed
+[2020-06-05 08:10:16] rajendra: Okay
+[2020-06-05 08:10:42] diemol: basically where we see anything code piece using the write lock, it could be a candidate for it
+[2020-06-05 08:12:09] rajendra: Found it! in `LocalDistributor`
+[2020-06-05 08:12:23] rajendra: I can see we use `hosts` Set to store that information
+[2020-06-05 08:14:47] diemol: right, I believe that could be a good start
+[2020-06-05 08:15:04] diemol: storing the hosts for a single distributor
+[2020-06-05 08:16:04] diemol: hm, but if we have more than one distributor running, would that mean having more than one router?
+[2020-06-05 08:16:15] diemol: I guess we haven't really discussed that
+[2020-06-05 08:17:07] diemol: because if I register more than one distributor to the router (and I am not sure it is possible), how will the router decide which distributor to use?
+[2020-06-05 08:17:50] diemol: perhaps the easiest is to have a 1-1 relationship between distributor and router, so they scale up together
+[2020-06-05 08:19:47] rajendra: I am trying to understand `RemoteDistributor` and `LocalDistributor`
+  | When we want to start a distributor on a given machine, do we start a local or a remote one?
+[2020-06-05 08:21:12] rajendra: Or it depends on how nodes communicate. Like distributor and node are on same machine, it’s local
+  | and When a Node (machine 2) and a distributor (machine 1) here, node calls the remote distributor’s URL.
+[2020-06-05 08:21:15] rajendra: :thinking_face:
+[2020-06-05 08:25:50] rajendra: Basically the different between a Remote and Local Distributor.
+[2020-06-05 08:35:14] rajendra: I also believe i would need to change `newSession` implementation in `LocalDistributor` since it makes use of the `hosts` Set to find a node to run the session.
+[2020-06-05 08:43:44] simonstewart: The difference between them?
+[2020-06-05 08:44:11] simonstewart: There are in-memory or lightweight versions of each of the key parts of the Selenium server in the main jar.
+[2020-06-05 08:44:26] simonstewart: These are typically called `Local*`
+[2020-06-05 08:44:57] simonstewart: We also provide base classes for these to extend that provide the required HTTP endpoints for use in the distributed Grid.
+[2020-06-05 08:45:11] simonstewart: So you’ll see that `LocalDistributor` extends `Distributor`.
+[2020-06-05 08:45:26] rajendra: Yes
+[2020-06-05 08:45:30] simonstewart: Anything that extends `Distributor` is set up to be accessed remotely
+[2020-06-05 08:45:41] simonstewart: However, you can think of those are the server-side pieces
+[2020-06-05 08:45:50] simonstewart: You need a client of some sort to use them
+[2020-06-05 08:45:59] simonstewart: The `Remote*` classes are those clients.
+[2020-06-05 08:46:23] simonstewart: So `RemoteDistributor` is designed to be used to access a `Distributor` somewhere
+[2020-06-05 08:46:35] simonstewart: Does that make sense?
+[2020-06-05 08:46:38] rajendra: Yes
+[2020-06-05 08:46:40] rajendra: Yes
+[2020-06-05 08:46:42] simonstewart: Great :slightly_smiling_face:
+[2020-06-05 08:47:08] simonstewart: There’s also a difference between “what’s actually in the Grid” and “what we believe is in the Grid”
+[2020-06-05 08:47:31] simonstewart: Most of the time, those two things are identical, but when we add or remove nodes, or if something happens in a node, the models get out of alignment
+[2020-06-05 08:47:48] simonstewart: The `DistributorStatus` represents “what we believe is in the Grid”.
+[2020-06-05 08:48:10] simonstewart: On a regular basis, each Node sends out a heartbeat message, giving its `NodeStatus`
+[2020-06-05 08:48:34] simonstewart: The `LocalDistributor` listens out for those, and corrects its model as appropriate
+[2020-06-05 08:49:02] rajendra: Understood
+[2020-06-05 08:49:10] simonstewart: Because I’m not smart enough yet, the Distributor is a single instance
+[2020-06-05 08:49:34] simonstewart: (Because otherwise we’d need some sort of algorithm to ensure everyone agrees on the current model of the Grid)
+[2020-06-05 08:49:42] rajendra: So if we were to change the way that model is stored, it would be in `LocalDistributor` ’s add, remove etc methods
+[2020-06-05 08:50:07] simonstewart: We’d subclass `Distributor` and implement storing the model any way we wanted
+[2020-06-05 08:50:27] simonstewart: I suspect we may want to pull out some of the reconciliation logic into a helper class.
+[2020-06-05 08:50:35] simonstewart: Or we may find that there’s missing objects in the system
+[2020-06-05 08:50:48] rajendra: Ah, is it the same as `SessionMap` :thinking_face:
+[2020-06-05 08:50:52] simonstewart: Right :slightly_smiling_face:
+[2020-06-05 08:50:57] rajendra: RedisBacked, jdbcBacked
+[2020-06-05 08:51:01] simonstewart: Exactly
+[2020-06-05 08:51:18] rajendra: Similarly for Distributor we plan RedisBacked, jdbcBacked
+[2020-06-05 08:51:24] rajendra: Alright!
+[2020-06-05 08:51:25] simonstewart: What I’d _really_ like to get to is a world where we can have the Distributor actually be a AWS Lambda or a Cloud Function
+[2020-06-05 08:51:31] simonstewart: And able to run in parallel
+[2020-06-05 08:51:52] simonstewart: But for now, a single point of failure, and a single instance lets us build towards that goal incrementally :slightly_smiling_face:
+[2020-06-05 08:52:01] rajendra: haha, exactly
+[2020-06-05 08:53:14] rajendra: So if I want to run `LocalDistrubutor` version of Distributor, I would store node info in Sets.
+  | If I want to run RedisBacked distributor, I would store nodes info in Redis and same goes for Jdbc.
+[2020-06-05 08:53:33] simonstewart: Exactly
+[2020-06-05 08:53:40] rajendra: Cool. :tada:
+[2020-06-05 08:53:52] rajendra: Yes, I am able to connect some pieces now!
+[2020-06-05 08:54:02] simonstewart: Glad to hear it :slightly_smiling_face:
+[2020-06-05 08:54:19] simonstewart: There’s some gnarly code in the distributor
+[2020-06-05 08:56:10] rajendra: Getting used to it :sweat_smile: :smile_cat:
+[2020-06-05 08:56:59] AutomatedTester: so... I over complicated things to start with
+[2020-06-05 08:57:01] AutomatedTester: go me...
+[2020-06-05 08:57:08] * AutomatedTester mutters
+[2020-06-05 09:12:45] rajendra: Also, @simonstewart whenever you have time - https://github.com/SeleniumHQ/selenium/pull/8378 is ready for a round of review. I have made some changes in last commit (https://github.com/SeleniumHQ/selenium/pull/8378/commits/b109ebcd2fff4966231b422e32fe028011d7bd0c) to add `EventBus` (the reason that was shown as error when I tried using `JdbcBackedSessionMap`)
+[2020-06-05 09:13:22] rajendra: After doing that though, I still have the problem - https://seleniumhq.slack.com/archives/CBH302726/p1591336535290300
+[2020-06-05 09:14:28] rajendra: At first I though this was a driver issue, but for temporarily I added jsqldb driver as deps, but still got `No suitable driver found for Optional[jdbc:hsqldb:mem:hsqldb/demodb]`
+[2020-06-05 09:14:45] simonstewart: How are you starting the grid?
+[2020-06-05 09:15:57] rajendra: I set the Environment variable to use jdbc session map and tried
+  | `java -jar bazel-bin/java/server/src/org/openqa/selenium/grid/selenium_server_deploy.jar sessions --jdbc-url "jdbc:hsqldb:mem:hsqldb/demodb" --jdbc-user "SA" --jdbc-password ""`
+[2020-06-05 09:16:16] rajendra: No sorry,
+  | `./bazel-bin/java/server/src/org/openqa/selenium/grid/selenium sessions --jdbc-url "jdbc:hsqldb:mem:demodb" --jdbc-user "SA" --jdbc-password ""`
+[2020-06-05 09:16:25] simonstewart: Which environment variable?
+[2020-06-05 09:16:40] rajendra: `SESSIONS_IMPLEMENTATION`
+[2020-06-05 09:17:05] simonstewart: OK
+[2020-06-05 09:17:07] simonstewart: Thank you
+[2020-06-05 09:18:13] simonstewart: Do you have coursier on your machine?
+[2020-06-05 09:18:29] rajendra: No, I dont think
+[2020-06-05 09:18:50] simonstewart: https://get-coursier.io/ Coursier · Pure Scala Artifact Fetching
+[2020-06-05 09:18:52] rajendra: This is what you are talking about https://github.com/coursier/coursier coursier/coursier
+[2020-06-05 09:18:55] rajendra: Okay
+[2020-06-05 09:18:55] simonstewart: Yeah
+[2020-06-05 09:19:20] rajendra: What is it that I am missing in running the grid? :thinking_face:
+[2020-06-05 09:21:05] simonstewart: have you tried `selenium --ext $(coursier fetch -p org.hsqldb:hsqldb:2.5.0) sessions --jdbc-url "" --jdbc-user "SA" --jdbc-password ""`
+[2020-06-05 09:21:31] simonstewart: The `--ext` flag modifies the runtime classpath of the server
+[2020-06-05 09:22:11] rajendra: No, I didn’t let me try now. But would this be same as adding hsqldb as dep for jdbcbacked and using `Class.forName` in the actual Jdbc session map class :thinking_face:
+[2020-06-05 09:22:45] simonstewart: There’s something else tickling my memory of using JDBC
+[2020-06-05 09:22:48] simonstewart: Lemme hunt
+[2020-06-05 09:23:33] rajendra: Okay. I am trying the `--ext`  way
+[2020-06-05 09:24:39] rajendra: The reason I am trying to run it is for the docs that I will adding on website. Want to put steps on it, how Jdbc Session Map can be used.
+[2020-06-05 09:24:54] simonstewart: It might be helpful to find out which drivers the `DriverManager` thinks are installed
+[2020-06-05 09:26:27] rajendra: Okay, let me also try logging them…
+[2020-06-05 09:47:16] rajendra: Using `--ext` has the same error. Tried logging, it did not log the drivers that `DriverManager` thinks are installed.
+  | 
+  | Next I tried - added `hsqldb` in `BUILD.bazel` for JdbcBackedSessionMap and :point_down:
+  | ```Class driverClass = Class.forName("org.hsqldb.jdbcDriver");
+  | DriverManager.registerDriver((Driver) driverClass.newInstance());```
+  | It had the same error but this time printed the available drivers.
+  | 
+  | ```./bazel-bin/java/server/src/org/openqa/selenium/grid/selenium  sessions --jdbc-url "jdbc:hsqldb:mem:demodb" --jdbc-user "SA" --jdbc-password ""
+  | 15:15:09.656 INFO [SessionMapOptions.getSessionMap] - Creating session map: org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap
+  | 15:15:09.661 INFO [LoggingOptions.getTracer] - Using OpenTelemetry for tracing
+  | 15:15:09.662 INFO [LoggingOptions.createTracer] - Using OpenTelemetry for tracing
+  | 15:15:09.688 INFO [EventBusOptions.createBus] - Creating event bus: org.openqa.selenium.events.zeromq.ZeroMqEventBus
+  | 15:15:09.717 INFO [UnboundZmqEventBus.<init>] - Connecting to tcp://*:4442 and tcp://*:4443
+  | 15:15:09.752 INFO [UnboundZmqEventBus.<init>] - Sockets created
+  | 15:15:09.758 INFO [UnboundZmqEventBus.lambda$new$2] - Bus started
+  | 15:15:09.968 WARN [JdbcSessionMapOptions.getJdbcConnection] - Trying to find drivers...
+  | 15:15:09.969 WARN [JdbcSessionMapOptions.getJdbcConnection] - class org.hsqldb.jdbc.JDBCDriver
+  | 15:15:09.969 WARN [JdbcSessionMapOptions.getJdbcConnection] - class org.hsqldb.jdbcDriver
+  | Exception in thread "main" java.lang.IllegalArgumentException: Unable to find event bus class: org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap
+  | 	at org.openqa.selenium.grid.sessionmap.config.SessionMapOptions.getSessionMap(SessionMapOptions.java:102)
+  | 	at org.openqa.selenium.grid.sessionmap.httpd.SessionMapServer.execute(SessionMapServer.java:86)
+  | 	at org.openqa.selenium.grid.TemplateGridCommand.lambda$configure$2(TemplateGridCommand.java:97)
+  | 	at org.openqa.selenium.grid.Main.launch(Main.java:154)
+  | 	at org.openqa.selenium.grid.Main.go(Main.java:88)
+  | 	at org.openqa.selenium.grid.Main.main(Main.java:54)
+  | Caused by: java.lang.reflect.InvocationTargetException
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)
+  | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+  | 	at java.base/java.lang.reflect.Method.invoke(Method.java:564)
+  | 	at org.openqa.selenium.grid.sessionmap.config.SessionMapOptions.getSessionMap(SessionMapOptions.java:97)
+  | 	... 5 more
+  | Caused by: org.openqa.selenium.grid.config.ConfigException: java.sql.SQLException: No suitable driver found for Optional[jdbc:hsqldb:mem:demodb]
+  | 	at org.openqa.selenium.grid.sessionmap.jdbc.JdbcBackedSessionMap.create(JdbcBackedSessionMap.java:83)
+  | 	... 10 more```
+[2020-06-05 09:48:41] rajendra: If I did `Class.forName("org.hsqldb.jdbcDriver");` without adding `hsqldb` in bazel build file and try using `--ext` , it throws `ClassNotFoundException`
+[2020-06-05 09:49:00] simonstewart: That’s not good. It should be modifying the classpath
+[2020-06-05 09:49:11] rajendra: Yes
+[2020-06-05 09:49:56] AutomatedTester: https://twitter.com/AutomatedTester/status/1268830280565100544 Hi! My Name is David. I spent 2 days on and off on a problem, wrote a whole Java Package to try to solve a problem.
+  | 
+  | I fixed the issue by deleting that code and writing 15 lines of code.
+  | 
+  | I have been an engineer for the last 15 years...
+[2020-06-05 09:54:01] simonstewart: Review done.
+  + :eyes: rajendra
+[2020-06-05 10:23:28] AutomatedTester: whats the grid hub url again?
+[2020-06-05 10:23:51] simonstewart: `/`
+[2020-06-05 10:23:57] simonstewart: Or `/wd/hub`
+[2020-06-05 10:24:03] simonstewart: Depending on how you start things
+[2020-06-05 10:24:12] AutomatedTester: that appears to be broken
+[2020-06-05 10:24:47] simonstewart: I really need more information to go on
+[2020-06-05 10:25:15] simonstewart: Which config are you using?
+[2020-06-05 10:25:23] simonstewart: The fully distributed Grid only has `/`
+[2020-06-05 10:25:41] AutomatedTester: so / gives a 404
+[2020-06-05 10:25:51] simonstewart: And how are you starting Grid?
+[2020-06-05 10:26:07] simonstewart: There’s a wealth of these things now :slightly_smiling_face:
+[2020-06-05 10:26:10] AutomatedTester: `java -jar bazel-bin/java/server/src/org/openqa/selenium/grid/selenium_server_deploy.jar hub`
+[2020-06-05 10:27:11] simonstewart: I’ve done a pull. Building now
+[2020-06-05 10:28:01] simonstewart: `curl http://localhost:4444/`
+[2020-06-05 10:28:08] simonstewart: ```{
+  |   "value": {
+  |     "error": "unknown command",
+  |     "message": "Unable to find handler for (GET) \u002f",
+  |     "stacktrace": ""
+  |   }
+  | }%    ```
+[2020-06-05 10:28:14] simonstewart: That’s working
+[2020-06-05 10:28:28] simonstewart: A call to `/status` gets the right result too
+[2020-06-05 10:28:47] simonstewart: And `/readyz` looks less than ideal
+[2020-06-05 10:29:10] simonstewart: But it’s returning the right status code
+[2020-06-05 10:29:38] simonstewart: OK. Adding a Node and `/readyz` is good too
+[2020-06-05 10:29:54] simonstewart: What are you seeing and what are you expecting?
+[2020-06-05 10:30:07] simonstewart: Clearly something’s gone awry somewhere….
+[2020-06-05 10:36:10] rajendra: @simonstewart - https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r435794714
+  | Yes, the dependency addition in deliberate, otherwise the jdbc flags do not show in `-h`
+[2020-06-05 10:37:23] rajendra: https://github.com/SeleniumHQ/selenium/pull/8378#discussion_r435815552
+  | So this means, I should hardcode the password too? :thinking_face:
+[2020-06-05 10:38:17] rajendra: Other review comments addressed
+[2020-06-05 10:39:27] simonstewart: I suggested `hunter2` as the example password
+[2020-06-05 10:39:43] simonstewart: You don’t actually need to do it, but I also added the reasons why it might be amusing
+[2020-06-05 10:39:58] rajendra: Ah, okay.. :sweat_smile:
+[2020-06-05 10:40:49] simonstewart: If we’ve correctly defined the dependencies of the `jdbc` package, we really should be able to use `--ext` to have the classes on the classpath
+    [2020-06-05 11:10:29] rajendra: Any reference files of deps? which I can use to cross check :thinking_face:
+[2020-06-05 10:41:03] simonstewart: I guess we’ll unpick it in a later iteration
+[2020-06-05 10:43:12] rajendra: Added `hunter2` as example password. We may have `AzureDiamond` :joy:
+[2020-06-05 10:43:24] rajendra: Somewhere in the univers
+[2020-06-05 10:44:23] simonstewart: :slightly_smiling_face:
+[2020-06-05 10:45:04] simonstewart: Huh. Maybe I should modify the main grid target to export the things that libraries can rely on
+[2020-06-05 10:46:11] rajendra: This is for the `jdbc` dep in MAIN grid BUILD.bzael
+[2020-06-05 10:46:13] rajendra: ?
+[2020-06-05 10:46:30] simonstewart: In general
+[2020-06-05 10:46:34] rajendra: Okay
+[2020-06-05 10:46:40] simonstewart: Right then! Let’s merge this thing :slightly_smiling_face:
+[2020-06-05 10:46:50] rajendra: :tada: :parrotdad:
+[2020-06-05 10:46:56] rajendra: :parrot:
+[2020-06-05 10:48:21] simonstewart: https://github.com/SeleniumHQ/selenium/commit/f5fc6cd607b70e72a106a367f2920fc68864454e Congratulations
+[2020-06-05 10:48:23] simonstewart: !
+[2020-06-05 10:49:17] rajendra: I am partying today! :congapartyparrot:
+[2020-06-05 10:49:53] AutomatedTester: sorry @simonstewart was in a meeting, I shouldnt have done half messages
+[2020-06-05 10:50:16] AutomatedTester: so, the docs say `grid/console` should exist but that doesnt
+[2020-06-05 10:50:18] simonstewart: NP. I guessed something was up
+[2020-06-05 10:50:21] simonstewart: Ah!
+[2020-06-05 10:50:29] simonstewart: The new grid doesn’t have a UI yet
+[2020-06-05 10:50:34] simonstewart: That URL won’t be valid
+[2020-06-05 10:50:37] simonstewart: Yet
+[2020-06-05 10:50:50] AutomatedTester: ok, ok
+[2020-06-05 10:51:07] AutomatedTester: I was trying so show P
+[2020-06-05 10:51:10] simonstewart: I think you’ve stumbled on the reason for the bug you’re looking at :slightly_smiling_face:
+[2020-06-05 10:51:17] AutomatedTester: Phani the old one
+[2020-06-05 10:51:20] simonstewart: Download the last 3.141.59 server. It’ll be there
+[2020-06-05 10:51:25] AutomatedTester: yep...
+[2020-06-05 10:51:33] simonstewart: Almost definitely
+[2020-06-05 10:51:43] AutomatedTester: I didnt realise we ripped out the old one already
+[2020-06-05 10:52:01] simonstewart: It depended on a ton of backend infrastructure we already ripped out
+[2020-06-05 10:52:19] AutomatedTester: aha
+[2020-06-05 10:52:28] AutomatedTester: ok...
+[2020-06-05 10:52:53] simonstewart: Good news. The old server has the old UI in it. We hadn’t vandalised it yet
+[2020-06-05 10:53:31] AutomatedTester: I will get the interns to look at that tag so they can see it's old home :D
+[2020-06-05 10:53:37] simonstewart: There are loads of UIs we can draw inspiration from, BTW
+[2020-06-05 10:53:57] simonstewart: Both Sauce and BrowserStack have their own front ends that might be useful
+[2020-06-05 10:54:01] simonstewart: Selenoid has one too
+[2020-06-05 10:54:20] simonstewart: I’d love something that looked like it had taken design cues from the branding work we had done
+[2020-06-05 10:54:36] AutomatedTester: yep
+[2020-06-05 10:54:56] simonstewart: BIAB
+[2020-06-05 11:25:13] AutomatedTester: Hey all! Please welcome @deleted ! He is my other intern for the next 8 weeks and will be working on the Grid UI
+[2020-06-05 12:10:52] manoj9788: Welcome Phani
+[2020-06-05 12:36:56] AutomatedTester: how do I what version of something that Bazel is downloading?
+[2020-06-05 12:37:45] AutomatedTester: nevermind, found it
+[2020-06-05 13:00:09] AutomatedTester: ok, I've made the reactor stuff "better"
+[2020-06-05 13:00:18] AutomatedTester: I say better very loosely
+  + :joy: Dharin
+[2020-06-05 13:29:26] simonstewart: Hi @deleted!
+[2020-06-05 13:30:02] deleted: Hello
+[2020-06-05 13:34:38] AutomatedTester: hadanza! I have been able to recreate the chunking issue with Firefox and can get meaningful logs out
+[2020-06-05 13:35:58] AutomatedTester: https://www.irccloud.com/pastebin/fwlovyqV/
+[2020-06-05 13:37:02] AutomatedTester: @Dharin ^ that's the real issue you're having
+[2020-06-05 13:37:24] AutomatedTester: so yes... we need to move it into memory and then carry on
+    [2020-06-05 13:39:12] Dharin: syntax error, strange
+    [2020-06-05 13:39:41] Dharin: this response is from driver right?
+    [2020-06-05 13:40:38] AutomatedTester: yes, because the data is incomplete
+    [2020-06-05 13:40:49] Dharin: is it bad content-length?
+    [2020-06-05 13:40:56] AutomatedTester: only 1 chunk made it through
+    [2020-06-05 13:42:32] Dharin: oh now i see, incomplete json
+    [2020-06-05 13:42:33] AutomatedTester: actually maybe...
+    [2020-06-05 13:42:48] Dharin: so content-lenght is perhaps causing issue
+    [2020-06-05 13:43:38] Dharin: so reactor and netty dont load the object so they rely on the content-length passed?
+    [2020-06-05 13:43:52] AutomatedTester: double checking
+    [2020-06-05 13:44:33] AutomatedTester: yes by the looks
+    [2020-06-05 13:46:28] simonstewart: Huh
+    [2020-06-05 13:51:20] AutomatedTester: yea, looks like if that header is present then it only passes through that much data even they mismatch
+[2020-06-05 13:46:58] simonstewart: The Netty integration should be creating an `InputStream` for the contents that handles the chunking nicely
+[2020-06-05 13:47:32] simonstewart: @AutomatedTester the request being sent is chunked, right?
+    [2020-06-05 13:48:18] Dharin: the request to driver?
+    [2020-06-05 13:49:04] AutomatedTester: well... it was an assumption since that header is being passed in
+    [2020-06-05 13:50:49] simonstewart: kk
+    [2020-06-05 13:51:27] simonstewart: I’ve built the abstractions in our own http framework to handle chunked data (though not trailing headers)
+    [2020-06-05 13:51:42] simonstewart: So if it’s not working, we just need a simple test case and then we can have some fun fixing it
+      + :+1: Dharin
+    [2020-06-05 13:53:11] AutomatedTester: As long as we send through the right `content-length` header and the correct size the right thing is done
+    [2020-06-05 13:54:22] Dharin: so we shoudnt be forwarding the content-length header as is right?
+    [2020-06-05 13:59:16] simonstewart: If you’re chunking data, then forwarding the content-length header is wrong
+    [2020-06-05 13:59:43] simonstewart: Each chunk should be proceeded by how many bytes are being sent
+[2020-06-05 13:54:20] AutomatedTester: @Dharin merging the 2 threads... with reactor and the _correct_ `content-length` header your script runs to the end with 0 errors from the drivers OR the servers
+    [2020-06-05 13:54:36] Dharin: i just tried this
+    [2020-06-05 13:54:39] Dharin: it works
+    [2020-06-05 13:54:49] Dharin: so reactor is forwarding the headers as is
+    [2020-06-05 13:54:54] Dharin: netty too
+    [2020-06-05 13:55:14] AutomatedTester: well if I remove the `content-length` header it still errors
+    [2020-06-05 13:55:17] Dharin: okhttp copies the data in memory and recalculates the size
+    [2020-06-05 13:55:44] AutomatedTester: at least remove it from your script
+    [2020-06-05 13:55:47] Dharin: that would be from driver, driver expects content-length
+    [2020-06-05 13:56:05] Dharin: i tried this directly on driver
+    [2020-06-05 13:57:18] AutomatedTester: ok...
+    [2020-06-05 13:57:54] Dharin: so node’s http just forwards the bare bones, without any transformation in the request
+    [2020-06-05 13:58:19] Dharin: i tried with axios (node js http lib), it does all such transformations and sends the request
+    [2020-06-05 13:58:23] Dharin: and it works
+    [2020-06-05 13:58:27] Dharin: suprisingly
+    [2020-06-05 14:17:14] AutomatedTester: so is this good enough for our internal stuff?
+    [2020-06-05 14:45:36] Dharin: I guess yeah
+    [2020-06-05 15:37:16] Dharin: i will fix this for us, however wouldnt a lot of clients also might be doing this?, shouldnt we add stream.byteSize in the payload itself? from netty and reactor
+    [2020-06-05 17:47:18] AutomatedTester: Possibly... wanna try it out? If not will do it on Monday
+    [2020-06-05 17:51:36] Dharin: can try, assign that to me
+[2020-06-05 14:44:41] AutomatedTester: I have just released another Python release to fix small issues around EventFiringWebDriver and options
+  + :+1: simonstewart, rajendra, dude-x

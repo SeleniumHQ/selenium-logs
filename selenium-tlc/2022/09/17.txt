@@ -1,0 +1,126 @@
+[2022-09-17 10:44:15] Paul Hammant: https://www.reddit.com/r/programming/comments/x8bj7w/rewriting_tests_from_cypress_to_playwright_using - relatively recent conversation talking about leaving Cypress for Playwright.  30 comments at least.  The linked article is good too. Rewriting tests from Cypress to Playwright using GPT3
+[2022-09-17 10:45:01] Paul Hammant: Anyway, Selenium context - it’s to-playwright that is considered, not to-Selenium/WebDriver.
+[2022-09-17 10:46:59] Paul Hammant: Is Playwright the same as Cypress - expectations are evaluated in the browser-DOM, not in the test-runner (Jest/Jasmine etc) ?
+[2022-09-17 10:47:53] Paul Hammant: … Old-school me can’t help but think that is not a feature you really want.
+[2022-09-17 11:26:31] Paul Hammant: cypress.navigate().navigate().interact().StillCypressVerify()
+[2022-09-17 11:28:34] Paul Hammant: ^ is allowed
+[2022-09-17 11:28:46] Paul Hammant: button = cypress.navigate().navigate(); somthing = button.interact(); jestOrJasmineAssert(something.getSomethingElse());
+[2022-09-17 11:29:45] Paul Hammant: ^ is not allowed - it will compile and perhaps execute, but will not do what 3GL-experienced you would think it would.
+[2022-09-17 12:16:14] Ed Manlove: When I read this this I know what I would describe as a default wait versus an implicit wit. But as with many common terms @Paul Hammant and @titusfortner or others, if you could, what do you mean by these terms and if you could be explicit (wish that was a pun) as to whether or not see you them as "bad" or "good". [file: file]
+[2022-09-17 13:36:03] titusfortner: @Ed Manlove 90%+ of the problems people have using Selenium are a result of race conditions where the element is not yet in a state where it can be used when the Selenium code attempts to use it.
+  | 
+  | Selenium provides one option to help, an implicit wait. Rather than fail immediately if an element is not found, Selenium will wait until the timeout value before returning a failure message. The advantage of an implicit wait is that it is a one line change in the code that can provide a little bit of cushion to result in more tests passing. In reality, tests run on Sauce using implicit waits are much more likely to be marked failing than those without an implicit wait. It doesn't help with displayedness and it doesn't help with staleness of a previously located element, and people do weird things with it (constantly set and unset it around almost every find element, etc)
+[2022-09-17 13:36:08] titusfortner: We've long recommended using explicit waits, where at each place you need to wait for something you add the logic for the thing you need to wait for. People hate this. They don't always know the right thing(s) to wait for, often they wait for the wrong things in the wrong ways; they try to abstract it and it just results in a bigger mess. Changes to waiting approach end up needing to be done throughout the code (eg, switch to `visibilityOfElementLocated` from `elementToBeClickable`).
+[2022-09-17 13:36:11] titusfortner: My recommendations at this point are for "abstracted waits," which is a default wait, applied globally but synchronizes at the point of action rather than location. Locate & click and keep trying as necessary until it happens or it times out. It requires element wrappers and doesn't fix everything, but when Watir moved to this approach in v6 it uncluttered code and solved 90% of our user's waiting/staleness issues.
+  | 
+  | One thing we could do in w3c is to combine things like the locate/click so the locator is part of the payload to a click endpoint. If we combined that with an "implicit wait"-like solution, it would improve performance and address most synch issues.
+[2022-09-17 13:48:27] Paul Hammant: I’m always doing `driver.manage().timeouts().implicitlyWait(0, TimeUnit.SECONDS);` myself. Then were I need to, explicit waits for dodgy elements. Everyone I encounter for hiring test-engineer talent sure loves to set implicit to 30 seconds.
+[2022-09-17 13:50:29] Paul Hammant: I’m trying to hit 3-5 component tests (no clicks) a second, and think implicit==0 is part of that.  I almost never testing in dev/qa/uat or other named envs though.
+[2022-09-17 13:52:21] titusfortner: yeah, and when running on a remote server like sauce, that kills performance :slightly_smiling_face:
+[2022-09-17 13:52:23] Paul Hammant: Lots of people use Se for scraping - their wait prerogatives are different of course.
+[2022-09-17 13:52:58] titusfortner: (setting and restting implicit waits)
+[2022-09-17 13:53:36] titusfortner: A client I was looking at yesterday, fully 1/3 of the commands they sent us were unsetting and resetting implicit wait timeout
+[2022-09-17 13:53:55] Paul Hammant: At Southwest airlines (Dallas) we through VPN we were doing something like 12 hops to get to Sauce’s cali Se-grid - 12 years ago. Yup, WebDrivers API is chatty.
+[2022-09-17 13:53:57] titusfortner: and this is more common in Appium than Selenium (I haven't looked at default behavior recently)
+[2022-09-17 13:54:41] titusfortner: but I think most appium bindings set implicit wait values by default
+[2022-09-17 13:57:41] Paul Hammant: Did talk to Simon then the team 5+ years ago about allowing implicitWait changes to go-up to the browser with command that would follow.
+[2022-09-17 13:58:02] Paul Hammant: --> “transient WebDriver with changed ‘wait’ heuristics to the instance it was spawned from ?” (Aug 30, 2011) - dev mail list
+[2022-09-17 13:58:15] AutomatedTester: If you think selenium is chatty… wait until Bidi
+[2022-09-17 13:59:03] AutomatedTester: Especially in the network interception use case…
+[2022-09-17 13:59:13] Paul Hammant: I once wrote an alternative to Java’s RMI that attempted to use “Beep” as the wire-protocol. Silliness of course.
+[2022-09-17 14:02:15] Paul Hammant: https://en.wikipedia.org/wiki/BEEP BEEP
+[2022-09-17 14:02:51] Ed Manlove: Does the issue of mixing implicit waits and explicit waits which ends up in unexpected behavior still hold? And I ask as it would seem that with the W3C spec the browser vendors implementations are now similar by complying with the common spec as compared to the wild west days of selenium 1-2.
+[2022-09-17 14:03:10] Ed Manlove: That has been a side question of my over the past year.
+[2022-09-17 14:03:23] titusfortner: BiDi at least blocking / performance limiting
+[2022-09-17 14:04:04] titusfortner: yes, implicit + explicit can do weird things
+[2022-09-17 14:04:32] Ed Manlove: And if it does still hold I was curious if the w3c spec would should include something to eliminate the implicit and explicit wait problem.
+[2022-09-17 14:04:40] Ed Manlove: Ok so it does till hold.
+[2022-09-17 14:04:48] Ed Manlove: s/till/still/
+[2022-09-17 14:05:33] titusfortner: @Paul Hammant w3c does apply the implicit wait to send keys and clear as:
+  | >  Wait in an implementation-specific way up to the session implicit wait timeout for element to become keyboard-interactable.
+[2022-09-17 14:05:36] titusfortner: but not to clicks
+[2022-09-17 14:06:37] titusfortner: @Ed Manlove the issue is that the driver and the code fight for control as they each loop through their retries.
+  + :+1: Ed Manlove
+[2022-09-17 14:10:11] Paul Hammant: My idealized w3c spec (pseudocode) would “wait-for 9 seconds; find element #abc”  or “find element #abc” for a wait-strategy-as-is wire operation
+[2022-09-17 14:10:40] Paul Hammant: s/wait-for/wait-upto/
+[2022-09-17 14:16:08] Ed Manlove: I really like the "(implicit) wait for the javascript frontend queue to 'empty' before proceeding" method. This is what I call the javascript agnostic method for which angular does. I know, I know the angular post angularjs has complicated this as a working solution. But the general idea it present I think is a good one. Answering the "when to do this" question you make Titus of waiting at the point of action over waiting for point of location is also important.
+[2022-09-17 14:23:00] titusfortner: I'm not a JS dev, but aren't there potentially multiple queues and an empty queue doesn't mean things are "finished?"
+[2022-09-17 14:23:34] titusfortner: we're still trying to chase a "has the page finished loading" idea that doesn't really work for SPA
+[2022-09-17 14:24:11] Ed Manlove: [ SPA ??]
+[2022-09-17 14:24:16] titusfortner: single page applications
+  + :+1: Ed Manlove
+[2022-09-17 14:29:35] Ed Manlove: My experience is that it depends on the framework; and I have only looked into a few (Angular mostly, JavaServerPages and a little into React). And yes I think some framework designs make it more complicated then others. But if it has a single or master queue I have found that it works.
+  | 
+  | Also I have seen an article where a team wrote there own into the app to provide this queue [..looking for that article]
+[2022-09-17 14:33:20] titusfortner: I wonder why frameworks don't put more emphasis on how they can be tested. Seems like something went "wrong" with Angular/Protractor experience?
+[2022-09-17 14:38:18] Ed Manlove: Here is the article about a team that rolled their own queue - https://spin.atomicobject.com/2015/05/12/testing-asynchronous-behavior-javascript-selenium/ Testing Asynchronous Behavior in JavaScript with Selenium
+  + :+1: titusfortner
+[2022-09-17 14:59:49] Ed Manlove: I'm curious to the deeper story of Angular & Protractor - both for a learning from perspective but also from what I am guessing a really interesting historical account. I don't think what Protractor did was any part of the failure of Angular but really the savior of it. I think in part the overall failure comes with just the idea that new javascript frameworks were created and thus people followed the newer thing. But the small amount of the history that I know - angular had some in house testing around it but was a pretty miserable experience so Julie Ralph created Protractor .. - I really think the core of what Protractor did/does was absolute genius. I know there is a fully story there but the idea of a queue based waiting I think really should be in all frameworks.
+  | 
+  | I am also trying to understand this statement which was in the issue ticket (https://github.com/angular/protractor/issues/5502) concerning the future of protractor
+  | > Although `waitForAngular` is useful, it strongly couples the testing platform to the Angular framework. Some teams at Google have found that solutions that do not require knowledge of Angular can perform the tests equally well by using a robust retry strategy. We believe this is how e2e testing should be done going forward, and projects in Google are already converging towards a testing platform that is WebDriver compliant and framework agnostic. This allows our web test team to maintain a single solution for all web applications.
+  | Yes, it is obvious that Protractor is tied to Angular and thus any desire to have a broad testing framework that tight coupling is problematic. But my question lies in what they, Google, mean by a "robot retry strategy"?
+  | 
+  | Essentially this is similar to my original question on this thread as it seems Paul said (with Simon and David adding :heavy_plus_sign:) that "Default waits is a trap" which sounded negative while Titus you were saying "default is crucial" a positive. So this deeper understanding and your explanation above Titus I think is extremely helpful in giving a deeper understanding. Thanks all!
+[2022-09-17 15:07:53] titusfortner: a robust retry strategy is an explicit wait like we've been discussing. It doesn't cover everything, though, so I'm not sure I buy that `equally well` is a universal vs something that some devs didn't need in their context and extrapolated it to everything
+[2022-09-17 15:16:18] Ed Manlove: For me, every time I read that, I read it as Google has decided to use a caveman's blunt tool over a surgeon's precision instrument. As you say context matters so different tools can be applied or needed in different situations. But if a precision, well designed tool works then why not use it. And I also agree I don't think most frameworks are thinking as much as they can about testability. That was one of the reason I was really excited about the Berlin Summit as I think it help builds/shares out the knowledge and experience so all can advance.
+[2022-09-17 15:18:54] titusfortner: It's a tool that only works if everyone in the space makes proper use of it, though.
+[2022-09-17 15:19:16] titusfortner: One component author screws it up and now the elegant solution doesn't work at all for the end user
+[2022-09-17 15:19:48] titusfortner: at least if you're using the standardized solution you can accommodate any framework or combination of components
+[2022-09-17 15:26:05] Paul Hammant: So could we get the W3c spec upgraded to carry an optional within-x-time context for the coupled command?
+[2022-09-17 15:28:58] Paul Hammant: i’ve got within(..) for https://github.com/seleniumhq/fluent-selenium#within. Obviously as it is right now, it increases wire chattiness (no good for truly RemoteDrivers as we’ve discussed).
+[2022-09-17 15:30:44] Paul Hammant: Also without(), but that’s not going to be similarly batchable, as it is waiting for something to disappear from the DOM before returning control to the test-runner
+[2022-09-17 15:31:01] AutomatedTester: How is within and implicit waits different?
+[2022-09-17 15:31:18] Paul Hammant: It operates on the next fluent command only
+[2022-09-17 15:31:47] Paul Hammant: the one after that, is back at zero wait (or whatever you’d globally set)
+[2022-09-17 15:32:22] AutomatedTester: A client bindings can emulate right now with execute script
+[2022-09-17 15:32:58] Paul Hammant: — one I/O for wait-for and findElement ?
+[2022-09-17 15:35:49] titusfortner: implicit wait acts on the find element, which literally no one cares about. They care about the interaction with it. Finding it is a necessary precondition
+[2022-09-17 15:36:01] AutomatedTester: Yes
+[2022-09-17 15:36:40] Paul Hammant: On ProtractorJS - I maintain ngWebDriver (Java)., with Manoj  It end-of-life’s at the same time as Protractor but that way of working was great.
+[2022-09-17 15:37:03] AutomatedTester: The I/o would be purely to inject where it looks for an element, if it doesn't find it back off and try again in a bit all
+  | In some js snippet
+[2022-09-17 15:37:58] titusfortner: except, a driver click and a JS click are different?
+[2022-09-17 15:38:13] Paul Hammant: @AutomatedTester looks like you said yes and no to the same thing
+[2022-09-17 15:38:32] AutomatedTester: I said yea to you @Paul Hammant
+[2022-09-17 15:38:39] Paul Hammant: ok
+[2022-09-17 15:40:05] Paul Hammant: I’d want a little language “with 4 seconds retrying every 10ms; find element ‘#purchaseConfirmed’”
+[2022-09-17 15:40:29] AutomatedTester: Every 10ms… JFC
+[2022-09-17 15:40:38] AutomatedTester: DO YOU HATE BROWSERS!?
+[2022-09-17 15:40:52] AutomatedTester: :wink:
+[2022-09-17 15:40:55] Paul Hammant: • My own hardware
+[2022-09-17 15:41:16] Paul Hammant: Se browsers on i
+[2022-09-17 15:41:31] Paul Hammant: Pi’s also on Proxmox NUCs
+[2022-09-17 15:41:49] titusfortner: @AutomatedTester even without synchronization, what would you think of being able to chain locator/action in one command?
+[2022-09-17 15:42:06] Paul Hammant: I do 10ms retries on that basis a lot.
+[2022-09-17 15:42:08] titusfortner: I seem to remember you suggesting that as a possible future feature at one of the TPACs if my memory is correct
+[2022-09-17 15:44:58] Paul Hammant: First time we discussed this - https://groups.google.com/g/selenium-developers/c/cbs0HF1X4DY/m/I5v5I8hc40wJ
+[2022-09-17 15:56:40] AutomatedTester: I'm not against it @titusfortner
+[2022-09-17 15:57:42] AutomatedTester: I wouldn't mind a system like actions as well but browser vendors were against it
+[2022-09-17 16:01:59] Ed Manlove: talking about using execute script (and how driver click is different than js click) have any of you explored how playwright is doing its waiting (https://playwright.dev/docs/actionability)? I have explored a few layers down but curious as to what anyone who has explored it thinks.
+[2022-09-17 16:06:41] titusfortner: hmm, actually @AutomatedTester was it discussed to be able to locate elements within Actions?
+[2022-09-17 16:13:29] Paul Hammant: What if “with 4 seconds retrying every 10ms; find element ‘#purchaseConfirmed’” was the new wire spec, and the fallback was to three wire operations.
+[2022-09-17 16:14:01] Paul Hammant: Only when it’s used of course. “find element ‘#purchaseConfirmed’” is one wire operation as it is today
+[2022-09-17 17:24:36] AutomatedTester: Locating in actions goes against “do what I say” or being “above the glass”
+[2022-09-17 17:25:15] AutomatedTester: And solvable Making smaller actions groups
+[2022-09-17 17:27:57] titusfortner: How does it violate do what I say?
+[2022-09-17 19:12:57] AutomatedTester: Because input types are purely that type. Like pointer or keyboard. We would need to add finding to keyboard or create a new input type
+  |  
+  | Then when you have a complex action sequence do we need to add pauses for other inputs when to keep things in sequence?
+[2022-09-17 19:25:32] titusfortner: We allow passing in an element in payload as an origin. There's no difference in intention from passing in the locator of the element and having driver determine it during perform.
+[2022-09-17 20:40:50] AutomatedTester: Should it do any implicit waiting? Should it automatically go into shadow roots?
+[2022-09-17 20:41:17] AutomatedTester: Should we allow element from element type searches?
+[2022-09-17 20:42:50] AutomatedTester: Do we allow find elements?
+[2022-09-17 20:45:04] AutomatedTester: The current design assumes the user has solved the above and then we just act like we're above the glass
+[2022-09-17 20:48:15] Paul Hammant: I’m not sure what we’re debating now.  Can we talk of pseudo-code on the wire?
+[2022-09-17 20:52:16] titusfortner: Except those are implementation limitations, not intentionality issues.
+  | It's above the glass to call for the in-view center point of an element but below the glass to use a location strategy first?
+[2022-09-17 20:52:29] titusfortner: I'm not saying it's a good idea
+[2022-09-17 20:52:37] titusfortner: necessarily
+[2022-09-17 20:53:38] titusfortner: but it's the kind of thing that would open up some options for small but significant improvements to the existing functionality
+[2022-09-17 20:54:05] titusfortner: From what I understand, the browser vendors aren't much interested in w3c work that isn't focused on BiDi at this point, though?
+[2022-09-17 20:54:14] titusfortner: webdriver work rather
+[2022-09-17 20:59:54] AutomatedTester: That's not true
+[2022-09-17 21:00:39] titusfortner: someone said that in Berlin, but I was way too jetlagged to remember who at this point :smile:
+[2022-09-17 21:01:57] AutomatedTester: We can force them to work on it with failing wpt, which is needed for spec changes
+[2022-09-17 21:02:30] AutomatedTester: Mozilla has limited people working on this so for them maybe they can only pick one at a time

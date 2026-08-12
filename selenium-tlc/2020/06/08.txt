@@ -1,0 +1,222 @@
+[2020-06-08 07:17:33] rajendra: Morning folks
+  + :wave: diemol
+[2020-06-08 07:38:49] rajendra: In the `LocalDistributor` I see we have something like
+  | `private final Map<UUID, Collection<Runnable>> allChecks = new ConcurrentHashMap<>();`
+  | Used when adding and removing node. I believe this is used to store all type of health checks of a node?
+  | `host::runHealthCheck`
+  | Is there any specific reason we store these runnables? :thinking_face:
+[2020-06-08 08:32:43] diemol: I assume so we can stop them when the node is removed
+[2020-06-08 08:38:01] rajendra: I see…
+[2020-06-08 08:38:04] rajendra: Cool
+[2020-06-08 08:47:29] Dharin: Hey everyone, is there a plan to add selenium logs feature in selenium 4 soon?
+[2020-06-08 08:49:05] AutomatedTester: @Dharin selenium logs?
+[2020-06-08 08:50:06] Dharin: ```  -log
+  |       <String> filename : the filename to use for logging. If omitted, will
+  |       log to STDOUT```
+  | This is in selenium 3
+[2020-06-08 08:50:35] AutomatedTester: what did it output?
+[2020-06-08 08:50:48] AutomatedTester: It's monday and I am slow on the uptake today
+[2020-06-08 08:51:23] Dharin: It just logs the events for each driver call
+[2020-06-08 08:53:44] AutomatedTester: hmmm
+[2020-06-08 08:55:43] AutomatedTester: there appears to be a `structured-logs` arg but I can't seem to get it to work
+[2020-06-08 08:57:05] AutomatedTester: um, bbiab, need to sort stuff at home
+[2020-06-08 08:57:22] AutomatedTester: @Dharin and then I will continue to look into it for you :)
+[2020-06-08 08:58:38] diemol: logs in the Grid?
+[2020-06-08 08:58:39] simonstewart: I can sort out the logs output to a directory
+[2020-06-08 08:58:49] simonstewart: The logging infrastructure is basically what we used to have
+[2020-06-08 09:01:32] Dharin: @AutomatedTester structured logs are basically the current console o/p in json
+[2020-06-08 09:02:00] Dharin: its not urgent, was just debugging something
+[2020-06-08 09:15:16] rajendra: For storing Host in a `RedisBackedDistributor` in Redis,  I think we would need to serialise it and store? Or is there any other way?
+  | In `LocalDistributor` , we use `Set<Host>` and since it was in memory, it did the job.
+[2020-06-08 09:18:05] rajendra: Maybe I will try with `Gson` :thinking_face:
+[2020-06-08 09:56:21] rajendra: @simonstewart any particular reason we have `org.openqa.selenium.grid.distributor.local.Host` as private class?
+[2020-06-08 10:00:57] diemol: @rajendra I think we don't want to use `Gson` in more places unless we really need to, I think Simon did some work to take us out from that dependency
+[2020-06-08 10:01:03] simonstewart: I limit visibility of everything as far possible
+[2020-06-08 10:01:31] simonstewart: We try and keep our deploy jar as small as possible
+[2020-06-08 10:01:43] simonstewart: No GSON, no Jackson, no simple-json
+[2020-06-08 10:02:36] rajendra: @diemol @simonstewart sure. `Gson` :negative_squared_cross_mark:
+[2020-06-08 10:03:39] simonstewart: Why do you need `Host`?
+[2020-06-08 10:04:38] rajendra: For `public Distributor add(Node node)`
+  | In `LocalDistributor` we created `Set<Host>`
+[2020-06-08 10:05:16] rajendra: We can store `Node` serialized directly?
+[2020-06-08 10:05:36] Saksham Gupta: @diemol @AutomatedTester opening this thread to discuss the plan of action on working on grid for GraphQL support.
+[2020-06-08 10:06:16] rajendra: The health check methods are defined on `Host` though…
+[2020-06-08 10:10:29] simonstewart: The health check that `LocalDistributor` uses?
+[2020-06-08 10:11:00] simonstewart: We have an in-memory representation of the Grid so that we can operate on it quickly and efficiently
+[2020-06-08 10:11:20] simonstewart: We don’t want an RPC to every Node every time we want to allocate a new session. That won’t scale at all
+[2020-06-08 10:11:53] rajendra: > The health check that `LocalDistributor` uses?
+  | Yes
+[2020-06-08 10:12:14] simonstewart: So, taking a step back
+[2020-06-08 10:12:20] simonstewart: What are you actually trying to do?
+[2020-06-08 10:12:43] simonstewart: (Imagine I’m firefighting a self-made mishap in my paid job)
+[2020-06-08 10:12:52] simonstewart: (and so don’t have a huge amount of bandwidth)
+[2020-06-08 10:14:23] rajendra: > What are you actually trying to do?
+  | Adding RedisBacked Distributor as part of https://github.com/SeleniumHQ/selenium/issues/8173 #8173 [Grid] Distributor should store state
+[2020-06-08 10:17:30] simonstewart: OK.
+[2020-06-08 10:17:54] simonstewart: So there are pieces that you think are generally applicable to all `Distributor` implementations?
+[2020-06-08 10:18:16] simonstewart: What are those pieces? We should enumerate them :slightly_smiling_face:
+[2020-06-08 10:19:55] rajendra: Yes. I am thinking the implementation would be similar except the way we store the node information. In `LocalDistributor` we are using in-memory `Set`
+  | The idea of RedisBacked is to use redis. We sort of discussed this earlier as well..
+[2020-06-08 10:22:20] simonstewart: We did, but now we’re having a proper design discussion
+[2020-06-08 10:22:58] rajendra: Cool. Yes
+[2020-06-08 10:23:03] simonstewart: As we’re talking, let’s also keep in mind the (doesn’t exist yet) fully distributed Distributor, implemented as an AWS function
+[2020-06-08 10:23:09] simonstewart: s/function/lamba/
+[2020-06-08 10:23:41] rajendra: Ye
+[2020-06-08 10:23:43] rajendra: Yes
+[2020-06-08 10:24:00] simonstewart: We have the following pieces:
+  | 1. The algorithm for selecting the next test slot
+  | 2. Some form of persistence for the current state of the Grid
+  | 3. A mechanism for updating that model
+[2020-06-08 10:24:13] simonstewart: @diemol you can join in too :slightly_smiling_face:
+[2020-06-08 10:24:21] simonstewart: Have I missed anything?
+[2020-06-08 10:25:36] rajendra: Question for me?
+[2020-06-08 10:26:00] simonstewart: For you, @diemol, @mmerrell, and anyone who has experience with the Grid codebase
+[2020-06-08 10:26:13] rajendra: test slot <> Node …right?
+[2020-06-08 10:26:16] diemol: > A mechanism for updating that model
+  | this is registering, removing and updating nodes, right?
+  + :+1: simonstewart
+[2020-06-08 10:26:35] diemol: No, a node has one or more test slots
+[2020-06-08 10:26:43] rajendra: Okay
+[2020-06-08 10:27:03] diemol: A node could have 5 slots for Chrome, 5 for Firefox, etc...
+[2020-06-08 10:27:34] simonstewart: It’s a little more complicated than that
+[2020-06-08 10:27:38] rajendra: How can I visualise what a slot is?
+[2020-06-08 10:27:39] diemol: but also, they can be configured
+  | so from those 5 Chrome slots, maybe 2 have the latest Chrome, 2 others latest-1, etc...
+[2020-06-08 10:27:45] simonstewart: A Node can have more slots than the maximum number of sessions it supports
+    [2020-07-01 05:21:56] rajendra: @Saksham Gupta
+[2020-06-08 10:28:24] simonstewart: Because the machine might be capable of supporting 5 browsers running at the same time, but they could be 5 firefox, 5 chrome, or 5 edgium, or any combination of that
+[2020-06-08 10:28:44] simonstewart: And we don’t model things like “this browser requires exclusive use of the machine” well
+[2020-06-08 10:29:24] rajendra: >  Because the machine might be capable of supporting 5 browsers running at the same time
+  | Machine running 1 of those is 1 said to be 1 slot?
+[2020-06-08 10:29:38] simonstewart: Things like “I have a linux box and a mac box. They can all support firefox, but only one can support safari, so ensure that the safari slot is kept available as much as possible”
+[2020-06-08 10:29:53] simonstewart: Yeah. One session == one slot
+[2020-06-08 10:29:57] rajendra: Cool. Got it
+[2020-06-08 10:29:59] rajendra: Yes
+[2020-06-08 10:30:07] simonstewart: But slots are (potentially) reusable
+[2020-06-08 10:30:24] simonstewart: So over the lifetime of the node, a slot may have many sessions
+[2020-06-08 10:30:33] simonstewart: But each slot may only have one session at a time
+[2020-06-08 10:30:40] rajendra: Yes
+[2020-06-08 10:30:47] rajendra: Can run new after old one ends
+[2020-06-08 10:30:50] rajendra: On same slot
+[2020-06-08 10:32:09] simonstewart: Right
+[2020-06-08 10:32:20] simonstewart: So, have we missed anything from our list?
+[2020-06-08 10:32:34] simonstewart: 1. The algorithm for selecting the next test slot
+  | 2. Some form of persistence for the current state of the Grid
+  | 3. A mechanism for updating that model
+[2020-06-08 10:33:11] rajendra: >  the current state of the Grid
+  | means, state of the nodes and everything related to them?
+[2020-06-08 10:33:32] rajendra: Hub is also a part of the grid…
+[2020-06-08 10:34:24] simonstewart: The nodes, yeah
+[2020-06-08 10:34:45] rajendra: >  So, have we missed anything from our list?
+  | Don’t think so. Accounted to selecting slot on a node, layer to store the state of the grid, and a way to update that layer.
+[2020-06-08 10:37:13] rajendra: In `LocalDstributor` we go through the entire `Set<Host>` for finding a node, which has the capabilities that the newSession has requested.
+[2020-06-08 10:38:05] simonstewart: The `Host` abstraction is to avoid the RPCs, and when I wrote it, I considered an implementation detail of the `LocalDistributor`
+[2020-06-08 10:38:22] simonstewart: Which one of the three pieces does `Host` map to?
+[2020-06-08 10:40:27] rajendra: 2 :thinking_face:
+[2020-06-08 10:41:05] simonstewart: Maybe. Maybe all three?
+[2020-06-08 10:41:21] simonstewart: Question: is `Host` the correct abstraction?
+[2020-06-08 10:41:42] simonstewart: We threw the code together reasonably quickly, with little thought to extension
+[2020-06-08 10:41:50] simonstewart: It’s possible that we got it right :slightly_smiling_face:
+[2020-06-08 10:41:57] simonstewart: It’s also possible, we need to rethink a little
+[2020-06-08 10:43:03] rajendra: >  Maybe. Maybe all three?
+  | Yes, we use to select the slot. We use it as the model to store individual node states too.
+[2020-06-08 10:44:43] simonstewart: Indeed
+[2020-06-08 10:45:27] simonstewart: Now the killer question: _should_ all the parts in the distributor use `Host`, or should they be using `Node` instead?
+[2020-06-08 10:46:43] simonstewart: @diemol what do you think?
+[2020-06-08 10:46:44] rajendra: The only addition in Host, that I can see is we have Healthcheck defined over itself
+[2020-06-08 10:47:57] rajendra: > Question: is `Host` the correct abstraction?
+  | It seems correct, Looks like a wrapper around the actual `Node`?
+[2020-06-08 10:48:51] rajendra: that stores session count etc.
+[2020-06-08 10:49:05] rajendra: slots.
+[2020-06-08 10:49:38] simonstewart: OK. Let’s stash this thread for a bit
+[2020-06-08 10:50:05] simonstewart: If you were going to write an extensible `Distributor` given our three criteria, what would it look like?
+[2020-06-08 10:51:53] rajendra: 1. A service to give me the best slot available for the session, I want to run.
+[2020-06-08 10:53:34] rajendra: 2. A middle layer which would sit in between actual storage (Redis, jdbc, etc) and the client updating node information/
+[2020-06-08 10:54:58] rajendra: `2` includes the way to update that storage model
+[2020-06-08 10:57:40] rajendra: One should be able to hook the middle layer in `2` to whatever storage option required through flags :thinking_face: maybe.
+[2020-06-08 10:57:51] simonstewart: Go on
+[2020-06-08 11:01:17] rajendra: `1` would ask the middle layer in `2` for the nodes info and decide if its the best slot on the available nodes and return it to use for starting a new session.
+[2020-06-08 11:02:16] simonstewart: Ah. So `1` would work on `Node`s?
+[2020-06-08 11:03:18] rajendra: `Node` would know about its own slots, their availability, its own status
+[2020-06-08 11:03:39] rajendra: Yes, I think so.
+[2020-06-08 11:04:09] simonstewart: “The implementation of `Node` used by the `Distributor` would know about its own slots and availability”
+[2020-06-08 11:04:11] simonstewart: OK.
+[2020-06-08 11:04:19] simonstewart: So we don’t actually _need_ `Host`
+[2020-06-08 11:04:35] rajendra: damn right :smiley:
+[2020-06-08 11:04:51] rajendra: I can serialize `Node` and store its info,
+[2020-06-08 11:05:20] simonstewart: Sounds good
+[2020-06-08 11:06:19] rajendra: Cool. No need to make `Host` public and use it at all,
+[2020-06-08 11:07:18] simonstewart: Want me to do some hacking to try and make this stuff a bit more concrete?
+[2020-06-08 11:07:39] simonstewart: Or would you like to do it?
+[2020-06-08 11:09:32] rajendra: I would like to try it. But I also would like to know your idea for making it more concrete.
+[2020-06-08 11:09:57] simonstewart: Go for it.
+[2020-06-08 11:10:04] simonstewart: We can always review things :slightly_smiling_face:
+[2020-06-08 11:10:47] rajendra: Alright
+[2020-06-08 11:10:48] simonstewart: If I were approaching this, I’d probably try and implement each of three pieces we’ve discussed as interfaces, and use `Node` as the glue to bind them together
+[2020-06-08 11:11:11] simonstewart: But you’re the one writing the code, so if you have other ideas, follow them :slightly_smiling_face:
+[2020-06-08 11:11:59] simonstewart: Switching focus a little, @diemol yt and free to talk k8s for a bit?
+[2020-06-08 11:12:24] rajendra: Thanks @simonstewart. Let me give it a try :+1:
+  + :+1: simonstewart
+[2020-06-08 11:13:08] simonstewart: Specifically, @diemol, how would you imagine the Grid causing new Nodes to be spun up in the k8s cluster?
+[2020-06-08 11:19:25] simonstewart: I’ve a PR ready that fixes the build
+[2020-06-08 11:20:49] simonstewart: And if anyone wants to talk about how to implement mixins in java using the JRE’s proxy that allow reflexive calls, I’d love to chat
+[2020-06-08 11:20:57] simonstewart: Because my brain is kind-of melting
+[2020-06-08 11:32:27] diemol: I’ll be back in a moment, lunch break right now
+[2020-06-08 11:35:28] simonstewart: No rush
+[2020-06-08 11:45:26] diemol: So, Kubernetes
+[2020-06-08 11:46:19] diemol: It would be nice to have the Grid creating new nodes on demand also in Kubernetes, as it does now with docker
+[2020-06-08 11:47:22] diemol: but, to be honest, the complexity would grow quite a bit, last time I checked, there was no lightweight Java client for the k8s API
+[2020-06-08 11:48:37] diemol: I think we need to decide first, if:
+  | • A helm chart with the basic behaviour (same as today) is enough for a 4.0 release
+  | • or if we really want to dig into the complexity of implementing a k8s client for Grid, and then spin nodes on demand
+[2020-06-08 11:49:57] diemol: please, do not underestimate "spinning nodes on demand". there are so many possible configs in k8s, and this would delay a release
+  | 
+  | in my opinion, I would like to just have a good helm chart, and think about the Grid creating new nodes in k8s after the 4.0 release
+[2020-06-08 12:03:43] dude-x: For the Docker support does it check it if docker is active or does the software simply support Unix sockets?
+[2020-06-08 12:05:13] diemol: I haven't checked the code but since unix sockets can be used, and if the daemon is not up, an error is returned, does it make sense?
+[2020-06-08 12:07:27] simonstewart: I’m fine with punting on the interaction until after 4.0
+  + :+1: diemol
+[2020-06-08 12:07:41] simonstewart: @dude-x it assumes Docker is running
+[2020-06-08 12:08:00] simonstewart: And uses the normal endpoints for the platform (and env variables) to get the url to connect to
+[2020-06-08 12:08:26] dude-x: It’s been a while since I used kubernetes
+[2020-06-08 12:10:12] dude-x: But I think as long as we have a readiness status and a regular health check that solves on problem. And for scaling we just need an endpoint that reports sessions in use versus capacity and maybe queued requests for new sessions.
+[2020-06-08 12:10:29] dude-x: And the ability to drain a node is useful too.
+[2020-06-08 12:34:00] simonstewart: @mmerrell has been pushing the draining thing forward. He’s been a little swamped, but it’s on the roadmap
+[2020-06-08 12:34:20] simonstewart: And I _think_ `/readyz` for the `Distributor` does the Right Thing now
+[2020-06-08 12:35:02] simonstewart: Though I think we may need to tweak the logic so you can use the readiness check to start the grid properly
+[2020-06-08 12:36:07] simonstewart: I fear that I may be about to do something unforgivable with `MethodHandles` and reflective `Proxy`
+[2020-06-08 13:54:15] rajendra: >  Want me to do some hacking to try and make this stuff a bit more concrete?
+  | @simonstewart still up for it? :stuck_out_tongue:
+[2020-06-08 13:54:33] rajendra: Just trying to wrap my head around host function that I may need?
+[2020-06-08 13:54:59] rajendra: Like `hasCapacity` while selecting hosts for starting a session.
+[2020-06-08 13:58:34] simonstewart: I can do some hacking
+[2020-06-08 13:58:46] simonstewart: Currently working on making the Augmenter actually augment things correctly
+[2020-06-08 13:58:52] simonstewart: The JDK-based version will have to go
+[2020-06-08 14:00:13] rajendra: Ah. Cool
+[2020-06-08 14:00:32] rajendra: Just wanted to set the foundation right for my task, fear of messing things :stuck_out_tongue:
+[2020-06-08 14:00:59] rajendra: Love working on OS since it never makes me think I know things, always learn.
+[2020-06-08 14:14:47] simonstewart: Code is infinitely plastic. We can try things, see how they fit, and then try something new
+[2020-06-08 14:14:56] simonstewart: There’s no “wrong way” to do these things
+[2020-06-08 14:15:48] rajendra: :raised_hands:
+[2020-06-08 14:16:23] rajendra: Indeed!
+[2020-06-08 15:06:12] rajendra: So technically, Hosts and Nodes can be considered as similar?
+  | Meaning, can we keep the information about `slots` and `maxSessionsCount` etc inside a node too (which are currently in the `Host` class)?
+[2020-06-08 15:08:57] simonstewart: Right now, a `Host` is an in-memory model of a remote `Node`
+[2020-06-08 15:09:44] rajendra: Okay.
+[2020-06-08 15:18:55] rajendra: Re-read our conversation @simonstewart, we would _*not*_ need this in-memory if we think of completely distributed `Distributor` …
+[2020-06-08 15:19:07] rajendra: I just re-read*
+[2020-06-08 15:19:25] rajendra: in-memory `Host`
+[2020-06-08 15:20:01] rajendra: :+1:
+[2020-06-08 15:35:16] rajendra: ReReading helped to understand it again. :smile:
+[2020-06-08 15:39:49] AutomatedTester: bazel has some magic in it...
+[2020-06-08 15:40:28] AutomatedTester: trying to look at how it makes python packages as the build step has a bug in it but it makes things work magically
+[2020-06-08 15:40:34] AutomatedTester: grep is not my friend
+[2020-06-08 15:48:53] simonstewart: Which target?
+[2020-06-08 15:57:58] AutomatedTester: I am looking at how py_package works
+[2020-06-08 15:58:12] AutomatedTester: because I don't think it's populating the metadata file properly
+[2020-06-08 15:58:27] AutomatedTester: as that leads to other problems when generating the wheel
+[2020-06-08 15:58:37] AutomatedTester: I "fixed" the wheel file generation
+[2020-06-08 15:58:48] AutomatedTester: but because the metadata is wrong it's lacking data
+[2020-06-08 16:18:54] simonstewart: Holy smokes! I just got reflexive method calls in augmented classes working
+  + :tada: AutomatedTester, diemol, manoj9788, dude-x, rajendra
+  + :+1: Shengfa Lin

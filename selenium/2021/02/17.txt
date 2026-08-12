@@ -1,0 +1,223 @@
+[2021-02-17 05:51:43] Ashu: hi guys, is there a possible to run two or more selenium test script in one file? anyone help me out my use case is to run two or more selenium grid script  in one file.
+[2021-02-17 08:33:14] Omer Biran: How do I start DevTools session with selenium 4.0 beta-01?
+  | I want to log all the dev tools logs and the API changed from alpha version to beta version
+[2021-02-17 08:36:33] Tanel Veere: @diemol well, random ones tbh. When using docker compose all my bamboo tests will end up in limbo. When I used custom bash script to set up the hub and nodes, then only some will be running indefinetly
+[2021-02-17 08:36:40] Tanel Veere: not happening with selenium grid 3
+[2021-02-17 08:36:44] Tanel Veere: similar confs
+[2021-02-17 08:36:54] Tanel Veere: also selenium grid 4 seems to be a resource hog aswell
+[2021-02-17 08:37:04] Tanel Veere: hub takes 2 vm cores and 5gb of memory :smile:
+[2021-02-17 08:47:56] diemol: @Tanel Veere that is a pity, I know people who are able to use Grid 4, run tests and tear it down, they eventually bump into some issues that get reported and we work to fix them quickly.
+[2021-02-17 08:48:12] diemol: Do you have any specifics you can share and we could probably help with?
+[2021-02-17 09:31:00] Tanel Veere: @diemol maybe the vm conf?
+[2021-02-17 09:31:28] Tanel Veere: anyway. I was thinking that maybe it has something to do with how some tests are created. No teardown for browser after a test?
+[2021-02-17 09:31:33] Tanel Veere: can this be a culprit?
+[2021-02-17 09:31:44] diemol: ¯\_(ツ)_/¯
+[2021-02-17 09:31:58] Tanel Veere: The reason I wanted to move to grid4 was that grid 3 had also some issues
+[2021-02-17 09:32:07] Tanel Veere: memory full or memory leak like situation
+[2021-02-17 09:32:13] Tanel Veere: had to restart it daily in the end
+[2021-02-17 09:32:19] Tanel Veere: then added more resources and it is holding
+[2021-02-17 09:32:54] Tanel Veere: only difference I have from the example conf is that I have another port exposed for hub
+[2021-02-17 09:33:03] diemol: there is currently a memory issue we are looking into, but aside from that, Grid 4 works
+[2021-02-17 09:33:43] Tanel Veere: docker network create grid
+  | 
+  | docker run -d -p 31757:4444 --net grid --name selenium-hub selenium/hub:4.0.0-beta-1-20210215
+  | docker run -d --net grid -e SE_EVENT_BUS_HOST=selenium-hub \
+  |     -e “GRID_BROWSER_TIMEOUT=200” \
+  |     -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+  |     -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+  |     -v /dev/shm:/dev/shm \
+  |     --name selenium-chrome1 \
+  |     selenium/node-chrome:4.0.0-beta-1-20210215
+  | docker run -d --net grid -e SE_EVENT_BUS_HOST=selenium-hub \
+  |     -e “GRID_BROWSER_TIMEOUT=200" \
+  |     -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+  |     -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+  |     -v /dev/shm:/dev/shm \
+  |     --name selenium-chrome2 \
+  |     selenium/node-chrome:4.0.0-beta-1-20210215
+  | docker run -d --net grid -e SE_EVENT_BUS_HOST=selenium-hub \
+  |     -e “GRID_BROWSER_TIMEOUT=200” \
+  |     -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+  |     -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+  |     -v /dev/shm:/dev/shm \
+  |     --name selenium-chrome3 \
+  |     selenium/node-chrome:4.0.0-beta-1-20210215
+  | docker run -d --net grid -e SE_EVENT_BUS_HOST=selenium-hub \
+  |     -e “GRID_BROWSER_TIMEOUT=200" \
+  |     -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+  |     -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+  |     -v /dev/shm:/dev/shm \
+  |     --name selenium-firefox1 \
+  |     selenium/node-firefox:4.0.0-beta-1-20210215
+[2021-02-17 09:33:51] Tanel Veere: this was the conf I tested
+[2021-02-17 09:33:59] Tanel Veere: after 16 hours some of the tests kept hanging
+[2021-02-17 09:34:27] Tanel Veere: and it was found out so that bamboo agents became unavailable and after investigation it was seen that tests that should run 15 minbutes, have been running for hours
+[2021-02-17 09:35:17] diemol: I wonder how that worked, since the hub needs to expose ports 4442 and 4443 as well
+[2021-02-17 09:35:35] Tanel Veere: well it did :smile:
+[2021-02-17 09:36:09] Tanel Veere: upo to a point
+[2021-02-17 09:36:29] Tanel Veere: so $ docker run -d -p 4442-4444:4442-4444 --net grid --name selenium-hub selenium/hub:4.0.0-beta-1-20210215
+[2021-02-17 09:36:33] Tanel Veere: this is the example
+[2021-02-17 09:36:48] Tanel Veere: if I have only one external port exposed on my vm, how should it be defined in the conf then?
+[2021-02-17 09:37:00] Tanel Veere: tried with docker compose where I added an extra line that my port:4444
+[2021-02-17 09:37:05] Tanel Veere: then no nodes worked
+[2021-02-17 09:38:31] Tanel Veere: also the docker-compose file has different ports for different browser nodes
+[2021-02-17 09:38:43] Tanel Veere: but the example here doesnt: https://github.com/SeleniumHQ/docker-selenium SeleniumHQ/docker-selenium
+[2021-02-17 09:40:33] diemol: nodes need to reach port 4442 and 4443
+[2021-02-17 09:41:08] Tanel Veere: of the hub?
+[2021-02-17 09:41:09] diemol: which example do you mean?
+[2021-02-17 09:41:14] diemol: yes
+[2021-02-17 09:41:35] Tanel Veere: [file: file]
+[2021-02-17 09:41:45] diemol: most of the internal communication is done through an event bus, which is running on the Hub, in this case
+[2021-02-17 09:42:05] Tanel Veere: okay, so how would I define a hub with one external port, but 4442:4444 internally?
+[2021-02-17 09:42:12] diemol: that example works, did you have an issue with it?
+[2021-02-17 09:42:48] diemol: what is external and what is internal, in your context?
+[2021-02-17 09:43:00] Tanel Veere: gridurlforclient:port
+[2021-02-17 09:43:02] Tanel Veere: is the external
+[2021-02-17 09:43:09] Tanel Veere: the one that the VM exposes to the clients
+[2021-02-17 09:43:56] Tanel Veere: docker run -d -p 31757:4442-4444 --net grid --name selenium-hub selenium/hub:4.0.0-beta-1-20210215
+[2021-02-17 09:44:01] Tanel Veere: this way it doesnt work
+[2021-02-17 09:44:27] Tanel Veere: docker: Invalid ranges specified for container and host Ports: 4442-4444 and 31757.
+[2021-02-17 09:45:42] diemol: does this mean that you have a VM, where hub and nodes will run?
+[2021-02-17 09:45:57] Tanel Veere: yes
+[2021-02-17 09:47:32] diemol: ok, so you can run it as the example shows, and then map only the port, probably 4444, to whatever the VM will expose
+[2021-02-17 09:47:55] Tanel Veere: which I tried to do, but apparently incorrectly?
+[2021-02-17 09:48:00] Tanel Veere: ```docker run -d -p 4442-4444:4442-4444 --net grid --name selenium-hub selenium/hub:4.0.0-beta-1-20210215```
+  |  is the general example
+[2021-02-17 09:48:16] Tanel Veere: as I understand, it exposes host ports 4442-4444 and translates them to internal 4442-4444
+[2021-02-17 09:52:01] Tanel Veere: docker run -d -p 31757:4442 -p 31757:4443 -p 31757:4444 --net grid --name selenium-hub selenium/hub:4.0.0-beta-1-20210215
+[2021-02-17 09:52:04] Tanel Veere: this way maybe then?
+[2021-02-17 09:53:03] diemol: not really, you cannot map one port to many
+[2021-02-17 09:53:42] Tanel Veere: ok, so if I map the external to 4444, then do I need a specific router or smth to map the rest?
+[2021-02-17 09:53:52] diemol: if you are only exposing port `31757`, then you could do something like
+  | `docker run -d -p 4442:4442 -p 4443:4443 -p 31757:4444 --net grid --name selenium-hub selenium/hub:4.0.0-beta-1-20210215`
+[2021-02-17 09:54:22] diemol: and, if I understood you well, the VM is only allowing access to `31757`
+[2021-02-17 09:55:14] Tanel Veere: yes
+[2021-02-17 09:55:16] Tanel Veere: correct
+[2021-02-17 09:56:14] Tanel Veere: and should these help for hanging tests? -e “GRID_BROWSER_TIMEOUT=200” -e “GRID_NEW_SESSION_WAIT_TIMEOUT=120000"
+[2021-02-17 09:56:26] Tanel Veere: for the hub
+[2021-02-17 09:57:05] Tanel Veere: for browser nodes I copied the conf for grid 3 -e “GRID_BROWSER_TIMEOUT=200” \
+  |   -e “NODE_MAX_INSTANCES=1" \
+  |   -e “NODE_MAX_SESSION=1” \
+[2021-02-17 09:57:31] diemol: those are not valid anymore, there are new env vars
+[2021-02-17 09:58:04] Tanel Veere: oh, can you point me where they are listed?
+[2021-02-17 10:00:10] diemol: I think the interesting ones are here https://github.com/SeleniumHQ/docker-selenium/blob/trunk/NodeBase/Dockerfile#L137 NodeBase/Dockerfile:137
+[2021-02-17 10:00:53] Tanel Veere: so they have ENV prefix, so it would look like -e SE_NODE_MAX_CONCURRENT_SESSIONS 1
+[2021-02-17 10:01:44] diemol: yeah, but that is limited by the amount of available CPUs
+[2021-02-17 10:01:53] Tanel Veere: well I have 8 cores there
+[2021-02-17 10:02:16] Tanel Veere: and as I understand one session per browser node is the preffered wau
+[2021-02-17 10:02:16] diemol: so if you set that for 15, then it will be 8 only
+[2021-02-17 10:02:22] diemol: yes, exactly
+[2021-02-17 10:02:42] Tanel Veere: so if I have 8 cores, I will leave 1 for hub and use 6 for browsers, should be okay
+[2021-02-17 10:02:57] diemol: Yes
+[2021-02-17 10:03:47] Tanel Veere: but is there a env variable that handles the browser timeouts now?
+[2021-02-17 10:04:06] Tanel Veere: -e “GRID_BROWSER_TIMEOUT=200” -e “GRID_NEW_SESSION_WAIT_TIMEOUT=120000"
+[2021-02-17 10:04:13] Tanel Veere: to substitute these
+[2021-02-17 10:04:33] Tanel Veere: as It currently seems that the whole system hangs because some test cannot get their browser and dont know how to stop retrying
+[2021-02-17 10:04:48] Tanel Veere: also initially tested the hub with less memory, it kept getting out of memory
+[2021-02-17 10:04:56] Tanel Veere: now allocating 8gigs to hub just to be on safe side
+[2021-02-17 10:06:54] Tanel Veere: also should I still define -v /dev/shm:/dev/shm \ for nodes?
+[2021-02-17 10:09:02] diemol: yes
+[2021-02-17 10:09:30] diemol: we are working on allowing users to configure timeouts
+[2021-02-17 10:10:16] Tanel Veere: okay, I will testdrive this for couple of hours
+[2021-02-17 10:10:32] Tanel Veere: docker run -d --net grid -e SE_EVENT_BUS_HOST=selenium-hub \
+  |     -e SE_NODE_MAX_CONCURRENT_SESSIONS=1 \
+  |     -e DBUS_SESSION_BUS_ADDRESS=/dev/null \
+  |     -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+  |     -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+  |     -v /dev/shm:/dev/shm \
+  |     --name selenium-chrome1 \
+  |     selenium/node-chrome:$GRID_RELEASE
+[2021-02-17 10:10:43] Tanel Veere: using this as chrome node
+[2021-02-17 10:11:58] Tanel Veere: starting with bash script for now
+[2021-02-17 10:12:07] Tanel Veere: because the docker compose version did not work at all
+[2021-02-17 10:14:06] Tanel Veere: btw @diemol, are You planning to add some more debugging options aswell? For instandce a visual interface for grid ui to show whats going on in browsers
+[2021-02-17 10:14:16] Tanel Veere: or this will be left only for the vnc option
+[2021-02-17 10:23:15] diemol: we want to add that, but we want to check that after we sort other issues
+[2021-02-17 10:23:28] diemol: it’ll be probably a link on the Grid UI while the session is running
+[2021-02-17 10:35:52] Tanel Veere: would be awesome
+[2021-02-17 10:36:45] Tanel Veere: atm only place to see out of memory error is the hub image log
+[2021-02-17 10:57:12] Tanel Veere: I have 4 chrome nodes, 1 firefox and a hub on 8 cores and 16gb vm
+[2021-02-17 10:57:19] Tanel Veere: hope the resources are sufficient
+[2021-02-17 12:54:51] Ashu: hi, how can i see test case outputs in google chrome browser. if it is in windows means we are using pycharm to see test results in browser. in kinux machine i am not able to see whether the google page is open or not?
+[2021-02-17 14:35:06] Surfman19: hi how to catch that exception?
+  | ```selenium.common.exceptions.WebDriverException```
+[2021-02-17 14:36:17] Dan: @diemol and other experts, do we have any known performance downgrade for Grid 4? Thanks.
+[2021-02-17 14:50:19] AutomatedTester: @Surfman19 it would be something like
+  | 
+  | ```from selenium.common.exceptions import WebDriverException
+  | 
+  | try:
+  |    # Some code
+  | except WebDriverException, e:
+  |    # Do something with the exception```
+[2021-02-17 14:50:57] Surfman19: i have a
+  | ```try:
+  | 		driver.get(url)
+  | 		driver.implicitly_wait(10)
+  | 	except TimeoutException:
+  | 		print("driver.get: TimeoutException")
+  | 		driver.quit()
+  | 		return False```
+[2021-02-17 14:51:06] Surfman19: so i need to add WebDriverException, e ?
+[2021-02-17 14:52:54] AutomatedTester: change `TimeoutException` for `WebDriverException`
+[2021-02-17 14:55:02] Salmon Mode: @Surfman19 TimeoutException inherits from WebDriverException, so trying to catch WebDriverException would result in any TimeoutExceptions being caught, but trying to catch TimeoutException wouldn't result in a WebDriverException being caught. It's like how all squares are rectangles, but not the other way around. If you try to catch Squares, you won't necessarily catch Rectangles. But if you try to catch Rectangles, you'll definitely catch Squares
+[2021-02-17 14:58:43] Mark2: How do you share files into docker containers spawned with the dynamic grid? I need to test browser uploads
+[2021-02-17 15:31:49] diemol: @Dan there is a memory issue we are checking, but in general Grid 4 works
+[2021-02-17 15:43:29] Mark2: I'm using grid 4, and I can share files into the node-docker container by using the -v option, but I'm not sure how to do that with the dynamic spawned containers
+[2021-02-17 15:44:04] diemol: what is your use case?
+[2021-02-17 15:45:54] Mark2: I have tests that need to upload files
+[2021-02-17 15:49:22] diemol: You can use the local file detector for that https://www.selenium.dev/documentation/en/remote_webdriver/remote_webdriver_client/#local-file-detector Remote WebDriver client :: Documentation for Selenium
+[2021-02-17 16:30:11] Mark2: Ah thank you for the help! That didn't work quite right for me though. I'm not sure if it's an issue with the selenium-webdriver npm package or if it's an issue with protractor
+[2021-02-17 16:33:22] Mark2: When I use the FileDetector from the selenium-webdriver package I get a `driver.execute is not a function` error. I tried using the FileDetector inside protractors node_modules folder, but then I get a `invalid argument: File not found : /tmp/session47644327285393225890df0e98127284212018bc25cd234df85/upload5924445881762943174file/somefile.txt`
+[2021-02-17 16:33:23] Mark2: error
+[2021-02-17 16:43:37] Mark2: If you're interested, there is an open issue for this https://github.com/angular/protractor/issues/5452
+[2021-02-17 18:40:01] Eduardo Pacheco: Hi guys! Anyone knows if it's possible to catch the uuid of the devices (iOS/Android) using WebdriverIO? I'm trying using the lib *react-native-device-info* but no success yet
+[2021-02-17 18:43:38] diemol: Perhaps you can try asking in #webdriverio or their Gitter channel
+    [2021-02-17 18:47:02] Eduardo Pacheco: oh sorry, the webdriverio official documentation redirects to here. I'll ask on there, thanks
+[2021-02-17 18:47:34] diemol: :mirrored
+[2021-02-17 18:47:35] selbot2: Gentle reminder to our Slack-only participants: this channel is mirrored to IRC, so Slack-only features like threads will not work properly for our IRC users. Let’s try to keep this community welcoming to all who find it by not using Slack-only features.
+[2021-02-17 18:48:00] diemol: No problem, hope you find help on that channel :slightly_smiling_face:
+[2021-02-17 20:10:48] patchie: First, i want to find "`some text`", and make sure that between `>`..`<` there should only be my string "`some text`". Not like "`some text2`" for example.
+  | Then i want to click on the javascript link that is right next to it.
+  | How can i do this?
+  | 
+  | This should return the value, now how do i find the next link next to it?
+  | `print(wait.until(EC.visibility_of_element_located((By.class, 'browseItemNameContainer'))).text)`
+  | 
+  | HTML:
+  | `<td class="browseItemName" data-name="nameColumn">`
+  | `<a href="..." class="browseItemNameContainer" data-name="itemContainer">some text</a>` 
+  | `<a href="#" onclick="javascript:.....">`
+  | 	`<img data-name="objFuncMenu" src="...">`
+  | `</a>`
+  | `</td>`
+  | 
+  | `<td class="browseItemName" data-name="nameColumn">`
+  | `<a href="..." class="browseItemNameContainer" data-name="itemContainer">some text2</a>` 
+  | `<a href="#" onclick="javascript:.....">`
+  | 	`<img data-name="objFuncMenu" src="...">`
+  | `</a>`
+  | `</td>`
+[2021-02-17 20:28:06] patchie: First, i want to find "some text", and make sure that between >..< there should only be my string "some text". Not like "some text2" for example.
+[2021-02-17 20:28:07] patchie: Then i want to click on the javascript link that is right next to it.
+[2021-02-17 20:28:07] patchie: How can i do this?
+[2021-02-17 20:28:18] patchie: https://pastebin.com/h6TVi4VT
+[2021-02-17 20:33:19] patchie: anyone?
+[2021-02-17 21:26:45] Nicholas Snogren: I don't know if this will work, but hope it helps.
+  | 
+  | First find the parent element that contains the exactly the string you want, which I would use XPath for. `Normalize-space()=` will make sure it's an exact match.
+  | 
+  | `var expectedText = "some text";`
+  | `var parentElement = driver.FindElement(By.XPath("//td[@class=browseItemName and contains(normalize-space()='{expectedText}')]"));`
+  | 
+  | -If that element exists-, you'll know by extension that the value of the element matches what you want it to.
+  | 
+  | You can then find the link as a child of that element using CSS:
+  | 
+  | `var link = parentElement.FindElement(By.CssSelector("[href='#']"));`
+  | 
+  | or
+  | 
+  | `var link = parentElement.FindElement(By.CssSelector("[onclick*='javascript']"));`
+  | 
+  | When searching a parent element for a child element you can't use XPath, if the XPath starts with '//' since that will reset the search at the beginning of the document.

@@ -1,0 +1,41 @@
+[2020-08-20 08:56:22] simonstewart: I’ll have a look today
+[2020-08-20 10:25:04] AutomatedTester: I do love incremental builds of bazel, I had been building the grid UI stuff and then tried to build the selenium server and it was done in 2 seconds
+[2020-08-20 10:27:37] simonstewart: That’s one of the reasons I love it too
+[2020-08-20 10:27:54] simonstewart: When you have access to a remote build environment and can share builds? Even better
+[2020-08-20 10:40:58] diemol: We broke the dependencies in the Distributor so it cannot start on its own after merging a PR
+  | So I started reading about bazel last night, and I didn’t fix the issue yet, but I got interested in bazel after reading its concepts
+  | The incremental builds and executing tests when the code actually changes, for example
+[2020-08-20 10:43:33] AutomatedTester: it looks like we didnt decide on https://github.com/SeleniumHQ/selenium/issues/8176 #8176 Reduce console noise
+[2020-08-20 10:44:13] AutomatedTester: I vote to close it because when people have issues not having default easy access to logs is a pain in the arse
+[2020-08-20 10:44:48] AutomatedTester: I say this as someone who regularly asked people for more verbose logs for geckodriver
+[2020-08-20 10:53:44] diemol: Agreed
+  | and also this one https://github.com/SeleniumHQ/selenium/issues/2632
+  | which is kind of related
+[2020-08-20 10:59:45] simonstewart: @diemol how do we see the problem?
+[2020-08-20 11:00:26] diemol: distributor?
+  | build grid from `trunk`
+  | start the distributor (after starting sessions)
+[2020-08-20 11:01:41] diemol: I did it like this:
+  | 1. `java -jar selenium-server-4.0.0-alpha-7.jar event-bus`
+  | 2. `java -jar selenium-server-4.0.0-alpha-7.jar sessions --publish-events <tcp://192.168.1.7:4442> --subscribe-events <tcp://192.168.1.7:4443>`
+  | 3. `java -jar selenium-server-4.0.0-alpha-7.jar distributor --sessions http://192.168.1.7:5556 --publish-events <tcp://192.168.1.7:4442> --subscribe-events <tcp://192.168.1.7:4443>`
+  | Step 3 fails
+[2020-08-20 11:02:05] diemol: ```22:44:46.047 INFO [BoundZmqEventBus.<init>] - Event bus ready
+  | Exception in thread "main" java.lang.IllegalArgumentException: Unable to find class: org.openqa.selenium.grid.distributor.local.LocalDistributor```
+[2020-08-20 11:03:28] simonstewart: That seems less than ideal
+[2020-08-20 11:03:31] simonstewart: Gimme a sec
+[2020-08-20 11:03:39] simonstewart: I can fix that
+[2020-08-20 11:07:22] simonstewart: May have been my fault — I cleaned up unused bazel deps and may have been a touch enthusiastic
+[2020-08-20 11:12:47] diemol: Some guidance on it would be nice 
+  | Sooner or later I need to get more into bazel
+[2020-08-20 11:18:51] simonstewart: So, the stacktrace was the give-away: we didn’t have a dep on the something
+[2020-08-20 11:19:15] simonstewart: The actual problem was at the bottom --- no `SessionMap` implementation
+[2020-08-20 11:19:22] simonstewart: So we ensure that there’s a dependency added
+[2020-08-20 11:19:30] simonstewart: a3ae711ff1747e61587aaf78b5626b73657c1506
+[2020-08-20 11:28:37] diemol: thanks!
+[2020-08-20 15:34:13] AutomatedTester: @mmerrell hey, I just had a quick look at your PR
+[2020-08-20 15:34:44] AutomatedTester: could you rebase on `trunk` and push all changes to your branch and I can try help with testing
+[2020-08-20 15:34:47] mmerrell: great... there was an outstanding question I had in one of the comments
+[2020-08-20 15:34:48] mmerrell: sure
+[2020-08-20 15:36:12] AutomatedTester: @mmerrell I have an intern pr based off yours so want both landed
+[2020-08-20 15:36:21] mmerrell: yeah, makes sense

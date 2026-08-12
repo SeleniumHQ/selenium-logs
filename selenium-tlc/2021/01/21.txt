@@ -1,0 +1,153 @@
+[2021-01-21 05:22:58] titusfortner: Chrome & Firefox have different behaviors for handling "secure-only-flag" and it isn't obvious to me which is correct per spec: https://w3c.github.io/webdriver/#dfn-cookie-secure-only
+  | Chrome will not set the cookie if it isn't https URL; Firefox will
+  | Which is desired behavior?
+    [2021-01-21 14:43:52] titusfortner: @simonstewart or @AutomatedTester is one of these behaviors a bug, or is this outside what the scope of the spec?
+    [2021-01-21 17:01:55] AutomatedTester: The cookiejar should handle this and should be up to that relevant spec
+    [2021-01-21 17:40:17] titusfortner: So it isn't necessarily a bug between Bruder?
+    [2021-01-21 17:40:21] titusfortner: Browsers
+    [2021-01-21 20:05:46] AutomatedTester: It is a bug between browsers is what I’m saying
+    [2021-01-21 20:12:59] titusfortner: should I file a bug report with mozilla about this? It is Firefox itself, not Geckodriver, right?
+    [2021-01-21 20:26:36] AutomatedTester: Raise it on geckodriver and let whimboo find the proper home for it
+      + :+1: titusfortner
+[2021-01-21 05:59:08] -> rajendra replied in thread started 2021-01-20 23:12:08 (see 2021/01/20.txt)
+[2021-01-21 06:23:58] -> diemol replied in thread started 2021-01-20 23:12:08 (see 2021/01/20.txt)
+[2021-01-21 06:25:23] -> rajendra replied in thread started 2021-01-20 23:12:08 (see 2021/01/20.txt)
+[2021-01-21 08:18:40] -> rajendra replied in thread started 2021-01-19 13:32:03 (see 2021/01/19.txt)
+[2021-01-21 08:19:10] rajendra: I am adding for Ruby and JS too, in the same PR
+  + :+1: harsha509, AutomatedTester
+[2021-01-21 09:10:17] Puja Jagani: Please have a look when time permits https://github.com/SeleniumHQ/selenium/pull/9078 #9078 Add endpoint to return new session request queue contents
+  + :+1: diemol
+    [2021-01-21 09:56:24] diemol: Just left you a quick review, we can discuss the comments and questions here if you’d like
+    [2021-01-21 10:28:56] Puja Jagani: Thank you for the quick review!
+    [2021-01-21 10:33:01] Puja Jagani: I am trying to think of use cases where the user will use the queue size endpoint. It seems more of trivia information after the new changes. GraphQL support for queue size is already in. I think it is safe to remove that endpoint.
+    [2021-01-21 10:33:36] diemol: me too, and we have not “officially” done a release with it
+    [2021-01-21 10:35:39] Puja Jagani: Sounds right. I will fix it.
+    [2021-01-21 10:35:53] diemol: Thank you
+    [2021-01-21 11:05:02] Puja Jagani: I realised that we cannot get rid of the size endpoint. GraphQL handler in the Router uses the RemoteNewSessionQueuer to get the size and it will need the endpoint to call the LocalNewSessionQueuer in the fully distributed mode.
+    [2021-01-21 11:26:04] diemol: But why do we need the size? What does GraphQL do with it?
+    [2021-01-21 11:30:35] Puja Jagani: Currently, Grid UI is not using it. It's just there so it can be queried via GraphQL. I am thinking it can be useful to show pending requests in the Grid UI.
+    [2021-01-21 11:32:58] diemol: Right, the idea is to have the whole set of caps to be returned by the GraphQL endpoint and the client does the handling
+    [2021-01-21 11:33:31] diemol: in this case, the Grid UI would be responsible to do that handling, show the number of pending requests and group them if desired
+    [2021-01-21 11:38:27] Puja Jagani: Yes, exactly. But wouldn't it be expensive to open up the payload here (https://github.com/SeleniumHQ/selenium/blob/0ae3558f51c4def611a7f7c570b9b72c278b4bcd/java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L123) to just get the number of pending requests every time when grouping is not needed? java/server/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java:123
+    [2021-01-21 11:38:56] Puja Jagani: Maybe I am missing something
+    [2021-01-21 11:39:56] diemol: It should not be expensive because the queue should be small. If there is a big queue, it means that the Grid is underpowered.
+    [2021-01-21 11:40:40] Puja Jagani: Fair enough. The queue size was the concern. Will remove the size bit :slightly_smiling_face: Thank you!
+    [2021-01-21 11:40:48] diemol: thank you
+    [2021-01-21 11:53:26] diemol: one question, not really related to this PR, just slightly related
+    [2021-01-21 11:53:52] diemol: I see that the `GraphqlHandler` is present in the `RouterServer`, `Standalone` and `Hub`
+    [2021-01-21 11:54:27] diemol: I was thinking if it was just easier to put it as one of the `Routes` in the `Router.java`
+      | what do you think?
+    [2021-01-21 11:57:56] Puja Jagani: I was thinking the same actually. The way we have GridStatusHandler in the Router. I will do that next actually, before the GraphQL changes for the queue.
+    [2021-01-21 11:58:15] diemol: thank you
+    [2021-01-21 11:59:12] diemol: I noticed that because I am exploring the GraphQL code so I can add things for the UI
+    [2021-01-21 12:00:00] Puja Jagani: Nice!
+    [2021-01-21 19:33:03] diemol: I was trying to move the `GraphqlHandler` as one of the routes at `Router.java` , but that just ends up as a cascade of changes
+    [2021-01-21 19:33:33] diemol: I think we should leave it as it is for now and tackle that after beta-1 is released
+    [2021-01-22 05:01:14] Puja Jagani: Alright :thumbsup:
+    [2021-01-22 10:40:59] Puja Jagani: Quick question, since GraphQL is strictly typed, does this response make sense
+      | ```{
+      |     "data": {
+      |         "queue": {
+      |             "queueSize": 1,
+      |             "sessionRequests": [
+      |                 {
+      |                     "browserName": "chrome",
+      |                     "platformName": "ANY",
+      |                     "browserVersion": "ANY"
+      |                 }
+      |             ]
+      |         }
+      |     }
+      | }```
+    [2021-01-22 10:41:36] Puja Jagani: Other option is to return the capabilities as a string as it is without any sanitization but then users cannot query browserName
+    [2021-01-22 10:42:19] Puja Jagani: Based on the previous discussion, I understand not all capabilities have browserName
+    [2021-01-22 10:42:32] diemol: well, some of them could not have
+    [2021-01-22 10:42:47] diemol: but it will be more common that some don’t have browserVersion or platformName
+    [2021-01-22 10:43:14] diemol: My first thought is to return the string, and let the user do something with it
+    [2021-01-22 10:44:20] diemol: because I am thinking about the Appium case, where users would need to know other capabilities that are important for mobile
+    [2021-01-22 10:45:15] diemol: let’s return the string and we can iterate on that later
+    [2021-01-22 10:46:39] Puja Jagani: Sounds good :thumbsup:
+    [2021-01-22 10:47:48] Puja Jagani: I was tempted to include other capabilities as well but GraphQL needs to know everything in the schema :confused: For now capabilities as string should be okay then
+    [2021-01-22 11:33:41] diemol: :thumbsup:
+[2021-01-21 09:10:40] Puja Jagani: Will use the changes to implement the GraphQL bit in a separate PR
+[2021-01-21 09:12:20] -> AutomatedTester replied in thread started 2021-01-19 13:32:03 (see 2021/01/19.txt)
+[2021-01-21 09:22:25] diemol: The Grid UI only talks to GraphQL? @rajendra
+[2021-01-21 09:22:59] rajendra: Yes, thats how it fetches data from server
+[2021-01-21 09:24:17] diemol: :thumbsup:
+[2021-01-21 09:25:43] diemol: I wanted to add the version to the payload but I was wrongly adding it to the `/status` endpoint
+[2021-01-21 09:26:01] diemol: so we can render the proper version of the Grid in the UI, also for the nodes
+[2021-01-21 09:26:22] diemol: probably we have too much detail on the `/status` endpoint
+[2021-01-21 09:41:48] rajendra: Okay
+[2021-01-21 09:43:08] -> rajendra replied in thread started 2021-01-19 13:32:03 (see 2021/01/19.txt)
+[2021-01-21 09:57:26] simonstewart: @diemol I have a fix. One moment
+[2021-01-21 09:57:52] diemol: for the Chrome headless?
+[2021-01-21 09:58:41] simonstewart: For the `RequireTest`
+[2021-01-21 09:59:04] simonstewart: I see someone already landed one
+[2021-01-21 09:59:09] diemol: I fixed it last night, not sure if it was the best solution, but it passes
+[2021-01-21 09:59:29] simonstewart: Alright. I'm pushing my current stack of changes.
+[2021-01-21 09:59:33] simonstewart: Brace, brace, brace!
+[2021-01-21 09:59:48] diemol: :see_no_evil:
+[2021-01-21 10:01:14] simonstewart: It reworks a chunk of of the java module stuff
+  + :+1: diemol
+[2021-01-21 10:01:53] diemol: do you know if there is a fixture to run Chrome headless for a given test?
+[2021-01-21 10:01:59] simonstewart: We still need to `open` various packages to the json module, but this is a step in the right direction
+[2021-01-21 10:03:30] simonstewart: You could add a line similar to https://github.com/SeleniumHQ/selenium/blob/7286a92440182064ef3496538b4a5c63bfed5e[…]/test/org/openqa/selenium/testing/drivers/WebDriverBuilder.java (https://github.com/SeleniumHQ/selenium/blob/7286a92440182064ef3496538b4a5c63bfed5ef0/java/client/test/org/openqa/selenium/testing/drivers/WebDriverBuilder.java#L66) java/client/test/org/openqa/selenium/testing/drivers/WebDriverBuilder.java:66
+[2021-01-21 10:03:44] simonstewart: Though why we don't use `Boolean.getBoolean` escapes me
+[2021-01-21 10:05:16] diemol: ah, perhaps I can add the same for Chrome and this should help to run the print tests headless for Chrome
+[2021-01-21 10:07:00] diemol: hm, I don’t see any test using `webdriver.firefox.headless`
+[2021-01-21 10:24:58] diemol: this does not seem to work, as the driver is created before I can set the system property to have Chrome headless
+[2021-01-21 10:31:00] -> diemol replied in thread started 2021-01-20 23:12:08 (see 2021/01/20.txt)
+[2021-01-21 10:50:10] simonstewart: Pass it in as a `jvm_flag` when creating the test rule
+[2021-01-21 10:54:18] simonstewart: I note with interest that bazel 4.0.0 is out
+[2021-01-21 10:54:27] simonstewart: I've been waiting for this release :slightly_smiling_face:
+[2021-01-21 10:55:06] diemol: I found a few annotations that seem to work in combination with that system property  `@NoDriverBeforeTest` and `@NoDriverAfterTest`
+[2021-01-21 12:50:18] diemol: actually they do not work :man-facepalming:
+[2021-01-21 13:00:15] simonstewart: Are they actually being used by anything?
+[2021-01-21 13:08:23] diemol: the annotations work, but setting a system property `webdriver.chrome.headless` does not work because the `capabilitySuppliers` on the `WebDriverBuilder` class have been already loaded when the PrintTests are executed
+[2021-01-21 13:09:04] diemol: so I am thinking about adding a `Headless` annotation or I guess the other option is to create a test rule that only applies for those PrintTests
+[2021-01-21 13:09:20] diemol: the latter is harder for me since I’ve never done that
+[2021-01-21 13:10:09] diemol: another option was to detect the browser in the test and set `headless: true` in the ChromeOptions, but then I need to add the dependency to the bazel file
+[2021-01-21 13:12:07] diemol: a side comment that comes to my head is that we should not merge something if tests are not passing
+[2021-01-21 13:13:49] simonstewart: Do we want all tests to run headless
+[2021-01-21 13:13:49] simonstewart: ?
+[2021-01-21 13:14:06] diemol: only the PrintPageTests, for Chrome
+[2021-01-21 13:14:16] simonstewart: The proper way to do this is to create a custom bazel flag (`--//common:headless`) and then use a pinned browser
+[2021-01-21 13:14:30] simonstewart: Or set the system property if that's set for the regular tests
+[2021-01-21 13:14:33] simonstewart: It's pretty easy to do
+[2021-01-21 13:14:45] simonstewart: Can it wait a day or two?
+[2021-01-21 13:15:06] simonstewart: The 4.0.0 bazel release came out today. Once the `bazel-toolchains` project drops their 4.0 release, I can update everything
+[2021-01-21 13:15:11] simonstewart: And that'll make this a little neater
+[2021-01-21 13:15:19] simonstewart: I expect it to take a few days
+[2021-01-21 13:15:50] diemol: sure, I also thought an annotation `Headless` might be nice
+  | but either way, this is not a common case
+[2021-01-21 13:15:58] simonstewart: Indeed.
+[2021-01-21 13:16:14] diemol: I will ignore the tests for Chrome for now, and leave a TODO then
+[2021-01-21 13:16:34] simonstewart: If we do this right, running the tests with a pinned browser (meaning you don't need chrome, edge, or firefox installed locally) and headless will be `bazel test --headless --pinned-browser java/...`
+  + :+1: diemol
+[2021-01-21 14:44:37] titusfortner: (the Ruby test failures right now are a result of Firefox not doing what Chrome does)
+[2021-01-21 15:28:16] diemol: I see the Ruby workflow failing since a couple of days, but I am not sure if changes to the Ruby bindings have been done recently, do you know, @titusfortner?
+[2021-01-21 15:33:03] titusfortner: yes, I added a Cookies test
+[2021-01-21 15:33:14] titusfortner: and it is failing for FF because the behavior is different than on Chrome
+[2021-01-21 15:33:21] titusfortner: and I'm not sure if it is a bug
+[2021-01-21 15:33:36] titusfortner: (I think it is a Firefox Bug)
+[2021-01-21 16:16:32] simonstewart: There's a monthly Google Meet happening in about 15 minutes
+  + :+1: harsha509
+[2021-01-21 16:16:55] diemol: I can’t join today, sorry
+[2021-01-21 16:32:00] simonstewart: https://meet.google.com/azf-uqns-qpk Meet
+[2021-01-21 16:55:09] simonstewart: I'm closing this one early --- it's just me there now, and though I'm very comfortable in my own company, I feel I should get some work done :slightly_smiling_face:
+[2021-01-21 16:57:40] AutomatedTester: sorry, was sorting my son out
+[2021-01-21 16:58:02] AutomatedTester: We should have a <insert drink name here> session
+[2021-01-21 16:58:12] simonstewart: Yes we should
+[2021-01-21 16:58:23] simonstewart: I'll be hacking on Selenium stuff the week after next
+[2021-01-21 16:58:32] simonstewart: Hopefully we'll ship the beta around then
+[2021-01-21 16:58:38] simonstewart: Then a drink would be splendid
+  + :heavy_plus_sign: diemol
+[2021-01-21 21:50:32] AutomatedTester: Should we rewrite IEDriver in Rust? https://github.com/microsoft/windows-rs microsoft/windows-rs
+[2021-01-21 21:50:49] AutomatedTester: Windows Rust API bindings
+[2021-01-21 21:50:53] AutomatedTester: @jimevans ^^^^^^^^^
+[2021-01-21 21:53:42] jimevans: does it support COM interop?
+[2021-01-21 21:54:57] AutomatedTester: "Soon"
+[2021-01-21 21:58:02] AutomatedTester: I take it back @jimevans, it's apparently "now" https://microsoft.github.io/windows-docs-rs/doc/bindings/windows/win32/com/index.html bindings::windows::win32::com - Rust
+[2021-01-21 21:58:50] AutomatedTester: might be a fun side project
+[2021-01-21 22:03:01] jimevans: might be. :slightly_smiling_face:
+  + :smile: anonymous_hans

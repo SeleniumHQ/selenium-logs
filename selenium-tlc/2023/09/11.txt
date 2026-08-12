@@ -1,0 +1,79 @@
+[2023-09-11 09:14:08] simonstewart: What I’d like to work on today is the bumping of `rules_dotnet`. What I shall be working on is unbreaking the RBE build, which is still choking.
+[2023-09-11 09:14:41] simonstewart: The problem is definitely in Selenium Manager when its looking for Firefox with Net access blocked
+[2023-09-11 09:15:02] simonstewart: When it looks for Edge, it’s fine, so I think it’s likely in the changes that @bonigarcia made recently to how Firefox is found
+[2023-09-11 09:15:11] simonstewart: I’m not great at Rust, so this is going to be fun
+[2023-09-11 09:42:33] AutomatedTester: @simonstewart can you help me interpret https://github.com/SeleniumHQ/selenium/actions/runs/6143559783/job/16667253289
+[2023-09-11 09:42:39] AutomatedTester: how did I break things?
+[2023-09-11 09:48:27] simonstewart: Prepped https://github.com/SeleniumHQ/selenium/pull/12718 to try and fix the rust problem. This appears to have helped in the cherry-picked tests I was running. I’ll keep an eye on the RBE build #12718 Make sure offline sets associated flags
+[2023-09-11 09:48:51] simonstewart: @AutomatedTester someone landed code without running the `format` script. Rebase on `HEAD` and you’ll be fine
+[2023-09-11 09:49:29] simonstewart: I ran it locally and pushed the fix a little bit earlier today
+[2023-09-11 09:50:01] AutomatedTester: takk
+[2023-09-11 09:54:31] simonstewart: I’ll break the format step into its own thing. It might slow the RBE build a little, but it should be clearer when things go wrong
+[2023-09-11 09:56:03] AutomatedTester: it was the diff in there that confused me but if it's running a format check that makes sense now
+[2023-09-11 09:59:16] simonstewart: Yeah. The diff is the content that’s changed after running the format script
+[2023-09-11 10:13:16] simonstewart: The Rust PR has fixed the RBE build: https://gypsum.cluster.engflow.com/invocation/9d54e37d-fa14-48ca-a5ab-28f590a2ba60
+[2023-09-11 10:13:20] simonstewart: I’m going to merge it
+[2023-09-11 10:15:28] simonstewart: Here’s the RBE GH Action run: https://github.com/SeleniumHQ/selenium/actions/runs/6144712217/job/16670667003
+[2023-09-11 10:26:02] bonigarcia: Thanks for this, Simon! (I couldn't find the time to look into it)
+[2023-09-11 10:26:15] bonigarcia: I  have a question about your change. Is there a reason to move this setter to the last position?
+[2023-09-11 10:26:23] bonigarcia: ```selenium_manager.set_logger(log);```
+[2023-09-11 10:27:12] simonstewart: Because the log messages about the flags would have needed to borrow the `log` instance from the `selenium_manager`
+[2023-09-11 10:28:12] bonigarcia: I put it at the beginning just in case any other setter uses the logger, to grab the info (that later is used to compose the JSON).
+[2023-09-11 10:28:27] bonigarcia: I mean, for instance the `set_offline` uses the logger
+[2023-09-11 10:28:52] simonstewart: What's the best way to handle that?
+[2023-09-11 10:28:55] bonigarcia: but I'm not sure if putting it at the end, the JSON output is then correctly generated (I'm nor sure)
+[2023-09-11 10:29:25] bonigarcia: I would check if the JSON is well-generated
+[2023-09-11 10:29:34] simonstewart: What's the best way to share the logger?
+[2023-09-11 10:29:52] simonstewart: I've no problem moving the line back to the start of the block if we can still write our own log messages
+[2023-09-11 10:30:06] simonstewart: Maybe we just override things before we pass the logger in?
+[2023-09-11 10:30:27] bonigarcia: I think putting at the end uses the default logger, which is the standard output
+[2023-09-11 10:30:46] bonigarcia: put in the case the JSON logger is used, I'm not sure if things work right putting at the end
+[2023-09-11 10:30:49] simonstewart: Lemme have a futz, I think there's a clean way of doing this
+[2023-09-11 10:30:58] simonstewart: One moment please, caller
+[2023-09-11 10:36:23] simonstewart: @bonigarcia https://github.com/SeleniumHQ/selenium/pull/12720 #12720 [rust] Ensure logger is set first so other setters can use it
+[2023-09-11 10:36:26] simonstewart: How’s that?
+[2023-09-11 10:37:57] bonigarcia: I think is right, thank you
+[2023-09-11 10:40:16] simonstewart: NP. Thanks for pointing out the problem :slightly_smiling_face:
+  + :+1: bonigarcia
+[2023-09-11 11:33:52] simonstewart: It’d be easy enough for to completely replace the current Java CI build with the RBE build, but right now that requires us to test with beta and dev firefox. I can either run three times as many firefox tests as the RBE build already does, or I can reduce the number to (for instance) just the beta. What do people think?
+    [2023-09-11 11:35:03] simonstewart: How many failing tests has testing with beta and dev caught?
+    [2023-09-11 11:36:08] diemol: It has not been about the number of tests we have caught, but how important they are.
+    [2023-09-11 11:36:41] diemol: A couple of times Firefox has modified the arguments needed for remote connections, and we caught that with beta and dev.
+    [2023-09-11 11:37:10] diemol: I don’t remember the specifics. But that is why we would like to do the same for Chrome and Edge.
+    [2023-09-11 11:38:41] simonstewart: kk
+    [2023-09-11 11:38:52] simonstewart: I can wire both beta and dev up
+[2023-09-11 15:11:32] simonstewart: Attempting to roll the browser versions. This is taking a bit longer than planned
+[2023-09-11 15:18:46] titusfortner: I think I forgot to update the pins after I did the last CDP version update
+[2023-09-11 15:18:57] titusfortner: what's the issue with it?
+[2023-09-11 15:21:29] simonstewart: I’m grabbing the chromedriver version from the same source as chrome
+[2023-09-11 15:21:43] simonstewart: And the new chromedriver packages have a subdirectory in them
+[2023-09-11 15:21:58] simonstewart: I’m sorting it out, but it took me too long to figure out the problem :man-facepalming::skin-tone-2:
+[2023-09-11 15:41:39] Daníel P. Purkhús: @simonstewart Just wanted to let you know that the latest rules_dotnet fixes the issue with generating XML docs
+  + :grin: titusfortner, simonstewart
+  + :tada: titusfortner, simonstewart, Nikolay Borisenko
+    [2023-09-11 15:50:17] titusfortner: @Nikolay Borisenko is going to be so pleased
+    [2023-09-11 17:53:18] Nikolay Borisenko: I am soo pleased, thank you! :slightly_smiling_face:
+[2023-09-11 15:43:30] simonstewart: Great news
+[2023-09-11 15:43:54] simonstewart: I suspect I’m going to have to start this `rules_dotnet` bump from scratch. There’s been a lot of changes
+    [2023-09-11 15:50:25] Daníel P. Purkhús: Mainly to the nuget structure, I think you should just need to regenerate your 3rdparty deps bzl file
+    [2023-09-11 15:51:45] simonstewart: For our fork of `rules_dotnet` with the bits to create the nuget package from the `csproj` file, I think we might be fine
+    [2023-09-11 15:52:15] simonstewart: But there’s been a ton of changes in the selenium dotnet tree, and I don’t think I’m smart enough to rebase successfully
+[2023-09-11 16:41:06] simonstewart: Does anyone know when navigationId will be `null` when we await navigation? https://w3c.github.io/webdriver-bidi/#await-a-navigation (maybe @whimboo does?)
+    [2023-09-11 16:57:43] simonstewart: Or maybe @jimevans
+    [2023-09-11 16:57:59] simonstewart: My reading of the spec is that the navigation id will never be null
+    [2023-09-11 19:31:01] jimevans: The `Navigate` item links to the patch in the HTML spec, which says in step 6 that navigation ID should be the result of generating a random UUID. It should not, as far as I'm aware, ever be null.
+[2023-09-11 16:42:06] simonstewart: Because this line in the BidiTest (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/bidi/BiDiTest.java#L73) assumes that after the navigation event, the result shouldn’t have a navigation id, and I don’t think that’s right BiDiTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/bidi/BiDiTest.java )
+[2023-09-11 16:43:51] titusfortner: So, I'm really proud of the Selenium Logger code I just released: https://github.com/titusfortner/selenium-logger/
+  | Selenium-only logs, `FINE` level, output to console with one line:
+  | ```SeleniumLogger.enable();```
+  | Driver logs `INFO` level, output to console for each driver like:
+  | ```ChromeDriverLogger.enable();```
+  | (It even works for Safari to the extent that Safari supports)
+  | Configurable Formatter, Filter, Levels, Output, Custom browser driver settings... titusfortner/selenium-logger
+  + :heart: simonstewart, diemol
+  + :rocket: Mohab Mohie
+[2023-09-11 17:12:19] simonstewart: Tomorrow I’m going to investigate why we have `//java/test/org/openqa/selenium/bidi:BiDiTest-remote` and `//java/test/org/openqa/selenium/grid/router:RemoteWebDriverBiDiTest` because I _think_ we can probably delete the latter since the auto-generated remote test should be ensuring we hit the remote endpoint of a running grid server
+[2023-09-11 17:13:00] simonstewart: But we’ll have added it for a good reason, because we don’t just do random things.
+    [2023-09-11 17:14:55] titusfortner: well, you might not... I end up doing it all the time :joy:
+    [2023-09-11 17:15:15] titusfortner: But, yes, Chesterton's Fence and all that
+[2023-09-11 17:13:10] simonstewart: So, some digging and understanding needs to be done :slightly_smiling_face:

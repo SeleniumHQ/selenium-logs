@@ -1,0 +1,56 @@
+[2023-08-11 11:53:40] AutomatedTester: I forgot how to run the Java tests against remote... wanna see the multiple file upload tests against remote
+[2023-08-11 12:37:32] titusfortner: add `-remote` to the test
+[2023-08-11 12:38:00] titusfortner: at least with the intellij plugin it autocompletes in the edit configuration dialog box if it is supported
+[2023-08-11 12:38:48] titusfortner: ```//java/test/org/openqa/selenium/devtools:DevToolsReuseTest
+  | //java/test/org/openqa/selenium/devtools:DevToolsReuseTest-chrome
+  | //java/test/org/openqa/selenium/devtools:DevToolsReuseTest-remote```
+[2023-08-11 12:48:51] AutomatedTester: hmmm we don't seem to have remote tests for our code?
+  | 
+  | ```//java/test/org/openqa/selenium:UploadTest
+  | //java/test/org/openqa/selenium:UploadTest-all-browsers
+  | //java/test/org/openqa/selenium:UploadTest-chrome
+  | //java/test/org/openqa/selenium:UploadTest-edge
+  | //java/test/org/openqa/selenium:UploadTest-firefox
+  | //java/test/org/openqa/selenium:UploadTest-ie
+  | //java/test/org/openqa/selenium:UploadTest-safari
+  | //java/test/org/openqa/selenium:UploadTest-spotbugs```
+[2023-08-11 12:50:41] titusfortner: not all tests support remote
+[2023-08-11 12:51:53] AutomatedTester: It looks like none of the core Java tests do to make sure there is functionality. I would have expected remote to be available on Upload because there is the part where it encodes and uploads the files
+[2023-08-11 12:54:27] AutomatedTester: `bazel query //java/test/org/openqa/...` doesn't show remote tests for core features. I feel like we do do it but not sure how
+[2023-08-11 12:54:35] * AutomatedTester summons @simonstewart
+[2023-08-11 12:56:55] AutomatedTester: I can see remote targets in the browser directories
+[2023-08-11 12:57:14] simonstewart: `bazel query java/test/org/openqa/selenium:all` suggests we don’t generate the remote tests for all of them
+[2023-08-11 12:57:22] simonstewart: I don’t think we want to or need to either
+[2023-08-11 12:57:44] simonstewart: A handful of checks will be enough, rather than running _all_ the tests again, but this time with an additional server in the way
+[2023-08-11 12:58:09] AutomatedTester: I agree... in fact I suspect that the upload test in remote would be sufficient
+[2023-08-11 12:58:23] AutomatedTester: it has a lot of the APIs covered
+[2023-08-11 12:59:17] simonstewart: We can add that
+[2023-08-11 12:59:44] AutomatedTester: someone internally is complaining it doesn't work except for in python
+[2023-08-11 13:00:03] * AutomatedTester brushes dust off shoulders to look cool
+  + :grin: dude-x
+[2023-08-11 13:00:19] AutomatedTester: but JS and java it doesn't
+[2023-08-11 13:00:38] AutomatedTester: I just added a multiple upload test to JS and now they said "we meant via remote"
+[2023-08-11 13:02:48] AutomatedTester: and... I just got a message saying its working with 4.11 so :shrug:
+[2023-08-11 13:04:40] simonstewart: :shrug:
+[2023-08-11 13:04:53] simonstewart: Need a hand setting up the one remote test for upload in the java tree?
+[2023-08-11 13:05:45] AutomatedTester: I will add it to my backlog but I think it will be relatively easy looking at the other bazel parts
+[2023-08-11 13:26:42] titusfortner: @AutomatedTester / @simonstewart do you know why the default page load timeout value was set so much higher than all the default http client timeouts? Or did 300 seconds just seem like a reasonable maximum?
+    [2023-08-12 01:18:16] dude-x: In 2010-2012, 5 minutes was a good default because I worked on a site that had some very slow api’s. That being said, it should be a configurable thing
+    [2023-08-12 01:26:45] titusfortner: It is configurable. The issue is that most languages have http clients that time out between one and two minutes. So raising the page load timeout won't do anything.
+    [2023-08-12 01:27:08] dude-x: Sometimes there’s http keep alive.
+    [2023-08-12 01:27:42] dude-x: Before the new independent driver architecture this was fine.  I suspect this won’t work anymore
+    [2023-08-12 01:27:44] titusfortner: That doesn't change things
+    [2023-08-12 01:28:01] titusfortner: Keep alive is just so you don't keep renegotiating ssl
+    [2023-08-12 01:29:30] titusfortner: It's all weird
+    [2023-08-12 01:31:57] dude-x: In 2012 I used selenium to trigger an api call that was 30 minutes long
+    [2023-08-12 01:34:04] dude-x: I just had to change a time out on the
+      | Load balancer of all places.
+    [2023-08-12 01:38:10] titusfortner: Lol, I had a loop and pinged it async
+[2023-08-11 13:42:16] simonstewart: From memory, there used to be a pile of sites that people were testing that generated content very slowly
+[2023-08-11 13:42:25] simonstewart: Can I remember what those were? Of course not!
+  + :joy: titusfortner
+[2023-08-11 13:59:21] titusfortner: Ok, just curious, becuase it is impossible for most people to ever get that error because their http client will give a much less helpful error first :confused:
+[2023-08-11 14:56:43] titusfortner: @whimboo so, looks like geckodriver only tries to connect to marionette for 60 seconds, but when I force the .NET code to wait 120, looks like the marionette enabling happens about 90 seconds in https://github.com/SeleniumHQ/selenium/actions/runs/5833021749/job/15820836948#step:14:10387
+  | Is there a way to either figure out why it is taking so long, or change the value of the 60 seconds?
+  | Seems to only be happening the first time the driver is loaded on this windows machine?
+  | Hmm, maybe this started when we started always passing the browser location to the driver? I'll have to double check that

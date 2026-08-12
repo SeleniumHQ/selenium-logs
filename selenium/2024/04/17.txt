@@ -1,0 +1,55 @@
+[2024-04-17 02:55:40] -> VietND96 replied in thread started 2024-04-16 17:39:23 (see 2024/04/16.txt)
+[2024-04-17 13:54:21] Sunilraj Ravindra: Hi, I have an issue in dynamic selenium grid.
+  | Unable to parse: /opt/bin/config.toml
+[2024-04-17 13:56:14] Sunilraj Ravindra: [docker]
+  | # Configs have a mapping between the Docker image to use and the capabilities that need to be matched to
+  | # start a container with the given image.
+  | configs = [
+  |     "selenium/standalone-firefox:4.19.1-20240402", '{"browserName": "firefox"}',
+  |     "selenium/standalone-chrome:4.19.1-20240402", '{"browserName": "chrome"}',
+  |     "selenium/standalone-edge:4.19.1-20240402", '{"browserName": "MicrosoftEdge"}'
+  | ]
+  | 
+  | # URL for connecting to the docker daemon
+  | # Most simple approach, leave it as http://127.0.0.1:2375, and mount /var/run/docker.sock.
+  | # 127.0.0.1 is used because internally the container uses socat when /var/run/docker.sock is mounted
+  | # If var/run/docker.sock is not mounted:
+  | # Windows: make sure Docker Desktop exposes the daemon via tcp, and use http://host.docker.internal:2375.
+  | # macOS: install socat and run the following command, socat -4 TCP-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock,
+  | # then use http://host.docker.internal:2375.
+  | # Linux: varies from machine to machine, please mount /var/run/docker.sock. If this does not work, please create an issue.
+  | url = "http://127.0.0.1:2375"
+  | # Docker image used for video recording
+  | video-image = "selenium/video:ffmpeg-6.1-20240402"
+  | 
+  | # Uncomment the following section if you are running the node on a separate VM
+  | # Fill out the placeholders with appropriate values
+  | #[server]
+  | #host = <ip-from-node-machine>
+  | #port = <port-from-node-machine>
+[2024-04-17 13:56:37] Sunilraj Ravindra: $ docker network create grid
+  | $ docker run -d -p 4442-4444:4442-4444 --net grid --name selenium-hub selenium/hub:4.19.1-20240402
+  | $ docker run -d --net grid -e SE_EVENT_BUS_HOST=selenium-hub \
+  |     -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+  |     -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+  |     -v ${PWD}/config.toml:/opt/bin/config.toml \
+  |     -v ${PWD}/assets:/opt/selenium/assets \
+  |     -v /var/run/docker.sock:/var/run/docker.sock \
+  |     selenium/node-docker:4.19.1-20240402
+    [2024-04-17 15:01:07] VietND96: You can use selenium/node-docker:nightly till 4.20 release, or rollback 4.18
+[2024-04-17 18:17:04] John Bartels: Hello everyone.  I am new to the slack channel, but I have been working with Selenium (and managing our internal distributed grid, Sel3 and as of last year, Sel4) for many years.  When we first deployed Sel4, we used this guide to force the use of the java11 http client: https://www.selenium.dev/blog/2022/using-java11-httpclient/ .  The page now states that "If you are using Selenium 4.14 or higher, the Java 11 HTTP client is used by default. You do not need to make any changes to your setup. Feel free to skip the following section."  I have removed the "selenium-http-jdk-client" dependency from my project's pom file and I have removed the system property (but I did not remove the selenium-java reference... which seems obvious but this was included in the portion below the directive to 'skip the following section').  However, the portion that I am not certain of is whether or not the "-ext" flag should be removed from the various distributed components (sessionmap, sessionqueue, router, distributor)?  I believe I saw commits in the docker-selenium github repo that led me to believe the -ext flag is no longer required.  Can anyone confirm whether or not the -ext flag is no longer required on the various Sel4 components? Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond
+[2024-04-17 18:33:42] diemol: You can remove it as well, yes
+[2024-04-17 18:39:43] John Bartels: Awesome, Thank you for the clarification
+[2024-04-17 19:00:44] John Bartels: related question:  Can/Should this: "
+  | ```-Dwebdriver.http.factory=jdk-http-client```
+  | also be removed from the start commands for the various components?
+    [2024-04-17 19:58:48] titusfortner: It's no longer needed as of Selenium... 4.10 I think
+    [2024-04-17 19:59:49] John Bartels: Excellent, thank you
+[2024-04-17 19:03:26] Thomas Edwinprabu: Hi Team, I am working on selenium grid setup on Kubernetes cluster. I have the Keda enabled in the cluster. So the cluster has to automatically scale up and down based on the queue size. but when i trigger the test cases from my machine , the maximum parallelization that can be achieved is based on the cores available in the machine from which i am triggering the scripts...
+    [2024-04-17 19:05:40] Thomas Edwinprabu: For Example, If i have a 4 core machine, i can trigger upto 4 test cases only at a time. Keda also enables 4 jobs to run those test cases ...
+    [2024-04-17 19:06:23] Thomas Edwinprabu: Can you please help me to understand on how to maximize the number of parallel jobs.
+    [2024-04-17 20:42:19] Oscar Devora: I mean really you would have to profile the containers, figure out how much cpu/memory usage you are using and adjust number of browsers accordingly
+    [2024-04-18 05:00:22] Thomas Edwinprabu: I understand on the container part. But i am triggering test cases from my desktop. That desktop has only 4 cores. So, i could submit maximum of 4 test scripts to grid .The grid spin up 4 pods through KEDA and it is running.since my desktop has only 4 cores , i couldnt trigger more than 4 test cases at a time.
+    [2024-04-18 13:17:57] Oscar Devora: modify the resources for the node deployment? Worst comes to worse you’ll see the containers die but it’s going to be the only way for you to get more tests in parallel without using some extra tooling for more runners
+    [2024-04-18 16:05:22] VietND96: Did you try to decrease the resources requests/limits to increase nodes scale? E.g https://github.com/SeleniumHQ/docker-selenium/blob/trunk/tests/charts/ci/base-resources-values.yaml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/tests/charts/ci/base-resources-values.yaml) base-resources-values.yaml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/tests/charts/ci/base-resources-values.yaml )
+    [2024-04-22 21:30:12] Thomas Edwinprabu: Hi @VietND96, I am using C# and Nunit Framework for my automation. My question about parallelization is from Nunit perspective. If i would need to execute the tests in parallel using Nunit, i would need to update the lvel of parallizatiion. The maximum degreee of parallization that i can update is based on the machine(CORES) from which i trigger the test cases. in this case, i am using a 4 core machine which limits the tests that are submitted to selenium grid at once. Selenium grid may be able to get upto 100 test cases by default. But i can submit only 4 at a time using this parallel threads. Is there a possbility to increase the number of test cases that i can submit from my machine?

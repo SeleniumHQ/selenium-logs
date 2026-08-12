@@ -1,0 +1,105 @@
+[2026-06-15 04:22:48] GitHub Workflows: Trunk branch has been restricted for release preparation (selenium-4.45.0).
+  | To unlock due to release issues, run the "Unlock Trunk" workflow:
+  | https://github.com/SeleniumHQ/selenium/actions/workflows/unlock-trunk.yml
+[2026-06-15 08:10:41] diemol: ```Loading: 0 packages loaded
+  | ERROR: /home/runner/.bazel/external/rules_rs+/rs/extensions.bzl:351:17: Traceback (most recent call last):
+  | 	File "/home/runner/.bazel/external/rules_rs+/rs/extensions.bzl", line 1268, column 46, in _crate_impl
+  | 		facts |= _generate_hub_and_spokes(mctx, cfg.name, annotations, suggested_annotation_snippet_paths, cargo_path, cfg.cargo_lock, cargo_toml_by_hub_name[cfg.name], hub_packages, sparse_registry_configs, cfg.platform_triples, cargo_credentials, cfg.cargo_config, cfg.validate_lockfile, cfg.debug, cfg.use_legacy_rules_rust_platforms)
+  | 	File "/home/runner/.bazel/external/rules_rs+/rs/extensions.bzl", line 351, column 17, in _generate_hub_and_spokes
+  | 		fail("Found a path dependency on %s %s but could not determine its path from Cargo.toml. Please declare it in [patch] or as a path dependency." % (pkg["name"], pkg["version"]))
+  | Error in fail: Found a path dependency on selenium-manager 0.4.44 but could not determine its path from Cargo.toml. Please declare it in [patch] or as a path dependency.
+  | Loading: 287 packages loaded
+  |     currently loading: third_party/dotnet/devtools/src/generator ... (13 packages)
+  | ERROR: Skipping '//...:all': Target parsing failed due to unexpected exception: error evaluating module extension @@rules_rs+//rs:extensions.bzl%crate```
+  | I am checking this error as the PR for the release is failing.
+    [2026-06-15 08:27:57] simonstewart: Need a hand?
+    [2026-06-15 09:07:01] diemol: If you have a moment, yes, please 
+      | I am on a plane and before boarding I thought it would be good to do a release :face_palm:
+    [2026-06-15 09:14:24] simonstewart: Steps to reproduce? Is it enough to just try and build the rust code locally?
+    [2026-06-15 09:15:10] diemol: Yeah, that error is from GitHub actions.
+    [2026-06-15 09:15:55] diemol: https://github.com/SeleniumHQ/selenium/pull/17680 (https://github.com/SeleniumHQ/selenium/pull/17680) #17680 [build] Prepare for release of selenium-4.45.0
+    [2026-06-15 09:16:14] simonstewart: Ah! Not `trunk`.
+    [2026-06-15 09:16:17] simonstewart: I'll take a peek
+    [2026-06-15 09:21:21] simonstewart: `pushd rust && cargo update && popd && bazel build rust/...`
+    [2026-06-15 09:21:50] simonstewart: You need to update the cargo lock file
+    [2026-06-15 09:22:55] simonstewart: Here's a patch [file: lockfile.patch]
+    [2026-06-15 14:04:11] diemol: Thank you, made it to the hotel and will continue with this.
+    [2026-06-15 14:25:20] simonstewart: Ping me if need a hand. I think you'll be okay, but I'll be around
+    [2026-06-15 14:25:59] diemol: I updated the lock file, and the build started again. Thank you.
+      + :tada: simonstewart
+    [2026-06-15 15:50:10] titusfortner: @simonstewart is this something that needs to be done with rust and not just bazel? We have this right now:
+      | ```  Bazel.execute('run',
+      |                 ['--', 'update', '--manifest-path', manifest],
+      |                 '@rules_rust//tools/upstream_wrapper:cargo')
+      | 
+      |   Bazel.execute('run',
+      |                 ['--', 'generate-lockfile', '--manifest-path', manifest],
+      |                 '@rules_rust//tools/upstream_wrapper:cargo')```
+      | Does it need to be updated?
+    [2026-06-15 15:51:01] diemol: I updated the cargo lock file with `./go rust:update`
+    [2026-06-15 15:51:35] diemol: So no manual cargo commands were executed
+    [2026-06-15 15:52:15] titusfortner: ok, so the update wasn't getting called properly in pre-release workflow. I'll look at it after the release.
+[2026-06-15 09:27:44] AutomatedTester: @jimevans for your feedback https://github.com/SeleniumHQ/selenium/pull/17681/changes
+    [2026-06-15 09:35:42] simonstewart: Wouldn't it be wild if the handle was a `WebDriver` instance? Those have always been focused on a single tab....
+    [2026-06-15 09:55:28] AutomatedTester: For python that's a bigger change
+    [2026-06-15 11:53:11] AutomatedTester: thinking about this more, I don't think it could be a webdriver instance because there are subtle but important differences between `driver` and `page` or I call it `tab`
+    [2026-06-15 11:54:35] AutomatedTester: 1 driver can have X tabs and if everything is a webdriver it feels wrong
+[2026-06-15 11:08:15] -> Pallavi replied in thread started 2026-06-12 08:50:58 (see 2026/06/12.txt)
+[2026-06-15 11:36:20] -> simonstewart replied in thread started 2026-06-12 08:50:58 (see 2026/06/12.txt)
+[2026-06-15 15:02:58] AutomatedTester: Are the `pytest-selenium` folk in here? I forgot who runs that these days
+    [2026-06-15 15:04:57] AutomatedTester: @jimboslice Hey, do you still maintain this or is there someone else?
+    [2026-06-15 18:41:16] dude-x: It's just me and jimboslice and Ronny. But we just don't have time.
+    [2026-06-15 19:35:12] AutomatedTester: Ok. I have an idea for improvements to pytest that could give playwright speed to selenium. It’s building off the latest ADR I put on the selenium repo
+    [2026-06-15 19:35:59] jimboslice: My plan is to revisit all the repos that I maintain this summer.
+    [2026-06-15 19:36:04] dude-x: Why is playwright faster? Does it use a JavaScript
+      | Shim like old selenium?
+    [2026-06-15 19:36:29] dude-x: When I move to India this fall I should have a bit more time for myself.
+    [2026-06-15 19:36:34] jimboslice: Unless Claude gets super expensive, I think I can at least make some changes that will make maintaining the projects a little easier.
+    [2026-06-15 21:54:03] AutomatedTester: Playwright starts the browser less and puts sessions in tabs
+[2026-06-15 15:41:27] AutomatedTester: Paging @jimevans... have you noticed `Chrome applies wheel scroll asynchronously over compositor frames;` (something claude told me which sounds about right as Firefox does something similar) leading to tests being flakey in the bidi area
+    [2026-06-15 15:48:56] jimevans: I've not played extensively with scrolling behavior via user actions, but that's only because my independent BiDi work is theoretical more than practical at this point, and limited to simple-ish scenarios for demo purposes. It feels like we need a "scroll" action primitive, and I know there's a proposal for that, but I don't know what the WG appetite is for getting that done in a reasonable manner. It also feels like there may be a spec or implementation gap around "wheel" events.
+[2026-06-15 15:41:49] AutomatedTester: Like the following
+  | 
+  | ```driver.input.perform_actions(...)         # wheel scroll
+  | scroll_y = driver.execute_script("return window.pageYOffset;")
+  | assert scroll_y == 100                     # scroll not rendered yet -> 0 or 99```
+[2026-06-15 15:43:24] AutomatedTester: I have a PR that returns things faster with less polling which has tests failing like above where the action is set the eventloop hasn't spun and it's returned
+[2026-06-15 15:47:05] titusfortner: @Corey Goldberg & @AutomatedTester can you review these 2 so I can get them off my plate? I have 2 more optimizations for python tests based on these, but need these merged first. Python is vast majority of CI testing right now and would be super nice to reduce wall time on PRs:
+  | https://github.com/SeleniumHQ/selenium/pull/17630
+  | https://github.com/SeleniumHQ/selenium/pull/17643 #17630 [py] generate -bidi test targets for bidi tests only #17643 [py] run affected python tests per-browser on PR, full suite on schedule
+    [2026-06-15 16:09:49] AutomatedTester: The 2nd one looks fine, the first one, can you put a before and after of the DAG?
+    [2026-06-15 16:10:47] titusfortner: I don't understand what you're asking for, isn't that what I did in the table?
+    [2026-06-15 16:11:46] titusfortner: It's just removing chrome-bidi targets for a bunch of common tests
+    [2026-06-15 16:12:10] titusfortner: (346 of them)
+    [2026-06-15 16:12:18] AutomatedTester: No... I will generate it and put it... for bazel changes like this I like to visualise the build
+    [2026-06-15 16:12:29] titusfortner: there's no change to the build
+    [2026-06-15 16:12:57] titusfortner: it's just limiting what test targets we're defining with the macro
+    [2026-06-15 16:20:31] AutomatedTester: ok, it looks like you had removed the actions target for example so was wondering if you could add https://github.com/SeleniumHQ/selenium/pull/17606#issuecomment-4593156859
+    [2026-06-15 16:26:59] titusfortner: I don't know how to generate that image, but also, there is no change to the build graph
+    [2026-06-15 16:27:14] titusfortner: it removes the bidi-actions test target
+    [2026-06-15 16:28:06] titusfortner: > • Generates `-bidi`targets from the BiDi test files only, not the whole classic suite re-run under`--bidi`.
+      | > • Removes the`-bidi-actions`/`-bidi-<feature>`sub-suites (they held only classic tests) and collapses each browser to a single`test-<browser>-bidi`.
+    [2026-06-15 16:30:28] titusfortner: `test-<browser>-bidi-<feature/common>` all get replaced with `test-<browser>-bidi`
+[2026-06-15 21:34:42] diemol: I don’t understand, I had a few failures in tests, which I fixed, and now the build is popping up more errors https://github.com/SeleniumHQ/selenium/actions/runs/27576532826/job/81529891816?pr=17680
+  | I will check them tomorrow
+  + :+1: titusfortner
+    [2026-06-15 21:37:14] diemol: ```(21:33:21) ERROR: /home/runner/work/selenium/selenium/java/test/org/openqa/selenium/atoms/BUILD.bazel:27:16: Building java/test/org/openqa/selenium/atoms/InputAtomsTest-class.jar (1 source file) failed: (Exit 1): java failed: error executing Javac command (from java_test rule target //java/test/org/openqa/selenium/atoms:InputAtomsTest)
+      |   (cd /home/runner/.bazel/execroot/_main && \
+      |   exec env - \
+      |     BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 \
+      |     HOME=/home/dev \
+      |     JRUBY_OPTS=--dev \
+      |     LC_CTYPE=C.UTF-8 \
+      |     PATH=/bin:/usr/bin:/usr/local/bin \
+      |   external/rules_java++toolchains+remotejdk25_linux/bin/java '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.resources=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED' '--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' '--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED' '--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED' '--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED' '--add-opens=java.base/java.nio=ALL-UNNAMED' '--add-opens=java.base/java.lang=ALL-UNNAMED' '-Dsun.io.useCanonCaches=false' -XX:-CompactStrings -Xlog:disable '-Xlog:all=warning:stderr:uptime,level,tags' '--sun-misc-unsafe-memory-acce
+      | # Configuration: f4db2124ab50fe65b41abc4f424b1ef567f2aa4c7b9daf8c021569b6e5759999
+      | # Execution platform: //common/remote-build:platform
+      | Remote server execution message: Execution result: https://gypsum.cluster.engflow.com/actions/executions/ChAmt2p7kOdT6J_1Pwvfh8NbEgdkZWZhdWx0GiUKIH0G6TyaEG0nqn1pZWSu5RJLxflqVGcn09pa616KYAAPELcD
+      | Note: Some messages have been simplified; recompile with -Xdiags:verbose to get full output
+      | java/test/org/openqa/selenium/atoms/InputAtomsTest.java:44: error: incompatible types: TopLevel cannot be converted to ScriptableObject
+      |                 global = context.initStandardObjects();
+      |                                                     ^
+      | java/test/org/openqa/selenium/atoms/InputAtomsTest.java:77: error: incompatible types: ScriptableObject cannot be converted to VarScope
+      |                 return context.evaluateString(global, script, src, 1, null);
+      |                                               ^```
+    [2026-06-15 21:57:00] diemol: OK, seems it was a dependency bump that caused a compilation error.

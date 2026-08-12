@@ -1,0 +1,90 @@
+[2025-12-15 13:40:00] Corey Goldberg: I know we are concentrating on BiDi, but is anyone against adding support for full-page screenshots in Chrome/Edge the classic way? Currently this is only implemented in Firefox. It's a very useful feature and simple to add... but I'm hesitant to add anything to a public API that might change when BiDi is further along.
+  | 
+  | https://github.com/SeleniumHQ/selenium/issues/14116#issuecomment-3652390144
+  + :+1: Andrei Solntsev
+    [2025-12-15 14:09:15] titusfortner: Here's the issue I raised that Google declined to support - https://issues.chromium.org/issues/42322971
+    [2025-12-15 14:12:15] Corey Goldberg: Do we need them to make a change? The current endpoint works
+    [2025-12-15 14:14:11] titusfortner: it is not w3c compliant
+    [2025-12-15 14:14:16] titusfortner: we only implement w3c compliant endpoints
+    [2025-12-15 14:28:06] Corey Goldberg: We support Chrome's `/permissions` endpoint that doesn't have a vendor prefix or namespace. Isn't that not w3c compliant?
+    [2025-12-15 14:35:47] titusfortner: good catch, must have missed that when I was moving things around 4 years ago :confused:
+    [2025-12-15 14:36:02] titusfortner: theoretically that should not be supported
+    [2025-12-15 14:58:13] jimevans: If you mean the end point `session/{sessionId}/permissions`, that's not Google-specific. It's part of the W3C Permissions spec. The current working draft (https://www.w3.org/TR/permissions/#automation) of that spec includes both WebDriver Classic and WebDriver BiDi command definitions. Permissions
+    [2025-12-15 15:01:06] titusfortner: That makes much more sense. Thanks for pulling in the context, Jim.
+      | Looks like it is defined under "Chromium" in Python code is the issue
+    [2025-12-15 15:02:42] titusfortner: Man, I used to have all this context indexed and quickly retrievable in my brain :confused:
+[2025-12-15 13:58:08] -> titusfortner replied in thread started 2025-12-10 20:44:34 (see 2025/12/10.txt)
+[2025-12-15 13:59:02] titusfortner: if it's not a w3c compliant endpoint, we shouldn't support it
+[2025-12-15 13:59:25] titusfortner: I raised an issue with Chrome a few years ago about adjusting the namespace
+[2025-12-15 13:59:34] titusfortner: but I file too many tickets like that to keep track of
+[2025-12-15 14:00:11] titusfortner: oh, they _did_ change the namespace
+[2025-12-15 14:00:13] titusfortner: that's new
+[2025-12-15 14:00:24] titusfortner: for some value of "new"
+[2025-12-15 14:01:11] titusfortner: (assuming that code works)
+[2025-12-15 14:02:32] titusfortner: Disregard all that, it isn't changed and I'll comment on the PR
+[2025-12-15 14:40:59] Corey Goldberg: that's unfortunate.. it works great, and there are always questions on StackOverflow about that with crazy answers that do scrolling and try to stitch together a full page screenshot
+[2025-12-15 14:41:19] -> simonstewart replied in thread started 2025-12-10 20:44:34 (see 2025/12/10.txt)
+[2025-12-15 15:05:08] titusfortner: I agree. I thought it would be a quick win for them to just alias the endpoint, but apparently it isn't :confused:
+[2025-12-15 15:20:22] titusfortner: @Nikolay Borisenko what about this is not backwards compatible? https://github.com/SeleniumHQ/selenium/issues/12671
+  | What async methods do we have that are not named correctly?
+    [2025-12-17 18:29:36] Nikolay Borisenko: Tons.. especially in CDP namespace
+    [2025-12-17 18:30:39] Nikolay Borisenko: I started to "rename" them, and observed it is a lot of work. Just discarded all changes I made locally and decided it is better to break once in `v5` .
+    [2025-12-17 19:29:11] titusfortner: I don't think we should mess with CDP, the goal is to delete it sooner than later
+    [2025-12-17 19:29:48] titusfortner: Anything else besides CDP?
+    [2025-12-17 19:30:47] Nikolay Borisenko: in any case it is breaking change
+    [2025-12-17 20:18:51] titusfortner: Yeah, we're going to need to have a longer conversation about the Async conversion, I'm just trying to get a feel for the scope of this one right now
+    [2025-12-17 20:22:58] Nikolay Borisenko: I was thinking it would be easy to introduce new `DomSomethingAsync` method besides `DoSomething` .
+    [2025-12-17 20:23:56] Nikolay Borisenko: Seems no, I tried.
+[2025-12-15 19:11:28] titusfortner: @Corey Goldberg / @Navin Chandra I'm trying to update our internal docs to include more build/test info for each language, are python dependencies managed in requirements.txt or did we move to something else (I remember conversations, not conclusions)
+[2025-12-15 19:12:11] titusfortner: is bazel looking somewhere else for its info?
+[2025-12-15 19:14:27] Corey Goldberg: The actual package dependencies are specified in `pyproject.toml`.  For development and CI we use `requirements_lock.txt` which is generated from `requirements.txt`.
+    [2025-12-15 19:18:40] titusfortner: so bazel automatically picks up what is in pyproject.toml as part of building/release?
+    [2025-12-15 19:20:19] titusfortner: is there a bazel command for updating dependencies?
+    [2025-12-15 19:24:04] Corey Goldberg: actually... it's slightly more confusing. Bazel creates its own package metadata to build a wheel. Those dependencies are specified in `BUILD.bazel`. But we also build an sdist that includes `pyproject.toml`... we always keep those in sync.
+    [2025-12-15 19:27:10] titusfortner: so requirements.txt isn't referenced at all by bazel? Itr's just if you are running pytest locally?
+    [2025-12-15 19:27:10] Corey Goldberg: There's a Bazel command for generating the lock file we use for testing, but we bump the package dependencies manually. There is a script (`scripts/update_py_dependencies.sh`) that updates `requirements.txt` and runs the Bazel command to re-generate the lock file... but I run that myself usually.
+    [2025-12-15 19:28:34] Corey Goldberg: `requirements.txt` is used by Bazel to generate `requirements_lock.txt` which it then uses for testing
+    [2025-12-15 19:31:18] titusfortner: So requirements.txt for testing, project.toml for releasing sdist and BUILD.bazel for releasing wheel?
+    [2025-12-15 19:33:15] Corey Goldberg: yea.. and `requirements_lock.txt` also used for testing, but that's generated from `requirements.txt`. The 3 you mentioned are the only ones we have to worry about keeping updated
+    [2025-12-15 19:34:22] titusfortner: So:
+      | 1. manually update requirements.txt
+      | 2. run that script to get the requirements_lock.txt
+      | 3. manually update BUILD.bazel
+      | 4. manually update pyproject.toml
+    [2025-12-15 19:35:19] Corey Goldberg: there is a script to do step 1, and a bazel command to do step 2
+    [2025-12-15 19:36:18] Corey Goldberg: It's sort of explained here: https://github.com/SeleniumHQ/selenium/blob/b703512c2e1bd57f3675b16c9b49050156a5fec8/scripts/update_py_dependencies.sh#L13
+    [2025-12-15 19:37:27] titusfortner: the script is just to generate the lockfile, though? Still have to manually update requirements.txt?
+    [2025-12-15 19:37:44] titusfortner: oh, the script does the update
+    [2025-12-15 19:38:15] Corey Goldberg: yea.. it updates requirements.txt then calls the bazel command to generate a new lock file
+    [2025-12-15 19:39:22] Corey Goldberg: Eventually we will probably overhaul the whole Python build system and use `uv`. But I think we need need to get on a newer version of Bazel first.
+      | Most of the Python world has moved to it from the traditional pip-based tools: https://docs.astral.sh/uv/ uv
+    [2025-12-15 19:39:32] Corey Goldberg: Then it will be a little more sane
+    [2025-12-15 19:43:56] titusfortner: does rules_python support it?
+    [2025-12-15 19:44:05] titusfortner: and yeah, was just working with uv for the first time last week
+    [2025-12-15 19:44:29] titusfortner: https://xkcd.com/1987/ Python Environment
+    [2025-12-15 19:45:04] Corey Goldberg: haha pretty much. Although uv might be good enough to unify it all
+      + :pray: titusfortner
+    [2025-12-15 19:46:37] Corey Goldberg: I know there is a rules_uv for bazel, but I haven't looked at it closely. I'm not sure if it replaces rules_python or you use them both
+    [2025-12-15 19:51:59] titusfortner: was just looking at that. Seems like
+      | `rules_uv`  decouples the "locking logic" from Bazel's internal changes
+    [2025-12-15 19:52:18] titusfortner: so we could add it now without waiting for rules_python to implement it
+    [2025-12-15 19:52:27] titusfortner: and shouldn't matter v7 / v8 for bazel
+    [2025-12-15 19:53:32] titusfortner: Looks like everything would be updated in pyproject.toml and requirements_lock.txt is generated and bazel module takes what it needs
+    [2025-12-15 19:57:07] Corey Goldberg: There's also a new standard lock file that all the tools are implementing (`pylock.toml`) ... I'm pretty sure uv supports it already... but I think the modern best practice is now to use `pyproject.toml`and `pylock.toml`and stop using requirements.txt altogether.
+      + :+1: titusfortner, dude-x
+    [2025-12-15 19:59:14] Corey Goldberg: https://docs.astral.sh/uv/concepts/projects/layout/ Structure and files | uv
+    [2025-12-15 22:23:35] simonstewart: `rules_uv` is definitely a good thing to investigate
+[2025-12-15 21:25:57] titusfortner: I'd love everyone's help in updating these files: https://github.com/SeleniumHQ/selenium/pull/16734
+  | Trying to capture a generic "here's what you need to know to add a test in X language"
+  + :+1: Andrei Solntsev
+[2025-12-15 21:28:01] titusfortner: (plus whatever tips and tricks and conventions exist). I auto-generated the files, then started editing them, but I quickly realized  I needed too much help with it.
+[2025-12-15 21:32:25] Corey Goldberg: Sure.. I'll review the Python section and add what I can
+  + :heart: titusfortner
+[2025-12-15 21:48:17] Corey Goldberg: @titusfortner is it ok to just push to your branch, or do you want suggestions as comments?
+[2025-12-15 21:48:53] titusfortner: It's fine to push to the branch!
+[2025-12-15 21:49:41] titusfortner: Less for me to do :smile:
+  | I was going to just ask people to create one, but seemed easier to give something to start with
+[2025-12-15 21:50:53] titusfortner: Follow up is this one: https://github.com/SeleniumHQ/selenium/pull/16735
+  | Also has some language specific references for building and maintaining dependencies
+  | TESTING.md is supposed to be human readable and AGENTS.md is for our upcoming overlords
+[2025-12-15 23:31:39] titusfortner: hmm, except it turns out that ai agent sandbox environments don't have the network access needed to really use bazel, so maybe this agents stuff isn't useful for us :joy:

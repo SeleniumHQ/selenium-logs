@@ -1,0 +1,37 @@
+[2023-05-01 08:44:06] diemol: FYI most of Europe is on holiday
+[2023-05-01 08:44:32] diemol: Bank holiday is what I meant
+[2023-05-01 09:11:43] AutomatedTester: Most of the world is on holiday today.
+[2023-05-01 09:11:57] AutomatedTester: Various forms of Labour Day
+[2023-05-01 12:28:45] Luis Correia: Dia do Trabalhador
+[2023-05-01 12:28:48] Luis Correia: :slightly_smiling_face:
+[2023-05-01 15:12:40] p0deje: Java folks, if I want to run tests for Grid + Chrome, I currently would do the following:
+  | ```bazel query "attr(tags, chrome, tests(//java/...)) intersect attr(tags, 'remote', tests(//java/...))" | xargs bazel test```
+  | This would run both variants of test targets:
+  | ```//java/test/org/openqa/selenium/chrome:ChromeDriverFunctionalTest
+  | //java/test/org/openqa/selenium/chrome:ChromeDriverFunctionalTest-remote```
+  | Does it have to run the first one at all or testing only `-remote` target is enough?
+    [2023-05-01 19:38:00] simonstewart: The `-remote` tests run the test using the browser and the standalone server. So we may only need to run them with one browser, rather than with all of them
+    [2023-05-01 22:42:30] p0deje: Looks like `//java/test/org/openqa/selenium/chrome:ChromeDriverFunctionalTest` has `remote` tag by mistake, but I cannot seem to find where it’s added
+    [2023-05-02 11:57:51] simonstewart: That comes from `selenium_test.bzl` which looks for the `selenium-remote` tag and then generates a remote version of each test case
+[2023-05-01 15:15:30] titusfortner: you should be able to run with just `-remote`
+[2023-05-01 16:05:41] p0deje: So no need to test `//java/test/org/openqa/selenium/chrome:ChromeDriverFunctionalTest`?
+[2023-05-01 16:06:14] p0deje: Then I think we are overtesting on CI, because server tests run both
+[2023-05-01 16:15:06] titusfortner: we're testing it without remote twice?
+[2023-05-01 16:17:03] p0deje: I think we are testing both remote and not remote
+[2023-05-01 16:18:02] p0deje: https://github.com/SeleniumHQ/selenium/actions/runs/4841494101/jobs/8627927792:
+  | ```//java/test/org/openqa/selenium/bidi:BiDiSessionCleanUpTest              PASSED in 45.6s
+  | //java/test/org/openqa/selenium/bidi:BiDiSessionCleanUpTest-remote       PASSED in 42.1s```
+[2023-05-01 16:18:18] titusfortner: right, but we should be testing both. You're saying we're testing both in the "remote" job, and also testing without remote in the local job?
+[2023-05-01 16:19:42] p0deje: Ugh, I am confused, I expecting to see the `//java/test/org/openqa/selenium/bidi:BiDiSessionCleanUpTest` in regular browser tests but I don’t
+[2023-05-01 16:21:40] p0deje: So basically we have two types of CI jobs:
+  | • Browser Tests (all test targets for the browser expect with `rc` or `remote` tag)
+  | • Server Tests (all test targets for the browser with `remote` tag)
+[2023-05-01 16:21:40] titusfortner: Is it labeled small or large in bazel file
+[2023-05-01 16:22:15] p0deje: For the latter, I assumed we only need to run targets with `-remote` suffix
+[2023-05-01 16:22:34] p0deje: For the former, I assumed we need to run all targets w/o `-remote` suffix
+[2023-05-01 16:24:23] p0deje: That’s not the case at the moment
+[2023-05-01 16:27:41] p0deje: For example, I assume that https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/chrome/ChromeDriverFunctionalTest.java should be run for non-remote tests, but for some reason it has `remote` tag :shrug:
+  | ```bazel query "attr(tags, chrome, tests(//java/...)) except attr(tags, 'remote', tests(//java/...))" | grep ChromeDriverFunctionalTest
+  | Loading: 0 packages loaded``` ChromeDriverFunctionalTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/chrome/ChromeDriverFunctionalTest.java )
+[2023-05-01 17:02:56] titusfortner: I've still not really figured out how the tags work. I right click and run in intellij :)
+[2023-05-01 19:03:42] diemol: server tests should be running only tests with `remote` tag, if we are running both, it is a mistake

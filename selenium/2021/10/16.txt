@@ -1,0 +1,35 @@
+[2021-10-16 01:33:36] madduck: A site I am trying to test/automate is using JavaScript to replace an entire <form> every time something is changed therein. I am trying to iterate across the fields, but every change basically seems to render the driver state invalid. So I guess I need to (a) wait for the form to be replaced, and then (b) tell the driver to reload, but I am sort of blanking at both. The actual HTML does not change
+[2021-10-16 01:33:59] madduck: I have no idea why they think it's necessary to replace the entire form, but I need to somehow wait for it to be done.
+[2021-10-16 01:34:25] madduck: Any ideas? And how do I then tell the driver to reload the state?
+[2021-10-16 01:34:55] madduck: the latter might not be necessary. Fact is that currently, I am trying to do the next thing too fast before the form has been reloaded.
+[2021-10-16 01:54:39] titusfortner: yeah, you can't really iterate over elements that keep changing
+[2021-10-16 01:55:34] titusfortner: if the number of elements stays the same, you could use the index with new findElements calls, but ideally you work with the specific element you need when you need it
+[2021-10-16 01:59:36] madduck: yeah, makes sense. Hence I want to wait and reload, but how?
+[2021-10-16 02:11:10] madduck: so the problem is this: There are 8 <select>s, and once I select an option for the first, a reload is triggered using jquery's replaceElement.
+[2021-10-16 02:11:56] madduck: And now we have a race condition: selenium moves to the next <select>, changes it, and the third, and now the form is reloaded, so the changes to <select>s #2 and #3 are overwritten by the form reload triggered by the change to #1.
+[2021-10-16 02:11:56] selbot2: krosenvold closed Fuzzbal - https://github.com/SeleniumHQ/selenium/pull/2 [] Fuzzbal by krosenvold · Pull Request #2 · SeleniumHQ/selenium
+[2021-10-16 02:11:56] selbot2: nschonni closed Update README formatting - https://github.com/SeleniumHQ/selenium/pull/3 [] Update README formatting by nschonni · Pull Request #3 · SeleniumHQ/selenium
+[2021-10-16 02:11:57] selbot2: krosenvold closed Please accept this documentation update - https://github.com/SeleniumHQ/selenium/pull/1 [] Please accept this documentation update by krosenvold · Pull Request #1 · SeleniumHQ/selenium
+[2021-10-16 02:16:25] madduck: Argh. The <form> is being replaced, but the selenium element ID remains unchanged.
+[2021-10-16 02:18:10] madduck: why in the world would someone use javascript to trigger replacement of form with an identical copy on change???
+[2021-10-16 02:28:43] madduck: I wish I could mock certain parts of the HTML code and e.g. just remove the onchange="" attribute, or make it call some dummy stuff.
+[2021-10-16 02:47:10] titusfortner: If you always do findElement calls on the ids, it won't matter if the page is refreshed. The only issue is for findElements which are essentially cached and stale
+[2021-10-16 02:51:36] madduck: nah, not in this case. Here is what happens: I change select #1, it fires onchange, which triggers a jquery replaceElement asynchronously though. Selenium now changes #2, another onchange is fired. Selenium changes #3. Now the first jquery comes back, replaces the <form> in the DOM, and the selections for #2 and #3 are replaced with their state as it was when Selenium did #1.
+[2021-10-16 02:51:37] selbot2: krosenvold closed Please accept this documentation update - https://github.com/SeleniumHQ/selenium/pull/1 []
+[2021-10-16 02:51:43] selbot2: krosenvold closed Fuzzbal - https://github.com/SeleniumHQ/selenium/pull/2 []
+[2021-10-16 02:51:45] selbot2: nschonni closed Update README formatting - https://github.com/SeleniumHQ/selenium/pull/3 []
+[2021-10-16 02:52:45] madduck: my solution is https://scratch.madduck.net/2021-10-16-155154-paste run right after loading the page, before starting to interact with it.
+[2021-10-16 03:09:22] titusfortner: Ah, so Selenium is too fast for your form
+[2021-10-16 03:46:41] madduck: yup
+[2021-10-16 03:46:52] madduck: hence my desire to wait, which is not sleep(1) ;)
+[2021-10-16 03:56:59] titusfortner: well, you can poll the jquery queue to be empty, which was in a bunch of tutorials back in the day, but that has its own race conditions
+[2021-10-16 03:58:11] madduck: I am quite happy with disabling the onchange event, which furthermore proves that it's completely unnecessary what is happening here.
+[2021-10-16 03:58:22] titusfortner: @p0deje has a script to wait for DOM to change, which might help - https://github.com/p0deje/watir-dom-wait/blob/master/lib/watir/dom/extensions/js/waitForDom.js waitForDom.js (https://github.com/p0deje/watir-dom-wait/blob/master/lib/watir/dom/extensions/js/waitForDom.js )
+[2021-10-16 03:59:12] titusfortner: but sometimes sleeps are "good enough" when weird stuff like this happens
+[2021-10-16 11:44:25] jimevans: Or, wait for the form element to go stale after the first change, then find the second element, change it, wait for the form element to go stale, rinse and repeat.
+  + :+1: titusfortner
+[2021-10-16 16:44:58] MichaelMintz: https://twitter.com/SeleniumBase/status/1449253940412002306?s=20 #SeleniumBase 2.0.0 with #Selenium 4.0.0 is here!
+  | https://github.com/seleniumbase/SeleniumBase
+[2021-10-16 18:34:45] madduck: @jimevans: will it go stale? How is staleness determined? Remember, the HTML does *not* change. It's weird.
+    [2021-10-16 21:54:27] Honza: HTML code can be still the same. All elements have unique address in DOM which is generated. When DOM is refreshed, all elements have new generated address. But your object has address from previous version and then you will get StaleElement...
+[2021-10-16 21:49:51] titusfortner: it goes stale if the object that was located is replaced in the DOM. So HTML might stay the same, but the element object is replaced

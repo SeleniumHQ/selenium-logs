@@ -1,0 +1,97 @@
+[2022-09-04 16:22:46] titusfortner: Ok, got the CDP stuff in, looking at CI issues.
+  | Once I guarded for the Firefox bug everything is passing in Ruby...
+  | @symonk when you get a chance can you help me figure out our implementation of `pytest.xfail`? As I understand it, it is supposed to run and ensure that it is failing for the given condition, except it seems to just be skipping the test
+[2022-09-04 16:23:02] symonk: yeah sure
+[2022-09-04 16:23:42] symonk: its just tests that we are expecting to fail
+[2022-09-04 16:23:53] symonk: what do we need to do with it at the minute?
+[2022-09-04 16:24:46] symonk: IIRC even if they pass it will still exit `0` (XPASS)
+[2022-09-04 16:24:48] titusfortner: right, but if I take a passing test and mark it with
+  | `@pytest.mark.xfail_chrome`
+[2022-09-04 16:24:52] titusfortner: it should fail
+[2022-09-04 16:24:54] titusfortner: and it does not
+[2022-09-04 16:24:57] titusfortner: it shows it as skipped
+[2022-09-04 16:25:05] titusfortner: ah
+[2022-09-04 16:26:34] symonk: we might be doing some magic based on the marker in a plugin hook, i'll check now
+[2022-09-04 16:26:47] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py#L93-L101 conftest.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py )
+[2022-09-04 16:27:40] titusfortner: what I'm seeing doesn't have "run" in kwargs, so it doesn't skip, but the test doesn't proceed past line 101
+[2022-09-04 16:27:56] symonk: we allow a `run=...` | `raises=...` otherwise we just call `fail` on it
+[2022-09-04 16:28:10] titusfortner: oh
+[2022-09-04 16:28:11] titusfortner: fail
+[2022-09-04 16:28:12] titusfortner: right
+[2022-09-04 16:28:17] symonk: sorry `pytest.xfail(...)`
+[2022-09-04 16:28:20] symonk: to be specific
+[2022-09-04 16:28:41] titusfortner: right, but isn't that what we want
+[2022-09-04 16:29:00] symonk: Yep in this case
+[2022-09-04 16:29:09] titusfortner: except the test isn't actually running for me
+[2022-09-04 16:29:24] symonk: but if they will *never* work, shouldn't we just `pytest.skip(...)` instead?
+[2022-09-04 16:30:02] titusfortner: tbh, we really should have a guide on how to run Selenium tests in each language to include things like annotations and guards, etc
+[2022-09-04 16:32:18] symonk: i'm near sure calling `pytest.xfail(...)` internally in side setup/call/teardown scope of a test item will not have it run like the equivalent `@pytest.mark.xfail` would do
+[2022-09-04 16:33:18] symonk: I'd rather we only collected and deselected tests shouldn't really be running
+[2022-09-04 16:34:58] symonk: calling `pytest.xfail()` actually is handled by raising a particular exception so the test won't run and be considered a XFAIL _or_ XPASS (if it passed unexpectidly) when using `@pytest.mark.xfail` for example
+[2022-09-04 16:36:40] symonk: but i guess thats why we use `run=...` internally
+[2022-09-04 16:37:27] titusfortner: I want to know when something is fixed so we can remove the xfail
+[2022-09-04 16:37:52] titusfortner: that way we know there is a *new problem the next time it breaks
+[2022-09-04 16:38:06] symonk: maybe in that case we want to instead of calling `pytest.xfail(...)` apply the marker via `item.add_marker(...)` so they run and are marked `XPASS` _if_ they pass
+[2022-09-04 16:38:18] symonk: we could add a plugin that does something for `XPASS` to let us know etc
+[2022-09-04 16:39:03] symonk: i.e 'run them anyway, if they fail don't impact the exit code and we can do X to move ones that are now passing into proper running tests'
+[2022-09-04 16:40:31] symonk: right now I assume, they aren't executing so we will never know when they are working
+[2022-09-04 16:42:48] titusfortner: right, that's what we want to avoid
+[2022-09-04 16:43:32] symonk: in the short term we can add the marker instead of calling the function directly, that way they will execute anyway and be marked XPASS if they pass (without `strict=True`) they will not impact the exit code
+[2022-09-04 16:44:34] symonk: i will add a plugin that adds a summary of `XPASS` results, a 'summary digest' type of thing if you will and we can manually moved things in properly manually to start?
+[2022-09-04 16:48:36] titusfortner: the other thing is that this failure I'm looking at only affects firefox on a system without a window manager
+[2022-09-04 16:48:59] titusfortner: so if I mark it as xfail I can't run it and get correct results locally and on CI
+    [2022-09-05 06:25:46] whimboo: Hey, this sounds interesting. What's the exact failure here?
+    [2022-09-05 12:30:22] titusfortner: @whimboo https://github.com/mozilla/geckodriver/issues/2042 (https://github.com/mozilla/geckodriver/issues/2042)
+      | Can only see it reproduced on github, so I'm assuming it's window manager related. #2042 Window Repositioning Broken (https://github.com/mozilla/geckodriver/issues/2042)
+[2022-09-04 16:50:18] titusfortner: Ruby, Alex got things plugged into RSpec to do:
+  | ```      it 'sets the position of the current window',
+  |          except: {browser: :firefox,
+  |                   window_manager: false,
+  |                   reason: 'https://github.com/mozilla/geckodriver/issues/2042'} do
+  | ...
+  |       end```
+[2022-09-04 16:50:43] titusfortner: I haven't dug into the Java bits yet :confused:
+[2022-09-04 17:00:17] titusfortner: I added this to the 2 currently in issue and re-running
+  | ```@pytest.mark.xfail_firefox(reason='https://github.com/mozilla/geckodriver/issues/2042')```
+  + :+1: symonk
+[2022-09-04 17:30:57] titusfortner: @bonigarcia in our tests we have a bunch of annotations like:
+  | ```  @Ignore(value = FIREFOX, gitHubActions = true)```
+  | Debugging through the lines it doesn't appear that the values matter here? it seems to me that we ignore it if there exists any ignored value...
+  | ```!findRepeatableAnnotations(testMethod, Ignore.class).isEmpty()```
+[2022-09-04 17:34:07] titusfortner: Like, I see the method `shouldIgnore()` but I'm not actually hitting it
+[2022-09-04 17:38:55] bonigarcia: Yes, that could be an error when I migrated from JUnit 4 to JUnit 5. Today I don't have time, I'll try to look into it tomorrow
+  + :+1: titusfortner
+[2022-09-04 17:54:15] titusfortner: yeah, just trying to understand the code better...
+[2022-09-04 17:54:26] titusfortner: I *think what we want is to modify `handleTestExecutionException`
+[2022-09-04 17:56:17] titusfortner: and have `@Ignore` tests "always" run and pass if:
+  | • passing and does not match an ignored value
+  | • failing and does match an ignored value
+    [2022-09-05 09:27:47] simonstewart: Don't do that: some tests wedge the build, and that's why they're ignored.
+    [2022-09-05 12:19:41] titusfortner: And we could use disabled for when that's the case. @p0deje  moved ruby code to what I'm suggesting a couple years ago and it's increased visibility into issues much more than I expected it to
+[2022-09-04 17:58:04] titusfortner: We probably still want to "skip" tests that match `selenium.skiptest` and anything marked `@Disabled`
+[2022-09-04 17:59:21] titusfortner: not a huge priority, but would go a long way to making sure we have better actual coverage
+[2022-09-04 18:04:10] symonk: so @titusfortner the firefox failures in CI around window rect, are bugs with FF then?
+[2022-09-04 18:05:02] titusfortner: Oh interesting `@NotYetImplemented` is giving the kind of behavior I'd like to see for `@Ignore`, etc...
+[2022-09-04 18:05:18] titusfortner: yes https://github.com/mozilla/geckodriver/issues/2042 #2042 Window Repositioning Broken (https://github.com/mozilla/geckodriver/issues/2042)
+  + :+1: symonk
+[2022-09-04 18:08:09] titusfortner: ok, Java CI should be good now; interesting that Firefox Beta has implemented the property endpoint, so we get to update that test soon as well
+    [2022-09-05 08:47:09] Puja Jagani: Thank you for looking into it. There are some BiDi test failures too. I am looking into them.
+      + :+1: titusfortner
+[2022-09-04 18:09:49] symonk: i can recreate those ff failures locally on python
+[2022-09-04 18:10:12] titusfortner: oh really...
+[2022-09-04 18:10:20] titusfortner: are you sure?
+[2022-09-04 18:10:21] symonk: just checking its the same RC
+[2022-09-04 18:10:34] symonk: ```>       assert new_rect.get('x') == target_x
+  | E       assert -4 == 22
+  | E         +-4
+  | E         -22```
+[2022-09-04 18:10:36] symonk: sec
+[2022-09-04 18:10:55] titusfortner: I couldn't on my new Mint VM
+[2022-09-04 18:11:23] symonk: nvm CI is failing on the wait until
+[2022-09-04 18:11:50] titusfortner: yeah, my VM was doing weird things when the window was "maximized"
+[2022-09-04 18:12:03] titusfortner: once I set a smaller dimension for size/position, it wouldn't work
+[2022-09-04 18:20:25] titusfortner: looks like I missed a test that needs to be ignored in Py
+[2022-09-04 18:22:06] titusfortner: oh, I have to be explicit about remote as well
+[2022-09-04 18:58:50] titusfortner: @harsha509 is there a way to mark specific tests as ignore, or just at class level? (maybe this is why we mix `xit` and `ignore(env.browsers(Browser.FIREFOX))`?
+[2022-09-04 19:32:17] titusfortner: @symonk half the current PRs are Python, just curious the status of them. Can any be closed, are any near to release, etc?
+[2022-09-04 19:33:05] titusfortner: @Puja Jagani you have 3 PRs from the past week. Do we want any of these to go into 4.5?

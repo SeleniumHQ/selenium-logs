@@ -1,0 +1,154 @@
+[2021-09-07 07:38:34] diemol: I started using https://github.com/p0deje/Maccy, really nice, good job @p0deje! p0deje/Maccy
+  + :partyparrot: p0deje
+[2021-09-07 09:21:05] diemol: I am starting to implement support for Appium in Grid, but I do not want it to be only for Appium
+  | It will be something that is able to forward commands to a server that speaks WebDriver.
+  | One could say, this is the server url and these are the stereotypes it supports.
+  | 
+  | What name would you use? I want to avoid Appium. I am thinking about something like “relay”. Any thoughts?
+[2021-09-07 09:34:20] AutomatedTester: silly question: I thought Appium could work with selenium (minus that its still using the JWP)
+[2021-09-07 09:34:29] AutomatedTester: is that true?
+[2021-09-07 09:34:44] AutomatedTester: also do we need to name this?
+    [2021-09-07 09:43:57] diemol: I am adding a new package in the Grid for this.
+      | For example, the docker integration is called “docker” :slightly_smiling_face:
+      | 
+      | And this one should be able to forward commands back and forth to a server that speaks WebDriver
+      | For example, someone could start `WinAppDriver` locally, no Appium server, and configure the url plus stereotype, and it should work
+[2021-09-07 09:38:00] luke: well if you're spinning up nodes that are connected in the correct way then yes there's no issue.
+[2021-09-07 09:41:59] diemol: Probably Appium should work with Selenium bindings for web based tests, but currently Appium server cannot be used with Grid 4
+[2021-09-07 09:43:29] luke: ah right, not sure on the different between appium and appium server. I'm sure lots of super important stuff :smile: but yeh it would be nice if everything interopped all the time.
+[2021-09-07 09:54:33] simonstewart: @diemol `relay` is good.
+  + :+1: diemol
+[2021-09-07 09:55:03] simonstewart: How come the Appium server can’t be used with Grid 4, and does @jlipps know?
+[2021-09-07 09:56:54] diemol: they know, I’ve been mostly chatting about the approach with Mykola (another major Appium contributor)
+[2021-09-07 09:57:36] diemol: It does not work because Appium was registering with Grid 3 through an http request, but Grid 4 registers Nodes via the EventBus
+[2021-09-07 10:16:27] simonstewart: Ahhhh….
+[2021-09-07 10:17:17] simonstewart: I did originally have a plan to allow a “mixed grid”, but backed off it as aligning behaviour would have been a PITA and I’m lazy
+[2021-09-07 10:17:41] AutomatedTester: s/lazy/really busy with life
+[2021-09-07 10:18:44] diemol: ah, and actually this is how someone could plug a Grid 3 node in to Grid 4, did not see that side effect
+[2021-09-07 10:31:40] simonstewart: Right
+[2021-09-07 10:53:40] simonstewart: Digging into using CDP to modify responses
+[2021-09-07 10:54:24] simonstewart: I can see that it should be possible to intercept the response (https://chromium-review.googlesource.com/c/chromium/src/+/3056432/6/third_party/blink/public/devtools_protocol/browser_protocol.pdl) but I need to figure out how to make that do interesting thigns Gerrit Code Review
+[2021-09-07 10:54:33] simonstewart: Anyone else solved this problem?
+[2021-09-07 10:55:11] AutomatedTester: I thought @p0deje did... and maybe @jimevans
+[2021-09-07 10:57:49] simonstewart: I want the browser to get the response using its network stack, and then I want to modify the response before it goes for processing by the browser and rendered
+[2021-09-07 10:58:17] simonstewart: That is `Browser -> Se Interceptor -> Browser's network stack`
+[2021-09-07 10:58:28] simonstewart: Currently, it’s easy to capture the incoming requests
+[2021-09-07 10:58:34] simonstewart: And respond with canned replies
+[2021-09-07 10:58:42] simonstewart: And it’s possible to observe incoming responses
+[2021-09-07 10:58:54] simonstewart: But I’m not sure if it’s possible to modify those incoming responses
+[2021-09-07 10:59:25] simonstewart: If we can’t modify the incoming responses, then there’s nothing left to do for the Java bindings, and we can move to 4.0
+[2021-09-07 11:00:55] simonstewart: Hmmm… I think it may be possible
+[2021-09-07 11:02:59] simonstewart: Looks like you can use `Fetch.getResponseBody` to get the body of the response
+[2021-09-07 11:03:12] simonstewart: I think I need to play
+[2021-09-07 11:04:41] AutomatedTester: I really need to rework how the JS code runs tests
+[2021-09-07 11:04:47] simonstewart: ?
+[2021-09-07 11:05:18] AutomatedTester: `devtools_tests.js` appears to not being run
+[2021-09-07 11:05:36] AutomatedTester: or it is but it's not working in normal tests
+[2021-09-07 11:05:48] AutomatedTester: actually...
+[2021-09-07 11:05:58] * AutomatedTester runs off to speak to his team
+[2021-09-07 11:11:22] jimevans: @simonstewart if I recall correctly, that’s exactly how the .NET bindings so response monitoring. They listen for the `Fetch.requestPaused` event in the response phase, then call `Fetch.getResponseBody`. The bindings make no attempt to modify responses; if you want to respond with a canned response, fulfill intercepted requests with the response.
+[2021-09-07 11:23:10] jimevans: Well, hell. https://github.com/SeleniumHQ/selenium/issues/9798 (https://github.com/SeleniumHQ/selenium/issues/9798) #9798 C# GetDevToolsSession() - is fixed forever to one tab/window (https://github.com/SeleniumHQ/selenium/issues/9798)
+[2021-09-07 11:23:18] jimevans: I hate CDP.
+[2021-09-07 11:23:47] jimevans: I don’t want it. I don’t like it. I want no one else to be able to use it.
+[2021-09-07 11:25:58] jimevans: Officially, I’m on holiday this week.
+[2021-09-07 11:26:54] jimevans: She Who Must Be Obeyed would likely have a fit if I tried to do anything about this during this week.
+[2021-09-07 11:30:06] Luis Correia: have a good holiday, @jimevans!
+[2021-09-07 11:31:43] simonstewart: Enjoy your holiday
+[2021-09-07 11:31:50] simonstewart: And don’t touch this nonsense
+[2021-09-07 11:44:33] diemol: but is that a bug or not, I did not understand the bug
+[2021-09-07 11:46:12] simonstewart: I think the expectation is that once you have CDP attached, it works for all windows and frames in the session
+[2021-09-07 11:50:55] simonstewart: Alright then. How do we get `Fetch.requestPaused` in the response state if we’ve fired off a `continueRequest`?
+[2021-09-07 11:50:59] simonstewart: I’m missing some magic
+[2021-09-07 11:56:44] simonstewart: Ah ha! Got it!
+[2021-09-07 11:57:05] simonstewart: I need to call `Fetch.enable` with a flag that specifies that I _also_ want responses
+[2021-09-07 11:57:09] simonstewart: Now I can get this to work
+[2021-09-07 11:58:45] simonstewart: So, all I need now is something that intercepts the requests, passes the request to a `Filter`, have the last stage of that just get the response from the remote end, then `fulfillRequest` at the end.
+[2021-09-07 11:58:55] simonstewart: I can see how it’ll all hang together now
+[2021-09-07 11:58:57] simonstewart: Hurrah!
+[2021-09-07 11:59:02] simonstewart: Now to walk the dog
+[2021-09-07 12:09:00] Luis Correia: woof!
+[2021-09-07 12:47:45] titusfortner: Appium is w3c compliant. The bindings prepend appium capabilities with `appium:` before sending to appium server. 
+  | https://seleniumhq.slack.com/archives/CBH302726/p1631007260296500 (https://seleniumhq.slack.com/archives/CBH302726/p1631007260296500) silly question: I thought Appium could work with selenium (minus that its still using the JWP)
+[2021-09-07 12:48:24] titusfortner: I don't really understand the use case of having appium connect with grid, though.
+[2021-09-07 12:52:38] AutomatedTester: could you explain why you don't understand the use case?
+[2021-09-07 12:53:25] AutomatedTester: elaborate I mean
+[2021-09-07 12:55:09] simonstewart: @titusfortner surely it’s for the same reason as Grid exists? To enable it to scale horizontally
+[2021-09-07 12:59:49] titusfortner: I guess I've only ever used it locally or with a service, neither of which including a Selenium server makes sense. Allowing an appium server to be started as a node of a grid kind of makes sense, but there are some weird differences that I'm not sure how it would work.
+[2021-09-07 13:00:29] titusfortner: I can send the same capabilities to a Selenium server and an appium server and different drivers would get used
+[2021-09-07 13:01:03] simonstewart: Yes
+[2021-09-07 13:01:04] AutomatedTester: "a service" is like your employer is effectively Selenium Grid, which is why I am confused
+[2021-09-07 13:01:54] AutomatedTester: it's Grid++
+[2021-09-07 13:03:58] titusfortner: You're right
+[2021-09-07 13:04:12] titusfortner: I need coffee
+[2021-09-07 13:05:15] diemol: I’d recommend Colombian coffee, @titusfortner
+  + :coffee: MichaelMintz, Raptor GH
+[2021-09-07 13:10:07] titusfortner: We switched to half caf in this household 6 months ago
+[2021-09-07 16:21:23] jimevans: Passive-aggressive issue report comment is passive-aggressive. https://github.com/SeleniumHQ/selenium/issues/9799 (https://github.com/SeleniumHQ/selenium/issues/9799) #9799 Make Node.js browser creation non-blocking (https://github.com/SeleniumHQ/selenium/issues/9799)
+[2021-09-07 16:40:15] AutomatedTester: mutters at the JS bindings
+[2021-09-07 16:40:31] AutomatedTester: There are sections of code that are dead...
+[2021-09-07 16:42:31] AutomatedTester: and in the test runner
+[2021-09-07 16:42:40] titusfortner: is this essentially the http request timeout  for the bindings that @diemol brought up last month?
+[2021-09-07 16:57:27] diemol: No, they are asking for the async session start, but implemented only in JS
+  | I replied in the previous issue that is should be a change to the spec, but seems they did not like my answer :shrug:
+[2021-09-07 17:00:48] Todd Tarsi: I'm pretty impressed. You don't see a Github thread simultaneously come into existence and implode.
+[2021-09-07 17:01:35] titusfortner: @diemol he replied that he wants it to time out if there is an issue
+[2021-09-07 17:01:44] titusfortner: which I think is reasonable
+[2021-09-07 17:01:52] titusfortner: which I think is http request related
+[2021-09-07 17:02:01] titusfortner: it isn't ideal if it never closes
+[2021-09-07 17:02:55] diemol: ah ok, got confused between the async feature request and timeout
+[2021-09-07 17:03:07] titusfortner: no, I thought the same thing at first
+[2021-09-07 17:03:59] titusfortner: I started a reply about how all commands require a response / are blocking, etc, etc, then realized he was asking about a timeout :joy:
+[2021-09-07 17:04:32] diemol: but browser drivers timeout when sessions are not created, right?
+[2021-09-07 17:04:47] titusfortner: not necessarily
+[2021-09-07 17:04:56] titusfortner: If a driver never replies to the code
+[2021-09-07 17:05:03] titusfortner: the code should have something to say it is done waiting
+[2021-09-07 17:05:09] titusfortner: and end the proces
+[2021-09-07 17:05:24] titusfortner: I don't know the JS code, but I'm assuming that's missing? Or default is too high?
+[2021-09-07 17:05:40] titusfortner: we had this issue in Java at one point where the default was in seconds and we thought it was in ms or something :slightly_smiling_face:
+[2021-09-07 17:06:14] titusfortner: Also, I pushed a slightly more friendly version of the insta-close message
+[2021-09-07 17:07:01] titusfortner: Trying to find the right balance between friendly and filtering noise isn't easy
+[2021-09-07 17:10:52] AutomatedTester: @harsha509 can you explain https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/node/selenium-webdriver/lib/webdriver.js#L1233-L1237 webdriver.js (https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/node/selenium-webdriver/lib/webdriver.js )
+[2021-09-07 17:11:33] AutomatedTester: I don't understand why we have different paths for `page` and everything else
+[2021-09-07 17:11:45] AutomatedTester: Firefox doesn't have a `/json`
+[2021-09-07 17:32:50] harsha509: when it written for chrome, we had two webSocketDebugUrl
+  | on
+  | http://localhost:62425/json
+  | • {
+  |     ◦ *description*: "",
+  |     ◦ *devtoolsFrontendUrl*: "/devtools/inspector.html?ws=localhost:62425/devtools/page/32C855C0EEBF94C38473C31E27C75AD8",
+  |     ◦ *id*: "32C855C0EEBF94C38473C31E27C75AD8",
+  |     ◦ *title*: "data:,",
+  |     ◦ *type*: "page",
+  |     ◦ *url*: "data:,",
+  |     ◦ *webSocketDebuggerUrl*: "<ws://localhost:62425/devtools/page/32C855C0EEBF94C38473C31E27C75AD8>"
+  | • }
+  | 
+  | And on http://localhost:62425/json/version
+  | 
+  | {
+  | • *Browser*: "Chrome/93.0.4577.63",
+  | • *Protocol-Version*: "1.3",
+  | • *User-Agent*: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/93.0.4577.63 Safari/537.36",
+  | • *V8-Version*: "9.3.345.16",
+  | • *WebKit-Version*: "537.36 (@ff5c0da2ec0adeaed5550e6c7e98417dac77d98a)",
+  | • *webSocketDebuggerUrl*: "<ws://localhost:62425/devtools/browser/d0438171-2ef6-4982-875d-4ff57743b01a>"
+  | }
+[2021-09-07 17:35:48] harsha509: to execute page level cdp commands (https://chromedevtools.github.io/devtools-protocol/tot/Page/) we picked <ws://localhost:62425/devtools/page/32C855C0EEBF94C38473C31E27C75AD8> Chrome DevTools Protocol
+[2021-09-07 17:36:33] harsha509: for browser managing https://chromedevtools.github.io/devtools-protocol/tot/Browser/ we used
+  | <ws://localhost:62425/devtools/browser/d0438171-2ef6-4982-875d-4ff57743b01a> Chrome DevTools Protocol
+[2021-09-07 17:38:02] harsha509: We thought this was how it is supposed to actually work, but later looked into other bindings had different implementation(or) may be what we did was wrong in JS bindings!
+[2021-09-07 17:39:29] AutomatedTester: ok
+[2021-09-07 17:39:33] AutomatedTester: thanks
+[2021-09-07 18:22:16] jimevans: Can someone look at this and try these things in a language other than C# (you’ll need to follow the thread for full details)? I’m fed up with extraordinary claims without extraordinary evidence.
+[2021-09-07 18:22:23] jimevans: https://twitter.com/sekarvadivel/status/1435277737422360582?s=21 (https://twitter.com/sekarvadivel/status/1435277737422360582?s=21) @jimevansmusic (https://twitter.com/jimevansmusic) Hi,
+  | 
+  | I have created a list of issues/clarifications, kindly review and confirm the correctness
+  | 
+  | http://allthingsaboutuft.blogspot.com/2021/09/selenium-c-latest-browser-and-v400.html
+[2021-09-07 18:25:40] diemol: Why do people take the time to create a blog post, then tweet about the blog post, when they can create an issue in our repo? :man-facepalming:
+  + :rolling_on_the_floor_laughing: Todd Tarsi
+[2021-09-07 18:25:50] diemol: I can reply to the tweet inviting them to create issues
+[2021-09-07 18:26:36] diemol: oh, I see you already replied :slightly_smiling_face:
+[2021-09-07 18:30:19] jimevans: Oh, I replied. Several times. I’m displeased.
+[2021-09-07 18:38:25] jimevans: I mean, if you think something so fundamental is wrong, and it “suddenly” stopped working, doesn’t it make sense that it’s either upstream from the bindings (i.e., in the browser or driver), or that doing the same thing in another language would be instructive as to whether it’s related to the language bindings itself?
+[2021-09-07 19:04:31] diemol: I wish more people considered that before creating issues.
