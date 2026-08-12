@@ -1,0 +1,433 @@
+[2023-08-31 07:20:50] Esther S: Hi @titusfortner any update about 4.12 release timeline? :slightly_smiling_face:
+  + :eyes: Andrei Solntsev
+    [2023-08-31 10:47:27] Nikolay Borisenko: I am waiting 4.12 too with fix of critical bug when entire tests host just crashed
+[2023-08-31 07:44:37] -> simonstewart replied in thread started 2023-08-30 23:54:45 (see 2023/08/30.txt)
+[2023-08-31 10:00:09] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting later today at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2023-08-31 12:40:01] titusfortner: All right, @jimevans & @Nikolay Borisenko where do we stand on the .NET changes with respect to the CI failures?
+  | I do not have meetings this morning, and my boss is on vacation so he can't swoop in and assign me things today
+[2023-08-31 12:41:25] simonstewart: That has to be one of the best excuses for pushing a release I’ve heard in a while :slightly_smiling_face:
+[2023-08-31 12:41:34] simonstewart: s/excuses/reasons/
+[2023-08-31 12:42:38] titusfortner: Well, seems like the past 3 days I was ready to start and then something new got dropped on me :joy:
+[2023-08-31 12:42:52] titusfortner: (or actually something old I hadn't already done and was gently pointed out)
+[2023-08-31 13:12:42] Nikolay Borisenko: I don't see failures locally, seems failed tests on CI are flaky
+[2023-08-31 13:13:14] Nikolay Borisenko: Titus, just merge last dotnet PR and then dotnet part is ready for a release
+[2023-08-31 13:30:26] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting later today at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2023-08-31 13:37:24] titusfortner: @Nikolay Borisenko which PR?
+[2023-08-31 13:37:45] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/12591 #12591 [dotnet] Send data over cdp consecutively
+[2023-08-31 13:41:52] titusfortner: I'm not sure I'm comfortable doing a release with all of these: `The operation has timed out` errors. They aren't flaky, they are consistent. I can see how it can be an issue of our test, but would be nice to know what is timing out?
+    [2023-08-31 14:01:48] Nikolay Borisenko: please rerun failed jobs
+    [2023-08-31 14:05:39] jimevans: What's timing out is attempting to create the test page in the Java web server (which has an HTTP end point to do so).
+    [2023-08-31 14:05:53] jimevans: (At least that's what the stack trace says)
+    [2023-08-31 14:06:04] titusfortner: So you're saying it's Java's fault?
+    [2023-08-31 14:10:54] jimevans: I'm saying that it's possible the web server didn't get started properly? or crashed? or something. I'm not saying it's Java's fault _per se_, I'm just telling you what happened.
+    [2023-08-31 14:11:28] jimevans: I _do_ know that the test suite uses an obsolete method for calling HTTP end points directly, and that should probably be updated.
+      + :+1: titusfortner
+    [2023-08-31 14:15:19] titusfortner: Sorry should have added a customary :wink:
+    [2023-08-31 14:25:22] jimevans: By the by, on the re-run of the tests for 12951, we're getting the "operation timed out" doing the same thing as before (attempting to make the java test webserver create a page inline for the test to use).
+    [2023-08-31 14:25:54] titusfortner: yeah, I'm getting that locally as well in my VM
+    [2023-08-31 14:26:08] titusfortner: Do we think this is just a Selenium unit test setup thing?
+    [2023-08-31 14:27:05] jimevans: I'm pretty sure it is. How are you running the tests locally? `dotnet test`?
+    [2023-08-31 14:27:09] jimevans: Or in the IDE?
+    [2023-08-31 14:27:59] titusfortner: ```dotnet test test/common/WebDriver.Common.Tests.csproj --framework net48```
+    [2023-08-31 14:29:38] titusfortner: looks like the test server never starts?
+    [2023-08-31 14:30:47] jimevans: _That_ is entirely possible. The test server is built by Bazel, and will be in the bowels of `bazel-bin`. And using `dotnet test` doesn't know about the Bazel output directories.
+    [2023-08-31 14:31:30] jimevans: But then nearly _every_ test would fail.
+    [2023-08-31 14:31:35] titusfortner: it's working for net6.0 though
+    [2023-08-31 14:31:49] titusfortner: well, locally everything has failed so far
+    [2023-08-31 14:31:55] titusfortner: and taking forever to time out, so not sure
+    [2023-08-31 14:32:05] titusfortner: net 6.0 everything passed as expected
+    [2023-08-31 14:32:17] titusfortner: 2 errors that I think are supposed to be fixed in chromedriver 117 when that is released
+    [2023-08-31 14:32:51] jimevans: AlertsTest.cs does a lot of "create that inline page", and it's the first to run, so you'd see all of those failures up front. Which is what is leading me to believe it's HttpWebRequest instead of the (now correct) WebClient.
+    [2023-08-31 14:33:00] titusfortner: ahhhh
+    [2023-08-31 14:33:03] titusfortner: that would make sense
+    [2023-08-31 14:33:39] jimevans: Again, let me dig into it. I need to get my other machine.
+    [2023-08-31 14:34:18] titusfortner: I removed that class and now things are passing in net 48 so yeah, it just doesn't like the webrequest code
+    [2023-08-31 14:36:06] jimevans: Alright, I'm running some stuff now.
+    [2023-08-31 14:40:24] jimevans: I'm getting the same failures running through the IDE, which both makes sense, and makes fixing the issue easier.
+      + :+1: titusfortner, Nikolay Borisenko
+    [2023-08-31 14:47:56] titusfortner: Well, since we know this is an "our tests" thing and not a .NET bindings thing, are we comfortable with merging the PR and releasing as is?
+[2023-08-31 13:57:13] titusfortner: Who is around for a TLC meeting? I know David is out. @p0deje @harsha509 @jimevans?
+  + :wave: harsha509
+  + :no_entry_sign: p0deje
+[2023-08-31 13:57:40] jimevans: I'm here, sorta.
+[2023-08-31 14:08:33] titusfortner: I don't think there's any decisions or open issues we really need to discuss today
+[2023-08-31 14:08:59] titusfortner: I'm really looking forward to @Puja Jagani getting back soon so we can have a bigger conversation about BiDi and Selenium 5 / Selenium 6
+[2023-08-31 14:10:13] titusfortner: Let's do a quick status update with the 4 of us...
+[2023-08-31 14:10:16] titusfortner: • Ticket Status
+  |     ◦ 169 open Issues; last meeting: 170
+  |     ◦ 42 outstanding PRs; last meeting: 44
+  | • CDP support (https://chromiumdash.appspot.com/schedule)
+  |     ◦ v116 Early release 8/9; Full release 8/15; Planned Selenium 4.12
+  |     ◦ v117 Early release 9/6; Fully release 9/12
+  | • CI Health (https://github.com/SeleniumHQ/selenium/actions/workflows/ci.yml?query=branch%3Atrunk+event%3Aschedule)
+  |     ◦ JS flaky test elementAccessibleName_test
+  |     ◦ .NET failures with new code
+  | • Membership Updates since last meeting:
+  |     ◦ None
+[2023-08-31 14:10:42] titusfortner: • Open items (https://github.com/SeleniumHQ/selenium/labels/A-needs%20new%20owner)
+  |     ◦ Anything to discuss?
+  | • Proposals / Decisions (https://github.com/SeleniumHQ/selenium/labels/A-needs%20decision) 
+  |     ◦ Selenium Manager class as a light wrapper
+[2023-08-31 14:11:05] titusfortner: The one proposal I had I'm not really ready to discuss, so let's dot hat later
+[2023-08-31 14:12:03] titusfortner: The big item is getting Selenium 4.12 released, and I think we're almost there
+  | I'm updating changelogs now and have my system updated
+[2023-08-31 14:13:06] jimevans: It's possible the .NET WebSocket refactor may need an exception handler added in the shutdown case.
+[2023-08-31 14:13:15] titusfortner: Right now Selenium 4.13 plan is just:
+  | • Last version to support Java 8
+  | • Cache selenium manager to `$HOME/.cache/selenium` directory instead of in temp folders
+[2023-08-31 14:13:34] titusfortner: @jimevans should we hold up 4.12 to get it sorted?
+[2023-08-31 14:14:26] jimevans: I think @Nikolay Borisenko wanted to land #12591 before 4.12, which should be a non-destructive change.
+[2023-08-31 14:15:32] titusfortner: yeah, I'm rerunning tests on it
+[2023-08-31 14:15:37] titusfortner: and running tests on my VM as well
+[2023-08-31 14:15:42] jimevans: I'm watching that run right now.
+[2023-08-31 14:16:27] jimevans: At least the tests will run again on .NET Framework 4.8. :smile:
+[2023-08-31 14:16:34] titusfortner: lol
+[2023-08-31 14:17:06] jimevans: (That, by the way, was why that flavor of .NET looked green for a few days.,)
+[2023-08-31 14:17:20] jimevans: (No tests were running.)
+[2023-08-31 14:17:37] titusfortner: things seem to be passing on my VM. If the failures we're seeing don't appear to be .NET code issues, I'll merge #12591 and then tag it
+[2023-08-31 14:17:55] titusfortner: I think I have all the changelog updates ready
+[2023-08-31 14:19:31] titusfortner: I would like to have a bigger conversation with people /soon/ about what Selenium 5 & 6 should look like
+[2023-08-31 14:19:57] titusfortner: If we assume that Selenium 6 is WebDriver-BiDi, then I'm thinking Selenium 5 is a mixed implementation of BiDi and classic
+[2023-08-31 14:20:38] titusfortner: so a prereq for Selenium 5 is finally agreeing to the API we want to be able to toggle between them :slightly_smiling_face:
+[2023-08-31 14:20:42] jimevans: I'm strongly considering suggesting making Selenium 5 source-incompatible for .NET
+[2023-08-31 14:20:49] titusfortner: I think that's what Puja did before she left that I never went through completely
+[2023-08-31 14:21:46] titusfortner: Right, but that would require creating a bunch of Async classes first?
+[2023-08-31 14:22:08] titusfortner: Or how would you want to do that transition?
+[2023-08-31 14:22:12] titusfortner: in a manageable fashion?
+[2023-08-31 14:22:24] jimevans: No, it could be done in place, but it would change the signature of most every method.
+  + :+1: titusfortner
+[2023-08-31 14:22:56] titusfortner: Excellent, so easier than I expected, just a major user-facing change
+[2023-08-31 14:23:27] titusfortner: We still don't know how we want to do Python. We're saying we should use async-await pattern, but that it needs to be backwards compatible, but we don't have people stepping up to maintain 2x the API. :joy:
+[2023-08-31 14:24:14] jimevans: The BiDi-specific APIs are already async, we just force them into synchronous calls (which is a _bad_ practice, but unavoidable to maintain the synchronous API).
+[2023-08-31 14:25:31] titusfortner: hmm, I'm getting "operation timed out" errors locally in net48
+[2023-08-31 14:26:11] jimevans: Let me take a look, and see what I can do to diagnose.
+[2023-08-31 14:26:24] jimevans: I'll need to transition to my windows env.
+  + :+1: titusfortner
+[2023-08-31 14:27:31] titusfortner: I'll call and end to the "TLC meeting" and write up a summary of the status we discussed for the website
+[2023-08-31 14:37:59] * jimevans is feeling a little like Keith Emerson performing with Emerson, Lake, and Palmer, with hands on multiple keyboards at once...
+  + :fire: titusfortner, Luis Correia
+    [2023-08-31 15:10:01] simonstewart: Using emacs again?
+[2023-08-31 15:18:21] jimevans: Hey, @simonstewart, are all of the routes in the InProcessTestEnvironment appServer available externally? Looks like the `/createPage` route is having some difficulty when being accessed via .NET Framework 4.8. I'm trying to debug now.
+    [2023-08-31 15:20:09] simonstewart: If it’s bound, it’ll be accessible
+    [2023-08-31 15:23:56] jimevans: Yeah, something's not working right. Let me try to narrow down what might be happening.
+    [2023-08-31 15:53:33] jimevans: Is there any way I can examine the traffic coming into/out of the NettyAppServer instance in the test web server?
+    [2023-08-31 16:10:23] simonstewart: Other than sticking a proxy in the way and watching it?
+    [2023-08-31 16:10:24] simonstewart: Not really
+    [2023-08-31 16:12:19] jimevans: Shit.
+    [2023-08-31 16:18:17] simonstewart: Easy enough to add with some printf debugging in the Netty App Server….
+[2023-08-31 15:56:57] titusfortner: @bonigarcia / @diemol how is this mirror updated? Do we need to do this before release?
+  | https://github.com/SeleniumHQ/selenium/blob/16461e0a164c1ec0974145408c8b0b6aad4d237e/common/mirror/selenium selenium (https://github.com/SeleniumHQ/selenium/blob/16461e0a164c1ec0974145408c8b0b6aad4d237e/common/mirror/selenium )
+    [2023-08-31 16:01:58] bonigarcia: that is updated automatically with https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/mirror-selenium-releases.yml mirror-selenium-releases.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/mirror-selenium-releases.yml )
+    [2023-08-31 16:02:24] bonigarcia: I suppose you don't need to do anything with that for the release, but I don't know the release procedure
+    [2023-08-31 16:03:18] titusfortner: ah, github, no, then it's automatic, perfect
+    [2023-08-31 16:03:19] titusfortner: :smile:
+[2023-08-31 15:59:39] titusfortner: and we aren't doing a 4.12 release for IE Driver since we made no changes
+[2023-08-31 15:59:57] titusfortner: unless we "should" be doing one each time?
+[2023-08-31 16:01:00] luke: nuclear question. At what point do we completely stop with IE / IEDriver?
+[2023-08-31 16:02:40] titusfortner: It is used for Edge in IE Mode, which will continue to be supported for a long time
+[2023-08-31 16:02:45] titusfortner: so... no plans to stop
+[2023-08-31 16:02:50] titusfortner: Microsoft is helping maintain it
+[2023-08-31 16:09:29] titusfortner: Ok, changelogs updated. Tagging and starting release (finally)
+  + :raised_hands: MichaelMintz, Nikolay Borisenko, harsha509, diemol
+[2023-08-31 16:52:13] titusfortner: Welp
+  | ```TypeError: no implicit conversion of nil into String```
+  | https://github.com/SeleniumHQ/selenium/blob/selenium-4.12.0/Rakefile#L348 Rakefile (https://github.com/SeleniumHQ/selenium/blob/selenium-4.12.0/Rakefile )
+    [2023-08-31 17:13:57] Dinesh: Not sure. But might be due to the presence of SNAPSHOT in line 57.
+    [2023-08-31 17:20:45] titusfortner: that could be it!
+    [2023-08-31 17:21:58] titusfortner: but it's weird because it was generating the right files with versions that didn't include snapshot...
+    [2023-08-31 17:22:09] titusfortner: but cleaning and retrying, which... is not quick
+    [2023-08-31 17:26:48] titusfortner: nope, that's not it
+    [2023-08-31 17:26:54] titusfortner: but I'm seeing in logs:
+      | ```2023-08-31T12:13:48.606-05:00 [main] WARN FilenoUtil : Native subprocess control requires open access to sun.nio.ch (http://sun.nio.ch)                                       
+      | Pass '--add-opens java.base/sun.nio.ch=org.jruby.dist' or '=org.jruby.core' to enable.```
+    [2023-08-31 17:37:48] titusfortner: but, it's this:
+      | ```<Rake::FileTask //java/src/org/openqa/selenium/grid:server-zip => []>```
+    [2023-08-31 17:37:58] titusfortner: `#out` changed somehow...
+[2023-08-31 16:53:30] titusfortner: this was generated: `bazel-bin/java/src/org/openqa/selenium/grid/server-zip.zip`
+[2023-08-31 16:58:27] titusfortner: @simonstewart / @diemol any ideas what it's seeing as nil:
+  | ```Target //java/src/org/openqa/selenium/grid:server-zip up-to-date:
+  |   bazel-bin/java/src/org/openqa/selenium/grid/server-zip.zip
+  | INFO: Elapsed time: 174.865s, Critical Path: 169.54s
+  | INFO: 96 processes: 3 internal, 48 darwin-sandbox, 45 worker.
+  | INFO: Build completed successfully, 96 total actions
+  | INFO: Analyzed target //java/src/org/openqa/selenium/grid:executable-grid (0 packages loaded, 3 targets configured).
+  | INFO: Found 1 target...
+  | Target //java/src/org/openqa/selenium/grid:executable-grid up-to-date:
+  |   bazel-bin/java/src/org/openqa/selenium/grid/selenium
+  | INFO: Elapsed time: 27.251s, Critical Path: 14.59s
+  | INFO: 4 processes: 2 internal, 2 darwin-sandbox.
+  | INFO: Build completed successfully, 4 total actions
+  | go aborted!
+  | TypeError: no implicit conversion of nil into String
+  | /Users/titusfortner/code/selenium/Rakefile:348:in `block in <main>'```
+[2023-08-31 16:58:48] titusfortner: it looks like all 3 assets are created in `bazel-bin`
+[2023-08-31 16:59:09] titusfortner: but nothing is getting copied over
+[2023-08-31 17:00:28] titusfortner: looks like it sees this as nil? `Rake::Task['//java/src/org/openqa/selenium/grid:server-zip'].out`
+    [2023-09-01 08:31:55] simonstewart: IIRC that `out` value is determined by running the task and scanning the output. Might want to check that logic?
+    [2023-09-01 11:11:31] titusfortner: Yeah, for some reason ruby wasn't getting anything from stdout.
+    [2023-09-01 11:11:51] titusfortner: Spent too long debugging it
+[2023-08-31 17:02:43] jimevans: @titusfortner pull latest trunk and see if the timeout issues are resolved for AlertTests.
+  + :+1: titusfortner
+[2023-08-31 17:13:37] -> QualityWithMillan replied in thread started 2023-08-28 05:30:46 (see 2023/08/28.txt)
+[2023-08-31 17:48:43] titusfortner: @p0deje this is coming back empty , can you help me figure out why?
+  | https://github.com/SeleniumHQ/selenium/blob/selenium-4.12.0/rake_tasks/bazel.rb#L32 bazel.rb (https://github.com/SeleniumHQ/selenium/blob/selenium-4.12.0/rake_tasks/bazel.rb )
+[2023-08-31 17:49:05] titusfortner: I'm running `./go clean release-java` on tag selenium-4.12.0
+[2023-08-31 17:52:38] titusfortner: @diemol did you have an issue last time you did a release? :joy:
+[2023-08-31 17:56:40] p0deje: @titusfortner can you run with `-v`?
+[2023-08-31 18:00:13] diemol: Could it be the env vars to get the sonatype user and pwd? I added that for the nightly
+[2023-08-31 18:00:24] titusfortner: I've added a bunch of `puts` to see what's being sent
+  | 
+  | is executing `Open3.popen2e('bazel', 'build', '//java/src/org/openqa/selenium/grid:server-zip')`
+[2023-08-31 18:00:35] titusfortner: no, it's before that
+[2023-08-31 18:00:44] titusfortner: it's not capturing bazel output from IO
+[2023-08-31 18:01:05] titusfortner: it should be getting: `bazel-bin/java/src/org/openqa/selenium/grid/server-zip.zip`
+[2023-08-31 18:01:10] titusfortner: but instead it's empty/nil
+[2023-08-31 18:01:37] titusfortner: I'm not really sure what we expect from `stdouts.readpartial(512)`
+[2023-08-31 18:01:49] p0deje: just reading from stdout stream
+[2023-08-31 18:02:00] titusfortner: for some reason the ouput isn't sent to stream
+[2023-08-31 18:02:09] titusfortner: wondering if some change when we updated bazel version?
+[2023-08-31 18:02:29] titusfortner: oh
+[2023-08-31 18:02:32] titusfortner: it's going to stderr now
+[2023-08-31 18:02:37] p0deje: I can take a look later, work meeting
+[2023-08-31 18:11:30] titusfortner: ah popen2e merges outputs... Do we need popen2e or can we use capture3? Is it a synch issue with child precesses?
+[2023-08-31 18:18:41] p0deje: If it merges, there is no need to use something else
+[2023-08-31 18:23:30] titusfortner: except it's empty
+[2023-08-31 18:29:33] titusfortner: ```      stdout, stderr, status = Open3.capture3('bazel', 'build', '//java/src/org/openqa/selenium:client-zip')```
+[2023-08-31 18:29:35] titusfortner: is also empty
+[2023-08-31 18:31:28] p0deje: and if you run it manually?
+[2023-08-31 18:32:26] titusfortner: ```titusfortner@SL-1837 selenium % bazel build //java/src/org/openqa/selenium:client-zip                                                   
+  | INFO: Analyzed target //java/src/org/openqa/selenium:client-zip (0 packages loaded, 0 targets configured).
+  | INFO: Found 1 target...
+  | Target //java/src/org/openqa/selenium:client-zip up-to-date:
+  |   bazel-bin/java/src/org/openqa/selenium/client-zip.zip
+  | INFO: Elapsed time: 1.165s, Critical Path: 0.11s
+  | INFO: 1 process: 1 internal.
+  | INFO: Build completed successfully, 1 total action```
+[2023-08-31 18:33:27] titusfortner: even tried with:
+  | ```titusfortner@SL-1837 selenium % bazel build //java/src/org/openqa/selenium:client-zip --ui_event_filters=-info --noshow_progress
+  | Target //java/src/org/openqa/selenium:client-zip up-to-date:
+  |   bazel-bin/java/src/org/openqa/selenium/client-zip.zip```
+  | to just get the ouput we want
+[2023-08-31 18:33:43] titusfortner: but everything shows up empty. Is it coming in a different process we aren't catching?
+[2023-08-31 18:33:54] titusfortner: the output *is showing up in terminal
+[2023-08-31 18:39:31] titusfortner: oh, yeah, it's a race condition of some kind?
+  | ```      puts "we are executing"
+  |       Open3.popen2e(*cmd) do |stdin, stdouts, wait|
+  |         puts 'we have executed'```
+  | gives in terminal:
+  | ```we are executing
+  | we have executed
+  | INFO: Analyzed target //java/src/org/openqa/selenium/grid:server-zip (0 packages loaded, 0 targets configured).
+  | INFO: Found 1 target...
+  | Target //java/src/org/openqa/selenium/grid:server-zip up-to-date:
+  |   bazel-bin/java/src/org/openqa/selenium/grid/server-zip.zip
+  | INFO: Elapsed time: 1.079s, Critical Path: 0.10s
+  | INFO: 2 processes: 2 internal.
+  | INFO: Build completed successfully, 2 total actions```
+[2023-08-31 18:39:44] titusfortner: Is it supposed to capture stdouts before it gets to the block?
+[2023-08-31 18:41:35] p0deje: macos?
+[2023-08-31 18:41:59] titusfortner: yes
+[2023-08-31 18:42:30] titusfortner: or are we supposed to sync the child processes completing in the block?
+[2023-08-31 18:42:46] titusfortner: like, we get the IO and we wait until it is complete?
+[2023-08-31 18:42:49] titusfortner: hmm, sleep...
+[2023-08-31 18:46:18] p0deje: Just tried and it seems work
+[2023-08-31 18:47:01] titusfortner: gahhhh
+[2023-08-31 18:47:22] titusfortner: I don't like to hear that it's a my system thing
+[2023-08-31 18:48:01] titusfortner: this?
+  | ```./go clean release-java```
+[2023-08-31 18:48:14] p0deje: oh, no, just ran the open3 command locally
+[2023-08-31 18:48:17] titusfortner: ah
+[2023-08-31 18:48:24] titusfortner: what are you running?
+[2023-08-31 18:48:40] p0deje: ```./go clean release-java
+  | 2023-08-31T11:48:20.143-07:00 [main] WARN FilenoUtil : Native subprocess control requires open access to sun.nio.ch (http://sun.nio.ch)
+  | Pass '--add-opens java.base/sun.nio.ch=org.jruby.dist' or '=org.jruby.core' to enable.
+  | uri:classloader:/META-INF/jruby.home/lib/ruby/stdlib/open3.rb:202: warning: executable? does not in this environment and will return a dummy value
+  | warning: thread "Ruby-0-Thread-1: uri:classloader:/META-INF/jruby.home/lib/ruby/stdlib/open3.rb:203" terminated with exception (report_on_exception is true):
+  | NotImplementedError: waitpid unsupported or native support failed to load; see https://github.com/jruby/jruby/wiki/Native-Libraries
+  | go aborted!
+  | NotImplementedError: waitpid unsupported or native support failed to load; see https://github.com/jruby/jruby/wiki/Native-Libraries
+  | 
+  | Tasks: TOP => release-java => prep-release-zip => //java/src/org/openqa/selenium:client-zip
+  | (See full trace by running task with --trace)
+  | /Users/p0deje/Development/SeleniumHQ/selenium/Rakefile:577: warning: executable? does not in this environment and will return a dummy value```
+[2023-08-31 18:49:18] p0deje: so it doesn’t even load for me :shrug:
+[2023-08-31 18:49:19] titusfortner: hmm, well I got further than you did :joy:
+[2023-08-31 18:50:59] titusfortner: how old is our jruby at this point? :smile:
+[2023-08-31 18:51:25] p0deje: isn’t it using the one in repo?
+[2023-08-31 18:51:29] titusfortner: yes
+[2023-08-31 18:51:38] titusfortner: like, we're just using this to copy files
+[2023-08-31 18:52:03] titusfortner: we're getting the stdout info from the bazel result to know what file to copy to the directory we want
+[2023-08-31 18:52:22] titusfortner: can't we... do this with a bazel command?
+[2023-08-31 18:52:57] titusfortner: Does JRuby not like Apple silicon?
+[2023-08-31 18:53:50] titusfortner: @diemol does `./go clean release-java` work for you, or does Ruby complain? :smile:
+[2023-08-31 19:02:42] p0deje: well, something is wrong with my Java/JRuby
+[2023-08-31 19:03:54] titusfortner: I'm just going to hard code these in the Rake file :joy:
+[2023-08-31 19:05:30] titusfortner: like, we should be able to execute a copy_file in a bazel target?
+[2023-08-31 19:05:42] titusfortner: instead of relying on Ruby?
+[2023-08-31 19:07:00] titusfortner: well, I got it to work with hard coded values is the bottom line
+[2023-08-31 19:07:18] titusfortner: glad I spent all this time on Ruby, lol
+[2023-08-31 19:07:55] titusfortner: and I remembered my gpg passphrase!
+[2023-08-31 19:26:04] titusfortner: @jimevans / @diemol somehow I didn't update the nuget API key when it changed?
+[2023-08-31 19:27:52] jimevans: @titusfortner PM incoming
+  + :pray: titusfortner
+[2023-08-31 19:28:25] titusfortner: I know I sent it to Diego, but I was certain I also updated my private gist...
+    [2023-08-31 20:27:02] diemol: I use my own nuget API key for releases
+    [2023-08-31 20:31:49] titusfortner: I can make my own? :smile:
+    [2023-08-31 20:37:32] diemol: :rolling_on_the_floor_laughing:
+    [2023-08-31 20:37:35] diemol: of course
+[2023-08-31 19:32:44] titusfortner: works!
+[2023-08-31 19:32:48] titusfortner: .NET is published
+  + :tada: Nikolay Borisenko, QualityWithMillan
+  + :diamond_shape_with_a_dot_inside: QualityWithMillan
+    [2023-08-31 19:48:27] Nikolay Borisenko: it should be only `netstandard2.0` , something wrong with release [file: file]
+    [2023-08-31 19:48:58] Nikolay Borisenko: not critical
+    [2023-08-31 20:01:50] titusfortner: heh https://github.com/SeleniumHQ/selenium/blob/selenium-4.12.0/dotnet/selenium-dotnet-version.bzl#L3 selenium-dotnet-version.bzl (https://github.com/SeleniumHQ/selenium/blob/selenium-4.12.0/dotnet/selenium-dotnet-version.bzl )
+    [2023-08-31 20:02:20] titusfortner: we removed it from the .NET stuff and not bazel stuff?
+    [2023-08-31 20:02:44] titusfortner: Is it going to work without the code we removed?
+    [2023-08-31 20:02:55] titusfortner: Do we need to do a 4.12.1?
+    [2023-08-31 20:14:56] Nikolay Borisenko: It just looks inconsistently, depending on user's tooling. From one point of view selenium provides different dlls, from another - it specifies dependencies only for netstandard2.0. Even nuget.org (http://nuget.org) says that selenium supports many target frameworks.. Actually it might work properly. But if not, then we will have headache to understand why.
+    [2023-08-31 20:19:47] titusfortner: Would it be easier to update and do a 4.12.1?
+    [2023-08-31 20:19:59] titusfortner: and tell people to use the latest if things get confusing?
+    [2023-08-31 20:21:20] Nikolay Borisenko: I vote for 4.12.1
+    [2023-08-31 20:30:15] Nikolay Borisenko: definitely we need to release a patch. We removed all preprocessor directives like `#if net4.6` in code, user uses `Selenium.WebDriver.46.dll` and will get errors.
+    [2023-08-31 20:31:33] titusfortner: yeah that's what I thought
+[2023-08-31 19:36:06] titusfortner: Ruby published
+[2023-08-31 19:38:11] titusfortner: heh, still haven't installed python because bazel...
+  | ```titusfortner@SL-1837 selenium % twine upload bazel-bin/py/selenium-4.12.0-py3-none-any.whl bazel-bin/py/selenium-4.12.0.tar.gz
+  | zsh: command not found: twine
+  | titusfortner@SL-1837 selenium % pip install twine
+  | zsh: command not found: pip```
+[2023-08-31 19:50:03] titusfortner: Python released
+  + :raised_hands: MichaelMintz
+  + :tada: MichaelMintz
+[2023-08-31 19:53:32] titusfortner: JS Released
+[2023-08-31 20:23:51] diemol: should I check the command in Java?
+[2023-08-31 20:25:08] titusfortner: which command?
+[2023-08-31 20:25:20] titusfortner: I can't get the python docs updated my Python install doesn't like the script
+[2023-08-31 20:25:36] titusfortner: looks like we're going to do another .NET release
+[2023-08-31 20:26:11] diemol: I mean, did you release Java or still getting errors?
+[2023-08-31 20:27:29] titusfortner: Java is released
+  + :tada: diemol
+[2023-08-31 20:27:39] diemol: what was the issue?
+[2023-08-31 20:27:49] titusfortner: I had to hard code the locations instead of relying on JRuby to get the STDOUT of the bazel
+[2023-08-31 20:28:20] diemol: strange
+[2023-08-31 20:28:20] titusfortner: Ruby was only being used to get the location the artifacts were stored so it could copy/rename them
+[2023-08-31 20:29:36] titusfortner: can you run prep-release-zip and see if JRuby complains?
+[2023-08-31 20:30:32] diemol: works
+[2023-08-31 20:30:48] titusfortner: weird...
+[2023-08-31 20:31:14] titusfortner: it properly renamed those files and put in build/dist ?
+[2023-08-31 20:31:27] diemol: wait
+[2023-08-31 20:31:39] diemol: Java still has the SNAPSHOT in the version
+[2023-08-31 20:31:58] titusfortner: I deleted that too
+[2023-08-31 20:32:07] titusfortner: in order to get it released
+[2023-08-31 20:32:24] titusfortner: I missed that in the commit :disappointed:
+[2023-08-31 20:33:32] diemol: ok, in any case the command works for me
+[2023-08-31 20:33:59] titusfortner: well, then I won't update git
+[2023-08-31 20:34:34] diemol: thanks for doing the release
+[2023-08-31 20:34:46] Luis Correia: https://github.com/SeleniumHQ/docker-selenium/pull/1931
+  | PR created for Docker images
+    [2023-08-31 20:36:02] diemol: Can you please also update line 92?
+    [2023-08-31 20:36:15] Luis Correia: checking
+    [2023-08-31 20:36:29] diemol: open telemetry is now 1.28.0
+    [2023-08-31 20:36:48] diemol: and grpc is 1.57.1
+    [2023-08-31 20:36:48] Luis Correia: ok, how can I know those extra dep versions beforehand?
+    [2023-08-31 20:37:07] diemol: https://github.com/SeleniumHQ/selenium/blob/trunk/java/maven_deps.bzl maven_deps.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/maven_deps.bzl )
+    [2023-08-31 20:38:35] Luis Correia: bazel is dark magic :slightly_smiling_face:
+      + :magic_wand: titusfortner
+    [2023-08-31 20:43:44] Luis Correia: @diemol updated
+    [2023-08-31 20:44:27] diemol: thank you
+[2023-08-31 20:37:57] bonigarcia: thanks for the release, @titusfortner. I have just made several quick tests with selenium-java 4.12.0 and seems to work correctly
+  + :tada: titusfortner
+[2023-08-31 20:41:04] titusfortner: Yeah, about to update the examples code and run tests :slightly_smiling_face:
+[2023-08-31 20:42:45] titusfortner: I still can't pull in 4.12 into my pom
+[2023-08-31 20:48:24] titusfortner: ah, `mvn clean install -U`  that does it
+[2023-08-31 20:49:25] titusfortner: ok, pushed website updates for docs & examples
+[2023-08-31 20:50:05] titusfortner: This is not working for me: `sh .\generate_api_docs.sh dotnet`
+[2023-08-31 20:50:38] titusfortner: nor is `./generate_api_docs.sh py`
+[2023-08-31 20:51:45] diemol: the dotnet needs to run on Windows
+[2023-08-31 20:51:56] titusfortner: it is
+[2023-08-31 20:52:02] diemol: strange
+[2023-08-31 20:52:12] diemol: it takes for ever but it works
+[2023-08-31 20:52:14] titusfortner: ```warning: Skipping GetFileDetail. Exception found: Docfx.Common.Git.GitException, Message: fatal: detected dubious ownership in repository at 'C:/code/selenium'
+  | 'C:/code/selenium' is owned by:
+  |         'S-1-5-32-544'
+  | but the current user is:
+  |         'S-1-5-21-437660881-2742572987-479449867-1000'
+  | To add an exception for this directory, call:
+  | 
+  |         git config --global --add safe.directory C:/code/selenium```
+[2023-08-31 20:52:22] titusfortner: and I do the git config and nothing happens :slightly_smiling_face:
+[2023-08-31 20:57:33] diemol: ```tests_1          | selenium.common.exceptions.SessionNotCreatedException: Message: Could not start a new session. Could not start a new session. Unable to obtain: Capabilities {browserName: MicrosoftEdge, browserVersion: 116.0, ms:edgeOptions: {args: [], extensions: []}, pageLoadStrategy: normal, se:noVncPort: 7900, se:vncEnabled: true}, error class org.openqa.selenium.PersistentCapabilities cannot be cast to class org.openqa.selenium.MutableCapabilities (org.openqa.selenium.PersistentCapabilities and org.openqa.selenium.MutableCapabilities are in unnamed module of loader org.openqa.selenium.grid.Bootstrap$PossessiveClassLoader @404b9385)```
+[2023-08-31 20:58:08] diemol: https://github.com/SeleniumHQ/docker-selenium/actions/runs/6042241388/job/16396908692?pr=1931#step:9:5751
+[2023-08-31 20:59:08] diemol: that was the hub
+[2023-08-31 20:59:13] diemol: here is the Node https://github.com/SeleniumHQ/docker-selenium/actions/runs/6042241388/job/16396908692?pr=1931#step:9:5718
+[2023-08-31 21:00:18] diemol: ``` browser_1        | Caused by: java.lang.ClassCastException: class org.openqa.selenium.PersistentCapabilities cannot be cast to class org.openqa.selenium.MutableCapabilities (org.openqa.selenium.PersistentCapabilities and org.openqa.selenium.MutableCapabilities are in unnamed module of loader org.openqa.selenium.grid.Bootstrap$PossessiveClassLoader @404b9385)
+  | browser_1        | 	at org.openqa.selenium.manager.SeleniumManager.getDriverPath(SeleniumManager.java:261)
+  | browser_1        | 	at org.openqa.selenium.remote.service.DriverFinder.getPath(DriverFinder.java:22)
+  | browser_1        | 	... 27 more```
+[2023-08-31 21:00:34] diemol: ah ok, that is where we try to remove `browserVersion`
+[2023-08-31 21:01:01] bonigarcia: I did that, sorry
+[2023-08-31 21:01:28] diemol: no worries
+[2023-08-31 21:02:08] diemol: probably we have no tests setting the browser version
+  + :100: titusfortner
+[2023-08-31 21:02:10] titusfortner: do we need a 4.12.1?
+  + :+1: diemol
+[2023-08-31 21:02:23] titusfortner: I'm working on 4.12.1 for .NET now
+[2023-08-31 21:04:24] titusfortner: @diemol do you have time to do the patch release, or do you want to fix it and I do it?
+[2023-08-31 21:04:48] diemol: Maybe it is better to remove the `browserVersion` in `FirefoxDriver`
+[2023-08-31 21:04:58] diemol: but I am not entirely sure what is the best way
+[2023-08-31 21:05:05] diemol: I can do the release once we have a fix
+[2023-08-31 21:05:19] diemol: Java releases are quite simple :trollface:
+[2023-08-31 21:07:21] titusfortner: heh
+[2023-08-31 21:07:35] titusfortner: everything else "just worked" :stuck_out_tongue_winking_eye:
+[2023-08-31 21:08:13] titusfortner: The problem is that the options aren't mutable in that class?
+[2023-08-31 21:08:22] diemol: Yes, that is the problem
+[2023-08-31 21:08:35] titusfortner: need to convert to mutable and back :joy:
+[2023-08-31 21:08:46] diemol: and if we create a new object from it, I believe we loose the reference to the original object
+[2023-08-31 21:09:13] titusfortner: don't we need to lose reference?
+[2023-08-31 21:09:22] titusfortner: we can't have browserVersion in what gets sent to the driver
+[2023-08-31 21:09:22] diemol: ah, it should work if we assign it back
+[2023-08-31 21:09:43] titusfortner: oh right, because it's immutable
+[2023-08-31 21:09:51] titusfortner: Java being all super picky about everything
+[2023-08-31 21:09:59] diemol: this is how I do it somewhere else https://github.com/SeleniumHQ/selenium/blob/60a054b593e269f09c1b680ba2f09fab6f8f01[…]enqa/selenium/grid/node/config/DriverServiceSessionFactory.java (https://github.com/SeleniumHQ/selenium/blob/60a054b593e269f09c1b680ba2f09fab6f8f01c4/java/src/org/openqa/selenium/grid/node/config/DriverServiceSessionFactory.java#L325-L327) DriverServiceSessionFactory.java (https://github.com/SeleniumHQ/selenium/blob/60a054b593e269f09c1b680ba2f09fab6f8f01c4/java/src/org/openqa/selenium/grid/node/config/DriverServiceSessionFactory.java )
+  + :+1: titusfortner
+[2023-08-31 21:10:11] titusfortner: #ChangeAnythingAnywhereRuby4Life
+[2023-08-31 21:12:18] titusfortner: @jimevans since I see you're in the code right now, anything you want to change in library before 4.12.1?
+[2023-08-31 21:19:46] titusfortner: @Nikolay Borisenko ok 4.12.1 is pushed, don't see it on nuget.org (http://nuget.org) yet
+    [2023-08-31 21:34:15] Nikolay Borisenko: no diff, 4.12.1 is still targeting all frameworks
+    [2023-08-31 21:36:13] titusfortner: just saw
+    [2023-08-31 21:36:16] titusfortner: any ideas why?
+    [2023-08-31 21:36:28] titusfortner: @jimevans do you know why this still shows all the frameworks? https://www.nuget.org/packages/Selenium.WebDriver Selenium.WebDriver 4.12.1
+    [2023-08-31 21:39:13] Nikolay Borisenko: ```<file src="**\WebDriver.dll" target="lib" />```
+      | files exist on machine where you build a package
+    [2023-08-31 21:51:45] titusfortner: do I need to do a clean of some kind before releasing?
+    [2023-08-31 21:53:12] jimevans: Since we've radically changed the output of the Bazel build by removing targets, a clean would be a good idea. Going forward, it won't be necessary, because you won't have changed the structure of the output directory.
+    [2023-08-31 22:00:46] titusfortner: is it just `dotnet clean` ?
+[2023-08-31 21:21:09] jimevans: I'm mostly just messing about in test code, trying to robustify the test suite a little.
+[2023-08-31 21:21:57] jimevans: Made a few changes in the core library, but they're all around shutdown. People can catch the exceptions when shutting down until the next release.
+[2023-08-31 21:23:46] titusfortner: the dispose change is in 4.12.1
+[2023-08-31 21:24:02] titusfortner: 4.12.0 still had bazel & nuget targeting all the frameworks :joy:
+[2023-08-31 21:24:04] titusfortner: oops
+[2023-08-31 21:24:34] titusfortner: weird that 4.12.1 isn't on nuget yet, though, thought it was pretty instant
+[2023-08-31 21:35:46] titusfortner: and that still didn't work for .NET still shows all the frameworks targeted :disappointed:
+[2023-08-31 21:35:48] MichaelMintz: @titusfortner Does that mean 4.12.1 is also coming for Python?
+[2023-08-31 21:35:51] titusfortner: no
+[2023-08-31 21:35:58] titusfortner: patch releases are language specific
+  + :+1: MichaelMintz
+[2023-08-31 21:36:06] titusfortner: unless you see a problem with the python release
+[2023-08-31 21:36:30] MichaelMintz: I'll try 4.12.0 now and let you know if I encounter any issues.
+  + :+1: titusfortner
+[2023-08-31 21:56:00] jimevans: @titusfortner you can do a .2 release after you `bazel clean`, if you really want to make sure the targeting is correct. To make sure of it, do the `:package` target and check the contents of the `.nupkg` once it's created (before pushing it).
+  + :+1: titusfortner
+[2023-08-31 22:00:59] titusfortner: oh, bazel clean
+    [2023-09-01 09:05:02] simonstewart: `bazel clean` is a bug. You should never need to use it
+[2023-08-31 22:00:59] titusfortner: ok
+[2023-08-31 22:01:25] titusfortner: gotta go get Teddy. I'll do that this evening
+[2023-08-31 22:01:38] titusfortner: I also have the blog post almost done. Will push tonight
+[2023-08-31 22:35:44] jimevans: dammit i hate when i break stuff.
+[2023-08-31 22:38:00] titusfortner: What's broken?
+[2023-08-31 22:38:09] titusfortner: Anything I can help with?
+[2023-08-31 23:03:50] jimevans: Nah, I fixed it. It's building in CI again.
+  + :+1: titusfortner
+[2023-08-31 23:04:10] jimevans: Got too aggressive and removed a comma from a BAZEL.build file.
+[2023-08-31 23:05:43] titusfortner: Bazel hates that

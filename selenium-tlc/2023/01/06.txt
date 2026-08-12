@@ -1,0 +1,283 @@
+[2023-01-06 00:08:46] p0deje: Is anyone familiar with SonarQube? I am trying to figure out why it started taking 30 minutes to run in my PR https://github.com/SeleniumHQ/selenium/pull/11515 while it takes just 4 minutes on trunk #11515 Use `p0deje/setup-bazel` GitHub Action on CI
+[2023-01-06 00:10:06] titusfortner: any chance that cache got flushed?
+[2023-01-06 00:10:57] titusfortner: hmm, except static analysis won't use bazel cache?
+[2023-01-06 00:11:55] titusfortner: oh, it's got a timeout of 25 minutes
+[2023-01-06 00:12:07] titusfortner: https://github.com/SeleniumHQ/selenium/actions/runs/3850891917/jobs/6562101917#step:6:838
+[2023-01-06 00:12:13] titusfortner: isalive interrupted or something
+[2023-01-06 00:12:35] titusfortner: errors but doesn't fail the step
+[2023-01-06 00:13:01] titusfortner: ah
+[2023-01-06 00:13:06] titusfortner: `ERROR: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory 861`
+[2023-01-06 00:14:07] titusfortner: so obviously we haven't been getting the results let alone paying attention to them :smile:
+[2023-01-06 00:15:39] titusfortner: not sure why happens now and not before?
+[2023-01-06 00:16:26] titusfortner: hmm, the trunk run got the same error, and didn't have that problem
+  | https://github.com/SeleniumHQ/selenium/actions/runs/3850456772/jobs/6560944028#step:6:661
+[2023-01-06 00:17:14] p0deje: Yeah, that’s why I got confused, it’s configured in https://github.com/SeleniumHQ/selenium/blob/ea92a8a6f10fbd2be7f1b80190bbe48ed29091fb/sonar-project.properties#L9-L17 sonar-project.properties (https://github.com/SeleniumHQ/selenium/blob/ea92a8a6f10fbd2be7f1b80190bbe48ed29091fb/sonar-project.properties )
+[2023-01-06 00:17:44] p0deje: I suppose I could somehow break it with caches, but no idea how exactly
+[2023-01-06 00:18:34] p0deje: I could try using https://github.com/Zetten/bazel-sonarqube instead, maybe it works better for our case Zetten/bazel-sonarqube
+[2023-01-06 00:18:53] p0deje: But it would be nice to talk to someone who actually uses SonarQube
+[2023-01-06 00:19:30] p0deje: I suppose @barancev did, but maybe somebody else too?
+[2023-01-06 00:21:21] titusfortner: the linter taking 42 minutes is also... a lot
+[2023-01-06 00:22:41] titusfortner: can we try setting the memory property higher like it suggests in the message and see if that improves it?
+[2023-01-06 00:23:27] titusfortner: oh 42 minutes was the non-cached one
+[2023-01-06 00:23:31] titusfortner: 7 with cache
+[2023-01-06 00:23:39] titusfortner: lol
+[2023-01-06 04:05:25] -> Krishnan replied in thread started 2023-01-05 16:11:10 (see 2023/01/05.txt)
+[2023-01-06 05:38:49] Puja Jagani: What is our plan to transition to Java 11? I know we wanted to align it with a major release. But how can we proceed in the direction? Anything major that needs addressing that will be potential blocker? Just thinking how I can help here or start with the move. cc @diemol @titusfortner
+[2023-01-06 06:06:37] titusfortner: it doesn't have to be part of a major release. I thought if we were doing several non-backwards compatible changes in different languages it might make sense to do it all together, but I don't think that's where we're at
+[2023-01-06 06:06:56] titusfortner: Probably want to just give a timeframe on when official support ends and go from there
+[2023-01-06 06:08:35] titusfortner: somewhat ironically, Java 11 active support ends in 9 months.
+[2023-01-06 06:09:46] titusfortner: Too aggressive?
+  | Java 11+ required as of Aug 1 2023
+  | Java 17+ required as of Feb 1 2024
+[2023-01-06 06:10:38] titusfortner: based on a random article I read on the internet, companies are moving from 8 to 17 instead of just to 11. :smile:
+  + :sweat_smile: Puja Jagani
+[2023-01-06 06:29:52] Krishnan: If we are bumping the JDK support lets do it in a major release. I did the blunder of doing it in a minor release for TestNG and faced a bit of backlash from users who werent expecting that to happen in a minor release. There are many companies especially on the BFSI domain who are still on JDK8. 
+  | 
+  | Given the fact that selenium 4 series is on an aggressive release spree the outburst from users maybe more if it stops working on JDK8. 
+  | 
+  | _my personal opinion_
+    [2023-01-07 15:54:29] JWik: We’re using JRE8 … Already alerted our company on EOL… still awaiting the upgrade
+[2023-01-06 07:44:12] Andrei Solntsev: @titusfortner in Selenide,  we used a library called Jabel. It allows us to write code in java17, but build jars compatible with Java8.
+  + :eyes: Krishnan
+[2023-01-06 08:11:10] Krishnan: @Andrei Solntsev - This is interesting.. Thanks for sharing :+1:
+  + :+1: Andrei Solntsev
+[2023-01-06 09:51:32] Puja Jagani: I still think aligning a big change like this one might be better with a major release and of course a blog post. So should we just flip the switch before major version release then try to get rid of dependencies on Immutable collections Guava library? Maybe that could just go with the major release too and switching JDK 11 Http client as the default one and eventually remove async http library support.
+[2023-01-06 13:23:20] titusfortner: We need some narrative for what selenium 5 is more than just an excuse to change minimum required Java version. Selenium has never done semver and the rest of the languages update their minimum language version requirements without doing a major release.
+  + :heavy_plus_sign: Puja Jagani
+[2023-01-06 17:33:33] titusfortner: Thinking more about this ^^
+  | ...
+  | @Corina Pip raised a really good point yesterday that our users want to see more from us to better match our competitors
+  | @AutomatedTester discussed last year about focusing on "hearts and minds"
+  | @simonstewart referred to it as "fit and finish"
+  | 
+  | I'm looking at the specific suggestions that have been offered and then looking at the current developer resources (including how much I've been doing this past year) and seeing a huge disparity. Between the move to webdriver-bidi, the disentangling of JWP from grid/Java, and Selenium Manager, that pretty much completely exhausts our current resources.
+  | 
+  | @diemol and I have been trying to find ways to empower our ecosystem better so the onus isn't all on Selenium devs... But I don't feel like we have an idea for how we really actually make a difference with this initiative in the near term. I know I haven't even been able to capitalize on the things I've tried to do this year in Berlin and SF. One of our problems is that "Selenium" is the brand, but we want to be encouraging people to use smaller less discussed projects.
+  | 
+  | One solution is better marketing and community initiatives to promote Selenium and counter the way our competitors frame our project, and encourage our users to take advantage of alternate projects, but that might be asking too much from our users?
+  | 
+  | So... what if...
+  | For Selenium 5 we differentiate between "supported Selenium backbone" functionality that has parity between languages, and "community maintained example code and add-ons" that can vary significantly between languages, and doesn't come with explicit expectation of support.
+  | 
+  | I'm thinking maybe a separate repo that we can give a wider variety of people in the community permission to work in. Code that gets bundled/packaged with the Selenium name, in a way that people can pick and choose what they want to use. We'd move the existing Support code out of the main repo and have a more explicit message that everything in this other repo is an option that can be used directly or be used as a pattern to create custom implementations that they can use or provide to us. Encourage our users to create small self-contained add-ons for dealing with RadioButton sets or more performant Select Lists, or Element wrappers with smart relocation. There are so many different implementations of so many different things already in our ecosystem, but closed off inside companies or used in an obscure library that no one knows about. If we could encourage people to open source small pieces of them or create a more obvious marketplace for them. Allow users to create/package their own bundles of this functionality and tie in API testing tools and linting tools and whatever else that is outside of Selenium's capabilities right now.
+  + :+1: Mohab Mohie
+    [2023-01-06 21:11:42] Mohab Mohie: I for one am happy to see that people are thinking in that direction. And as one of the core maintainers behind https://github.com/ShaftHQ/SHAFT_ENGINE (https://github.com/ShaftHQ/SHAFT_ENGINE) it has always been my mission to open source such wrappers and implementations through this project.
+      | 
+      | That's why I believe that the "batteries included" initiative, along with a more comprehensive user guide, exceptions that link to that user guide, and articles that actually teach the users how to identify and fix issues (like the new troubleshooting section) all complement the rebranding of selenium as the "backbone" rather than an "incomplete solution that needs wrappers" which is how competitors attempt to frame it.
+      | 
+      | What irks me the most is that I've had enough hands-on with Cypress and Playwright to know that a simple selenium wrapper would be much more scalable and reliable than both of these solutions.
+      | 
+      | For instance, I've used WebDriver manager to manage my driver instances for years now. But only recently I introduced the dockerized instances to mimic what Playwright does with the browser engines. And I'm really happy with what SHAFT does... But I can use the help of more seasoned veterans who can help me optimize the performance aspect of it all.
+      | 
+      | So, back to what I was trying to say... Thank you!
+      | 
+      | And yeah, I totally believe that branding selenium as a backbone and not as a competitor to Playwright and cypress is a smart approach. A simple "powered by selenium WebDriver" badge that wrapper projects like SHAFT can use and link to a "Powered by Selenium" dedicated page in the official user guide with some logos, and a brief description of what each project does would really highlight the "echo-system" and "backbone" angles of marketing and help Selenium stay on top. ShaftHQ/SHAFT_ENGINE
+    [2023-01-06 21:52:00] diemol: @titusfortner that place already exists https://github.com/seleniumhq-community Selenium Community
+    [2023-01-06 22:03:31] titusfortner: Then what do we think about moving Support functionality over to there? :smile:
+    [2023-01-06 22:16:17] diemol: Makes sense. But it needs a maintainer.
+    [2023-01-06 22:16:34] diemol: The idea of it was to copy what other projects are doing, like WDIO
+    [2023-01-06 22:17:00] diemol: So, to have a sort of official community place, where those projects are maintained by folks from the community.
+    [2023-01-06 22:17:43] diemol: Like docker-seleniarm, docker images for ARM and other archs, which @James Mortensen helps to maintain, but at the moment is not an official Selenium project, it is mostly community driven.
+    [2023-01-06 22:27:17] titusfortner: "maintainer" in what way?
+    [2023-01-06 22:27:37] titusfortner: the point would be it's all "examples" and "options"
+    [2023-01-06 22:28:04] titusfortner: we probably *do want to figure out how to index it and promote it.
+      | I'll have to look at it
+      + :pray: Mohab Mohie
+    [2023-01-07 06:33:21] Mohab Mohie: @titusfortner I think this would be a good place to start. I propose a community-driven registration drive rather than more effort on you guys to index. 
+      | https://seleniumhq.slack.com/archives/C013TSZD4P5/p1669684670338969 (https://seleniumhq.slack.com/archives/C013TSZD4P5/p1669684670338969)
+      | And for promotion, just one page on the official website with some logos, links, and a few words positioning Selenium as the backbone for all these projects (and subsequently all the companies and communities using them). I am hoping we can move quickly on this @AutomatedTester and have just share a starting point here (https://docs.google.com/spreadsheets/d/1YyH21GAgDWl0dk4Cj7VWYu0LX1nnMLT2YspD9ymgo50/edit?usp=sharing).
+    [2023-01-07 06:35:11] Mohab Mohie: @diemol I think it would be easier (and less responsibility on you guys) to link to these projects externally without adding them to SeleniumHQ which implies that you officially support or maintain them.
+    [2023-01-07 15:13:57] Corina Pip: Keep in mind the following: proposing alternate projects to using Selenium will mean no more Selenium downloads. People will use the newly recommended libraries instead. But given how many downloads we have a year for the Selenium deliverable should give you the following feedback: there are tons of projects using Selenium directly. Migrating those projects to a new framework will not be work that any organization will allocate funds to. And i am not sure what a tester's project looks like with Selenium + extra library from ecosystem.
+      | I like the idea of having a 'selenium-helper-java' library for example (and similar for other languages). These can include the oh so longed for 'waits' and other such things. If we decide on this approach i ... will probably regret it but... volunteer to contribute to the Java one with the waiters and some extra code. It would make sense to ship this as part of Selenium so that users don't have to maintain another dependency.
+    [2023-01-07 15:19:05] titusfortner: Those newly recommended libraries all use Selenium underneath, though; "downloads" as a metric is challenging at best because of the way various build systems and tools cache them
+    [2023-01-07 15:20:31] titusfortner: 1. Experienced testers: Options for contributing code they've already written to Selenium and bring them into a more active role
+      | 2. Intermediate testers: Have a place to go to find ideas for how to improve existing implementations
+      | 3. Beginner testers: Clear communication that "Selenium isn't a complete solution" with options for how to get a complete solution
+    [2023-01-07 15:26:53] titusfortner: I do think it *needs to be another dependency, though. .NET is already doing this with Support classes, and Jim moved the "extras" to https://github.com/DotNetSeleniumTools/DotNetSeleniumExtras DotNetSeleniumTools/DotNetSeleniumExtras
+    [2023-01-07 15:27:35] titusfortner: but the extras aren't actively maintained
+    [2023-01-07 15:27:53] titusfortner: which, I think is "right" because they are not worth Jim's time
+    [2023-01-07 15:54:34] Corina Pip: isn't an extra another repo though? which means dependency? or am i not understanding it properly
+    [2023-01-07 15:58:15] titusfortner: Sorry, I'm conflating 2 things here.
+      | Right now Selenium creates 2 .NET nugets for every release `Selenium.WebDriver` and `Selenium.Support`
+      | If you want to use the Support code, you have to have a separate line in your .csproj
+    [2023-01-07 15:58:43] titusfortner: This is a good start to indicate that the code serves a different purpose, and none of the other languages do this
+    [2023-01-07 15:59:37] titusfortner: Jim went further and moved the "Extras" to a separate repo, and made a note that it is explicitly not being maintained or released
+    [2023-01-07 16:00:30] titusfortner: So the support is a separate dependency, and the other repo is stuff that theoretically we want to be community maintained, but Jim has preconditions for people working with that code.
+    [2023-01-07 16:02:38] titusfortner: I'd kind of like to get all this rolled up into one place and then work on doing releases, but I'm not sure the best way to do it
+    [2023-01-07 16:05:38] Corina Pip: base + support + extra? seems a bit much, at least for java. I think just a separate project would suffice; release at its' own pace; include as dependency into selenium; voila testers have access. To me that is how it seems simplest
+    [2023-01-07 16:06:15] titusfortner: I'd like to have base + extra and explicitly redefine "support" as extra in Selenium 5
+    [2023-01-07 16:06:35] titusfortner: but I need to take a look at what we have in extra right now
+    [2023-01-07 16:07:25] titusfortner: Stuff needs to be able to be built/deployed/indexed/supported well, none of which is trivial
+    [2023-01-13 12:18:32] diemol: >  Keep in mind the following: proposing alternate projects to using Selenium will mean no more Selenium downloads.
+      | If the framework is built on top of Selenium, we should still get those downloads.
+    [2023-01-13 12:20:26] diemol: Eventually what we want is to have users being successful with WebDriver. If that means that in the long term they need to invest to switch to a higher level framework, I am fine with that. It is an educational task that we need to go through for a couple of years. In the end, Selenium cannot compete alone, we need the whole ecosystem to help us.
+      + :+1: Mohab Mohie, AutomatedTester, titusfortner
+    [2023-01-13 13:42:34] AutomatedTester: Nightwatch purposefully moved from its WebDriver client to selenium-WebDriver so we could focus on everything else our users need. Browser automation is “solved” but developers need certain “opinions” thrust on them to be more productive
+    [2023-01-13 14:20:25] titusfortner: So the trick is how do we communicate to users that they either need to write their own opinion layer or use an existing open source one
+    [2023-01-13 14:21:28] titusfortner: The only way I see us being able to really penetrate the market with this idea is to equate it to a major release
+    [2023-01-13 14:22:18] titusfortner: and there'd still be a lot of work in trying to provide a "library of libraries" of additional options for the intermediate-level testers
+    [2023-01-13 14:59:02] AutomatedTester: weirdly... I don't see the need for an "opinionated framework" a lot outside of the JS world... I am not sure what makes them "special" here but python folks are happy with pytest and Selenium directly... java folks like testng and selenium... .NET is nunit and our bindings...
+      | 
+      | yes there are things like Serenity and Boa and Selenium base but their numbers aren't in the same ranges we see for opinionated frameworks vs selenium-webdriver
+    [2023-01-13 15:00:15] diemol: not sure about Java and .NET, because I often see issues with people trying to figure out stale elements, or timeouts
+    [2023-01-13 15:00:36] diemol: it is just that the higher level frameworks have not been promoted properly
+    [2023-01-13 15:03:45] AutomatedTester: in my time at BrowserStack the thing that stood out is how people put a lot of knowledge into their code (how their timeouts work, work arounds in bugs in their system, workarounds in selenium bugs) and then throw their hands up and say "selenium is shit" and move to something else without the baggage and its not our fault but we're the big tool in the mess theyve created and they blame us
+    [2023-01-13 15:03:54] titusfortner: JS is special because it has competitors that show people that life can be better with these other things. :smile:
+    [2023-01-13 15:04:13] titusfortner: and JS devs like to use the newest flashiest stuff
+    [2023-01-13 15:04:17] AutomatedTester: "better"
+    [2023-01-13 15:04:37] titusfortner: features that nightwatch is competing with
+    [2023-01-13 15:04:40] titusfortner: that seleniumjs doesn't have
+    [2023-01-13 15:05:13] AutomatedTester: I mean... I have concrete data shows cypress is at least 2x slower and people are like "awww yess... this shit is amazing"... amazingly slow?
+      + :smile: Mohab Mohie
+    [2023-01-13 15:05:14] titusfortner: Java & .NET devs tend to be corporate environments that want to build their own things from scratch even when they aren't good at it :slightly_smiling_face:
+    [2023-01-13 15:05:48] titusfortner: speed differences when running locally isn't that noticeable, but speed in getting the browser started and runnable is
+    [2023-01-13 15:06:33] AutomatedTester: yes... and cypress is 2x slower than nightwatch (which uses `selenium-webdriver`)
+    [2023-01-13 15:07:14] titusfortner: Yeah, I was at a conference where someone said that Cypress was faster and the guy saw me vigorously shaking my head and he asked me from on stage about it
+    [2023-01-13 15:07:31] titusfortner: it "feels" faster
+    [2023-01-13 15:07:48] titusfortner: because people use it slightly differently
+    [2023-01-13 15:07:54] titusfortner: and most selenium usage is remote
+    [2023-01-13 15:07:56] AutomatedTester: It's like Chrome "feels" faster than firefox. All data points to the opposite
+    [2023-01-13 15:07:56] titusfortner: which is a feature
+    [2023-01-13 15:08:02] titusfortner: yup exactly
+    [2023-01-13 15:08:18] titusfortner: > its not our fault but we're the big tool in the mess theyve created and they blame us
+      | :100:
+    [2023-01-13 15:08:40] AutomatedTester: and chrome "faster" than firefox is 100% down to their tag line of "Chrome is fast"
+    [2023-01-13 15:09:14] titusfortner: Not sure the data that BStack has on things, but the average Sauce user reports a *huge failure rate on their test suites
+    [2023-01-13 15:09:26] titusfortner: and that's across all languages
+    [2023-01-13 15:09:43] titusfortner: actually looking at code in all the languages and people need a lot more help with their opinions/logic than they realize
+    [2023-01-13 15:09:54] titusfortner: race conditions in places they didn't expect or notice, etc etc
+    [2023-01-13 15:10:02] AutomatedTester: oh I am not disputing that...
+    [2023-01-13 15:10:23] AutomatedTester: I just was saying other than JS people seem less inclined to have something be opinionated for them
+    [2023-01-13 15:11:06] titusfortner: I think JS ecosystem is more used to mixing and matching dependencies and have a vibrant ecosystem to choose from and are constantly looking for what other people have done that they can use
+    [2023-01-13 15:11:26] titusfortner: Java and .NET try to avoid all dependencies and build as much from scratch as possible. :smile:
+    [2023-01-13 15:11:42] AutomatedTester: or, as you pointed out, the "shiny factor" is more important in the JS world
+    [2023-01-13 15:11:57] titusfortner: Ruby was more like JS in that way, which is why there were quite a few really well honed tools available
+    [2023-01-13 15:55:45] Mohab Mohie: I think the issue is not selenium vs. opinionated selenium-based frameworks (given that some are good and some are not).
+      | 
+      | The fact is, a sizable chunk of decision makers choose tools based on the buzz words and not the technical facts. For all they know, cypress is faster, chrome is faster, selenium fails a lot, and Playwright is backed by Microsoft and it hit the ground running.
+      | 
+      | Close to zero people talk about Playwright reusing a big chunk off of puppeteer... Or synchronization issues using it vs. a reliable fluent wait.
+      | 
+      | Same goes for cypress which becomes exponentially less reliable at scale.
+      | 
+      | I think we need to align that facts rarely matter... Marketing and Positioning make all the difference.
+      | 
+      | And if Selenium is positioned as an echo system (which it is) with some core projects like WebDriverManager and Appium, that sit in the inner circle... And other projects around the market that are powered by Selenium (again, you guys can leave indexing to the community... Just set up a form and people will apply to be included in your index)
+      | 
+      | This would change the public perception to all the above VS any solution that's x years old and backed by one company.
+    [2023-01-13 16:00:33] titusfortner: Yeah, we know we need marketing to counter some of the false narratives out there. We still have > 90% of the users but < 10% of the buzz
+    [2023-01-13 16:02:42] titusfortner: Some marketing is obvious, some isn't.
+      | Lots of pre-conceived notions about our project that we have to fight against that competitors can take advantage of
+    [2023-01-13 16:07:59] Mohab Mohie: Agreed. How do we start supporting you then?
+    [2023-01-13 16:11:43] titusfortner: Excellent question
+    [2023-01-13 16:12:37] titusfortner: We need to find a way to better leverage all of the selenium users/developers out there who are interested in doing things to support us
+    [2023-01-13 16:14:13] titusfortner: Right now we can point people at docs or at our code/issues list, both of which feels a little overwhelming for most people, though. Would be nice if we could find a way to make it easy for more people to do something simple that still has a positive impact on our community.
+      + :+1: Mohab Mohie
+[2023-01-06 17:38:22] titusfortner: Don't get me wrong, this will still be work, but it might be easier to get volunteers to help with this kind of thing than to figure out how Selenium itself works and contribute code directly.
+[2023-01-06 18:47:15] Ed Manlove: @titusfortner going back to the question you asked Wednesday "Java Selenium adds a link to the error page (https://www.selenium.dev/documentation/webdriver/troubleshooting/errors/) when it throws an exception. Should we do this for other languages?" I wanted to ask how does the third party Java frameworks built on top of selenium handle a link in there error handling? Are the errors/exceptions passed up as a class where there is a well defined object that higher error handling can build off of? Or is it more that there is an singular exception and an error message which needs to be interpreted? And if the later how do they represent the link .. is it just a url or and html code in the string?
+[2023-01-06 18:51:47] titusfortner: That's a good question.
+  | I'm assuming they catch the exception, throw their own with additional messaging, but still include the upstream Selenium error message.
+  | @Andrei Solntsev how do you manage those Selenium exception messages in Selenide?
+    [2023-01-06 19:54:50] Andrei Solntsev: You assumption is correct: we catch Selenium exception and wrap it into our own exception (which contains classical java `Caused by: TheOriginalExceptiom` part).
+      | 
+      | Why we introduced our custom exceptions? Because we needed a place to put a screenshot filename.
+    [2023-01-06 19:55:12] Andrei Solntsev: I would say that adding URL doesn’t change anything in term of Selenide support.
+    [2023-01-06 19:56:31] Andrei Solntsev: But my experience says that people tend to ignore links and other details in the error message, and immediately google the problem instead.
+    [2023-01-06 19:59:05] titusfortner: yeah, even really good error messages get ignored. :smile:
+    [2023-01-06 19:59:35] titusfortner: but I figure a link can give a more complete answer ¯\_(ツ)_/¯
+[2023-01-06 18:53:43] Ed Manlove: and if I may add, how do you specifically handle the error page link in the error message?
+[2023-01-06 18:55:13] titusfortner: https://github.com/SeleniumHQ/selenium/blob/selenium-4.7.0/java/src/org/openqa/selenium/WebDriverException.java#L78 WebDriverException.java (https://github.com/SeleniumHQ/selenium/blob/selenium-4.7.0/java/src/org/openqa/selenium/WebDriverException.java )
+[2023-01-06 18:55:21] titusfortner: When it's thrown it adds the extra message to it
+  + :+1: Ed Manlove
+[2023-01-06 18:57:31] titusfortner: There are a few places where there is a lot of information that should be passed with errors that is probably better done by directing to the docs
+  | for instance when it can't find the driver, we're doing:
+  | https://github.com/SeleniumHQ/selenium/blob/selenium-4.7.0/java/src/org/openqa/selenium/remote/service/DriverService.java#L148-L152
+  | which is only one solution for it. DriverService.java (https://github.com/SeleniumHQ/selenium/blob/selenium-4.7.0/java/src/org/openqa/selenium/remote/service/DriverService.java )
+[2023-01-06 18:57:41] titusfortner: I'm looking to change it to:
+  | https://github.com/SeleniumHQ/selenium/blob/7748b5b6f278b7a04b898ba929e3b6c6039362[…]c/java/src/org/openqa/selenium/remote/service/DriverFinder.java (https://github.com/SeleniumHQ/selenium/blob/7748b5b6f278b7a04b898ba929e3b6c6039362cc/java/src/org/openqa/selenium/remote/service/DriverFinder.java#L29-L32) DriverFinder.java (https://github.com/SeleniumHQ/selenium/blob/7748b5b6f278b7a04b898ba929e3b6c6039362cc/java/src/org/openqa/selenium/remote/service/DriverFinder.java )
+  + :+1: Mohab Mohie
+[2023-01-06 19:08:15] Ed Manlove: I was thinking that there will be higher level frameworks that stay within the code/console/text with some sort of textual output/stdout. And then some which have a UI and could interpret and translate to a different visual interaction experience. Question would be how do you handle that or best present it knowing the end usage is beyond the scope of the selenium control.
+  | 
+  | Part of me is wondering if providing in place help to issues/errors is moving over that unopinionated / opinionated line? Been following along some of the discussions above and I see the need to better "help" end users. I don't want to complicate the matter although I see it deeply complicated already so just throwing this out there ..
+[2023-01-06 19:10:19] Ed Manlove: [and I see different levels of help and error feedback. This example of change I see a different level than the error page url on exceptions .. just recognizing it is a large scope/complex problem :slightly_smiling_face: ]
+[2023-01-06 19:15:25] titusfortner: Just checked; Watir rescues the Selenium exception and completely ignores it, throwing our own with messages that make sense within the context of our framework
+[2023-01-06 19:15:55] titusfortner: I think it's reasonable for any higher level framework to do the same if they determine that the error message isn't useful in their context?
+[2023-01-06 19:15:58] titusfortner: What does Robot do?
+[2023-01-06 19:17:27] titusfortner: I don't think directing people to our documentation is opinionated, but I definitely take your point that it is something that potentially makes it harder, not easier for a client framework to properly extend Selenium
+  + :100: JWik
+[2023-01-06 19:20:33] titusfortner: and maybe we can also find more places in Selenium documentation that direct people to alternate implementations that address specific issues in a more robust way than Selenium can by default
+[2023-01-06 20:27:58] Ed Manlove: Robot does a bit of both. It regurgitates selenium messages, mostly at a DEBUG or lower level. It also provides its own messages. And then I think we have some that are combined.
+  | 
+  | In part I was thinking out loud if any or at what level would any help/guidance should be given at the point of error. It seems like there is such a wide range of, for lack a better term, appropriateness that I'm unable define without thinking about it any guidelines I might apply. I am a very big supporter of the concept Edward Tufte talks about "Information at the point of need (https://www.edwardtufte.com/bboard/q-and-a-fetch-msg?msg_id=0001HD)". We have been having discussions about logging within the robot community. This includes some topics of format  (html, markdown, rst), translation to different formats and usage in different places (cmdline output versus an IDE language server and tooltips presentation). Just near/long term thinkin and design .. so the topic has been on my mind.
+[2023-01-06 20:31:44] titusfortner: Yeah, I've really appreciated the logging abilities I've had with Ruby Selenium for quite a while (like I'm not sure how I would help most people without that info). I just figured out how to get something similar in Python, and I'm still iffy on Java logging. :smile: At some point would be nice if the languages logged similar things.
+  | I'm currently thinking it makes most sense to put *less in the error message and give a link for people to get more context, and allow turning on logging to get the nitty gritty back and forth that might give more insight
+[2023-01-06 21:54:49] diemol: Requiring min Java 11 or 17 in Selenium 5 makes sense if it comes with another cross project features (maybe the first bits of BiDi? Browser download in Selenium Manager? (Add more features here)). Plus, the .NET solution for async/await (or whatever is decided), and the Python rewrite for async/await.
+  | If we cannot have all that, then we might need to do the Java 11 or 17 cut in a point release.
+  + :heavy_plus_sign: Puja Jagani
+[2023-01-06 22:04:27] titusfortner: and we should have a timeframe for Java 11/17. I don't think we have one for big changes in .NET or Python
+[2023-01-06 22:04:44] titusfortner: A reshuffling of dependencies in the different languages would count, though :smile:
+[2023-01-06 22:07:45] diemol: Then one thing at a time, so maybe just have a timeframe for the Java jump. Maybe we can spend sometime in SeleniumConf to discuss plans for .NET and Python?
+  + :+1: titusfortner
+    [2023-01-07 16:05:08] JWik: Can I be a fly on the wall? .NET end-user with custom built framework - would be interested to hear the thoughts you all have … totally understand if you do not want an end-user present.
+[2023-01-06 22:30:43] titusfortner: @bonigarcia I'm working from a binary built from `se_mgr_browser_path` branch and I'm getting:
+  | ```sl-1495:macos titusfortner$ /Users/titusfortner/code/selenium/rb/bin/macos/selenium-manager --browser iexplorer
+  | INFO	/Users/titusfortner/.cache/selenium/IEDriverServer/win32/4.7.0/IEDriverServer
+  | sl-1495:macos titusfortner$ /Users/titusfortner/code/selenium/rb/bin/macos/selenium-manager --browser internetexplorer
+  | ERROR	Invalid browser/driver name
+  | sl-1495:macos titusfortner$ /Users/titusfortner/code/selenium/rb/bin/macos/selenium-manager --browser ie
+  | ERROR	Invalid browser/driver name
+  | sl-1495:macos titusfortner$ /Users/titusfortner/code/selenium/rb/bin/macos/selenium-manager --browser internet-explorer
+  | ERROR	Invalid browser/driver name```
+    [2023-01-07 13:42:06] bonigarcia: can you please confirm that you are using that branch? I have just tried it (`se_mgr_browser_path`) and it seems to work
+    [2023-01-07 13:44:18] bonigarcia: ```bonigarcia@SL-2030 rust % git log --oneline
+      | c03a7ca4e9 (HEAD -> se_mgr_browser_path, origin/se_mgr_browser_path) [rust] Include support for browser path in Selenium Manager (#11351)
+      | ...
+      | 
+      | bonigarcia@SL-2030 rust % cargo run -- --browser iexplorer
+      |     Finished dev [unoptimized + debuginfo] target(s) in 2.84s
+      |      Running `target/debug/selenium-manager --browser iexplorer`
+      | INFO	/Users/bonigarcia/.cache/selenium/IEDriverServer/win32/4.7.0/IEDriverServer.exe
+      | bonigarcia@SL-2030 rust % cargo run -- --browser internetexplorer
+      |     Finished dev [unoptimized + debuginfo] target(s) in 0.09s
+      |      Running `target/debug/selenium-manager --browser internetexplorer`
+      | INFO	/Users/bonigarcia/.cache/selenium/IEDriverServer/win32/4.7.0/IEDriverServer.exe
+      | bonigarcia@SL-2030 rust % cargo run -- --browser ie              
+      |     Finished dev [unoptimized + debuginfo] target(s) in 0.09s
+      |      Running `target/debug/selenium-manager --browser ie`
+      | INFO	/Users/bonigarcia/.cache/selenium/IEDriverServer/win32/4.7.0/IEDriverServer.exe
+      | bonigarcia@SL-2030 rust % cargo run -- --browser internet-explorer
+      |     Finished dev [unoptimized + debuginfo] target(s) in 0.09s
+      |      Running `target/debug/selenium-manager --browser internet-explorer`
+      | INFO	/Users/bonigarcia/.cache/selenium/IEDriverServer/win32/4.7.0/IEDriverServer.exe```
+    [2023-01-07 14:03:54] titusfortner: hrmf, let me build it and download it and try again
+    [2023-01-07 14:13:38] titusfortner: sigh. you're right, somehow I copied the old version. It's working as expected, thank you for checking for me
+      + :+1: bonigarcia
+    [2023-01-07 14:20:36] titusfortner: Heh, but it doesn't have the fallback code yet
+    [2023-01-07 14:20:52] titusfortner: ```sl-1495:macos titusfortner$ ./selenium-manager --browser chrome --browser-path "/Applications/Google\ Chrome\ Dev.app/Contents/MacOS/Google\ (http://Dev.app/Contents/MacOS/Google\) Chrome\ Dev"
+      | ERROR	Wrong browser/driver version```
+    [2023-01-07 14:24:46] titusfortner: I merged the fallback PR
+    [2023-01-07 14:25:03] titusfortner: but of course it has a conflict with the se_mgr_browser_path
+    [2023-01-07 14:25:21] titusfortner: Does the order here matter?
+      | ```use crate::{
+      |     SeleniumManager, BETA, DASH_DASH_VERSION, DEV, ENV_LOCALAPPDATA, ENV_PROGRAM_FILES,
+      | <<<<<<< se_mgr_browser_path
+      |     ENV_PROGRAM_FILES_X86, NIGHTLY, REG_QUERY, STABLE, WMIC_COMMAND, WMIC_COMMAND_ENV,
+      | =======
+      |     ENV_PROGRAM_FILES_X86, FALLBACK_RETRIES, NIGHTLY, REG_QUERY, STABLE, WMIC_COMMAND,
+      | >>>>>>> trunk
+      | };```
+    [2023-01-07 14:26:58] bonigarcia: the order does not matter, but the used imports should be present
+    [2023-01-07 14:33:17] titusfortner: k, I merged it in the PR and am building the new one :smile:
+      + :raised_hands: bonigarcia
+    [2023-01-07 14:34:30] titusfortner: lol, and I did it wrong
+    [2023-01-07 14:34:44] titusfortner: I'll fix
+    [2023-01-07 14:35:02] titusfortner: I'm not used to trying to do this via Github :smile:
+    [2023-01-07 14:35:24] bonigarcia: :grin:
+    [2023-01-07 15:06:57] titusfortner: There we go!
+      | ```sl-1495:macos titusfortner$ ./selenium-manager --browser chrome --browser-path "/Applications/Google\ Chrome\ Canary.app/Contents/MacOS/Google\ (http://Canary.app/Contents/MacOS/Google\) Chrome\ Canary"
+      | WARN	Error getting version of chromedriver 111. Retrying with chromedriver 110 (attempt 1/5)
+      | WARN	Error getting version of chromedriver 110. Retrying with chromedriver 109 (attempt 2/5)
+      | INFO	/Users/titusfortner/.cache/selenium/chromedriver/mac64/109.0.5414.25/chromedriver```
+    [2023-01-07 15:07:11] titusfortner: but...
+    [2023-01-07 15:07:27] titusfortner: now I have to make sure the code can parse this :confused:
+[2023-01-06 22:31:13] titusfortner: Looks like the vector change you made isn't working?

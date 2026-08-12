@@ -1,0 +1,148 @@
+[2026-01-21 01:49:05] Michael Render: I realized I never added my name to the list of committers in the credits, and the Slack history doesn't go back far enough to see someone else do it.
+  | 
+  | Can anyone advise on how to throw my name in? Is it just a PR adding my name to this list (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/7cde0f9b0432d51a871c8c0ca2844d7688315b35/website_and_docs/content/project/structure/_index.html#L56)? _index.html (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/7cde0f9b0432d51a871c8c0ca2844d7688315b35/website_and_docs/content/project/structure/_index.html)
+[2026-01-21 01:50:16] titusfortner: Yeah, PR, sorry it slipped through. :(
+[2026-01-21 16:06:16] Scott Babcock: Here's a question... What was the rationale for moving the *WebDriverInfo* interface from `org.openqa.selenium` to `org.openqa.selenium.remote`? As far as I can tell, this is an unnecessary breaking change.
+    [2026-01-21 16:13:31] simonstewart: Paging @Andrei Solntsev
+    [2026-01-21 16:14:44] Andrei Solntsev: I belive this should be described in commit messages and PR.
+    [2026-01-21 16:15:46] simonstewart: https://github.com/SeleniumHQ/selenium/pull/16882
+    [2026-01-21 16:16:39] Andrei Solntsev: But yes, it was a needed change because we had to add `org.openqa.selenium.remote.http.ClientConfig` parameter to this interface.
+      | 
+      | Otherwise users cannot customize BiDi timeout: https://github.com/SeleniumHQ/selenium/issues/16270
+    [2026-01-21 16:17:17] Scott Babcock: There's no justification for the reloction of *WebDriverInfo*. AFAICT, this was done without comment.
+    [2026-01-21 16:18:15] Andrei Solntsev: ???
+      | 
+      | I just gave the justification. ^^^
+    [2026-01-21 16:19:14] Scott Babcock: Adding a parameter doesn't justify relocating the interface.
+    [2026-01-21 16:19:47] Scott Babcock: Is the *ClientConfig* class package-private?
+    [2026-01-21 16:20:46] Andrei Solntsev: Ah, this. :slightly_smiling_face:
+      | 
+      | It does justify because otherwise Bazel doesn’t allow compiling the project. After adding this parameter to WebDriverInfo, Bazel modules “core” and “remote” depend on each other. :slightly_smiling_face:
+    [2026-01-21 16:20:55] Scott Babcock: Relocating the interface breaks every existing WebDriver implementation that's not part of the core project.
+    [2026-01-21 16:21:18] Andrei Solntsev: Yes, but
+      | 
+      | In practice, interface `WebDriverInfo` is used only in `RemoteWebDriverBuilder`  and Grid’s `NodeOptions`, which effectively means it’s needed only for remote webdrivers.
+    [2026-01-21 16:22:14] Scott Babcock: I had to publish a new release of HtmlUnit-Remote so the node server could find my WebDriverInfo again.
+    [2026-01-21 16:23:32] Scott Babcock: Yes, it's only needed for remote web drivers, and now every remote driver that the Selenium project doesn't maintain is broken.
+    [2026-01-21 16:25:05] Andrei Solntsev: True.
+      | 
+      | But… I just didn’t see any other way to solve that problem with BiDi timeout.
+    [2026-01-21 16:25:55] simonstewart: It wasn't Bazel. It would have been terrible design to have the `webdriver` package have a circular dep on `remote`
+    [2026-01-21 16:26:22] simonstewart: Bazel just made clear how bad it would be by making the cycle impossible to add
+    [2026-01-21 16:26:38] Scott Babcock: OK, there should be a prominent warning in the release notes to give remote driver maintainers a heads-up. I spent hours yesterday trying to figure out why my HtmlUnit nodes were refusing to load.
+    [2026-01-21 16:28:15] Andrei Solntsev: Oh yes, sorry for that.
+      | 
+      | This is really terrible when something doesn’t work, but also doesn’t show any errors/warnings/hints.
+      | 
+      | Just silently doesn’t do what you expect… :disappointed:
+      | I hate this.
+    [2026-01-21 16:28:24] Scott Babcock: I need to add a couple of unit tests that ensure ServiceLoader can find my service providers. This would have at least reduced the diagnostic effort.
+    [2026-01-21 16:29:17] Scott Babcock: Let me do that know so I'm not caught unaware in the unlikely event of another interface relocation.
+    [2026-01-21 16:31:29] Scott Babcock: The node server log does show an error... it just doesn't clearly define the root cause of the problem.
+    [2026-01-21 16:31:45] titusfortner: but also @Andrei Solntsev your PR said:
+      | > • Bug fix (backwards compatible)
+      | Did we not recognize the potential issue?
+    [2026-01-21 16:32:35] Scott Babcock: We could potentially see if ServiceLoader finds any providers that implement the interface in its prior location and log warnings.
+    [2026-01-21 16:34:50] Andrei Solntsev: @titusfortner Well, you have to choose this option in the beginning, when you create the PR.
+      | 
+      | Then happens multi-days-or-even-weeks process when you wait, rerun, fix, comment etc.  And of course, you never get back to that initial PR description which is already full of AI-generated garbage...
+      + :rolling_on_the_floor_laughing: Scott Babcock
+    [2026-01-21 16:35:56] Scott Babcock: Hey! My last big PR was a vibe-coding masterpiece!
+    [2026-01-21 16:36:20] Scott Babcock: (true story)
+    [2026-01-21 16:41:57] Scott Babcock: Given the circular package dependency, I recognize that the relocation was a sound architectural decision. A warning message in the grid server log seems like a good idea, though.
+      + :+1: Andrei Solntsev
+    [2026-01-21 16:47:26] Andrei Solntsev: You mean warning like "Hei, you are still implementing the old interface"? A great idea, indeed!
+    [2026-01-21 16:51:08] Andrei Solntsev: But wait, shouldn't you get compilation error?
+      | Because you implemented interface that doesn't exist anymore.
+      | 
+      | Or at least ClassNotFoundException on startup?
+    [2026-01-21 16:51:17] Scott Babcock: Yeah, I realized that this isn't such an easy process, though, since the deprecated/removed interface no longer exists in the Selenium libraries and cannot be loaded as a class object.
+    [2026-01-21 16:51:50] Scott Babcock: We'd need to go through the resources ourselves, which is a PITA.
+    [2026-01-21 16:53:18] Scott Babcock: Something like this (speaking of AI):
+      | ```String oldInterfaceName = "old.package.MyService"; // Fully qualified old name
+      | String servicePath = "META-INF/services/" + oldInterfaceName;
+      | 
+      | ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+      | Enumeration<URL> configs = classLoader.getResources(servicePath);
+      | 
+      | List<String> legacyImplementations = new ArrayList<>();
+      | 
+      | while (configs.hasMoreElements()) {
+      |     URL configUrl = configs.nextElement();
+      |     try (BufferedReader reader = new BufferedReader(
+      |             new InputStreamReader(configUrl.openStream(), StandardCharsets.UTF_8))) {
+      |         
+      |         String line;
+      |         while ((line = reader.readLine()) != null) {
+      |             // Remove comments and whitespace
+      |             int commentIdx = line.indexOf('#');
+      |             if (commentIdx >= 0) line = line.substring(0, commentIdx);
+      |             line = line.trim();
+      |             
+      |             if (!line.isEmpty()) {
+      |                 legacyImplementations.add(line);
+      |             }
+      |         }
+      |     }
+      | }
+      | 
+      | // Now you have a list of implementation class names
+      | for (String className : legacyImplementations) {
+      |     System.out.println("Found implementation for old interface: " + className);
+      | }```
+    [2026-01-21 16:54:29] Andrei Solntsev: Wait, wait.
+      | 
+      | This all is not needed because you should just get.compilation error in your project. Didn't you?
+    [2026-01-21 16:58:28] Scott Babcock: For the implementation class, yes. There's no warning for the stale SPI declaration file, though:
+      | ```META-INF/services/org.openqa.selenium.WebDriverInfo```
+      | This file will silently continue to live in remote drive JAR files, doing nothing but cause confusion.
+    [2026-01-21 17:01:40] Scott Babcock: This is where the process breaks down. The grid server code is loading implementations of `org.openqa.selenium.remote.WebDriverInfo`, which won't find providers that implement the old interface. This is what causes node server startup failures.
+    [2026-01-21 17:03:23] Scott Babcock: I'm going to add a unit test to my remote driver project that will guard against getting tripped up by this in the future, but this is closing the barn door after the horses have already escaped.
+      + :+1: Andrei Solntsev
+    [2026-01-21 17:10:58] simonstewart: Maybe we add some debug logging to the grid to let you find out which service implementation it's found?
+    [2026-01-21 17:13:56] Scott Babcock: Yeah, without the old interface in the Selenium library, this could be messy. Perhaps a bit of code generation magic would do the trick. We use Byte Buddy, right?
+    [2026-01-21 17:14:43] simonstewart: I mean, if the Grid says "here are the implementations of this interface that I've found" you'd have had the debug information you needed to realise that the `WebDriverInfo` had moved
+    [2026-01-21 17:18:28] Scott Babcock: I'd have known that Grid didn't find my implementation, but I already knew that. Byte Buddy is too complicated to use for this purpose. The prior code example would do the trick.
+    [2026-01-21 17:21:06] Scott Babcock: This is probably a one-time event. Perhaps a prominent warning would be sufficient. In my case, just adding this information to the failure message would have been enough.
+    [2026-01-21 17:29:55] Scott Babcock: Something like this would suffice if we want to put in the extra effort:
+      | ```public void detectLegacyProviders() throws IOException {
+      |     String legacyInterface = "old.package.MyService";
+      |     String resourcePath = "META-INF/services/" + legacyInterface;
+      |     
+      |     ClassLoader cl = Thread.currentThread().getContextClassLoader();
+      |     Enumeration<URL> resources = cl.getResources(resourcePath);
+      | 
+      |     while (resources.hasMoreElements()) {
+      |         URL url = resources.nextElement();
+      |         // Identify the source JAR/Location for the warning
+      |         String source = url.toString(); 
+      | 
+      |         try (BufferedReader reader = new BufferedReader(
+      |                 new InputStreamReader(url.openStream(), StandardCharsets.UTF_8))) {
+      |             String line;
+      |             while ((line = reader.readLine()) != null) {
+      |                 // Ignore comments and empty lines as per ServiceLoader spec
+      |                 line = line.split("#")[0].trim();
+      |                 if (!line.isEmpty()) {
+      |                     System.err.println("WARNING: Found legacy implementation '" + line + 
+      |                                        "' in " + source + ". This provider is no longer supported.");
+      |                 }
+      |             }
+      |         }
+      |     }
+      | }```
+[2026-01-21 21:15:12] Scott Babcock: What's the story with Chrome automation?
+    [2026-01-21 21:16:13] Scott Babcock: ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: This version of ChromeDriver only supports Chrome version 144
+      | Current browser version is 143.0.7499.169 with binary path /Applications/Google Chrome for Testing.app/Contents/MacOS/Google (http://Testing.app/Contents/MacOS/Google) Chrome for Testing ```
+    [2026-01-21 21:25:07] Corey Goldberg: @Scott Babcock do you have Chrome 144?
+    [2026-01-21 21:28:19] Scott Babcock: I do now. I'll try again. I thought SeleniumManager would download and select the proper driver, though.
+    [2026-01-21 21:32:21] Scott Babcock: The CfT auto-update feature seems to be non-functional
+      + :scream: Andrei Solntsev
+    [2026-01-21 21:35:21] Scott Babcock: Things work after manual install and `xattr -cr` of the latest CfT
+    [2026-01-21 21:35:31] Corey Goldberg: I just tried it and I'm getting ChromeDriver and CfT 144 from Selenium Manager. I'm on Linux, but the CfT dashboard shows both available for Mac too
+    [2026-01-21 21:37:26] Scott Babcock: Yeah, I was able to download and install manually, but there was an error showing in CfT where I should have had the option to install the latest:
+      | 
+      | ```An error occurred while checking for updates: 9 (error code 0).```
+    [2026-01-21 21:37:59] Corey Goldberg: Hmm... I dunno
+    [2026-01-21 21:39:50] Scott Babcock: Ah, well... Manual update for me.
+    [2026-01-21 21:44:00] Corey Goldberg: If it happens again, turn on logging then open a bug and I'll look into it more... or run it from the command line and see what it says: `selenium-manager --debug --force-browser-download --browser=chrome --driver=chromedriver`

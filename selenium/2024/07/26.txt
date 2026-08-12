@@ -1,0 +1,123 @@
+[2024-07-26 06:17:12] Amar Deep Singh: Does anyone know what is the proposed date to release version 4.23 of selenium docker ? Thanks
+    [2024-07-26 06:33:04] VietND96: It will be out next hours
+    [2024-07-26 06:34:59] VietND96: Since want to include this fix from upstream just merged yesterday https://github.com/SeleniumHQ/selenium/pull/14282
+    [2024-07-26 06:37:36] VietND96: Also want to wait for Chromium v127, but seems it did not come on time [file: file]
+    [2024-07-26 11:51:51] Amar Deep Singh: Thanks for the info. No hurry from me.
+    [2024-07-26 12:05:31] Amar Deep Singh: @VietND96 BTW where do you see those version list ? please share link if its publicly available.
+    [2024-07-26 12:17:06] VietND96: Via Nightly notes only https://github.com/SeleniumHQ/docker-selenium/releases/tag/nightly
+      | since we built images daily and audit deps version. So whenever the expected version comes, we can be aware
+      + :raised_hands: Amar Deep Singh
+      + :raised_hands::skin-tone-2: Josh
+[2024-07-26 10:30:01] Ed Sherwin Nonog: Hi everyone, why my parallel tests opens a multiple browsers to single session. However at the start of the test, it creates their individual session. [file: file] [file: file] [file: file]
+    [2024-07-26 10:39:53] VietND96: Lets config 1 Node container to take 1 session at a time only
+      | `SE_NODE_MAX_SESSIONS=1`
+    [2024-07-26 10:42:13] VietND96: CLI opt would be `--max-sessions`
+      | by default, number of session detected by the number of processor available
+    [2024-07-26 10:42:23] VietND96: https://www.selenium.dev/documentation/grid/configuration/cli_options/#node CLI options in the Selenium Grid
+    [2024-07-26 10:44:15] Ed Sherwin Nonog: Thanks, I will check. Btw I am using k8s. Here's my current config.
+      | 
+      | `env:`
+      |         - name: SE_EVENT_BUS_HOST
+      |           value: "selenium-hub"
+      |         - name: SE_EVENT_BUS_SUBSCRIBE_PORT
+      |           value: "4443"
+      |         - name: SE_EVENT_BUS_PUBLISH_PORT
+      |           value: "4442"
+      |         - name: SE_SCREEN_WIDTH
+      |           value: "2440"
+      |         - name: SE_NODE_GRID_URL
+      |           value: "http://10.0.0.0:4444"
+      |         - name: SE_JAVA_OPTS
+      |           value: "-Xmx8192m"
+      |         - name: SE_SCREEN_HEIGHT
+      |           value: "1440"
+      |         - name: SE_SCREEN_DEPTH
+      |           value: "24"
+      |         - name: SE_NODE_PORT
+      |           value: "5555"
+      |         - name: SE_SESSION_REQUEST_TIMEOUT
+      |           value: "900"
+      |         - name: SE_SESSION_RETRY_INTERVAL
+      |           value: "3"
+      |         - name: SE_NODE_SESSION_TIMEOUT
+      |           value: "6000"
+      |         - name: SE_NODE_OVERRIDE_MAX_SESSIONS
+      |           value: "false"
+      |         - name: SE_VNC_NO_PASSWORD
+      |           value: "1"
+      |         - name: SE_VNC_VIEW_ONLY
+      |           value: "1"
+      |         - name: SE_NODE_MAX_SESSIONS
+      |           value: "10"
+      |         - name: SE_ENABLE_BROWSER_LEFTOVERS_CLEANUP
+      |           value: "true"
+      |         - name: SE_BROWSER_LEFTOVERS_INTERVAL_SECS
+      |           value: "3600"
+      |         - name: SE_BROWSER_LEFTOVERS_PROCESSES_SECS
+      |           value: "7800"
+      |         - name: "SE_DRAIN_AFTER_SESSION_COUNT"
+      |           value: "10"
+      |         - name: "SE_BROWSER_LEFTOVERS_TEMPFILES_DAYS"
+      |           value: "1"
+      |         resources:
+      |           limits:
+      |             cpu: "1"
+      |             memory: "2000Mi"
+      |           requests:
+      |             cpu: ".5"
+      |             memory: "1000Mi"
+      |       affinity:
+      |         nodeAffinity:
+      |           requiredDuringSchedulingIgnoredDuringExecution:
+      |             nodeSelectorTerms:
+      |             - matchExpressions:
+      |               - key: zone
+      |                 operator: In
+      |                 values:
+      |                 - testing
+    [2024-07-26 10:45:51] VietND96: so, it is
+      | - name: SE_NODE_MAX_SESSIONS
+      |           value: "10"
+    [2024-07-26 10:47:56] Ed Sherwin Nonog: but `SE_NODE_MAX_SESSION=1` can trigger parallel tests?
+    [2024-07-26 10:49:13] VietND96: if K8s env, you can easy scale up the replicas to have multiple Node with mapping 1:1
+      | kubectl scale deployment <name> --replicas=10
+    [2024-07-26 10:54:10] Ed Sherwin Nonog: let me try that one. thank you
+    [2024-07-27 13:21:25] Ed Sherwin Nonog: Tried to set `SE_NODE_MAX_SESSION=1` for node mapping 1:1 and use set replicas set to 10 and it seems it doesn't scale the chrome node with my parallel test. And noticing that there is stuck in queue. [file: file] [file: file] [file: grid-chrome-node.yaml] [file: grid-deployment.yaml]
+    [2024-07-29 03:46:31] VietND96: From Pods log, what is the error that prevents Node in multiple Pods register to Hub?
+    [2024-08-06 01:09:59] Ed Sherwin Nonog: There is no pod logs either Hub or Chrome Node.
+      | And autoscale didn't push through and stuck in queue. [file: grid-chrome-node.yaml] [file: grid-deployment.yaml] [file: grid-ingress.yaml] [file: grid-scale-chrome.yaml] [file: grid-service.yaml] [file: file]
+    [2024-08-06 09:08:09] Ed Sherwin Nonog: It is working by setting replicas. But the autoscaler didn't work.
+    [2024-08-06 15:53:18] Ed Sherwin Nonog: @VietND96 here's the logs from hub and node.
+      | SELENIUM-HUB
+      | 15:29:57.057 INFO [LocalDistributor.newSession] - Session request received by the Distributor:
+      |  [Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 127.0, goog:chromeOptions: {args: [--disable-site-isolation-tr...], extensions: [], prefs: {download.prompt_for_download: false}}, pageLoadStrategy: eager, se:sampleMetadata: Sample metadata value}]
+      | 15:29:57.633 INFO [LocalDistributor.newSession] - Session created by the Distributor. Id: 6b2435e487f2180911d04b87bb7f57df
+      |  Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 127.0.6533.72, chrome: {chromedriverVersion: 127.0.6533.72 (9755e24ca85a..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:38773}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: {}, se:bidiEnabled: false, se:cdp: <ws://10.0.0.8:4444/ses>..., se:cdpVersion: 127.0.6533.72, se:sampleMetadata: Sample metadata value, se:vnc: <ws://10.0.0.8:4444/ses>..., se:vncEnabled: true, se:vncLocalAddress: <ws://10.224.0.153:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | 15:30:16.224 INFO [LocalSessionMap.lambda$new$0] - Deleted session from local Session Map, Id: 6b2435e487f2180911d04b87bb7f57df
+      | 15:30:16.225 INFO [GridModel.release] - Releasing slot for session id 6b2435e487f2180911d04b87bb7f57df
+      | 15:30:16.227 INFO [LocalDistributor.newSession] - Session request received by the Distributor:
+      |  [Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 127.0, goog:chromeOptions: {args: [--disable-site-isolation-tr...], extensions: [], prefs: {download.prompt_for_download: false}}, pageLoadStrategy: eager, se:sampleMetadata: Sample metadata value}]
+      | 15:30:17.021 INFO [LocalDistributor.newSession] - Session created by the Distributor. Id: c6617c2ab5669b1cd8c058019fb60b9d
+      |  Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 127.0.6533.72, chrome: {chromedriverVersion: 127.0.6533.72 (9755e24ca85a..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:36163}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: {}, se:bidiEnabled: false, se:cdp: <ws://10.0.0.8:4444/ses>..., se:cdpVersion: 127.0.6533.72, se:sampleMetadata: Sample metadata value, se:vnc: <ws://10.0.0.8:4444/ses>..., se:vncEnabled: true, se:vncLocalAddress: <ws://10.224.0.153:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | 15:35:17.057 WARN [SeleniumSpanExporter$1.lambda$export$3] - {"traceId": "3fe0fa48ccc31f69f7cd1709ef623517","eventTime": 1722958517056865772,"eventName": "HTTP request execution complete","attributes": {"http.flavor": 1,"http.handler_class": "org.openqa.selenium.grid.sessionqueue.local.LocalNewSessionQueue","http.host": "10.0.0.8:4444","http.method": "POST","http.request_content_length": "1188","http.scheme": "HTTP","http.status_code": 500,"http.target": "\u002fsession","http.user_agent": "selenium\u002f4.0.0 (java unix)"}}
+      | 
+      | 15:38:23.470 INFO [GridModel.release] - Releasing slot for session id c6617c2ab5669b1cd8c058019fb60b9d
+      | 15:38:23.470 INFO [LocalSessionMap.lambda$new$0] - Deleted session from local Session Map, Id: c6617c2ab5669b1cd8c058019fb60b9d
+      | 
+      | ------
+      | CHROME-NODE
+      | 
+      | 15:29:57.627 INFO [LocalNode.newSession] - Session created by the Node. Id: 6b2435e487f2180911d04b87bb7f57df, Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 127.0.6533.72, chrome: {chromedriverVersion: 127.0.6533.72 (9755e24ca85a..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:38773}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: Proxy(), se:bidiEnabled: false, se:cdp: <ws://10.0.0.8:4444/ses>..., se:cdpVersion: 127.0.6533.72, se:sampleMetadata: Sample metadata value, se:vnc: <ws://10.0.0.8:4444/ses>..., se:vncEnabled: true, se:vncLocalAddress: <ws://10.224.0.153:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | 15:30:16.222 INFO [SessionSlot.stop] - Stopping session 6b2435e487f2180911d04b87bb7f57df
+      | 15:30:17.017 INFO [LocalNode.newSession] - Session created by the Node. Id: c6617c2ab5669b1cd8c058019fb60b9d, Caps: Capabilities {acceptInsecureCerts: true, browserName: chrome, browserVersion: 127.0.6533.72, chrome: {chromedriverVersion: 127.0.6533.72 (9755e24ca85a..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:36163}, networkConnectionEnabled: false, pageLoadStrategy: eager, platformName: linux, proxy: Proxy(), se:bidiEnabled: false, se:cdp: <ws://10.0.0.8:4444/ses>..., se:cdpVersion: 127.0.6533.72, se:sampleMetadata: Sample metadata value, se:vnc: <ws://10.0.0.8:4444/ses>..., se:vncEnabled: true, se:vncLocalAddress: <ws://10.224.0.153:7900>, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | 15:30:21.811 WARN [SeleniumSpanExporter$1.lambda$export$3] - {"traceId": "eb6336ac41d3ccfd686c92c780444f2a","eventTime": 1722958221810797568,"eventName": "HTTP request execution complete","attributes": {"http.flavor": 1,"http.handler_class": "org.openqa.selenium.remote.http.Route$PredicatedRoute","http.host": "10.224.0.153:5555","http.method": "POST","http.request_content_length": "48818","http.scheme": "HTTP","http.status_code": 404,"http.target": "\u002fsession\u002fc6617c2ab5669b1cd8c058019fb60b9d\u002fexecute\u002fsync","http.user_agent": "selenium\u002f4.0.0 (java unix)"}}
+      | 15:31:16.420 WARN [SeleniumSpanExporter$1.lambda$export$3] - {"traceId": "054aae20a498f630ce0a42aeec09501b","eventTime": 1722958276420498809,"eventName": "HTTP request execution complete","attributes": {"http.flavor": 1,"http.handler_class": "org.openqa.selenium.remote.http.Route$PredicatedRoute","http.host": "10.224.0.153:5555","http.method": "POST","http.request_content_length": "48819","http.scheme": "HTTP","http.status_code": 404,"http.target": "\u002fsession\u002fc6617c2ab5669b1cd8c058019fb60b9d\u002fexecute\u002fsync","http.user_agent": "selenium\u002f4.0.0 (java unix)"}}
+      | 15:38:23.469 INFO [SessionSlot.stop] - Stopping session c6617c2ab5669b1cd8c058019fb60b9d
+[2024-07-26 16:11:40] Itseore Aleogena: my chrome nodes have stopped registering w/ the hub. I'm running it on azure kubernetes w/ my own manifest files. I've attached the hub, chrome nodes and the loadbalancer service. As well as kubectl outputs and logs. If anyone wants to take a look i'd appreciate it. I have logs from a node trying to register, and logs from the hub.. as well as outputs of my deployments, pods and nodes [file: selenium-hub-deployment.yml] [file: selenium-internal-svc.yml] [file: selenium-node-chrome-deployment.yml] [file: log-output.txt]
+    [2024-07-26 17:10:38] Itseore Aleogena: disregard, i found that i wasnt exposing all the ports in that internal load balancer
+    [2024-07-29 03:49:13] VietND96: These 2 require TCP, is it allow in your cluster?
+      | publish = "<tcp://selenium-hub:4442>"
+      | subscribe = "<tcp://selenium-hub:4443>"
+    [2024-07-29 03:50:13] VietND96: Service resource I saw Lb is used, so need to check allow ports, protocol on that
+      | spec:
+      |   type: LoadBalancer

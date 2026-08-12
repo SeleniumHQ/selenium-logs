@@ -1,0 +1,237 @@
+[2020-03-27 00:01:55] ddavison: Also, we restricted editing previous messages for the sake of irc<->slack posterity
+[2020-03-27 00:01:58] ddavison: (for now)
+[2020-03-27 00:04:06] Nathon Mowbray: this may sound like a noob question, i want to assert the correct link address is used how would i go about doing that? Here is what i currently have
+[2020-03-27 00:04:23] Nathon Mowbray: ```def verify_forgot_password_link(self):
+  |     locator = Locator("forgetpassword", by=By.PARTIAL_LINK_TEXT)
+  |     return BaseElement(driver=self.driver, locator=Locator).__getattribute__("href")```
+[2020-03-27 00:04:41] Nathon Mowbray: that seems to get me object....12334
+[2020-03-27 00:04:52] Salmon Mode: Don't locate by text
+[2020-03-27 00:05:04] Nathon Mowbray: FAILED tests/login_page_tests/test_login.py::test_forgot_password_link_is_correct - AssertionError: assert <property obj...at 0x03AB5988> == 'https://stag...orgetpassword'
+[2020-03-27 00:05:57] Salmon Mode: Also not sure what's going on with the `Locator` bit, and the `BaseElement`
+[2020-03-27 00:06:51] Nathon Mowbray: oh i created a locator file to make it less code and base_element is another file im using that has methods that are used in basically every page
+[2020-03-27 00:07:03] Salmon Mode: :grinning_face_with_one_large_and_one_small_eye:
+[2020-03-27 00:07:22] Nathon Mowbray: what is a good locator to use for this type of test?
+[2020-03-27 00:07:57] Salmon Mode: That's a common approach people take at first, but it becomes unruly and violates the single responsibility constraint
+[2020-03-27 00:08:07] Salmon Mode: Single responsibility principle*
+[2020-03-27 00:08:59] Salmon Mode: Putting all locators in one file, that is
+[2020-03-27 00:09:24] Salmon Mode: you've got good instincts, but there's a better way
+[2020-03-27 00:10:08] Salmon Mode: As for base_element, there's also a better way for that
+[2020-03-27 00:10:49] Salmon Mode: And the better way for both is actually the same
+[2020-03-27 00:10:51] Nathon Mowbray: Sorry i meant the file i created for locators to make it easier to do something with elements
+[2020-03-27 00:11:01] Nathon Mowbray: here is what i got from a lecture
+[2020-03-27 00:11:15] Nathon Mowbray: ```from collections import namedtuple
+  | 
+  | 
+  | Locator = namedtuple('Locator', ['by', 'value'])```
+[2020-03-27 00:11:21] Salmon Mode: Oof
+[2020-03-27 00:11:36] Salmon Mode: No need for that
+[2020-03-27 00:11:46] Nathon Mowbray: oh
+[2020-03-27 00:12:10] Salmon Mode: This is where page object models come in, and it sounds like you're at a great point to make that leap, as you're already recognizing a need a abstraction and better organization
+[2020-03-27 00:12:58] Salmon Mode: Because I have no shame, I'll recommend my own POM framework
+[2020-03-27 00:12:59] ddavison: @Nathon Mowbray you’re using `__getattribute__()`_,_ is it possible you meant `get_attribute()`  ?
+[2020-03-27 00:13:03] Salmon Mode: https://pypcom.readthedocs.io/en/latest/ (https://pypcom.readthedocs.io/en/latest/p)
+[2020-03-27 00:13:34] Nathon Mowbray: get_attribute() doesn't show up as something i can use
+[2020-03-27 00:13:46] ddavison: https://selenium-python.readthedocs.io/api.html#selenium.webdriver.remote.webelement.WebElement.get_attribute
+[2020-03-27 00:13:58] Nathon Mowbray: unless i am putting too much faith in pycharm
+[2020-03-27 00:14:02] Salmon Mode: That's part of the problem.
+[2020-03-27 00:14:38] Salmon Mode: The getattribute bit, not the pycharm bit
+[2020-03-27 00:14:46] ddavison: that’s definitely a problem.  scripting languages are too dynamic for the IDE to be a catch-all for everything :P especially in ruby when using things like `define_method`
+[2020-03-27 00:15:38] Salmon Mode: It's actually not a problem for python if the code is written well and you're not dealing with weird scenarios, especially now that type annotations are a thing
+[2020-03-27 00:16:18] Salmon Mode: But anyway, back to the root problem
+[2020-03-27 00:17:14] Salmon Mode: Check out my POM that I linked, and you'll see some examples of how things can be structured
+[2020-03-27 00:17:42] Nathon Mowbray: ok will do
+[2020-03-27 00:18:03] Nathon Mowbray: as for getting the link address do you have any suggestions?
+[2020-03-27 00:19:08] Salmon Mode: Having a framework that compartmentalizes logic and facilitates defining hierarchical structures makes things significantly easier, and makes things more meaningful. DRY and DAMP are both important principles
+[2020-03-27 00:19:39] Salmon Mode: As for getting the link href, that would likely look something like this, if you were using my model:
+[2020-03-27 00:19:41] Nathon Mowbray: @ddavison this is my first attempt at fully code base automation.  I have only used ready api in the past.  But learning it this way is alot of fun
+[2020-03-27 00:20:37] Salmon Mode: `assert page.login_form.forgot_password_link.get_attribute("href") == expected_url`
+[2020-03-27 00:22:12] Salmon Mode: Notice that neither the page object, nor anything inside it, is responsible for determining if a test passes or fails
+[2020-03-27 00:22:24] Nathon Mowbray: interesting, ya thats really cool
+[2020-03-27 00:22:41] Salmon Mode: This is separation of concerns. The page object doesn't care about your test. It cares about abstracting the page
+[2020-03-27 00:23:05] Nathon Mowbray: very cool, do you happen to have a sample suite i could look at
+[2020-03-27 00:23:15] Salmon Mode: Your test cares about the test, and so it must all the page object the right questions and check the answers itself
+[2020-03-27 00:23:32] Salmon Mode: One sec
+[2020-03-27 00:23:45] Salmon Mode: I forget what I have in my docs advanced examples
+[2020-03-27 00:23:45] Nathon Mowbray: thats awesome
+[2020-03-27 00:24:19] Nathon Mowbray: its getting to the end of my day but i will definitely be checking out your page
+[2020-03-27 00:24:43] Salmon Mode: I've got this:
+  | 
+  | https://pypcom.readthedocs.io/en/latest/advanced/iterables.html (https://pypcom.readthedocs.io/en/latest/advanced/iterables.html)
+[2020-03-27 00:25:02] Salmon Mode: And this https://salmonmode.github.io/2019/03/29/building-good-tests.html (https://salmonmode.github.io/2019/03/29/building-good-tests.html) Building Good Tests
+[2020-03-27 00:25:27] Salmon Mode: Neither are full example suites, but have some examples that might be of use
+[2020-03-27 00:25:58] Salmon Mode: I've also got some other blog posts there that might interest you
+[2020-03-27 00:26:20] Nathon Mowbray: thats great, thanks.  I am working for a startup and they hired me to get automation running.  Websites are much different that testing API's ....hahahaha
+[2020-03-27 00:26:43] Salmon Mode: Ah, the might appear that way
+[2020-03-27 00:26:46] Salmon Mode: They might*
+[2020-03-27 00:26:56] Salmon Mode: But the core principles are the same
+[2020-03-27 00:26:59] Salmon Mode: ;)
+[2020-03-27 00:27:56] Salmon Mode: Eventually you'll see the lines between the two test types even start to not
+[2020-03-27 00:28:00] Salmon Mode: Even start to blur*
+[2020-03-27 00:30:07] Nathon Mowbray: appreciate all the help, thanks a bunch
+[2020-03-27 00:33:09] Salmon Mode: No problem
+[2020-03-27 00:37:15] Nathon Mowbray: so you put the fixtures and the tests in the same file?
+[2020-03-27 00:37:34] Nathon Mowbray: i thought you would need all the fixtures in one file and then call them
+[2020-03-27 00:37:54] Nathon Mowbray: im looking at the pypcom
+[2020-03-27 00:37:55] Salmon Mode: Well yes, but no
+[2020-03-27 00:38:21] Salmon Mode: You don't call fixtures
+[2020-03-27 00:38:44] Salmon Mode: Pytest calls them for you, caches their results, and provides the cached value where it's repeated
+[2020-03-27 00:38:50] Salmon Mode: Where it's requested*
+[2020-03-27 00:38:58] Nathon Mowbray: makes sense
+[2020-03-27 00:39:27] Nathon Mowbray: i will have to mess around with this a bit when i have some time tomorrow
+[2020-03-27 00:39:43] Salmon Mode: So if I have a fixture with a signature of `def some_fix(x, y):`, some_fix is requesting x and y
+[2020-03-27 00:40:12] Salmon Mode: I put fixtures where they are needed. But a lot of common fixtures will be placed in various conftest.py files
+[2020-03-27 00:40:59] Nathon Mowbray: right
+[2020-03-27 00:41:04] Nathon Mowbray: ok thanks
+[2020-03-27 04:15:57] -> Trinh Pham replied in thread started 2020-03-26 12:49:30 (see 2020/03/26.txt)
+[2020-03-27 04:16:51] -> Trinh Pham replied in thread started 2020-03-26 12:49:30 (see 2020/03/26.txt)
+[2020-03-27 09:29:26] elgatov: hi everyone
+[2020-03-27 09:30:30] elgatov: if you remember some days ago i was asking for help debugging a problem i was having with chromedriver freezing when checking the style attribute of some elements
+[2020-03-27 09:30:51] elgatov: turns out linux xdummy and xvfb have some problems with the chrome rendering
+[2020-03-27 09:31:10] elgatov: i was able to solve it using chrome headless
+[2020-03-27 11:50:46] Jsacam: Got a weird issue with selenium hub matching request caps you wrong node.  Anyone know why? [file: file]
+[2020-03-27 11:52:13] Jsacam: The request is for a winappdriver session, and on the same node I have appium running for winappdriver sessions, it is a Firefox node.  For some reason it is matching the winappdriver request to the Firefox node, but the logging in the server even doesnt seem to suggest it should do this?
+[2020-03-27 11:54:09] baflQA: hey - instead of the photo of Your display, could You pls scan Your display?
+[2020-03-27 11:54:57] Jsacam: I can try - one sec, don't use slack much so only have to on my phone
+[2020-03-27 11:55:09] baflQA: https://i.redd.it/1jztayyfl7g31.png just like this 756x550px image
+  + :laughing: Sergiu B
+[2020-03-27 11:55:18] Jsacam: Hehe
+[2020-03-27 11:59:53] Jsacam: https://gist.github.com/jsa34/5a747005af22b85d2f0f88c39f64e30b (https://gist.github.com/jsa34/5a747005af22b85d2f0f88c39f64e30b)
+[2020-03-27 12:00:42] Jsacam: Sorry - gist created instead of being lazy ;)
+[2020-03-27 12:19:02] Luis Pinho: Hi all :wave:
+  | I've been trying to get a grid working by launching my hub / nodes in different machines (hosts). I successfully got it working while using:
+  | ```docker run -d -p 5555:5555 -e REMOTE_HOST="http://<NODE_IP>:5555" -e HUB_PORT_4444_TCP_ADDR="<REMOTE_HOST_ADDR>" -e HUB_PORT_4444_TCP_PORT="4444" --name chrome selenium/node-chrome:3.141.59-yttrium```
+  | Now i'm trying to get this to work with docker compose and i've my config like this:
+  | ```    environment:
+  |       - SE_OPTS="-host <NODE_IP> -port 5555"
+  |       - HUB_PORT_4444_TCP_ADDR="<REMOTE_HOST_ADDR>"
+  |       - HUB_PORT_4444_TCP_PORT="4444"
+  |       - NODE_MAX_INSTANCES=5
+  |       - NODE_MAX_SESSION=10```
+  | This is not working somehow.. I tried to use the `REMOTE_HOST` in compose, but it seems that it was deprecated, however this `SE_OPTS` doesn't really replicate the `REMOTE_HOST`  behaviour
+[2020-03-27 12:25:31] diemol: @Jsacam the `browserName` in the request is empty, that is why it maches against anything
+    [2020-03-27 12:53:55] Jsacam: Duh! Thank you
+[2020-03-27 12:26:29] diemol: @Luis Pinho `REMOTE_HOST` is not deprecated in the 3.x images, `HUB_PORT_4444_TCP_ADDR` and `HUB_PORT_4444_TCP_PORT` should not be used, have you tried the examples in the README?
+[2020-03-27 12:29:11] Luis Pinho: Hi @diemol tks for the quick answer. Are you refering to using the `HUB_HOST` and port only?
+  | ```    environment:      
+  |       - HUB_HOST=<REMOTE_HOST_ADDR>      
+  |       - HUB_PORT=4444
+  |       - NODE_MAX_INSTANCES=5
+  |       - NODE_MAX_SESSION=10```
+  | like this?
+[2020-03-27 12:30:55] Luis Pinho: it doesn't seem to work because my `hub` is on another machine
+[2020-03-27 12:34:36] diemol: here is an example https://github.com/SeleniumHQ/docker-selenium#version-3 SeleniumHQ/docker-selenium
+[2020-03-27 12:34:55] diemol: but if you are using docker compose, it implies that everything is on the same host, isn't it?
+[2020-03-27 12:36:41] Luis Pinho: well, you're right.. maybe I'll have to decouple things then
+[2020-03-27 13:25:19] Jsacam: @diemol but if I'm using winappdriver (via appium), I have to set browsername to an empty string... Hmmm
+[2020-03-27 13:32:53] Jsacam: What about the other caps - they are not the same.... i.e. platform name...
+[2020-03-27 13:33:22] Jsacam: Unless selenium is trying to be clever and recognises WIN10 == windows
+[2020-03-27 13:35:03] Jsacam: Just read documentation and it is being clever :P
+[2020-03-27 13:35:50] Jsacam: I'm not sure how to distinguish between Firefox and winappdriver caps on the node... Mmm
+[2020-03-27 13:39:42] joshin4colours: hello all, time for flashback Friday https://www.youtube.com/watch?v=kfVsfOSbJY0 Rebecca Black - Friday
+[2020-03-27 13:42:41] Jsacam: Think I've fixed it by adding automationName
+[2020-03-27 14:14:55] Jsacam: I'm wrong :(
+[2020-03-27 14:15:23] Jsacam: It still resolves to either the Firefox node or winappdriver/appium node on the same computer
+[2020-03-27 14:50:53] simonstewart: Good work, @joshin4colours. I’m glad we’re never going to give that up.
+[2020-03-27 14:50:59] simonstewart: It’ll never let us down.
+[2020-03-27 14:51:08] simonstewart: Nor will it turn around, and hurt us.
+[2020-03-27 14:52:04] joshin4colours: haha
+[2020-03-27 14:52:51] jimevans: @simonstewart you know the rules, and so do i…
+[2020-03-27 14:53:16] jimevans: also, g’day all!
+[2020-03-27 14:53:59] simonstewart: G’day, @jimevans!
+[2020-03-27 14:55:11] luke: god, even more remixes of that.
+[2020-03-27 14:55:18] luke: the brockdub one always makes me laugh
+[2020-03-27 14:55:44] simonstewart: I still like the Star Trek Ke$ha video
+[2020-03-27 14:55:55] simonstewart: :yt kesha tick tock star trek
+[2020-03-27 14:55:57] selbot2: Star Trek: Tik Tok - https://www.youtube.com/watch?v=7ZWaWrvJ7nA Star Trek: Tik Tok
+[2020-03-27 15:01:04] jimevans: that is one of my faves.
+[2020-03-27 15:05:26] simonstewart: It is rather good
+[2020-03-27 15:06:50] lesshaste: can  you search page_source using a regular expression?
+[2020-03-27 15:14:33] jimevans: @lesshaste still trying to use page source as a way of finding things on the page? i continue to say that’s distinctly suboptimal.
+[2020-03-27 15:15:11] jimevans: but sure, once you retrieve the page source, it’s just a string. you can use whatever features your language has for processing regular expressions on a string.
+[2020-03-27 15:25:26] lesshaste: @jimevans, I am trying to avoid it wherever possible!
+[2020-03-27 15:26:26] lesshaste: @jimevans, and thanks
+[2020-03-27 15:49:09] django Nomz: HI team,
+  | I have experienced that using selenium to run tests on Safari causes lot of failures while we use our selenium library of Click(), and we need to use javascript to execute the actions. Is it a known issue or is there any information on why this happens.
+  | PS: I am well aware of using wait strategies etc. And this issue only comes on safari browser.
+[2020-03-27 16:06:03] travis-ci: Change view : https://github.com/SeleniumHQ/selenium/compare/ef95e0c0f85c...624731c9bde2
+[2020-03-27 16:06:03] travis-ci: Build details : https://travis-ci.com/SeleniumHQ/selenium/builds/155876777
+[2020-03-27 16:06:03] travis-ci: SeleniumHQ/selenium#6352 (master - 624731c : Rahul Shah): The build is still failing.
+[2020-03-27 16:06:03] selbot2: `clarmso` open *Test testScrollingAccountsForScrollbarWidths fails consistently* - https://github.com/SeleniumHQ/selenium/issues/6352 [D-atoms]
+[2020-03-27 16:06:03] selbot2: `vrana` 2 days ago - *Add non-nullable modifier to return type of functions never returning null (#8102)* | https://github.com/SeleniumHQ/selenium/commit/ef95e0c
+[2020-03-27 16:06:03] selbot2: `r-sniper` about 1 hour ago - *'isInvisible()' returns true on 'NoSuchElementException' (#8063)* | https://github.com/SeleniumHQ/selenium/commit/624731c
+[2020-03-27 16:06:03] selbot2: `r-sniper` about 1 hour ago - *'isInvisible()' returns true on 'NoSuchElementException' (#8063)* | https://github.com/SeleniumHQ/selenium/commit/624731c
+[2020-03-27 16:55:08] lesshaste: If I want to take a screenshot but not save it to a file in Python, is that possible. I want to actually have the image in python to work with
+[2020-03-27 17:18:59] ddavison: it’s already friday?!? dang.  thanks for the reminder @joshin4colours that’s wonderful :)
+[2020-03-27 17:25:09] dude-x: lesshaste yes you can save image to memory
+[2020-03-27 17:25:28] dude-x: it's png
+[2020-03-27 17:25:37] dude-x: it's a series of bytes that represents png
+[2020-03-27 17:31:59] lesshaste: dude-x, thanks!
+[2020-03-27 17:32:20] dude-x: it originally comes in as base64 i think
+[2020-03-27 17:32:51] dude-x: but when decoded it's a series of bytes representing png
+[2020-03-27 17:34:32] lesshaste: dude-x, let me see what I can do with it
+[2020-03-27 17:35:53] lesshaste: dude-x, hmm. what is the command to save screenshot to memory?
+[2020-03-27 17:40:36] dude-x: lesshaste get_screenshot_as_png get_screenshot_as_base64
+[2020-03-27 17:41:09] lesshaste: thanks!
+[2020-03-27 17:41:30] dude-x: so you want png which represents the binary form in python bytes
+[2020-03-27 17:41:45] dude-x: then you can use pillow or something to futz with the image
+[2020-03-27 17:42:40] lesshaste: dude-x, exactly my plan
+[2020-03-27 17:42:53] lesshaste: and actually I just want to email it to someone
+[2020-03-27 18:05:32] J.D.: Anyone using proxy with Selenium to rewrite NTML headers? I have it working with Jim's example using Bender/Fry proxy but when trying it with SSL it does not work. Images and CSS intermittently load on the pages or fail.
+[2020-03-27 18:36:21] J.D.: https://github.com/jimevans/BenderProxy/issues/2 #2 SslStream AuthenticateAsClient Exceptions
+[2020-03-27 19:45:40] barancev: @AutomatedTester I see in python binding that Firefox returns this response on an unexpected alert: {‘status’: 500, ‘value’: ‘{“value”:{“error”:“unexpected alert open”,“message”:“Dismissed user prompt dialog: cheese”,“stacktrace”:“WebDriverError@chrome://marionette/content/error.js:175:5\\nUnexpectedAlertOpenError@chrome://marionette/content/error.js:460:5\\nGeckoDriver.prototype._handleUserPrompts@chrome://marionette/content/driver.js:3374:13\\n”}}’}
+[2020-03-27 19:46:15] barancev: according to the spec it should have a different structure: https://www.w3.org/TR/webdriver/#example-3 WebDriver
+[2020-03-27 19:47:34] barancev: is it a known issue in Firefox/geckodriver? what should we do in the bindings? accept this response and try to process it despite it being non-conformant?
+[2020-03-27 19:57:07] whimboo: @barancev: it would need https://bugzilla.mozilla.org/show_bug.cgi?id=1469752 at least.
+[2020-03-27 19:59:28] barancev: @whimboo: thank you!
+[2020-03-27 20:00:23] barancev: but the second question is still actual: "what should we do in the bindings?"
+[2020-03-27 20:00:39] whimboo: i will leave that to @AutomatedTester
+[2020-03-27 20:05:08] lesshaste: what's the right way to select the email address box in https://imgur.com/a/C4zl69O ?
+[2020-03-27 20:05:15] barancev: @whimboo: no chance it can be fixed in geckodriver/firefox soon?
+[2020-03-27 20:06:22] lesshaste: should I use class "ln-c-label"?
+[2020-03-27 20:07:22] lesshaste: driver.find_elements_by_class_name("ln-c-label") gives two results
+[2020-03-27 20:09:21] lesshaste: how do I use data-test-id which seems to be unique?
+[2020-03-27 20:12:37] whimboo: @barancev: barely. both projects are in maintenance mode right now
+[2020-03-27 20:14:05] barancev: @whimboo ok, thank you
+[2020-03-27 20:14:24] barancev: @AutomatedTester it seems like `xfail_marionette` instructions are ignored when I run python tests using bazel
+    [2020-03-27 20:58:31] AutomatedTester: Can you raise an issue and assign it to me. I will fix it on Monday
+    [2020-03-27 21:31:50] barancev: sure
+    [2020-03-27 21:33:55] barancev: done: https://github.com/SeleniumHQ/selenium/issues/8140 #8140 xfail_marionette instructions are ignored when we run python tests using bazel
+      + :heart: AutomatedTester
+[2020-03-27 20:24:15] lesshaste: driver.find_element(By.CSS_SELECTOR, "form[data-test-id='check-email-form']")  seems to work. But how do I now enter some text into the box?
+[2020-03-27 20:29:09] cauvery guda: driver.find_element(By.CSS_SELECTOR, "form[data-test-id='check-email-form']").send_keys("your text")
+[2020-03-27 20:31:01] lesshaste: ElementNotInteractableException: Message: element not interactable
+[2020-03-27 20:31:01] lesshaste: (Session info: chrome=80.0.3987.149)
+[2020-03-27 20:31:18] lesshaste: @cauvery guda, that find_element doesn't seem to find the box
+[2020-03-27 20:31:38] lesshaste: it just finds the text "Email address" I think
+[2020-03-27 20:31:54] lesshaste: @cauvery guda, I find the find the box to enter the email address into
+[2020-03-27 20:32:18] lesshaste: @cauvery guda, https://imgur.com/a/C4zl69O is the web page
+[2020-03-27 20:34:01] barancev: one can't enter text in a `form` element
+[2020-03-27 20:34:16] barancev: find an `input`
+[2020-03-27 20:34:16] lesshaste: driver.find_element(By.CSS_SELECTOR, "form[data-test-id='check-email-form']").text gives 'Email address\nContinue'
+[2020-03-27 20:34:28] lesshaste: @barancev, right. How do I find the box?
+[2020-03-27 20:34:56] lesshaste: @barancev, https://imgur.com/a/C4zl69O is the web page in question
+[2020-03-27 20:35:07] barancev: I don't debug pictures, give a real page link
+[2020-03-27 20:36:09] lesshaste: @barancev, https://www.sainsburys.co.uk/shop/LogonView/Identifier
+[2020-03-27 20:36:56] barancev: `driver.find_element_by_id("logonId').send_keys("...")`
+[2020-03-27 20:38:34] lesshaste: @barancev, thanks!
+[2020-03-27 20:40:39] lesshaste: @barancev, what do I need to find the continue button?
+[2020-03-27 20:41:38] lesshaste: found it
+[2020-03-27 20:44:14] lesshaste: hmm.. how does it know to add extra security checks when I use selenium but not when I log in manually?
+[2020-03-27 20:49:02] jimevans: lesshaste: what do you mean? that it detects that you’re logging in via selenium (or more correctly, an automated process)? selenium/webdriver is, by design and by the W3C WebDriver Specification, incredibly easy to detect.
+[2020-03-27 20:50:29] jimevans: if this is a site you (or your team or company) don’t control the source code to, using an automated system to access the site is often a violation of the site’s terms of service.
+[2020-03-27 20:50:55] jimevans: (whether that’s enforceable, or legal, or advisable for the site is not an argument i’m willing to undertake at this time)
+[2020-03-27 20:52:27] jimevans: bear in mind, too, that whenever you start a new selenium session, for most browsers, you get a clean profile, meaning no cookies that the site might have placed there to detect repeat visitors.
+[2020-03-27 20:53:03] jimevans: (by which i mean something different from an authorization cookie that establishes you’ve already logged in)
+[2020-03-27 21:06:11] Intruder777: can anyone suggest good logic to deal with pages which have onbeforeunload popup? I try to catch unexpected alert but either I confirm it or dismiss - I keep getting unexpected alert when try to navigate away from that page
+[2020-03-27 21:24:39] barancev: why do you catch an unexpected alert if you expect it? just handle it as a regular alert
+[2020-03-27 22:18:52] Francisco Doti Texeira: Hi. Does someone here could run its selenium tests on Jenkins? I've been trying for a long time using a SeleniumGrid instance
+[2020-03-27 22:19:28] Francisco Doti Texeira: Hi all! I'm trying to run my tests using a selenium server. I'm
+[2020-03-27 22:49:28] Intruder777|1: I cannot know for sure whether there will be onbeforeunload alert or not. So I have to try catch it
+[2020-03-27 22:50:31] Intruder777|1: But even though I catch it - I still can't seem to navigate away from the page which throws that onbeforeunload alert. Alert keep coming
+[2020-03-27 22:50:39] Intruder777|1: How do I workaround it?
+[2020-03-27 22:50:52] Intruder777|1: I have to call driver.quit() and restart it
+[2020-03-27 22:51:11] Intruder777|1: how can I handle onbeforeunload alert without quiting driver?
+[2020-03-27 23:56:12] pa: hi
+[2020-03-27 23:56:13] pa: question
+[2020-03-27 23:56:26] pa: if an img has a srcSet
+[2020-03-27 23:56:33] pa: how to find the currentSrc with selenium?

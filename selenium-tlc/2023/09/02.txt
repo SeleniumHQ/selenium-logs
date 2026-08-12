@@ -1,0 +1,87 @@
+[2023-09-02 09:14:15] -> symonk replied in thread started 2023-08-28 10:16:44 (see 2023/08/28.txt)
+[2023-09-02 13:22:04] MichaelMintz: https://github.com/SeleniumHQ/selenium/issues/12659 caused all my Vue tests to fail. Until the fix is in, I'll ship a new seleniumbase update to rollback the selenium version to `4.11.2` in the meantime. #12659 [:bug: Bug]: selenium seems to override _, breaking another package
+[2023-09-02 13:25:53] titusfortner: I'm guessing we have a random collision in variables in the atom that was built for the latest version?
+[2023-09-02 13:26:04] titusfortner: What methods are failing?
+[2023-09-02 13:26:35] titusfortner: You aren't using the Selenium select class like in that issue are you?
+[2023-09-02 13:31:37] MichaelMintz: @titusfortner I'm just using `send_keys()` on Vue text fields.
+[2023-09-02 13:32:54] MichaelMintz: The failing CI tests: https://github.com/mdmintz/sails-demo-app/actions
+[2023-09-02 13:33:08] titusfortner: have you called `get_attribute()` on anything?
+[2023-09-02 13:33:30] MichaelMintz: No
+[2023-09-02 13:33:54] titusfortner: just isDisplayed?
+[2023-09-02 13:34:13] MichaelMintz: I did use that
+[2023-09-02 13:34:33] MichaelMintz: To check that an element is visible before clicking on it
+[2023-09-02 13:35:29] titusfortner: Ok, so sounds like both the isDisplayed and the getAttribute atoms are causing this collision?
+[2023-09-02 13:36:17] MichaelMintz: You can try https://github.com/mdmintz/sails-demo-app if you want to reproduce the issue easily.
+[2023-09-02 13:37:20] titusfortner: I don't really understand how the atoms get generated. I think the variable names are... variable. But I don't know based on what. I think if we regenerate with current code base we'd get the exact same ones again?
+[2023-09-02 13:39:31] titusfortner: @simonstewart / @jimevans / @AutomatedTester — I think you are all on vacation right now. I don't know enough about how it works
+[2023-09-02 13:42:03] titusfortner: @twalpole rewrote one of them at one point to use for Capybara, maybe he knows what I can do to fix them?
+[2023-09-02 13:51:57] MichaelMintz: @titusfortner Were you able to reproduce the issue on your computer?
+[2023-09-02 13:52:48] titusfortner: It wouldn't help. I don't think you are all lying about it.
+[2023-09-02 13:55:00] titusfortner: I have a guess as to what the problem is, but I do not know how to fix it.
+[2023-09-02 13:56:24] MichaelMintz: So it's more than just Python affected?
+[2023-09-02 14:02:11] titusfortner: the person before you referenced the Ruby gem
+[2023-09-02 14:03:05] titusfortner: and if it is a collision from Selenium atoms, it's the same atoms generated for all the bindings
+[2023-09-02 14:09:48] titusfortner: So, who wants to rewrite the atoms in TypScript? :joy:
+    [2023-09-02 14:11:22] Ed Manlove: I noted that line "They're currently built with the Google Closure Compiler, but at some point, we'd love to migrate them to TypeScript since Closure isn't as widely known." in the README :slightly_smiling_face:
+      + :joy: titusfortner
+[2023-09-02 14:39:49] MichaelMintz: I shipped seleniumbase `4.18.1`, which rolled back selenium to `4.11.2`. Vue tests are now passing: https://github.com/mdmintz/sails-demo-app/actions
+[2023-09-02 14:42:06] MichaelMintz: Also, maybe some of my seleniumbase tests can be used as a build check for regular selenium? They seem to have caught a bunch of Python regressions like this in the past too.
+    [2023-09-02 14:50:20] Ed Manlove: A topic that has come up within the SeleniumLibrary/Robot Framework project is pre-releases/release candidates of selenium python and testing against those. Essentially we would like to test against an upcoming but yet to be released version of selenium.
+    [2023-09-02 14:50:56] MichaelMintz: That would be super helpful!
+    [2023-09-02 14:51:50] Ed Manlove: One key for me though is at this time put that effort onto our shoulders and not on the core selenium team and its processes.
+    [2023-09-02 19:37:26] diemol: There is a PR to add nightly to python
+    [2023-09-02 20:56:35] Ed Manlove: Ah yes .. #12207 (https://github.com/SeleniumHQ/selenium/issues/12207) .. I actually know Nicholas Bollweg (@bollwyvl). and needed to reach out to him about some SeleniumLibrary work. I check in with him. Thanks Diego! #12207 [:rocket: Feature]: Upload nightly python builds
+[2023-09-02 14:47:11] MichaelMintz: Eg. In selenium `4.11.0` where Safari tests stopped working. [file: file]
+[2023-09-02 17:01:06] Nikolay Borisenko: I am risking to be killed, but https://github.com/SeleniumHQ/selenium/issues/12671 #12671 [:bug: Bug]: Async methods cannot be easily recognized
+[2023-09-02 17:58:19] titusfortner: @Nikolay Borisenko that actually *is the plan. Potentially for Selenium 5
+[2023-09-02 17:58:44] titusfortner: The thing that Jim doesn't want to do is to maintain both sync & async classes, which means it will all be non-backwards compatible (hence waiting for Selenium 5)
+[2023-09-02 17:59:29] titusfortner: This will be especially important as we start to replace some Sync methods (e.g., navigation to start with) with WebDriver BiDi functionality.
+  | Right now all the WebDriver BiDi things we've done are new features, but we're looking to eventually replace everything with BiDi things
+[2023-09-02 18:00:44] Nikolay Borisenko: it's not about it, it is only about naming convention. What is better `DoSomething()` or `DoSomethingAsync()` ...
+[2023-09-02 18:01:13] titusfortner: right, so you either maintain both and stay backwards compatible, or you rename everything and require everyone to change what they have
+[2023-09-02 18:01:43] titusfortner: the goal is to go to the new thing and ditch the old thing, which requires everyone to update
+[2023-09-02 18:02:39] titusfortner: I don't understand https://github.com/SeleniumHQ/selenium/pull/12672
+  | It all needs to be async.
+    [2023-09-02 18:05:35] Nikolay Borisenko: Things are still working, it's a magic.
+    [2023-09-02 18:16:13] Nikolay Borisenko: https://stackoverflow.com/questions/38017016/async-task-then-await-task-vs-task-then-return-task "async Task then await Task" vs "Task then return task"
+    [2023-09-02 18:47:36] titusfortner: ah, I see. thanks
+[2023-09-02 18:22:33] Nikolay Borisenko: I don't mind to change every method to be async, I have objections for its names. I strongly recommend to name it with Async as postfix like `StartMonitoringAsync` instead of `StartMonitoring`
+[2023-09-02 18:27:26] Nikolay Borisenko: Reflecting here name convention from Microsoft:
+  | > By convention, methods that return commonly awaitable types (for example, Task, Task, ValueTask, ValueTask) should have names that end with "Async".
+[2023-09-02 18:35:15] Nikolay Borisenko: are we expecting 4.12.3 for dotnet?
+[2023-09-02 18:38:32] Nikolay Borisenko: PS: My client is happy with 4.12, DevTools works smoothly, thank you team.
+[2023-09-02 18:45:57] titusfortner: Ah, I see, you mean the current Async classes should be named Async
+[2023-09-02 18:46:11] titusfortner: I think Jim was going for the "everything is named Sync right now" approach to keep everything consistent
+[2023-09-02 18:46:38] titusfortner: Like, you still need to manage the async differently than if you were doing everything sync?
+[2023-09-02 18:46:59] simonstewart: What do other frameworks we’re competing with do for .Net?
+[2023-09-02 18:49:10] titusfortner: doesn't look like they label any classes Async — https://github.com/microsoft/playwright-dotnet/tree/main/src/Playwright
+[2023-09-02 18:49:34] titusfortner: but... I wouldn't expect "idiomatic .NET" to be one of their strong suits
+[2023-09-02 18:50:14] Nikolay Borisenko: not classes, async methods
+[2023-09-02 18:50:37] Nikolay Borisenko: Playwright uses Async convention
+  + :+1: titusfortner
+[2023-09-02 19:01:42] titusfortner: Ah, I see
+[2023-09-02 19:06:48] jimevans: For what it’s worth, I despise having every single method have an `Async` postfix in its name. At one time, the guidance for async libraries from Microsoft was that libraries that had both synchronous and async methods would postfix the synchronous version with `Sync`. It sounds like between the time that was the guidance and now, they’ve reversed that guidance.
+[2023-09-02 19:07:47] jimevans: But I really don’t care that much about it anymore.
+[2023-09-02 19:08:00] jimevans: I hate the convention, but it’s not my call.
+[2023-09-02 19:11:46] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/12671
+  | here I described a problem, what is solution? #12671 [:bug: Bug]: Async methods cannot be easily recognized
+[2023-09-02 19:16:55] Nikolay Borisenko: > For what it’s worth, I despise having every single method have an `Async` postfix in its name.
+  | That's true, but how we can differentiate which one is async and which one is sync? You yourself made a human mistake when you dealt with it.
+[2023-09-02 19:21:49] titusfortner: we're all trying to follow the conventions as understood at the time
+[2023-09-02 19:21:54] titusfortner: sounds like the conventions here changed
+[2023-09-02 19:22:05] titusfortner: so we should change with them even if they are annoying
+[2023-09-02 19:22:18] titusfortner: We can change the methods, but this will be non-backwards-compatible?
+  + :white_check_mark: Nikolay Borisenko
+[2023-09-02 19:22:36] titusfortner: We can alias existing ones and mark as `@Obsolete`?
+[2023-09-02 19:23:30] Scott Babcock: Deprecate the existing ones, then IDEs and compilers will flag them.
+  + :+1: titusfortner
+[2023-09-02 19:45:33] Nikolay Borisenko: in the next major release we can do everything. I just want to name async methods as `DoSomethingAsync()` with `Async` postfix. Even if Jim has another opinion.
+[2023-09-02 20:30:20] jimevans: My opinion really doesn’t matter, so we can do whatever anyone wants.
+    [2023-09-02 21:11:23] Nikolay Borisenko: it is false, please believe me
+    [2023-09-02 21:12:48] Nikolay Borisenko: I am requesting PR review where you are needed, you are key person
+    [2023-09-02 21:14:10] Nikolay Borisenko: I just propose, your team reviews
+[2023-09-02 20:33:09] Nikolay Borisenko: you have opinion, I have opinion, everyone has opinion. Let's satisfy everybody as much as possible.
+[2023-09-02 20:50:12] Nikolay Borisenko: @simonstewart with new bazel rules will we avoid https://github.com/bazelbuild/rules_dotnet/issues/343? #343 Support building with /doc option
+    [2023-09-02 21:17:15] Nikolay Borisenko: recently you asked .net expert for helping, I am not expert, but I would like to help. At the same time I am against build process generates `csproj` file on fly to be used later. Why can we use existing `csprog` file to build artifacts?
+    [2023-09-03 18:30:41] simonstewart: That’s where we got to last time we tried this.
+    [2023-09-03 18:31:28] simonstewart: I’ve yet to get the time and space to have another crack at it. It’s been the summer holidays, I’ve just moved home, and The Boy is moving school. My free time is severely curtailed.

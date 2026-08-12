@@ -1,0 +1,200 @@
+[2025-01-20 07:18:19] Curtis Smith: Hello Everyone,
+  | Has anyone been successful at getting selenium to open Edge in IEMode and Private Mode?  I have been successful in launching IEMode, and I have I been successful launching private mode for Edge not in IEMode, but I have been unsuccessful launching Edge in IEMode and Private Mode.
+  | 
+  | ```            InternetExplorerOptions options = new InternetExplorerOptions();
+  |             options.AttachToEdgeChrome = true;
+  |             options.EnableNativeEvents = false;
+  |             options.IgnoreZoomLevel = true;
+  |             options.IntroduceInstabilityByIgnoringProtectedModeSettings = true;
+  |             options.EnsureCleanSession = true;
+  |             options.ForceCreateProcessApi = true;
+  |             options.BrowserCommandLineArguments = "-private";
+  |             InternetExplorerDriverService service = InternetExplorerDriverService.CreateDefaultService();
+  |             IWebDriver driver = new InternetExplorerDriver(service, options, TimeSpan.FromSeconds(60));```
+  | The above launches an IEMode browser, but not in private.
+  | *Note that on the Required Configurations page of selenium it says to use ie.browserCommandLineSwitches with -private, but this has been replaced with BrowserCommandLineArguments in current versions per the driver. (https://www.selenium.dev/documentation/ie_driver_server/#required-configuration) <see attached screenshot> IE Driver Server [file: file]
+    [2025-01-20 16:26:37] Josh: Out of curiosity would using `Guest` mode not suffice instead of `Private`?
+    [2025-01-20 17:23:50] Curtis Smith: @Josh, interesting thought.  I assume it would be passing -guest instead of -private as a browser command line argument?  Have you had success doing this?  Any way to tell after the browser has launch that it is in fact in guest mode?
+    [2025-01-20 21:31:11] Josh: It has been some time since I used Edge's IE Compatibility Mode with `C#` but if I recall correctly the syntax was `options.AddArgument("inprivate")` . That might be outdated, though. I'm currently using Selenium Java and to start it in *Guest* mode I use `options.addArguments("--guest")`. I'm wondering if the fact that you're providing only one dash is causing it not to start as desired/expected?
+    [2025-01-21 13:34:28] Curtis Smith: I’ve attempted many variations -private --private -inprivate --inprivate, etc.  addArgument is not a method available for use in the internetexploreroptions class.  It only contains "AddAdditionalInternetExplorerOption" and "AddAdditionalOption" and "BrowserCommandLineArguments".  I'll do some testing to see if I can get guest to work.
+    [2025-01-21 16:14:40] Josh: Give `options.BrowserCommandLineArguments = "--guest"` a try. When I open a Run dialog and type `msedge --guest` it launches as Guest.
+      | 
+      | As far as confirming, just look in the top right corner of the browser window to confirm it's launched with the Guest profile. [file: file]
+    [2025-01-22 04:47:52] Curtis Smith: Looks like --guest is not working either.  It now seems generally the "BrowserCommandLineArguments" do not work.  I have not found an argument passed to this property that is actually implemented in the resulting browser session.  This is unfortunate.
+    [2025-01-22 19:15:45] Josh: What if you tried providing that argument to `EdgeOptions`?
+    [2025-01-22 19:33:27] Curtis Smith: So EdgeOptions does not have a "BrowserCommandLineArguments" it has "AddArgument" which works as expected.  --inprivate works just fine as well as --guest.
+      | 
+      | In fact I can even configure edge to open the target page in IE mode while using EdgeOptions using ie mode site list, but this requires "Allow Remote Debugging" to be disabled, which prevents Selenium from interacting with the browser. [file: file] [file: file] [file: file]
+    [2025-01-22 19:35:59] Curtis Smith: For Reference, if I allow remote debugging, selenium works fine controlling the browser, but IE mode is not enabled. [file: file] [file: file]
+    [2025-01-22 20:03:59] Curtis Smith: In addition, it's not just the private mode, and guest as tested, that are not working as expected.  Per the selenium documentation, I should be able to specify -private, -k, or -extoff.  I have tested and -k (kiosk mode) is also not working.  As mentioned before it feels like in general "BrowserCommandLineArguements" is broken.
+      | 
+      | (https://www.selenium.dev/documentation/webdriver/browsers/internet_explorer/) IE specific functionality
+    [2025-01-23 19:15:27] Josh: @Curtis Smith Sorry for the delayed reply, I had to perform some research on this.
+      | 
+      | I believe you are correct in stating that the `BrowserCommandLineArguments` class is broken :disappointed: I wrote a simple test class in Java to test whether it was only broken in `C#` and unfortunately I am also unable to start a session in *Guest* or *InPrivate*. I threw `InternetExplorerOptions`, `EdgeOptions` _and_ `DesiredCapabilities` at it, no dice :cry:
+      | 
+      | ```package exampleTest;
+      | 
+      | import org.openqa.selenium.By (http://org.openqa.selenium.By);
+      | import org.openqa.selenium.WebDriver;
+      | import org.openqa.selenium.edge.EdgeOptions;
+      | import org.openqa.selenium.ie.InternetExplorerDriver;
+      | import org.openqa.selenium.ie.InternetExplorerOptions;
+      | import org.openqa.selenium.remote.DesiredCapabilities;
+      | import org.openqa.selenium.remote.RemoteWebDriver;
+      | import org.testng.annotations.Test;
+      | 
+      | /**
+      |  * Example class for launching Microsoft Edge in Internet Explorer Compatibility Mode
+      |  */
+      | 
+      | 	public class EdgeInternetExplorerModeExample
+      | {
+      | 	// Class variables
+      | 	WebDriver driver;
+      | 	final String strUrl = "https://google.com";
+      | 	final String strQuery = "Selenium";
+      | 	final By fldSearch = By.name("q");
+      | 	final By btnSearch = By.xpath("//input[@value='Google Search']");
+      | 	final By btnLucky = By.xpath("//input[@value=\"I'm Feeling Lucky\"]");
+      | 
+      | 	@Test(description = "Launching Microsoft Edge in Internet Explorer Compatibility Mode")
+      | 		public void testEdgeIEMode ()
+      | 	{
+      | 		// Create InternetExplorerOptions object, attach IE to Edge and configure flags
+      | 			InternetExplorerOptions optionsIE = new InternetExplorerOptions();
+      | 			optionsIE.attachToEdgeChrome();
+      | 			optionsIE.destructivelyEnsureCleanSession();
+      | 			optionsIE.addCommandSwitches("--guest");
+      | 		// Create EdgeOptions object and configure flags
+      | 			EdgeOptions optionsEdge = new EdgeOptions();
+      | 			optionsEdge.addArguments("--guest");
+      | 		// Merge InternetExplorerOptions and EdgeOptions
+      | 		optionsIE.merge(optionsEdge);
+      | 		// Create DesiredCapabilities object and set capabilities for working with Internet Explorer Compatibility Mode
+      | 			DesiredCapabilities capabilities = new DesiredCapabilities();
+      | 			capabilities.setCapability("JavaScriptEnabled", true);
+      | 			capabilities.setCapability(InternetExplorerDriver.INITIAL_BROWSER_URL,false);
+      | 			capabilities.setCapability(InternetExplorerDriver.NATIVE_EVENTS, false);
+      | 			capabilities.setCapability(InternetExplorerDriver.IGNORE_ZOOM_SETTING, true);
+      | 			capabilities.setCapability(InternetExplorerDriver.INTRODUCE_FLAKINESS_BY_IGNORING_SECURITY_DOMAINS, true);
+      | 			capabilities.setCapability(InternetExplorerDriver.IE_SWITCHES, "--guest");
+      | 		// Start the WebDriver
+      | 		driver = new InternetExplorerDriver(optionsIE);
+      | 		// Maximise the browser window
+      | 		driver.manage().window().maximize();
+      | 		// Obtain the launched browser name and version and print it to the console
+      | 			String browserNameAndVersion = ((RemoteWebDriver) driver).getCapabilities().getBrowserName() + " " + ((RemoteWebDriver) driver).getCapabilities().getBrowserVersion();
+      | 			System.out.println("Started process " + browserNameAndVersion);
+      | 		// Navigate to Google
+      | 		driver.get(strUrl);
+      | 		// Print the name of the loaded page
+      | 		System.out.println("Loaded page: " + driver.getTitle() + " [" + driver.getCurrentUrl() + "]");
+      | 		// Obtain the labels for the Google Search and I'm Feeling Lucky buttons
+      | 			String lblBtnSearch = driver.findElement(btnLucky).getDomProperty("value");
+      | 			String lblBtnLucky = driver.findElement(btnSearch).getDomProperty("value");
+      | 		// Type the search string and click the I'm Feeling Lucky button, logging each operation
+      | 			driver.findElement(fldSearch).sendKeys(strQuery);
+      | 			System.out.println("Entered search string: " + driver.findElement(fldSearch).getDomProperty("value"));
+      | 			driver.findElement(btnLucky).click();
+      | 			System.out.println("Clicked '" + lblBtnSearch + "' button");
+      | 		// Print the name of the loaded page
+      | 		System.out.println("Loaded page: " + driver.getTitle() + " [" + driver.getCurrentUrl() + "]");
+      | 		// Navigate backward one page
+      | 		driver.navigate().back();
+      | 		// Print the name of the loaded page
+      | 		System.out.println("Loaded page: " + driver.getTitle() + " [" + driver.getCurrentUrl() + "]");
+      | 		// Click the Google Search button to search for the previously typed search string
+      | 			driver.findElement(btnSearch).click();
+      | 			System.out.println("Clicked '" + lblBtnLucky + "' button");
+      | 		// Print the name of the loaded page
+      | 		System.out.println("Loaded page: " + driver.getTitle() + " [" + driver.getCurrentUrl() + "]");
+      | 		// Terminate the launched browser and print the operation to the log
+      | 			driver.quit();
+      | 			System.out.println("Terminated process " + browserNameAndVersion);
+      | 	}
+      | }```
+      | You may consider filing an Issue for this (https://github.com/MicrosoftEdge/EdgeWebDriver/issues/new/choose) on the `EdgeDriver` GitHub project, but it'll likely not be prioritised as Microsoft seem to actively pretend Internet Explorer Mode doesn't exist. I wish I had better news, I'm sorry. [file: file]
+    [2025-01-24 04:36:36] Curtis Smith: @Josh, seems like it would be more appropriate for the IEDriverServer (https://github.com/SeleniumHQ/selenium/tree/trunk/cpp/iedriverserver (https://github.com/SeleniumHQ/selenium/tree/trunk/cpp/iedriverserver)) since this is a about the BrowserCommandLineArguements used with InternetExplorerOptions and IEDriverServer, no?
+    [2025-01-24 15:05:41] Josh: Honestly, I am unsure... in my opinion `EdgeDriver` should be responsible for CLI arguments from the attached `IEDriverServer`.
+[2025-01-20 09:30:44] AdamTestowy: Hello,
+  | I have a problem with launching tests in edge browser. Chrome and Firefox works flawlessly.
+  | I don't know if this is connected somehow but the issue started after migration from windows 10 to 11. So the support team restored clean windows 10 image (tests were working there) and after some system updates including windows 11 - it stopped working again.
+  | 
+  | The exception is:
+  | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: DevToolsActivePort file doesn't exist
+  | 
+  | Command: [null, newSession {capabilities=[Capabilities {browserName: MicrosoftEdge, ms:edgeOptions: {args: [], extensions: []}}]}]```
+  | The edge browser launches but stays with `data:,`  in address bar and white, blank background and after a 1 minute test fails with `io.github.bonigarcia.wdm.config.WebDriverManagerException: There was an error creating WebDriver object for Edge`  caused by exception from above.
+    [2025-01-22 19:18:15] Josh: Curious, why are you using WebDriverManager instead of Selenium's built-in Manager? What version of Selenium are  you using and what language? (https://stackoverflow.com/help/minimal-reproducible-example) How to create a Minimal, Reproducible Example - Help Center
+    [2025-01-23 12:37:29] AdamTestowy: Well, in this example I was trying to launch Edge with many different ways and manager from bonigarcia was more convenient to use than passing arguments or creating a file in `.cache/selenium`.
+      | 
+      | But there is no difference in my case if I create webdriver via built-in or "external" manager. Something is wrong with the session (?).
+      | 
+      | I am using Windows 11, Selenium, 4.28.0 and java and the repo for this debugging is very simple.
+    [2025-01-23 19:16:50] Josh: Can you post the relevant section[s] of your code?
+    [2025-01-24 08:21:28] AdamTestowy: [file: file]
+    [2025-01-24 16:38:20] Josh: @AdamTestowy Ideally, relevant code should be either pasted in a `code block` or attached in a reply.
+      | 
+      | Based on your screenshot I don't see any reason why you'd need to add the `DevToolsActivePort` argument when starting WebDriver. I also have no idea why you'd manually create a cache file.
+      | 
+      | Comment/remove the `WebDriverManager` dependency for now and use `selenium-java` instead.
+      | 
+      | In your `SaucePage` class you're saying `this.driver` but your driver is created in your `SampleTest` class? Why?
+[2025-01-20 12:03:36] Esther Song: Hi, I am having trouble using selenium. The website will not load, which is very strange. I've used selenium several times in my other projects and they have all worked fine before so I don't know what the problem is.
+  | 
+  | `from selenium.webdriver.common.by (http://selenium.webdriver.common.by) import By`
+  | `from selenium.webdriver.support.ui import WebDriverWait`
+  | `from selenium.webdriver.support import expected_conditions as EC`
+  | `from selenium.webdriver.chrome.service import Service`
+  | `from selenium import webdriver`
+  | 
+  | `# Configure ChromeDriver options`
+  | `options = webdriver.ChromeOptions()`
+  | `options.add_argument("--disable-blink-features=AutomationControlled")`
+  | `options.add_argument("--start-maximized")`
+  | `options.add_argument(`
+  |   `"user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"`
+  | `)`
+  | 
+  | `# Path to your ChromeDriver`
+  | `# driver_path = "yourdriverpathhsre"`
+  | 
+  | `# Initialize WebDriver`
+  | `driver = webdriver.Chrome(service=Service(driver_path), options=options)`
+  | 
+  | `try:`
+  |   `# Open the URL`
+  |   `url = "http://qikan.cqvip.com/Qikan/Article/Detail?id=35677542"`
+  |   `driver.get(url)`
+  | 
+  |   `# Wait for the body tag to load`
+  |   `# WebDriverWait(driver, 30).until(EC.presence_of_element_located((By.TAG_NAME, "body")))`
+  | 
+  |   `time.sleep(30)`
+  | 
+  |   `# Debug: Print the page source`
+  |   `print(driver.page_source)`
+  | 
+  | `except Exception as e:`
+  |   `print(f"Error occurred: {e}")`
+  | 
+  | `finally:`
+  |   `# Close the browser`
+  |   `driver.quit()`
+[2025-01-20 12:07:18] diemol: The website might be blocking automation.
+[2025-01-20 12:45:58] Esther Song: Yes - I tried with undetected-chromedriver and now it works.
+[2025-01-20 12:46:46] Esther Song: I asked chat-GPT several times the solution but it never suggested undetected-chromdriver, which is very strange:joy:
+[2025-01-20 15:00:23] AdamTestowy: Another question - what needs to be done for chrome to auto pick certificate?
+  | I have policy imported which works with edge and firefox, but my chrome instance is "chrome for testing" and it does not find that policy.
+  | Of course I am not able and do not want to mess with registry.
+  | Internet solutions seems to not work anymore or I am not doing it right. [file: file]
+    [2025-01-22 19:21:24] Josh: Give this (https://superuser.com/questions/1689547/how-to-make-chrome-auto-select-certificate-for-urls-on-linux) a read. It would help if you specified what platform you're targeting; which version of Selenium you're using; what language; etc.. (https://stackoverflow.com/help/minimal-reproducible-example) How to make Chrome auto select certificate for URLs on Linux?
+    [2025-01-23 12:00:32] AdamTestowy: Thanks for the reply.
+      | For now I am running tests on the Windows VM.
+      | There are plans to move execution to CI/CD linux agents (Bamboo).
+      | 
+      | Tests are written in Java (21) and Selenium version is 4.27.0.
+[2025-01-20 15:51:31] Ed Manlove: In regards to the WebDriver's 'Get Current URL' and 'Get Title', I was curious to find information in the rendering tasks done by the browser when does the url get set or the title? I suspect each browser/driver might be different and also one should not expect specific timing on these. But I am still curious to understand a bit more of the underlying mechanism here..
+[2025-01-20 16:19:14] Jose Varghese: :wave: Hi everyone!    can any one help me with below ->      Enabling "Preserve Log" in Chrome Developer Tools using selenium
+[2025-01-20 16:26:51] Xuân Hoàng: Hi, I'm trying to interact with an shortcode element. Is there any way to do it, as I failed while trying it a lot

@@ -1,0 +1,100 @@
+[2022-10-25 11:49:46] diemol: Changelog updated
+  + :arrow_up: Tom
+[2022-10-25 11:52:54] miguel.suddya: HI
+  | any plans to release new helm chart?
+[2022-10-25 11:55:16] diemol: Forgot to do that, too
+  | would you like to send a PR updating the `Chart.yaml` file? Then it would get released right away
+[2022-10-25 12:04:16] miguel.suddya: seems like I don not have permission to do it
+  | or at lease have no clue how to do it
+[2022-10-25 12:18:11] diemol: ok, just pushed the change
+[2022-10-25 12:52:30] miguel.suddya: thanks a lot
+[2022-10-25 14:16:40] miguel.suddya: What am I doing wrong?
+  | 
+  | java.lang.IllegalArgumentException:
+  | Unknown HttpClient factory jdk-http-client
+  | 
+  | jdk client set through System.setProperty in tests
+  | framework version 4.5.3
+  | 
+  | full grid deployed to k8s via helm chart 0.12.1, so each component should be with jdk client
+[2022-10-25 14:19:09] diemol: how are you setting it up?
+    [2022-10-25 14:34:29] miguel.suddya: ```private void setupChromeGridDriver() throws MalformedURLException {
+      |     System.setProperty("webdriver.http.factory", "jdk-http-client");
+      |     ChromeOptions options = getChromeOptions();
+      |     WebDriver remoteDriver = new RemoteWebDriver(new URL(HUB_ADDRESS), options);
+      |     driverInstance.set(remoteDriver);
+      | }```
+    [2022-10-25 14:34:54] miguel.suddya: ```private ChromeOptions getChromeOptions() {
+      |     var options = new ChromeOptions()
+      |         .addArguments("no-sandbox")
+      |         .addArguments("test-type")
+      |         .addArguments("start-maximized")
+      |         .addArguments("--js-flags=--expose-gc")
+      |         .addArguments("--enable-precise-memory-info")
+      |         .addArguments("--disable-popup-blocking")
+      |         .addArguments("--disable-default-apps")
+      |         .addArguments("test-type=browser")
+      |         .addArguments("--disable-infobars")
+      |         .addArguments("enable-automation");
+      |     return options;
+      | }```
+    [2022-10-25 14:35:01] miguel.suddya: that's it
+    [2022-10-25 14:36:30] diemol: but that would set the http client for the code running on your machine, not the Grid
+    [2022-10-25 14:36:47] diemol: have you checked https://www.selenium.dev/blog/2022/using-java11-httpclient/ Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond
+    [2022-10-25 14:38:22] miguel.suddya: i've checked
+      | 
+      | I thought jdk client is by default used in grid 4.5.3
+      | or should I add some extra properties to helm chart?
+    [2022-10-25 14:41:13] diemol: it is used by default in Docker images yes
+    [2022-10-25 14:55:26] miguel.suddya: So, yeah I am def missing something
+    [2022-10-25 14:58:11] diemol: what is the error?
+    [2022-10-25 14:58:57] diemol: if you are getting this “Unknown HttpClient factory jdk-http-client”, then you are not using 4.5.0 or higher
+    [2022-10-25 15:10:50] miguel.suddya: On the client or on the server?
+      | Funny enough, running test from IDE does not raise the exception,
+      | But the test fails when running on the infrastructure as the jar
+    [2022-10-25 15:11:50] miguel.suddya: Ok, I'll check more deep, because it is looking really strange for me
+    [2022-10-25 17:21:20] miguel.suddya: [org.openqa.selenium.remote.http.netty.NettyClient$Factory@33a2499c]
+      | 
+      | this is actually log line which http factories are available
+      | 
+      | I still don't get it. Is this what is availbale on server or on client?
+    [2022-10-25 17:26:14] diemol: which jar do you mean?
+    [2022-10-25 17:28:34] miguel.suddya: we do package tests as a jar with all included dependencies
+      | and then run it against environment
+    [2022-10-25 17:29:20] diemol: how do you run the tests in the packaged jar?
+    [2022-10-25 17:29:25] diemol: are you setting the property?
+    [2022-10-25 17:29:58] miguel.suddya: yep. it is set inside beforeEach method
+    [2022-10-25 17:30:33] diemol: not sure if that works
+    [2022-10-25 17:30:56] diemol: why don’t you set it when running the jar
+    [2022-10-25 17:32:24] miguel.suddya: it is working
+    [2022-10-25 17:32:40] miguel.suddya: ```logger.info (http://logger.info)(System.getProperty("webdriver.http.factory"));
+      | ServiceLoader<HttpClient.Factory> loader = load(HttpClient.Factory.class, HttpClient.Factory.class.getClassLoader());
+      | Set<HttpClient.Factory> factories = StreamSupport.stream(loader.spliterator(), true)
+      |         .filter(p -> p.getClass().isAnnotationPresent(HttpClientName.class))
+      |         .collect(toSet());
+      | 
+      | logger.info (http://logger.info)("{}",factories);```
+    [2022-10-25 17:32:50] miguel.suddya: i've added those lines of code to check
+    [2022-10-25 17:33:50] miguel.suddya: ```2022-10-25 17:12:22:758 [main] INFO  jdk-http-client
+      | 2022-10-25 17:12:22:766 [main] INFO  [org.openqa.selenium.remote.http.netty.NettyClient$Factory@33a2499c]```
+      | and this is the output from inside the jar
+    [2022-10-25 17:35:00] diemol: so it works
+    [2022-10-25 17:35:01] miguel.suddya: lol, what a good challenge
+    [2022-10-25 17:43:20] miguel.suddya: ```2022-10-25 19:07:03:876 [main] INFO  - jdk-http-client
+      | 2022-10-25 19:07:03:944 [main] INFO  - [org.openqa.selenium.remote.http.jdk.JdkHttpClient$Factory@5e403b4a, org.openqa.selenium.remote.http.netty.NettyClient$Factory@198d6542]```
+      | what I would love to see
+    [2022-10-25 17:45:07] diemol: why don’t you set the property in the jar
+      | ```java -Dwebdriver.http.factory=jdk-http-client ...```
+    [2022-10-25 20:26:45] miguel.suddya: Does not work, possibly there is a problem with packed jar, maybe  not all classes are added
+    [2022-10-26 13:14:59] miguel.suddya: wheeeww, I did manage it
+      | 
+      | The problem as I supposed was in the way the gradle shadow plugin packs the jar,
+      | couple of hours researching and probing brought the result
+    [2022-10-26 13:30:56] diemol: some classes were missing, then?
+    [2022-10-26 13:49:40] miguel.suddya: under META-INF/services there is a file org.openqa.selenium.remote.http.HttpClient$Factory
+      | this file is used by ClassLoader to search for implementations
+      | And it had only NettyClient$Factory in it
+[2022-10-25 14:25:03] miguel.suddya: let me check,
+  | I've found DesiredCapabilities, maybe that was the cause
+[2022-10-25 14:33:11] miguel.suddya: nope, not an issue
+[2022-10-25 23:36:25] Eric Frankenberger: Hi, can anyone provide clarification on the java 11+ http client documentation (https://www.selenium.dev/blog/2022/using-java11-httpclient/) ?  I’m running it on a fully distributed grid but the example only provides info for standalone configuration.  What components need to be set with that flag - router, distributor, nodes, session map, session queue?  Also - if running on a grid, do I need to set anything else in my tests? Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond

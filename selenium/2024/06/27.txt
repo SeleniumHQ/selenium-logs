@@ -1,0 +1,47 @@
+[2024-06-27 04:47:43] -> Eden Bar replied in thread started 2024-06-26 15:06:39 (see 2024/06/26.txt)
+[2024-06-27 11:58:36] -> Batool Awan replied in thread started 2024-06-26 11:49:10 (see 2024/06/26.txt)
+[2024-06-27 14:21:25] -> diemol replied in thread started 2024-06-26 11:49:10 (see 2024/06/26.txt)
+[2024-06-27 14:21:39] -> diemol replied in thread started 2024-06-26 11:49:10 (see 2024/06/26.txt)
+[2024-06-27 14:52:08] -> Josh replied in thread started 2024-06-26 15:06:39 (see 2024/06/26.txt)
+[2024-06-27 14:54:24] -> titusfortner replied in thread started 2024-06-26 15:06:39 (see 2024/06/26.txt)
+[2024-06-27 14:54:34] -> titusfortner replied in thread started 2024-06-26 15:06:39 (see 2024/06/26.txt)
+[2024-06-27 14:57:17] -> Eden Bar replied in thread started 2024-06-26 15:06:39 (see 2024/06/26.txt)
+[2024-06-27 20:08:52] Manoj Kumar: hello all, need some advise on planning how to schedule containers for our test jobs, where each test job can have multiple tests.
+  | 
+  | I am troubleshooting the random errors seen in our pipelines: `org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500.`
+  | 
+  | We run these tests in jenkins agents, where each agent has it's own selenium-hub and 3 associated chrome node containers. So at any given point 3 sessions can be active.
+  | 
+  | The expectation was that each container will be associated with one test job from start to finish. But after troubleshooting this I just figured that it is not the case. Node chrome containers have been picking  requests from different test jobs, leading to the error mentioned above.
+  | 
+  | Can you please suggest,
+  | • how can we configure to associate a given test job with specific container from start to finish?
+  | • if a container is already associated with one job it should not pick requests from others.
+    [2024-06-28 02:56:23] VietND96: Did you try to configure Node with max session is 1, I think it would solve `if a container is already associated with one job it should not pick requests from others`
+      | SE_NODE_OVERRIDE_MAX_SESSIONS=true
+      | SE_NODE_MAX_SESSIONS=1
+      | Also, if you want to control that Node container will be drained after that 1 associated session completed
+      | SE_DRAIN_AFTER_SESSION_COUNT=1
+      | Now, in your CI only need to create Node containers based on number of job
+    [2024-06-28 03:31:25] Manoj Kumar: thanks @VietND96.
+      | The default value for SE_NODE_MAX_SESSIONS is 1, right? I didn't set it for the same reason.
+      | I see container picks single session at any time, but when one of the sessions is closed from current job, it picks next session request from a different one instead of same job. Then the current job cannot find an available container and fails with error 500.
+      | 
+      | I was checking SE_DRAIN_AFTER_SESSION_COUNT setting but wasn't too sure how it works. Can you pls advise? Does drain mean it kills the container, or just resets it?
+    [2024-06-28 03:37:00] Manoj Kumar: I suspect race condition on jenkins side too because we configured it to submit 3 single threaded jobs on a agent running 3 node containers. Ideally it should not fail unless there are more than 3 jobs assigned.
+      | 
+      | I am currently running the pipeline with an extra container just in case, and also below settings in hub and node,
+      | 
+      | ```- SE_SESSION_REQUEST_TIMEOUT=3600
+      | - SE_SESSION_RETRY_INTERVAL=60```
+    [2024-06-28 04:16:38] VietND96: `SE_DRAIN_AFTER_SESSION_COUNT` if there is no restart policy, container will be stopped
+    [2024-06-28 04:58:58] VietND96: `submit 3 single threaded jobs on a agent running 3 node containers`
+      | I think this is not guarding the order of session mapping to the order of container. Since 3 jobs submit 3 requests to Hub, and Hub distributes 3 requests to 3 Nodes (3 containers) based on which Node registered to Hub first (FIFO), so could have a possible case is 3 containers start at the same time, but 3rd container registered first, and it takes 1st request (of 1 job) from queue.
+    [2024-06-28 05:03:25] VietND96: I think you can try Setting custom capabilities for matching specific Nodes (https://www.selenium.dev/documentation/grid/configuration/toml_options/#setting-custom-capabilities-for-matching-specific-nodes)
+      | to control job session match specific Node
+    [2024-06-28 05:28:51] VietND96: For each scheduled job, generate a unique job name.
+      | Via container env var `SE_NODE_STEREOTYPE` - https://github.com/SeleniumHQ/docker-selenium?tab=readme-ov-file#node-configuration-options, set that unique job name and spawn the container.
+      | In the test, via language binding, set that unique job name to capabilities before submitting a request.
+      | Then that job will run on the right container that you want
+    [2024-06-28 05:37:02] VietND96: with the above approach, no need to set `SE_DRAIN_AFTER_SESSION_COUNT`, since a job can start/quit a session continuously. At the level of CI, just listen on the job completion and delete its Node container accordingly
+    [2024-06-28 05:40:40] Manoj Kumar: great, thank you! I will give this a try tomorrow and confirm how it goes.

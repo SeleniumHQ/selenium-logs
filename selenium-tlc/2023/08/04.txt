@@ -1,0 +1,61 @@
+[2023-08-04 07:22:25] -> Pallavi replied in thread started 2023-08-03 20:29:16 (see 2023/08/03.txt)
+[2023-08-04 10:17:43] diemol: I don’t get it, the CI with Boni’s PR was fine, and then we merge… Now the whole build is broken because some error in Rust.
+[2023-08-04 10:17:49] diemol: Do you know what can be the issue, @bonigarcia?
+[2023-08-04 10:24:00] bonigarcia: The error I see in CI is the following:
+[2023-08-04 10:24:04] bonigarcia: ```ERROR: D:/a/selenium/selenium/dotnet/src/webdriver/BUILD.bazel:267:14: Packaging bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/Selenium.WebDriver.4.11.0.nupkg failed: (Exit 1): nuget.exe failed: error executing command (from target //dotnet/src/webdriver:package) ```
+[2023-08-04 10:24:25] bonigarcia: It seems something related to .Net
+[2023-08-04 10:25:02] bonigarcia: oh wait, I see errors in Rust as well
+[2023-08-04 10:26:20] bonigarcia: ah no, the error is Rust is other stuff, I think
+[2023-08-04 10:26:33] bonigarcia: I think you mean this error, right?
+[2023-08-04 10:26:34] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/5760845162/job/15617919614
+[2023-08-04 10:27:12] diemol: this one https://github.com/SeleniumHQ/selenium/actions/runs/5760865839/job/15617895810?pr=12485
+[2023-08-04 10:27:17] diemol: in your PR
+[2023-08-04 10:29:23] bonigarcia: yes, there was an error in the Rust side, that should be fixed now
+[2023-08-04 10:29:31] bonigarcia: but I believe there is something else in .Net
+[2023-08-04 10:29:44] diemol: Yes, .NET has an issue in a PR I think
+[2023-08-04 10:29:45] simonstewart: Which `rustc` version are you using for local builds?
+[2023-08-04 10:30:08] simonstewart: First thing to check is that the versions in the workspace and your local builds match….
+[2023-08-04 10:30:17] bonigarcia: rustc 1.70.0 (90c541806 2023-05-31)
+[2023-08-04 10:30:35] diemol: Seems .NET is already broken for some reason
+    [2023-08-04 10:30:44] diemol: disregard my comment in the PR @Nikolay Borisenko
+    [2023-08-04 10:36:48] Nikolay Borisenko: ```cd /d D:/_bazel/execroot/selenium
+      | third_party\dotnet\nuget\nuget.exe pack dotnet/src/webdriver/WebDriver.nuspec -Properties packageid=Selenium.WebDriver -Version 4.11.0 -BasePath bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/package/webdriver/.. -Symbols -SymbolPackageFormat snupkg -OutputDirectory bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver
+      | 
+      | Could not find a part of the path 'D:\_bazel\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\dotnet\src\webdriver\package'.```
+      | Based on the error there is no `bin\dotnet\src\webdriver\package` directory.
+    [2023-08-04 10:46:23] Nikolay Borisenko: not reproduced locally
+    [2023-08-07 05:37:02] diemol: seems related to a bazel upgrade
+    [2023-08-07 05:37:24] diemol: but I don’t have my windows machine during the next weeks, so I can’t troubleshoot
+[2023-08-04 10:31:24] diemol: @simonstewart not sure if the .NET issue is related to the bazel upgrade. Just guessing.
+[2023-08-04 10:31:48] diemol: I cannot look into it because I am packing as we are leaving to the airport in a couple of hours.
+[2023-08-04 10:31:49] simonstewart: I quick bisect would tell you….
+[2023-08-04 10:32:39] simonstewart: Is this the right error to be looking at? https://github.com/SeleniumHQ/selenium/actions/runs/5760865839/job/15617895810?pr=12485
+    [2023-08-04 10:48:51] diemol: No, this one https://github.com/SeleniumHQ/selenium/actions/runs/5760865839/job/15617895329?pr=12485#step:14:93
+    [2023-08-04 13:19:52] simonstewart: Can’t help with that one. I’ve no Windows machine
+    [2023-08-07 05:35:06] diemol: Same here, I am in Germany during the next 2 weeks and won’t have my machine around.
+[2023-08-04 10:32:48] simonstewart: Because that looks like a rust error….
+[2023-08-04 10:32:57] bonigarcia: yes, that is already fixed, here:
+[2023-08-04 10:33:02] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/5761199084
+[2023-08-04 10:38:13] simonstewart: Turns out we’re currently defaulting to Rust 1.70.0, but that’s more by luck than judgement
+    [2023-08-04 10:38:33] simonstewart: We can make this clear by landing this patch:
+      | ```diff --git a/WORKSPACE b/WORKSPACE
+      | index a56b114c2d..5ec5440509 100644
+      | --- a/WORKSPACE
+      | +++ b/WORKSPACE
+      | @@ -185,7 +185,12 @@ load("@rules_rust//rust:repositories.bzl", "rules_rust_dependencies", "rust_regi
+      |  
+      |  rules_rust_dependencies()
+      |  
+      | -rust_register_toolchains()
+      | +rust_register_toolchains(
+      | +    edition = "2021",
+      | +    versions = [
+      | +      "1.70.0",
+      | +    ],
+      | +)
+      |  
+      |  load("@rules_rust//crate_universe:defs.bzl", "crates_repository")
+      |  ```
+    [2023-08-04 10:48:32] bonigarcia: I think it is important to consider how the binaries are built in CI using the following workflow:
+    [2023-08-04 10:48:41] bonigarcia: https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/build-selenium-manager.yml build-selenium-manager.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/build-selenium-manager.yml )
+    [2023-08-04 10:49:04] bonigarcia: The Rust version is currently updated with `rustup update` in each execution. The stable version was `1.70.0`. But I  have checked that yesterday, 2023-08-03, `1.71.1` is already available.

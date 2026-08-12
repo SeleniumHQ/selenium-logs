@@ -1,0 +1,134 @@
+[2025-10-02 09:00:58] bonigarcia: I believe this is a relevant issue that is worth implementing:
+  | 
+  | https://github.com/SeleniumHQ/selenium/issues/16276
+  | 
+  | I can do the Rust side. A way to do it  is to create a new browser type to be managed with Selenium Manager, as follows:
+  | 
+  | ```./selenium-manager --browser chrome-headless```
+  | Then, when the bindings receive the argument `--headless=new` to create a Chrome session, they call Selenium Manager as before. Thoughts?
+    [2025-10-02 12:48:44] Corey Goldberg: I don't think we can do it like that. Lots of users pass `--headless=new` arg to Chrome to start it in regular headless mode (we recommend to do so in a blog post). Currently, that has identical behavior as passing `--headless`. We don't want to inadvertently switch users to Chrome headless shell by changing what `--headless=new` does. I think we would need a different way to enable headless shell. Maybe a property on the Service class?
+    [2025-10-02 12:55:38] Corey Goldberg: For example, in Python:
+      | ```service = webdriver.ChromeService()
+      | service.use_headless_shell = True
+      | driver = webdriver.Chrome(service=service)```
+      | That would then call Selenium Manager with `--browser chrome-headless`.
+      | 
+      | (although I have no idea what happens if you start headless shell with the `--headless` arg? It's probably ignored)
+    [2025-10-02 12:57:53] Corey Goldberg: To clarify, I think `--headless` and `--headless=new` should do the same thing, since they both do the same thing when passed to Chrome.
+    [2025-10-02 14:23:13] titusfortner: Why is that called in the service? That should be an option not a feature of the driver?
+    [2025-10-02 14:23:21] titusfortner: I need to look at the updates
+    [2025-10-02 14:27:23] Corey Goldberg: It's not currently called anywhere... I was suggesting adding it to Service. But I guess it should on Options instead.
+    [2025-10-02 14:28:29] titusfortner: if it goes in options then selenium manager can toggle on it
+    [2025-10-02 14:31:50] Corey Goldberg: So I guess something like:
+      | ```options = webdriver.ChromeOptions()
+      | options.use_headless_shell = True
+      | driver = webdriver.Chrome(options=options)```
+    [2025-10-02 14:39:30] titusfortner: We used to have an explicit toggle for headless
+    [2025-10-02 14:39:48] titusfortner: We removed it because it was just wrapping a single argument
+    [2025-10-02 14:40:11] titusfortner: And that argument now takes two values
+    [2025-10-02 14:42:00] titusfortner: Oh wait, the issue said headless old was removed
+    [2025-10-02 14:42:04] Corey Goldberg: yea I remember that. the different headless args now all do the same thing (since Chrome 112). Headless shell is a completely different browser binary (not an argument to Chrome), so we would need some way to specify using it besides passing an argument.
+    [2025-10-02 14:43:00] titusfortner: I guess we being back headless option
+    [2025-10-02 14:43:04] titusfortner: ?
+    [2025-10-02 14:43:09] titusfortner: Have to think more
+    [2025-10-02 14:43:19] titusfortner: Because we don't want people confused
+    [2025-10-02 14:43:52] Corey Goldberg: Whatever we do, we should probably update the "headless is going away" blog post since it's no longer relevant
+    [2025-10-02 14:44:13] titusfortner: I actually don't want people to use headless shell because it's not the real browser and getting 10% performance improvement does not seem a good tradeoff
+    [2025-10-02 14:44:21] diemol: One of my best blog posts :trollface:
+    [2025-10-02 14:44:49] Corey Goldberg: It's a good blog post.. it just needs to be updated because there are no longer multiple headless modes
+    [2025-10-02 14:46:10] Corey Goldberg: I would only want people using headless shell if they specifically enable it. Otherwise use regular Chrome with the ability to enable headless mode
+    [2025-10-02 14:46:24] diemol: I think we should let them use whatever they want as long as the browser vendor supports it.
+    [2025-10-02 14:46:53] titusfortner: This is suggesting we add back something that Google removed
+    [2025-10-02 14:46:57] titusfortner: Using Selenium manager
+    [2025-10-02 14:47:37] diemol: Hm? I thought Google was the one who created the headless shell.
+    [2025-10-02 14:47:59] diemol: If it is not supported by them then it does not make sense to add it.
+      + :+1: titusfortner
+    [2025-10-02 14:48:06] titusfortner: They removed access to it, not sure if they still support it in general
+    [2025-10-02 14:48:47] diemol: I think I saw somewhere content from them promoting it. Or something like that.
+    [2025-10-02 14:48:51] Corey Goldberg: they removed it from Chrome and added it back as a separate binary. They still officially release it alongside every version of Chrome.
+    [2025-10-02 14:48:55] bonigarcia: chrome-headless-shell is maintained: https://googlechromelabs.github.io/chrome-for-testing/
+    [2025-10-02 14:49:22] diemol: Ok, so they support it. Then I am back to my previous comment.
+    [2025-10-02 14:49:34] Corey Goldberg: https://developer.chrome.com/blog/chrome-headless-shell
+    [2025-10-02 14:50:40] titusfortner: What is it for if it isn't for selenium type activity? Why did they remove access to it via driver and do we take want to take that on
+    [2025-10-02 14:50:51] titusfortner: Oh, they removed it from the default install
+    [2025-10-02 14:51:01] titusfortner: :thinking_face:
+    [2025-10-02 14:51:18] Corey Goldberg: yea, it's no longer part of Chrome, but available as a separate binary
+    [2025-10-02 14:52:19] Corey Goldberg: I don't really know why people would use it just for the slight performance boost... but puppeteer makes use of it
+    [2025-10-02 14:54:34] Corey Goldberg: We could do a "headless is coming back!" blog post :laughing:
+    [2025-10-05 18:02:01] shbenzer: I am against this change - I see more value in continuing the sop of adding headless-new as an option.
+    [2025-10-07 16:26:11] titusfortner: I could see a case for us to have classes for Electron and HeadlessChrome that are managed by the same service class (chromedriver), and maybe then we could do something special with selenium manager. But I don't love the idea that it only works if you use Selenium Manager.
+      | 
+      | I think you can download it yourself right now and point the 'binary' value to it and it would work?
+    [2025-10-07 16:27:10] Corey Goldberg: I haven't tried it, but I assume it would work
+    [2025-10-07 16:31:20] Corey Goldberg: That will probably be confusing to explain that `HeadlessChrome` is different than `Chrome` running headless.
+    [2025-10-07 16:34:06] titusfortner: But like, there's really not a good reason for people to use it. The small performance gain is completely outweighed by the fact that you are doing all the hard parts (dealing with UI automation) then not testing the real product. I'm ok to make it available, but I don't think people should use it unless they already know they want it
+    [2025-10-07 16:34:27] titusfortner: and telling people to download it and point to it seems the best way right now
+    [2025-10-07 16:41:12] Corey Goldberg: I would probably never use it... and I guess having a few requests to support it isn't a great reason to do all the work just so we can make it easy to use something that we don't even recommend .  We should at least confirm it works when pointing to it.
+    [2025-10-07 16:45:04] Corey Goldberg: I don't think very many people would use it for testing. It would probably only be used by people doing web scraping and want to scale a really big system (at which point I would question why they're even using something that involves a webdriver)
+[2025-10-02 13:04:48] diemol: I am working on the remaining failures right now. :crossed_fingers: that the pipeline passes and we can release.
+  + :+1: Corey Goldberg, Augustin Gottlieb Pequeno
+[2025-10-02 14:39:23] diemol: I am about to merge the release PR, then release 4.36 with support for CDP 140.
+[2025-10-02 14:39:54] diemol: My plan was to start a new release right away to support CDP 141, but then I remembered this little change https://github.com/SeleniumHQ/selenium/issues/16299 #16299 [:bug: Bug]: Bazel build stops working from Chromium 141
+    [2025-10-02 14:55:40] Corey Goldberg: oh damn, that's right
+    [2025-10-03 13:41:35] Philip Becker: Is Chrome trying to kill Selenium by making Selenium unstable?
+    [2025-10-03 13:45:54] Corey Goldberg: I'm not convinced that Chromium changing how they structure .pdl files is a conspiracy against Selenium :face_with_raised_eyebrow:
+      + :joy: Philip Becker
+    [2025-10-03 13:47:18] Corey Goldberg: Adding bugs to chromedriver would be a much simpler way to screw us
+    [2025-10-03 13:47:40] Philip Becker: Oh I think I responded to the wrong thread.
+    [2025-10-03 13:47:53] Philip Becker: It was this one - https://github.com/SeleniumHQ/selenium/issues/16331
+    [2025-10-03 13:48:18] Philip Becker: Where Selenium is unstable in any version after 127 due to chromedriver.
+    [2025-10-03 13:48:29] Corey Goldberg: lol wrong thread... I was wondering where you got that idea
+    [2025-10-03 13:48:41] Philip Becker: Yeah; too early, ran out of coffee :cry:
+    [2025-10-03 13:49:05] Philip Becker: Were you guys thinking of moving out of the drivers via BiDi in Sel5?
+    [2025-10-03 13:50:55] Corey Goldberg: AFAIK, the plan is to support BiDi but also WebDriver Classic in v5
+      + :+1: Philip Becker
+[2025-10-02 15:25:17] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:25:52] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:25:58] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:26:11] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:26:13] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:26:21] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:26:28] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:27:06] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:27:19] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:27:39] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:27:58] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:28:04] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:28:21] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:28:32] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:28:40] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:29:06] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:29:24] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:29:46] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:30:33] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:30:42] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:30:53] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:32:23] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:32:54] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:33:09] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:33:36] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:34:35] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:34:57] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:35:07] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:35:20] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:35:26] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:35:54] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:36:13] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:36:20] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:36:41] -> simonstewart replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:39:54] -> whimboo replied in thread started 2025-09-30 08:28:26 (see 2025/09/30.txt)
+[2025-10-02 15:45:56] diemol: OK, 4.36 is out
+  + :muscle: Augustin Gottlieb Pequeno
+  + :thankyou: Augustin Gottlieb Pequeno
+    [2025-10-02 18:11:29] Andrei Solntsev: Hm… Still don’t see 4.36.0 in maven central… :disappointed:
+      | 
+      | https://repo.maven.apache.org/maven2/org/seleniumhq/selenium/selenium-java/4.36.0/selenium-java-4.36.0.pom
+    [2025-10-02 19:20:32] diemol: I forgot to click publish in sonatype :sleeping:
+      + :smile: Andrei Solntsev
+    [2025-10-02 19:20:50] diemol: I just did it, it should show up soon
+      + :handshake: Andrei Solntsev
+    [2025-10-02 19:26:38] Andrei Solntsev: Thanks, now it’s in maven central.
+      + :thankyou: diemol
+[2025-10-02 15:46:13] diemol: Now we need to fix the build for CDP 141. So we can release 4.37.
+[2025-10-02 16:15:12] titusfortner: hopefully that's just a matter of identifying the required pdls and finding out how to loop through all of them in each of the bindings
+[2025-10-02 17:58:47] titusfortner: Got new assignments today (yay) so won't have time to look at pdls

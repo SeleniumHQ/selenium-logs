@@ -1,0 +1,185 @@
+[2021-02-28 06:09:57] barancev: but why? what's main difference between `getDomAttribute` and `getAttribute` methods then?
+[2021-02-28 07:18:34] titusfortner: @barancev I painstakingly outlined all of the differences here: https://github.com/SeleniumHQ/selenium/blob/7e56395746aec2e2410d5fb1129ea58dbd164ee0/rb/spec/integration/selenium/webdriver/element_spec.rb#L86-L410
+[2021-02-28 08:33:12] AutomatedTester: `href` is probably the most common case where the atom returns the property not the attribute
+[2021-02-28 08:34:34] AutomatedTester: And cases where there is no reflection between the attribute and property
+[2021-02-28 08:35:39] -> AutomatedTester replied in thread started 2021-02-27 19:20:11 (see 2021/02/27.txt)
+[2021-02-28 12:08:00] barancev: okay, and how a user should get the actual value of a (boolean) DOM attribute then?
+[2021-02-28 12:09:38] barancev: js executor again?
+[2021-02-28 12:46:46] simonstewart: Yes
+[2021-02-28 12:47:06] simonstewart: The idea with the APIs is to make common idioms easy.
+[2021-02-28 12:47:47] simonstewart: For the case of “href” we expect people to pass that value to “get” and have everything work, which means we need a fully qualified URL
+[2021-02-28 12:49:25] simonstewart: When getting the DOM attribute, we expect people to try and use boolean attributes as booleans : “false” needs to equate to “true” in that case. As such, the end point returns a value that can be “thruthily” coerced if needed.
+[2021-02-28 13:02:36] barancev: that's not what I expected. I'll vote for deprecation of `getDomAttribute` then, it adds almost nothing to the existing `getAttribute` method
+[2021-02-28 13:04:31] barancev: I supposed that `getDomAttribute` returns the same value as `domElement.getAttribute()` in a browser
+[2021-02-28 13:10:15] titusfortner: Not always
+[2021-02-28 13:10:51] titusfortner: And it's better to use an endpoint than an atom in general
+[2021-02-28 13:14:33] barancev: we used to hava single `getAttribute` method, that was very usable and if someone wanted more they could use JS executor. now we have *three* methods that do mostly the same and no one of them corresponds to the DOM's `getAttribute` method. so 1) we will have to explain difference between three methods to the users, 2) they still need JS executor to get a DOM attrbute value
+[2021-02-28 13:58:03] titusfortner: JS executor dom attribute isn't useful relative to endpoint
+[2021-02-28 13:58:26] titusfortner: Checked = checked vs checked = "true"
+[2021-02-28 14:31:13] titusfortner: But I do agree that the atom is very useful. It does a great job of giving the user what they most likely want in every situation
+[2021-02-28 15:45:49] AutomatedTester: The atom means I need to send a huge Js blob over the wire, the others are built into the driver
+  + :100: titusfortner
+[2021-02-28 15:50:57] AutomatedTester: And as @simonstewart says, we send it’s truthy value for Boolean attributes because some fucker thought `<input type=checkbox checked=false>` would be funny when that meant it was actually true
+[2021-02-28 15:55:07] barancev: the property value is `true`, but the DOM attribute value is `"false"`
+[2021-02-28 15:58:51] AutomatedTester: Yes
+[2021-02-28 15:59:02] AutomatedTester: And the way it acts is true
+[2021-02-28 15:59:24] AutomatedTester: Boolean attributes do their thing no matter their contents
+[2021-02-28 16:01:51] barancev: it's ok, but why do we have `getAttribute` and `getDomAttribute` methods in the API then? just for the `href` attribute?
+[2021-02-28 16:02:31] barancev: how are you going to explain the difference to the users?
+[2021-02-28 16:06:09] AutomatedTester: One returns the attribute and one returns the webidl attribute
+[2021-02-28 16:06:17] AutomatedTester: They are technically different
+[2021-02-28 16:07:08] barancev: neither one returns attribute :)
+[2021-02-28 16:08:52] barancev: one returns what is implemented in the atom, another one returns what is said in the specification
+[2021-02-28 16:11:42] AutomatedTester: But no one is ever going to use `getAttribute` on Boolean attributes in content JS, all the conventional wisdom tells front end devs to use `hasAttribute`
+[2021-02-28 16:12:10] AutomatedTester: We’re mixing those 2 APIs
+[2021-02-28 16:13:12] barancev: that's what I'm talking about -- our API is not well designed
+[2021-02-28 16:13:56] barancev: we have `getDomAttribute` that does not return DOM attribute, as it is defined in the DOM specification: https://dom.spec.whatwg.org/#dom-element-getattribute
+[2021-02-28 16:32:03] AutomatedTester: Only for Boolean, why do we care it’s contents for that?
+[2021-02-28 16:34:15] barancev: because the method name
+[2021-02-28 16:35:38] barancev: let's delete this method and return back to the good old `getAttribute`
+[2021-02-28 16:36:55] titusfortner: It's in the spec
+[2021-02-28 16:37:09] titusfortner: We need to implement the spec
+[2021-02-28 16:38:53] barancev: ok, let's think out a new good name. it's weird that `getDomAttribute` does not always return DOM attribute
+[2021-02-28 16:39:26] titusfortner: Users I'll suggest to keep using the atom rather than think about it, but I'm going to get more specific in watir implementation on behalf of users
+[2021-02-28 17:01:18] AutomatedTester: @barancev Why would users care about the contents of a boolean attribute?
+[2021-02-28 17:01:38] AutomatedTester: If it’s not there then they will get null
+[2021-02-28 17:02:35] barancev: I'm talking about us, not them. why do we have two almost identical methods in the API? is it really worth?
+[2021-02-28 17:06:29] barancev: and why the method `getDomAttribute` has the name that does not reflect its behavior
+[2021-02-28 17:18:32] titusfortner: we don't have 2 identical methods?
+[2021-02-28 17:19:30] titusfortner: we have one that always gets the attribute, one that always gets the property, and one that gets the best guess of value desired by user from either attribute or property
+[2021-02-28 17:20:01] barancev: the first one does not "always gets the attribute"
+[2021-02-28 17:20:46] titusfortner: ```If name is a boolean attribute
+  | "true" (string) if the element has the attribute, otherwise null.
+  | 
+  | Otherwise
+  | The result of getting an attribute by name name.```
+[2021-02-28 17:20:50] barancev: let's remove this special case of boolean attributes and tie it directly with the DOM's `getAttribute` method and I'm happy
+[2021-02-28 17:21:54] barancev: 1) one that removes DOM attribute value, 2) one that returns property value, 3) one that gets the best guess of the two
+[2021-02-28 17:22:03] barancev: s/removes/returns/
+[2021-02-28 17:22:36] titusfortner: I think that conversation happened at a w3c meeting before I started participating. :)
+[2021-02-28 17:23:49] titusfortner: I do see your point, though. I was confused at first (and raised a bug with geckodriver), because I didn't understand the special case boolean handling
+[2021-02-28 17:24:22] titusfortner: so it would be more obvious if it matched the JS getAttribute completely, even if that isn't actually useful to the user
+[2021-02-28 17:24:59] barancev: my point exactly
+[2021-02-28 17:25:56] titusfortner: and it isn't useful because when some chucklehead puts `<input type="checkmark" checked="false">`  and I call `element.getDomAttribute('checked')`
+  | It is confusing to get back `==> "false"` rather than `null`
+[2021-02-28 17:26:45] titusfortner: special boolean handling should make things more obvious to the user the actual state of the element
+[2021-02-28 17:27:00] barancev: if you call `getDomAttribute` you want the DOM attribute
+[2021-02-28 17:27:20] barancev: don't call it if you want "true or null"
+[2021-02-28 17:27:44] barancev: call `getProperty` or `getAttribute`
+[2021-02-28 17:28:00] titusfortner: by that logic we shouldn't have our atom, people should know whether they want a property or attribute and call the one that makes ense :)
+[2021-02-28 17:28:17] barancev: this would be even better, but... legacy...
+[2021-02-28 17:28:24] titusfortner: people don't know what they want, so it's a matter of trying to figure out what level of help to be
+[2021-02-28 17:28:58] titusfortner: the atoms are awesome, I wish there were an easy way to have them in all the drivers
+[2021-02-28 17:29:17] titusfortner: the down side of following a spec :)
+[2021-02-28 17:29:36] barancev: but I'm ok with this convenient `getAttribute` method that gets the best guess of what user wants
+[2021-02-28 17:30:34] barancev: just let `getDomAttribute` return the actual DOM attribute, without any attemp to "improve" the result
+[2021-02-28 17:32:36] barancev: my point of view is: we recomment people to use `getAttribute` whenever possible, and let them fallback to either `getProperty` or `getDomAttribute` if they want the raw data
+[2021-02-28 18:34:18] titusfortner: I'm not arguing against that view; I just don't think that getting the string of the boolean attribute makes any real-world difference, so I'm ok with current behavior.
+  | 
+  | But, for instance, when Selenium itself checks if a Select element has `multiple` attribute, *we should be using the endpoint instead of the atom (aka https://github.com/SeleniumHQ/selenium/pull/9219) #9219 Attribute & Property Methods
+[2021-02-28 18:51:48] barancev: shoud it check `multiple` attribute or `multiple` property?
+[2021-02-28 18:53:11] titusfortner: bakward compatibility means we want a string `"true"` rather than a boolean `true`
+[2021-02-28 18:53:25] titusfortner: so attribute
+[2021-02-28 18:54:30] barancev: in Java `getProperty` always returns a `String` so there is no difference
+[2021-02-28 18:55:31] barancev: (and its name is `getDomProperty` )
+[2021-02-28 18:55:49] titusfortner: well, that's not what the driver is returning
+[2021-02-28 18:55:54] titusfortner: so if Java is doing something more?
+[2021-02-28 18:57:11] barancev: it is "representation of a property value as a string", Java binding does not attempt to interprete it
+[2021-02-28 18:58:20] titusfortner: yeah, Java is
+[2021-02-28 18:58:24] titusfortner: ```return stringValueOf(```
+[2021-02-28 18:58:29] titusfortner: driver is returning it as a boolean
+[2021-02-28 18:58:54] titusfortner: that I'm not sure is desired behavior...
+[2021-02-28 19:00:07] titusfortner: well, .net is doing it as well
+[2021-02-28 19:00:25] barancev: good question... should we apply the same logic as we do for `executeScript` result?
+[2021-02-28 19:01:36] titusfortner: Python isn't converting it to a String, either
+[2021-02-28 19:02:02] titusfortner: I don't even know what we do for executeScript :)
+[2021-02-28 19:04:36] titusfortner: Ruby looks like we unwrap Array & Hash results recursively and convert element representations to elements, but leave it alone, otherwise?
+[2021-02-28 19:11:24] jimevans: y’know, if drivers are behaving erratically, a WPT test that exercises the exact path might be instructive to browser vendors…
+[2021-02-28 19:14:02] jimevans: that can be used as a forcing function to get browser vendors to look at the behavior and make sure their implementation is acting according to spec.
+[2021-02-28 19:14:15] titusfortner: well, Chrome is using the atom for the endpoint, so they aren't actually paying attention to failing wpt :)
+[2021-02-28 19:15:09] titusfortner: Good point though that writing a test would at least let everyone agree to what should be true
+[2021-02-28 19:15:27] jimevans: then there’s no test demonstrating the difference between the atom and the spec.
+[2021-02-28 19:16:02] titusfortner: oh? where do we see what tests are passing, or do we need to run them ourselves?
+[2021-02-28 19:16:09] jimevans: (chrome’s two failing tests for `get element attribute` have nothing to do with the conflation of properties and attributes, nor with the return value for “boolean” attributes)
+[2021-02-28 19:16:12] titusfortner: I haven't pulled the project, just looking online
+[2021-02-28 19:16:17] jimevans: https://wpt.fyi/results/webdriver/tests?label=experimental&label=master&aligned
+[2021-02-28 19:16:41] titusfortner: welp, ok
+[2021-02-28 19:16:47] titusfortner: guess I can write some tests :)
+[2021-02-28 19:18:09] jimevans: i know having failing tests was instrumental in getting the “shadow root” end points on browser vendors’ radar, even if they’re implementing it more slowly than i’d like.
+[2021-02-28 19:18:37] titusfortner: partly with this, I haven't been sure what was correct, so raising bugs to make sure
+[2021-02-28 19:19:11] titusfortner: Googlers verified they were using the atom for the endpoint, though
+[2021-02-28 19:19:22] jimevans: the webdriver irc channel can be instructive too, in getting to consensus on behavior.
+[2021-02-28 19:19:37] jimevans: at least, potentially in a shorter time than filing a spec bug.
+[2021-02-28 19:20:00] jimevans: or bugs against individual implementations.
+[2021-02-28 19:20:32] titusfortner: fwiw, both teams have been really responsive to me in their bug trackers, which has been nice
+[2021-02-28 19:20:50] titusfortner: I guess I mostly ignore problems with Safari because of that, though :)
+[2021-02-28 19:22:23] jimevans: i do wish the safaridriver folks (i need to sync up with BJ sometime soon) would spend some time getting to green on their implementation. maybe @simonstewart can come exercise his mighty influence. :slightly_smiling_face:
+    [2021-02-28 21:44:22] simonstewart: We chat. If you know anyone who wants to work on Safari, that’d help :)
+[2021-02-28 19:24:15] titusfortner: Is there a way to run a specific test in wpt repo?
+[2021-02-28 19:24:52] titusfortner: docs have `wpt run` which seems scary for the amount of things I just cloned onto my machine :)
+[2021-02-28 19:25:48] jimevans: you can run the tests in a single file. you can’t run an individual test within that file.
+[2021-02-28 19:28:26] jimevans: something like `wpt run <browser> webdriver/tests/get_element_attribute/get.py` where `<browser>` is the browser moniker like `firefox` or `chrome`.
+[2021-02-28 19:29:16] jimevans: there are other command line flags you can use for things like, “where is my browser binary” and “where is my browser driver binary” too.
+[2021-02-28 19:30:09] titusfortner: awesome, thanks
+[2021-02-28 19:30:21] jimevans: like, when i was doing the webdriver herald thing (on windows), i’d routinely do this for chrome:
+  | ```python wpt run chrome webdriver --exclude webdriver\tests\permissions --no-manifest-update --test-type wdspec --webdriver-binary "C:\Projects\WebDriverServers\chromedriver.exe" --binary "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" --certutil-binary="C:\tools\certutil\certutil.exe" --timeout-multiplier 20```
+[2021-02-28 19:31:11] jimevans: in your case, to run only specific tests, instead of just `webdriver`, you use the path to the python test file.
+[2021-02-28 19:31:17] titusfortner: and... python errors :)
+[2021-02-28 19:31:43] jimevans: there is a setup step required for wpt tests, to hack your hosts file to have the appropriate entries.
+[2021-02-28 19:31:53] jimevans: but that should be in the docs (README) for wpt.
+[2021-02-28 19:32:08] titusfortner: :thumbsup:
+[2021-02-28 19:32:28] jimevans: i disremember what version of python and dependencies are required.
+[2021-02-28 19:32:32] titusfortner: I skipped right over
+  | >  See the documentation website (https://web-platform-tests.org/running-tests/) and in particular the system setup for running tests locally (https://web-platform-tests.org/running-tests/from-local-system.html#system-setup).
+[2021-02-28 19:33:17] titusfortner: weird, it says python 3.6 required, but then gives a 2.7 example. :)
+[2021-02-28 19:33:20] titusfortner: oh pyhonistas
+[2021-02-28 19:37:05] titusfortner: >  Unable to locate Chrome binary
+[2021-02-28 19:38:06] AutomatedTester: they are moving wpt to python 3
+[2021-02-28 19:38:26] titusfortner: firefox runs
+[2021-02-28 19:38:30] titusfortner: but
+  | >  TypeError: 'reject_bytes' is an invalid keyword argument for this function
+[2021-02-28 19:39:12] AutomatedTester: People use Chrome?
+[2021-02-28 19:39:18] AutomatedTester: I hear it's a niche browser
+[2021-02-28 19:39:55] titusfortner: I started using Firefox yesterday when I realized I could do case sensitive searches within a page
+[2021-02-28 19:40:13] titusfortner: trying to find 'readOnly' instead of 'readonly' in the single page html spec...
+[2021-02-28 19:41:21] titusfortner: @AutomatedTester any idea where to go to figure this out? https://gist.github.com/titusfortner/bedb3acd9e5aab6d4661c991ac3a7b69
+[2021-02-28 19:41:32] titusfortner: browser looks like it is starting however briefly
+[2021-02-28 19:43:42] AutomatedTester: My guess is that the runner isn't generating, nor reading, the manifest properly
+[2021-02-28 19:44:29] jimevans: oh, yeah, don’t use the `--no-manifest-update` arg your first run…
+[2021-02-28 19:45:02] titusfortner: I did this:
+  | `./wpt run firefox webdriver/tests/get_element_attribute/get.py`
+[2021-02-28 19:46:02] AutomatedTester: and then s/firefox/chrome/ fails?
+[2021-02-28 19:46:32] titusfortner: that one
+  | >  tools.wpt.run.WptrunError: Unable to locate Chrome binary
+[2021-02-28 19:46:37] titusfortner: I'll have to specify location
+[2021-02-28 19:49:25] titusfortner: and... same error
+[2021-02-28 19:50:01] titusfortner: but this test will fail for Chrome and pass for Firefox:
+  | ```def test_missing_attribute(session, inline):
+  |     session.url = inline("<input type=\"text\" value=\"example\"/>")
+  |     element = session.find.css("input", all=False)
+  |     result = get_element_attribute(session, element.id, "value")
+  | 
+  |     assert_success(result, None)```
+[2021-02-28 19:52:39] jimevans: @titusfortner so using the `--binary` flag to point to your chrome binary and `--webdriver-binary` to point to your driver might be useful.
+[2021-02-28 19:54:33] titusfortner: yeah, Chrome needed `--binary` on my mac for some reason; still getting an error even when specify `--webdriver-binary` ¯\_(ツ)_/¯
+[2021-02-28 20:40:30] AutomatedTester: um... wpt is supposed to download and set that up for you if it cant find it
+[2021-02-28 20:42:17] titusfortner: It's probably Python 3's fault ;-)
+[2021-02-28 20:55:05] AutomatedTester: well... don't use a niche browser like Chrome
+[2021-02-28 20:55:15] titusfortner: :)
+[2021-02-28 20:59:40] AutomatedTester: @titusfortner leave a message for jgraham on the w3c irc saying that it's not working for you
+[2021-02-28 21:00:18] AutomatedTester: He normally opens his laptop at ~10pm UK time (1 hour from now) in the evenings or at worst he will reply in the morning
+[2021-02-28 21:00:59] AutomatedTester: LOL... they changed the icon for Firefox nightly
+[2021-02-28 21:01:13] AutomatedTester: [file: file]
+[2021-02-28 21:08:04] titusfortner: firedoge?
+[2021-02-28 21:12:54] AutomatedTester: I guess
+[2021-02-28 22:56:17] jimevans: @titusfortner to answer your question about why Java and .NET “override” the result, remember, strongly typed language and using `object` instead of `string` just to handle the Boolean responses when the string representation can easily be converted to Boolean values instead of having to cast every. single. time.
+  + :+1: titusfortner
+[2021-02-28 22:57:30] titusfortner: ahh, ok. Still don't think in static typing. So dynamic typed languages should keep boolean responses?
+[2021-02-28 23:02:57] jimevans: that’s rather up to what’s idiomatic in the language.
+[2021-02-28 23:03:48] titusfortner: yeah trying to ascertain the priority of idiomatic vs consistent behaviors. :)
+[2021-02-28 23:03:50] titusfortner: thanks
+[2021-02-28 23:04:56] titusfortner: @jimevans also, thanks for your explanations of the various attribute/property methods, they were the most clear/concise of the bindings :)
+[2021-02-28 23:05:06] titusfortner: (code documentation wise)
+[2021-02-28 23:07:20] titusfortner: Also, I tried to figure out how to change the .net code to use `GetDomAttribute` method for the Select element `multiple` check, but ended up getting lost :(
+[2021-02-28 23:12:13] jimevans: I’ll look at it later in the week, if I have time. I'm pretty swamped at `${paidWork}` so it might be a bit before I can spare the cycles.
+[2021-02-28 23:18:49] titusfortner: oh no worries. I was going to ask for help walking through it, but know you've been super busy, so figured it wasn't the best use of either of our time, just wanted to let you know I gave it a shot. :-D

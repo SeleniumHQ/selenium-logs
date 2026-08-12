@@ -1,0 +1,451 @@
+[2018-07-02 03:17:49] Vitor Cardoso: Hey everyone, can you help me?
+[2018-07-02 03:19:16] Vitor Cardoso: I'd an interaction class to fill in one input, but when i use Sendkeys return this message: WebDriverException: unknown error: cannot focus element
+[2018-07-02 03:20:23] Vitor Cardoso: THis is my code:
+[2018-07-02 03:20:28] Vitor Cardoso: ' public void FillDocumento(string documento)
+  |         {
+  |             ThreadSleep.Sleep10000();
+  |             var iElement = _driver.FindElement(By.Id("header-page-new"));
+  |             ((IJavaScriptExecutor)_driver).ExecuteScript("arguments[0].scrollIntoView(true);", iElement);
+  |             Sync.WaitElement(By.Id(XpathFillDocument));
+  |             FillDocument.Click();
+  |             Sync.WaitElement(By.Id(XpathFillDocument));
+  |             FillDocument.SendKeys(documento);
+  | 
+  |         }'
+[2018-07-02 03:21:13] Vitor Cardoso: This is my action on test class
+[2018-07-02 03:21:16] Vitor Cardoso: IntCheckinFNRH.FillDocumento("74889854193")
+[2018-07-02 03:21:56] Vitor Cardoso: Page Object: '  [FindsBy(How = How.Id, Using = XpathFillDocument, Priority = 0)]
+  |         protected IWebElement FillDocument { get; set; } '
+[2018-07-02 03:49:53] Anup Sahoo: @Raj try using index of the class name you want to click. Position of the element you need to determine while accessing the locator <div _ngcontent-c5="" class="form-group" style="position: relative; z-index: auto; width: 140px; right: auto; height: 32px; bottom: auto; left: 0px; top: 0px; text-align: center; background-color: rgb(157, 225, 168);">
+  |                               CR1SUB1
+  |                             </div>
+  + :+1: Raj
+[2018-07-02 03:50:59] Ivan: @Vitor Cardoso when you click on the "header-page-new" element  does the element itself change or renew...... or is there another part of the HTML page that opens like a popup from the html element, that could be blocking selenium from focus or having it as visible on the html page?
+[2018-07-02 03:53:52] -> Ivan replied in thread started 2018-07-01 09:34:45 (see 2018/07/01.txt)
+[2018-07-02 03:58:14] Vitor Cardoso: @Ivan Don't renew, it's just a test to move the page to close Documeto object
+    [2018-07-02 05:02:41] Ivan: Do you have url that I can see this or HTML code that would help me to help you
+[2018-07-02 07:30:11] symonk: Hi, whats the easiest way to wait for presence/visibility of an actual WebElement reference, rather than having a locator for it?
+[2018-07-02 07:32:00] ardesco: how would you know what element to wait for without a locator?
+[2018-07-02 07:32:08] ardesco: or I’m missing somthing
+[2018-07-02 07:32:21] jimboslice: @symonk Could you clarify with an example?
+[2018-07-02 07:33:12] symonk: I have a click method, passing in a WebElement element and i want to use some ExpectedConditions on it, some of which are only available when using a By
+[2018-07-02 07:33:42] ardesco: you could write your own expected conditions that don’t require a By
+[2018-07-02 07:34:04] symonk: do you know what we deem in terms of presence? i could write up a little EC for that I guess
+[2018-07-02 07:34:09] symonk: i'll check the selenium api docs
+[2018-07-02 07:34:38] ardesco: or you could use something like this https://github.com/ardesco/query Ardesco/Query
+[2018-07-02 07:34:50] ardesco: then you can store an object that lets you get the element, or the locator out
+[2018-07-02 07:35:13] symonk: I'm strongly debating adding a spike this month to revert to some other strategy, will check that out thanks
+[2018-07-02 07:35:30] ardesco: The main problem you have here is that if the WebElement doesn’t exist, you need a locator
+[2018-07-02 07:36:23] ardesco: remember a WebElement object is just a reference to a transient element.  That reference is only valid as long as the transient element exists.  As soon as it disappears and is replaced with something that looks identical in every way the reference is useless
+[2018-07-02 07:36:35] ardesco: (hence StaleElementReferenceException erros)
+[2018-07-02 07:36:38] symonk: I was thinking of moving everything to `static final By` rather than page factory
+[2018-07-02 07:36:56] symonk: i try to wrap everything to catch stale elements and repeat if caught
+[2018-07-02 07:37:22] symonk: but I think if you pass a PageFactory reference it will retry with the proxy in the background, not entirely sure
+[2018-07-02 07:37:50] ardesco: try out the query library above :slightly_smiling_face:  I wrote it because of the problems with extracting BY objects out of PageFactory back WebElements :slightly_smiling_face:
+[2018-07-02 07:38:17] ardesco: PageFactory will always try to find the element again unless you use the `@CacheLookup` annotation
+[2018-07-02 07:38:45] ardesco: there are edge cases where it finds the element and then passes the element it has found over to the next command but it has become stale
+[2018-07-02 07:40:03] symonk: would you say this is serious overkill? I assume some of the selenium methods are doing these calls in the background:
+  | 
+  | ```
+  |   public void clickOnElement(final By by) {
+  |     int attempts = 5;
+  |     while (attempts > 0) {
+  |       try {
+  |         jsActions.waitForPageLoad();
+  |         wait.until(ExpectedConditions.presenceOfElementLocated(by));
+  |         wait.until((webDriver) -> findAnElementWithoutPageFactoryByLocator(by).isDisplayed());
+  |         wait.until(ExpectedConditions.elementToBeClickable(by));
+  |         findAnElementWithoutPageFactoryByLocator(by).click();
+  |         return;
+  |       } catch (final StaleElementReferenceException ignored) {
+  |         log.error("The element was considered stale, re-finding element to click it");
+  |         attempts--;
+  |       }
+  |     }
+  |   }
+  | ```
+[2018-07-02 07:43:04] ardesco: well if you only car about clicking on it I would suggest the presence and displayed checks are not needed
+[2018-07-02 07:43:19] ardesco: `wait.until(ExpectedConditions.elementToBeClickable(by));` will return an element
+[2018-07-02 07:43:36] ardesco: so you can do 
+  | 
+  | ```
+  | wait.until(ExpectedConditions.elementToBeClickable(by)).click();
+  | ```
+[2018-07-02 07:43:45] symonk: ah right, that simple huh :smile:
+[2018-07-02 07:43:54] symonk: I assumed the waiting for Clickable does some of these in the background
+[2018-07-02 07:44:11] ardesco: have to double check the method, but I think waiting for it to be clickable also waits for it to exist
+[2018-07-02 07:44:25] symonk: it would make logical sense i guess
+[2018-07-02 07:44:34] * ardesco checks
+[2018-07-02 07:44:36] symonk: could I ask you how selenium deems isDisplayed, isVisible and is present?
+[2018-07-02 07:45:07] symonk: visibility is displayed true, and width/height > 0 ?
+[2018-07-02 07:45:23] ardesco: yes it does, cliockable waits for it to be visible first
+[2018-07-02 07:46:11] ardesco: again not 100% sure now, I think it has to be on the page, width/height > 0 and no elements layered over the top of it
+[2018-07-02 07:46:24] symonk: :+1:
+[2018-07-02 07:46:34] ardesco: the W3C spec should tell you exactly what it’s planned to do
+[2018-07-02 07:47:08] ardesco: I think we need to wait for v4 for W3C spec compliance though
+[2018-07-02 07:47:27] ardesco: I’m sure somebody who knows more will pop up at some point and correct me if I’m wrong :wink:
+[2018-07-02 07:47:44] symonk: ```
+  |   public void clickOnElement(final By by) {
+  |     int attempts = 5;
+  |     while (attempts > 0) {
+  |       try {
+  |         jsActions.waitForPageLoad();
+  |         wait.until(ExpectedConditions.elementToBeClickable(by)).click();
+  |         return;
+  |       } catch (final StaleElementReferenceException ignored) {
+  |         log.error("The element was considered stale, re-finding element to click it");
+  |         attempts--;
+  |       }
+  |     }
+  |   }
+  | ``` would do the trick then?
+[2018-07-02 07:48:02] symonk: I'm brainstorming on how to wrap around selenium best to make my tests as stable as possible
+[2018-07-02 07:48:26] ardesco: I would just do these 2:
+  | 
+  | ```
+  | jsActions.waitForPageLoad();
+  | wait.until(ExpectedConditions.elementToBeClickable(by)).click();
+  | ```
+[2018-07-02 07:48:58] ardesco: wait for the element to be clickable is already waiting for it to exist (and retrying if it catches a StaleElementReferenceException)
+[2018-07-02 07:49:03] jimboslice: @symonk You can find inspiration in Watir and Nerodia (python-clone of Watir)
+[2018-07-02 07:49:35] jimboslice: This is what I use: https://github.com/Projectplace/basepage/tree/master/basepage
+[2018-07-02 07:49:57] jimboslice: Which has different (configurable) strategies for what you're talking about
+[2018-07-02 07:50:22] symonk: any references from the java world? would like to see how people are handling these things :slightly_smiling_face: I think wiki has theirs on github
+[2018-07-02 07:51:30] ardesco: to be honest a lot of it is understanding how the site you are testing works.  If you have managed to make sure all loading has finished in your `jsActions.waitForPageLoad();` the chances of the next line going wrong are pretty slim
+[2018-07-02 07:52:22] symonk: Yep, tbh i see next to no flakes
+[2018-07-02 07:52:26] symonk: over 90~ tests at the moment
+[2018-07-02 07:52:31] ardesco: I’m not a big fan of constant retries to make the test pass, a lot of the time the fact you have lots of retries is probably an indication that you either don’t really understand how the site works, or there is a problem somewhere that needs investigation
+[2018-07-02 07:52:46] symonk: even for stale elements?
+[2018-07-02 07:53:04] ardesco: why is the site constantly destroying and recreating elements?
+[2018-07-02 07:53:21] ardesco: if you understand how that mechanism works you shouldn’t have any problem with stale elements
+[2018-07-02 07:53:45] symonk: we have a 80% webforms and 20% angular 6 strangulation in place, I think that might cause a few more issues as the % of angular increases over 2018/2019
+[2018-07-02 07:54:08] symonk: tho I have already applied a wait for angular
+[2018-07-02 07:54:14] ardesco: http://ardesco.lazerycode.com/testing/webdriver/2014/02/07/waiting-angular.html
+[2018-07-02 07:54:15] ardesco: :slightly_smiling_face:
+[2018-07-02 07:54:29] ardesco: YMMV that’s based on an older version of angular
+[2018-07-02 07:54:55] ardesco: I never really had any big problems with it though, if it’s completed all its pending requests it’s normally pretty well behaved
+[2018-07-02 07:56:21] symonk: do you use implicit waits? i tend to avoid them, but I see some strategies around enabling them, running some code and reverting it, thoughts there?
+[2018-07-02 07:56:43] symonk: ive never had any problems using just explic/fluent stuff
+[2018-07-02 08:01:52] rsrx: hey guys, i'm trying to automate the webpage but its captcha detects selenium for some reason
+[2018-07-02 08:02:02] rsrx: when I try to slide the slider (even manually), it says "error detected please refresh the page"
+[2018-07-02 08:02:13] rsrx: if I open webpage through normal browser, it works
+[2018-07-02 08:02:23] rsrx: how does the webpage detect selenium? and how do I bypass this
+[2018-07-02 08:22:20] ardesco: I never use implicit waits
+[2018-07-02 08:23:15] ardesco: rsrx do you have permission to automate the site you are trying to automate?  If not you may want to check you aren’t doing something that’s against their T&C
+[2018-07-02 08:24:02] ardesco: CAPTCHA’s are designed to stop automation, ask your devs to turn them off in the test site, or provide a bypass for your automated checks
+[2018-07-02 08:24:54] ardesco: as for detection, it could be checking how quickly actions are happening, and if they happen to fast to be human like it disables them.
+[2018-07-02 08:25:02] ardesco: *too
+[2018-07-02 08:31:29] luke: Your last comment, is a question that is akin to asking - How do I break the law.
+[2018-07-02 08:31:51] luke: If we did know, it would be immoral to ask you how to bypass something that is designed not to be bypass-able (If that's a word)
+[2018-07-02 08:32:00] luke: tell you*
+[2018-07-02 08:32:50] luke: CAPTCHA - Completed Automated Public Turing-Test to tell Computer and Humans Apart
+[2018-07-02 09:25:42] WhereIsMySpoon_: whimboo: yt? Got a weird issue where selenium isn’t sending text to a textarea input. It happens on ff and chrome, so its unlikely to be an ff issue, but wondered whether you could see something in the gecko trace log that could help.
+[2018-07-02 09:32:57] whimboo: WhereIsMySpoon_: just show the tracelog :)
+[2018-07-02 09:33:38] WhereIsMySpoon_: whimboo: https://hastebin.com/moroxitica.sql
+[2018-07-02 09:34:50] whimboo: WhereIsMySpoon_: so you are looking for 'dlkjqwdqwjqwd'?
+[2018-07-02 09:35:00] whimboo: please add another comment to get the value of the element
+[2018-07-02 09:35:07] whimboo: command actually
+[2018-07-02 09:37:00] WhereIsMySpoon_: can do
+[2018-07-02 09:39:55] WhereIsMySpoon_: whimboo: https://hastebin.com/unubenihij.tex
+[2018-07-02 09:41:47] WhereIsMySpoon_: i cant type text into it manually when its loaded via a selenium window either
+[2018-07-02 09:41:51] WhereIsMySpoon_: but i can when i load it with a normal window
+[2018-07-02 09:42:36] whimboo: WhereIsMySpoon_: that's a way complex script you execute here
+[2018-07-02 09:42:48] WhereIsMySpoon_: im not executing any script
+[2018-07-02 09:43:19] bogdan berehoiu: Hi! I have a question with the ECS service in AWS. I want to make an infrastructure for the automation part and I don't know exactly how to do it in the best way, so I'm asking. I made an EC2 instance (Linux), and on this instance I have everything configured/intalled, like Java, Maven, etc (base instance). I made an ECS Cluster with two EC2 instances (Linux as OS). One of the instances has a docker image with Jenkins, and it can be accessed from my local PC by entering the EC's public ip in the browser. Now, I want to create new jobs and to run them to these two EC2 instances. Doing this, I won't be able to see anything (like live testing) because I made Linux instances. Is this a good aproach or I should make windows instances, connect to them remotly and see how a build runs? I want to be able to run multiple tests on different slaves at the same time. Give me a suggestion, please :smile:
+[2018-07-02 09:43:31] whimboo: WhereIsMySpoon_: you have this executeScript call at the end
+[2018-07-02 09:44:40] WhereIsMySpoon_: whimboo: https://hastebin.com/ikimafomed.cs
+[2018-07-02 09:44:42] WhereIsMySpoon_: thats my java
+[2018-07-02 09:44:50] whimboo: WhereIsMySpoon_: otherwise a minimized HTML might be good to have
+[2018-07-02 09:45:01] WhereIsMySpoon_: there is 0 executescript call
+[2018-07-02 09:45:44] whimboo: does Java really forward find_elemnet as execute_script call?
+[2018-07-02 09:46:14] whimboo: see line 95 and 96
+[2018-07-02 09:46:27] WhereIsMySpoon_: those only appeared when i added the getattribute
+[2018-07-02 09:46:55] WhereIsMySpoon_: whimboo: https://hastebin.com/gewaleteho.scala thats the textarea
+[2018-07-02 09:47:29] WhereIsMySpoon_: hastebin has funy ideas about what is what language
+[2018-07-02 09:47:32] WhereIsMySpoon_: :D
+[2018-07-02 09:48:16] whimboo: WhereIsMySpoon_: is there anything you can remove from that textarea to make it work?
+[2018-07-02 09:48:28] whimboo: a specific attribute or CSS class
+[2018-07-02 09:49:54] WhereIsMySpoon_: i still have the selenium window open - even if i remove every single attribute it still doesnt let me type into it manually
+[2018-07-02 09:50:20] WhereIsMySpoon_: teh textarea isnt strictly what ive written - its generated html via react jsx components
+[2018-07-02 09:51:01] WhereIsMySpoon_: by removing the attributes i mean in the inspector, just double clicking and selecting and deleting them all
+[2018-07-02 09:51:33] arru: hi
+[2018-07-02 09:51:43] arru: facing problem in getwindowhandles() in IE 11...
+[2018-07-02 09:51:47] arru: can someone help??
+[2018-07-02 09:52:01] Riffat Shahzad: Put sleep and then try
+[2018-07-02 09:52:17] arru: sleep ()... where exactly??
+[2018-07-02 09:52:24] Riffat Shahzad: share your function
+[2018-07-02 09:52:40] arru: int expectedNumberOfWindows = d.getWindowHandles().size() + 1; 				new WebDriverWait(d, 15).until(ExpectedConditions.numberOfWindowsToBe(expectedNumberOfWindows));
+[2018-07-02 09:52:43] arru: tried this ...
+[2018-07-02 09:53:12] Riffat Shahzad: Do you want to switch to popup window?
+[2018-07-02 09:53:20] arru: yes please
+[2018-07-02 09:53:31] Riffat Shahzad: wait i share one functionm
+[2018-07-02 09:53:33] Riffat Shahzad: try that
+[2018-07-02 09:53:40] arru: sure
+[2018-07-02 09:53:56] arru: when i tried...Set<String> handles =  d.getWindowHandles();
+[2018-07-02 09:54:05] WhereIsMySpoon_: whimboo: i guess you cant see much from the log then
+[2018-07-02 09:54:09] arru: and did handles.size()...i'm getting only one
+[2018-07-02 09:54:12] whimboo: WhereIsMySpoon_: open about:config and reset focusmanager.testmode. does that make it work?
+[2018-07-02 09:54:33] whimboo: WhereIsMySpoon_: the log doesn't show any failure
+[2018-07-02 09:54:41] whimboo: except that the vlaue is ""
+[2018-07-02 09:55:02] WhereIsMySpoon_: nope that doenst help
+[2018-07-02 09:55:09] WhereIsMySpoon_: refreshed the page, still cant type in it
+[2018-07-02 09:55:33] Riffat Shahzad: try this function
+[2018-07-02 09:55:34] Riffat Shahzad: public static void switchToPopup(String mainWindowHandle, WebDriver driver) {
+  |         int timeCount = 1;
+  |         // Assigning the handles to a set
+  |         Set<String> handles = driver.getWindowHandles();
+  |         // Switching to the popup window.
+  |         for (String handle : handles) {
+  |             if (!handle.equals(mainWindowHandle)) {
+  |                 driver.switchTo().window(handle);
+  |                 WebElementUtils.waitForElementByThreadSleep(2000);
+  |             }
+  |         }
+  |         Log.info (http://Log.info)("Window has been switched to " + driver.getTitle());
+  |     }
+[2018-07-02 09:55:48] WhereIsMySpoon_: @Riffat Shahzad: :gist
+[2018-07-02 09:55:48] selbot2: Please paste >3 lines of code or text to https://gist.github.com if you have a github account, or https://pastebin.com if not, and share the resulting URL
+[2018-07-02 09:55:59] arru: thanks...shahza...will try & let you know
+[2018-07-02 09:57:20] WhereIsMySpoon_: this is some weird shit
+[2018-07-02 09:58:11] arru: i think function came only half.. .this line is incomplete
+[2018-07-02 09:58:12] arru: WebElementUtils.wa
+[2018-07-02 09:58:26] Riffat Shahzad: wait
+[2018-07-02 09:59:37] Riffat Shahzad: public static void switchToPopup(String mainWindowHandle, WebDriver driver) {
+  |         int timeCount = 1;
+  |         // Assigning the handles to a set
+  |         Set<String> handles = driver.getWindowHandles();
+  |         // Switching to the popup window.
+  |         for (String handle : handles) {
+  |             if (!handle.equals(mainWindowHandle)) {
+  |                 driver.switchTo().window(handle);
+  |                 try {
+  |                     Thread.sleep(2000);
+  |                 }
+  |                 catch (InterruptedException e) {
+  |                     e.printStackTrace();
+  |                 }
+  |             }
+  |         }
+  |        System.out.println("Window has been switched to " + driver.getTitle());
+  |     }
+[2018-07-02 09:59:45] Riffat Shahzad: This will definitely work
+[2018-07-02 10:02:38] whimboo: WhereIsMySpoon_: if you have a plain HTML example I could help
+[2018-07-02 10:08:00] luke: The kind of code I hate writing. I had a mini-cry this morning
+  | `sleep 120`
+[2018-07-02 10:10:41] WhereIsMySpoon_: whimboo: that textarea was the plain html, copied straight from the firefox inspector
+[2018-07-02 10:10:47] WhereIsMySpoon_: do you want more of the html?
+[2018-07-02 10:11:11] whimboo: WhereIsMySpoon_: so pasting it to a jsbin reproduces it for you?
+[2018-07-02 10:12:23] WhereIsMySpoon_: no, as i said, i can type fine into it manually when i load it with a normal browser
+[2018-07-02 10:12:31] WhereIsMySpoon_: its just loading it with selenium that it is broken
+[2018-07-02 10:14:22] WhereIsMySpoon_: even if i simply just do new FirefoxDriver() and then do everything manually after that it still wont work
+[2018-07-02 10:15:08] whimboo: WhereIsMySpoon_: load the jsbin with selenium
+[2018-07-02 10:16:05] arru: @Riffat Shahzad ... hi
+[2018-07-02 10:16:08] arru: it din't work
+[2018-07-02 10:16:30] arru: number of window handles i'm getting is still 1...where as i can see pop-up window appearing...on the screen
+[2018-07-02 10:19:56] WhereIsMySpoon_: hang on
+[2018-07-02 10:20:18] WhereIsMySpoon_: i may have been fibbing when i said it was just selenium…this was definitely working manually before
+[2018-07-02 10:20:22] WhereIsMySpoon_: T)T
+[2018-07-02 10:20:23] WhereIsMySpoon_: T_T*
+[2018-07-02 10:21:31] WhereIsMySpoon_: ow fuck
+[2018-07-02 10:21:36] WhereIsMySpoon_: im just retarded
+[2018-07-02 10:23:43] WhereIsMySpoon_: whimboo: id changed the name of some element to be something nicer but i hadnt seen that it was being used by a higher component to map to the model being populated by the form
+[2018-07-02 10:23:58] WhereIsMySpoon_: i should have checked it was still working manually
+[2018-07-02 10:24:09] WhereIsMySpoon_: my apologies
+[2018-07-02 10:53:04] bogdan berehoiu: Hi guys! I want to set up an automation infrastructure by using and ECS instance in AWS. I'm having a cluster which has two EC2 instances (on windows). When I'm running jobs from my local PC I'm getting an issue in AWS. This task can not be opened, and the build couldn't run on a slave. Can you tell me why, or where I should search?
+    [2018-07-02 11:01:49] Rupin: Are you using jenkins?
+    [2018-07-02 13:28:52] bogdan berehoiu: yes
+[2018-07-02 11:22:15] whimboo: WhereIsMySpoon_: so what was the problem here?
+[2018-07-02 11:22:25] WhereIsMySpoon_: whimboo: it wasnt working manually either :)
+[2018-07-02 11:22:41] whimboo: because of what?
+[2018-07-02 11:22:50] whimboo: i mean the element exist,and you can send keys to it
+[2018-07-02 11:22:51] WhereIsMySpoon_: i had changed an attribute of a react component to try and get the element to have a nice id, but i didnt realise that attriubte was also linked to a model value mapping
+[2018-07-02 11:23:05] whimboo: not sure what this means
+[2018-07-02 11:23:10] whimboo: i don't know react
+[2018-07-02 11:23:17] WhereIsMySpoon_: ah yes, but underneath the hood, there is some value mapping, and when i type in the textarea, it sends an onChange
+[2018-07-02 11:23:24] WhereIsMySpoon_: using this mapping
+[2018-07-02 11:23:26] WhereIsMySpoon_: to change the value
+[2018-07-02 11:24:20] WhereIsMySpoon_: the keys were being sent, the value of the textarea wasnt changing because the component that was rendering it hadnt had its value changed
+[2018-07-02 11:24:45] WhereIsMySpoon_: the textarea is almost like a view on the value rather than the actual thing that the value is contained in
+[2018-07-02 11:24:47] WhereIsMySpoon_: if you get me
+[2018-07-02 11:25:05] WhereIsMySpoon_: anyway, it was all my fault for not double checking
+[2018-07-02 11:25:12] WhereIsMySpoon_: and my apologies for wasting your time
+[2018-07-02 11:32:39] whimboo: WhereIsMySpoon_: i see. thans
+[2018-07-02 12:11:30] AutomatedTester: _weeps into his hands_
+[2018-07-02 12:12:00] AutomatedTester: I broke tests by making everything faster
+[2018-07-02 12:18:03] AutomatedTester: oh wait... nevermind...
+[2018-07-02 12:34:07] felipet1823: hi! i have some problems using selenium webdriver with chromedriver, running a single sign-on test when an authentication dialog appears
+[2018-07-02 12:34:13] felipet1823: can someone help me?
+[2018-07-02 12:44:46] symonk: Hi all, anyone got any advice on dealing with `canvas`, I can't seem to see much else other than that element itself
+[2018-07-02 12:45:06] symonk: we are drawing/annotating on top of the canvas, but I see how way to get a handle to an annotation for example, inspecting is just the full `canvas`
+[2018-07-02 12:47:16] symonk: seems to be a `fabric.js` library
+[2018-07-02 12:55:48] WhereIsMySpoon_: @symonk: a canvas is just a drawing space, there are no elements inside it
+[2018-07-02 12:55:59] symonk: hmm, our annotations are overlaid on top of it
+[2018-07-02 12:56:05] symonk: but i can't identify them as elements, any ideas on how to approach that?
+[2018-07-02 12:56:08] WhereIsMySpoon_: sure, it stores stuff using its own context
+[2018-07-02 12:56:17] symonk: use javascript to grab data out ?
+[2018-07-02 12:56:17] WhereIsMySpoon_: you wont be able to, they arent
+[2018-07-02 12:56:51] dude-x: i wonder how big is Edge testing
+[2018-07-02 12:56:53] symonk: image comparison  might be a viable option here
+[2018-07-02 12:56:56] WhereIsMySpoon_: im not sure, but selenium is not the tool for it
+[2018-07-02 12:57:04] WhereIsMySpoon_: @symonk: sure, snapshot testing
+[2018-07-02 12:57:12] symonk: any recommended library?>
+[2018-07-02 12:57:20] symonk: and i wonder how that works on a ci/grid distributed testing setup
+[2018-07-02 12:57:56] WhereIsMySpoon_: ive not done snapshot testing
+[2018-07-02 12:57:58] WhereIsMySpoon_: google it :)
+[2018-07-02 12:58:14] WhereIsMySpoon_: if youre using react, jest has some stuff i think
+[2018-07-02 13:24:27] prabha: How can we log the WebdriverEventListner logs into a file
+[2018-07-02 13:30:19] dude-x: use your standard logging library (or any other logging library)
+[2018-07-02 13:30:49] bogdan berehoiu: Hi! I'm getting this error when trying to run a job from jenkins to an ec2 instance inside an ECS. I need to open it manually to work. Any suggestions? [file: file]
+[2018-07-02 13:32:04] prabha: ok, thank you
+[2018-07-02 13:40:31] AutomatedTester: :downloads
+[2018-07-02 13:40:31] selbot2: Please read this article about how to download files with Selenium, and why you shouldn't: https://goo.gl/ZG8g9A
+[2018-07-02 13:40:36] AutomatedTester: :download
+[2018-07-02 13:40:36] selbot2: http://seleniumhq.org/download/ and http://selenium-release.storage.googleapis.com/index.html
+[2018-07-02 13:51:45] bogdan berehoiu: can you use cloudformation service instead of ECS to hold your automation infrastructure?
+[2018-07-02 14:00:42] Selenium-Github: [`selenium`] `AutomatedTester` created `urllib3` (+*2* new commits): `https://git.io/fDSnf`
+[2018-07-02 14:00:42] Selenium-Github: `selenium`/`urllib3` `3d4e6f1` `AutomatedTester`: Swap out httplib for urllib3
+[2018-07-02 14:00:42] Selenium-Github: `selenium`/`urllib3` `747e99b` `AutomatedTester`: Add urllib3 dependency to install and test systems
+[2018-07-02 14:02:58] dude-x: oh wow you're using urllib3 instead of requests. why so low level?
+[2018-07-02 14:12:36] Selenium-Github: [`selenium`] `AutomatedTester` opened pull request #6103: Urllib3 (`master`...`urllib3`) `https://git.io/fDSlH`
+[2018-07-02 14:13:41] dude-x: well at least we get a maintained library
+[2018-07-02 14:14:10] AutomatedTester: dude-x: the different between urllib3 and requests is that requests is an opinionated urllib3
+[2018-07-02 14:14:28] dude-x: right
+[2018-07-02 14:14:31] AutomatedTester: I want to keep dependencies low still
+[2018-07-02 14:14:43] dude-x: fair enough. but what about HTTPS
+[2018-07-02 14:16:05] AutomatedTester: it handles it since requests just offloads to urllib3
+[2018-07-02 14:16:53] AutomatedTester: i can discuss more later, need to fetch my kids from school
+[2018-07-02 14:17:28] dude-x: I can test https with sauce .
+[2018-07-02 14:17:28] dude-x: :+1:
+[2018-07-02 14:36:01] WhereIsMySpoon_: the python bindings had 0 dependencies?
+[2018-07-02 14:36:02] WhereIsMySpoon_: o.O
+[2018-07-02 14:39:08] dude-x: python batteries included was the old tag line
+[2018-07-02 14:39:28] dude-x: it used to install simplejson but that's not necessary for Python3
+[2018-07-02 14:39:57] WhereIsMySpoon_: dude-x: that just boggles my mind
+[2018-07-02 14:40:20] WhereIsMySpoon_: a whole real life complex project with 0 dependencies
+[2018-07-02 14:40:40] WhereIsMySpoon_: is that normal for python?
+[2018-07-02 14:41:11] dude-x: Python is famous for its standard library; but today most people rely on dependencies outside of the stdlibrary since the standard library is hardly updated with frequency
+[2018-07-02 14:43:59] WhereIsMySpoon_: heh
+[2018-07-02 14:44:00] WhereIsMySpoon_: i see
+[2018-07-02 14:44:06] WhereIsMySpoon_: just seems so weird to me :P
+[2018-07-02 14:53:28] travis-ci: *SeleniumHQ/selenium#3935 (urllib3 - 3d4e6f1 : AutomatedTester): The build failed.*
+[2018-07-02 14:53:29] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/747e99b8b077^...3d4e6f1036e9*
+[2018-07-02 14:53:29] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/399143064*
+[2018-07-02 14:59:47] dude-x: python is popular in the embedded space because of its standard library, like the old Nokia smart phones. Dependency management is not as nice as Rubys or other languages but that's evolving as of now and it's a lot better today than 10 years ago.
+[2018-07-02 15:00:16] luke: Selenium Webdriver only has 2. Of which one is basically a portion of the selenium codebase.
+[2018-07-02 15:00:22] luke: :point_up: gem
+[2018-07-02 15:07:10] WhereIsMySpoon_: @luke: you mean the ruby bindings?
+[2018-07-02 15:46:43] cgoldberg: zero dependencies is/was pretty sweet
+[2018-07-02 16:55:09] harsha: ./go test_chrome shows 3 tests failing
+[2018-07-02 17:04:03] AutomatedTester: cgoldberg-sl I wish we still had no dependencies but when stdlib is broken and you cant get it fixed...
+[2018-07-02 17:04:35] AutomatedTester: WhereIsMySpoon_: I worked hard to keep it at 0 deps
+[2018-07-02 17:04:54] WhereIsMySpoon_: AutomatedTester: why?
+[2018-07-02 17:04:59] WhereIsMySpoon_: no judgement, just curious
+[2018-07-02 17:05:34] AutomatedTester: python packages were really bad back in the day so didnt want to subject people to it
+[2018-07-02 17:05:41] WhereIsMySpoon_: i see
+[2018-07-02 17:37:20] cgoldberg: python packaging is still kinda bad... but i think most people have urllib3 installed already because it's a dependency of pip.. and if they are using a virtualenv, they probably understand installing packages already anyway
+[2018-07-02 17:48:40] rsrx: can someone explain to me why following code doesn't work: https://bpaste.net/show/f60c488e8430
+[2018-07-02 17:48:47] rsrx: but if I set marionette flag to True, it works (automation works)
+[2018-07-02 17:49:02] rsrx: if its false, like in the example code above, it opens firefox but automation doesnt work
+[2018-07-02 17:49:30] rsrx: webdriver.Firefox() blocks in this case
+[2018-07-02 17:57:43] dude-x: urllib3 is a dependency of requests. pip vendors its dependencies
+[2018-07-02 17:58:22] cgoldberg: ah.. that makes sense
+[2018-07-02 18:00:25] cgoldberg: @rsrx AFAIK, the default is True .... False enables legacy, which won't work with newer Firefoxes
+[2018-07-02 18:07:20] rsrx: i'm having this problem where website somehow detects selenium.. i've never seen this before
+[2018-07-02 18:07:42] rsrx: i even recompiled chrome driver to remove some of the flags
+[2018-07-02 18:08:51] dude-x: well... that's not a problem that anyone wants to solve really.
+[2018-07-02 18:09:18] rsrx: plenty of people do
+[2018-07-02 18:09:21] rsrx: maybe just not in this chan
+[2018-07-02 18:10:08] Hukhoya: hey if i want every node running through vpn, how do i do that?
+[2018-07-02 18:10:44] Hukhoya: i have a vpn container running, running the hub through --net=container:vpn is enough, is every node than running through that vpn? or do i have to link every node through --net=container:vpn ?
+[2018-07-02 18:29:03] iiicubed: howdy!!  question about common/best practice WRT `.click()` method…
+[2018-07-02 18:29:48] iiicubed: is it considered “safe” to perform an assertion in code immediately _after_ a `click()`?
+[2018-07-02 18:30:17] Staunch: i think it depends on what you're `.click()`ing
+[2018-07-02 18:30:27] iiicubed: or, for example, in JavaScript, perform assertions about `click()` effects on UI in the `then()` of said click?
+[2018-07-02 18:30:32] Staunch: and what assertion you're trying to make afterwards
+[2018-07-02 18:31:11] iiicubed: @staunch: the `click()` should cause DOM to appear — as in opening a collapsible element
+[2018-07-02 18:31:17] Staunch: if the click just interacts with a basic HTML element like a checkbox or something, then you're definitely safe. If it sets off a bunch of javascript actions, then you might have to wait for the page to finish doing the things it needs to.
+[2018-07-02 18:31:38] Staunch: ah, if something is appearing, i'd probably wrap some sort of wait into my assertion in that case
+[2018-07-02 18:32:00] iiicubed: @staunch: good point — in the JavaScript `then()` it is :slightly_smiling_face:
+[2018-07-02 18:32:04] Staunch: :)
+[2018-07-02 18:32:20] Hukhoya: so nobody answers means = nobody has a answer xD?
+[2018-07-02 18:34:13] iiicubed: @staunch: thanks!
+[2018-07-02 18:35:44] Hukhoya: @iiicubed if you want to be safe, i would always check for 2-3 separate conditions to be definitely sure everything you need is loaded.  Like wait for text in element (if some text appears) + wait for text in url  ect
+[2018-07-02 18:37:02] iiicubed: @Hukhoya: good call — i know the first “click has completed” assertion will be that the collapsed container has opened…
+[2018-07-02 18:37:28] Hukhoya: and attaching a 1second wait time to be absolutely sure, thats my way im doin it. before I've done it not like that i always had problems and issues in some situations like slow connection, heavy web traffic ect
+[2018-07-02 18:37:34] iiicubed: @Hukhoya: and, considering the next step is to click on another element within that container, i will probably assert that element exists before proceeding.
+[2018-07-02 18:38:21] Hukhoya: of course its more code, but then you are sure that you don't run in silly bugs appearing randomly
+[2018-07-02 18:38:41] iiicubed: @Hukhoya: i am currently in the process of eliminating explicit waits _in favor of_ asserting UI updates happen. working _very well_ with JavaScript Promises
+[2018-07-02 18:39:37] Hukhoya: yeah explicit waits do their work, but the whole code can work very slow if it could do the same in very faster amount of time im not a fan of time.sleeps or explicit waits
+[2018-07-02 18:40:24] Hukhoya: but its good for having a stable main code
+[2018-07-02 18:40:42] Hukhoya: even if its more sleep than doin something haha
+[2018-07-02 18:40:52] iiicubed: @Hukhoya: that’s the focus for the work i ma doing now… finding UI states that we can implicitly wait to happen as being the completion of previous steps
+[2018-07-02 18:41:06] Hukhoya: good luck bro
+[2018-07-02 18:41:08] Hukhoya: :smile:
+[2018-07-02 18:41:27] dude-x: i can figure out how to make explicit waits not waste time
+[2018-07-02 18:41:27] dude-x: but it's hard for others to do the same. :/
+[2018-07-02 18:43:33] Hukhoya: anyone here using a vpn container linked to selenium / hub whatever?
+[2018-07-02 19:00:29] Hukhoya: or another question is there a example of running selenium grid with high amount of nodes? 50<
+[2018-07-02 19:00:58] Hukhoya: >50
+[2018-07-02 19:01:02] Hukhoya: *more than 50
+[2018-07-02 19:05:29] karthicall: can someone help me in converting java code to Selenium VBA?
+[2018-07-02 19:05:40] karthicall: is there any website to help me out?
+[2018-07-02 19:26:51] AutomatedTester: karthicall: why would you want to do that?
+[2018-07-02 19:28:31] karthicall: @AutomatedTester - I have a working Selenium Java code, I am now planning to perform that via Selenium VBA..
+[2018-07-02 19:28:36] karthicall: via Excel
+[2018-07-02 19:29:06] karthicall: where I am facing issues in Hashtables, StringArray, BufferReader etc..
+[2018-07-02 19:29:42] macstriker: hi guys
+[2018-07-02 19:29:50] macstriker: i am using selenium with chrome driver on macosx
+[2018-07-02 19:30:36] macstriker: https://www.dropbox.com/s/elj7knqjbk4wi89/screen.png?dl=0
+[2018-07-02 19:30:41] macstriker: and that's what i see
+[2018-07-02 19:30:52] macstriker: when i launch chrome browser with selenium
+[2018-07-02 19:34:07] dude-x: macstriker and it works well with regular chrome outside of selenium?
+[2018-07-02 19:34:12] macstriker: yes
+[2018-07-02 19:34:18] dude-x: bizarer
+[2018-07-02 19:34:19] Hukhoya: @macstriker i had the same bug
+[2018-07-02 19:34:30] Hukhoya: the reason is you use language that does not exist
+[2018-07-02 19:34:34] Hukhoya: its a bug in selenium or chromedriver
+[2018-07-02 19:34:43] dude-x: probably chromedriver or chorme
+[2018-07-02 19:34:46] dude-x: :/
+[2018-07-02 19:34:58] macstriker: @Hukhoya: language of chrome?
+[2018-07-02 19:35:06] Hukhoya: you do somewhere use custom chrome language
+[2018-07-02 19:35:12] Hukhoya: thats the reason
+[2018-07-02 19:35:20] Hukhoya: i can only tell you the python code
+[2018-07-02 19:35:24] macstriker: i even cant see chrome settings
+[2018-07-02 19:35:32] Hukhoya: look i explain it
+[2018-07-02 19:35:48] macstriker: do you mean chrome language like i18n?
+[2018-07-02 19:35:57] macstriker: like english language, german language
+[2018-07-02 19:35:57] macstriker: yes?
+[2018-07-02 19:36:04] Hukhoya: if you use selenium via python and have this line 
+  | options.add_experimental_option('prefs', {'intl.accept_languages': 'de'})
+[2018-07-02 19:36:06] Hukhoya: this will work
+[2018-07-02 19:36:11] Hukhoya: but when you do something like
+[2018-07-02 19:36:24] Hukhoya: options.add_experimental_option('prefs', {'intl.accept_languages': 'de_DE'})
+[2018-07-02 19:36:28] Hukhoya: so a wrong language code
+[2018-07-02 19:36:31] Hukhoya: you get this issue
+[2018-07-02 19:36:36] Hukhoya: everything is blacked and you see nothing
+[2018-07-02 19:36:44] Hukhoya: deleting this line does not solve this issue
+[2018-07-02 19:36:53] Hukhoya: seems like this setting is set somewhere hidden
+[2018-07-02 19:37:01] Hukhoya: use the correct language code for the browser
+[2018-07-02 19:37:08] Hukhoya: restart your system
+[2018-07-02 19:37:13] Hukhoya: and then this bug should be gone
+[2018-07-02 19:37:21] Hukhoya: but you have to force start chrome with a supported language
+[2018-07-02 19:37:35] Hukhoya: so if you do it in python   you HAVE to set this line
+[2018-07-02 19:37:37] Hukhoya: options.add_experimental_option('prefs', {'intl.accept_languages': 'de'})
+[2018-07-02 19:37:53] Hukhoya: and restart, because without restart i don't why but chromedriver does not load this setting
+[2018-07-02 19:38:03] Hukhoya: i had the same issue
+[2018-07-02 19:38:10] Hukhoya: because i used a wrong language code
+[2018-07-02 19:38:18] Hukhoya: and then even deleting chrome didnt helped
+[2018-07-02 19:39:22] Hukhoya: here is my question in stack overflow  if you want to see my pictures
+[2018-07-02 19:39:23] Hukhoya: https://stackoverflow.com/questions/50903226/python-selenium-chromedriver-every-page-is-messed-up-black-pixels-missing-te Python + Selenium + Chromedriver every page is messed up black pixels missing text even developertools is without text
+[2018-07-02 19:39:39] Hukhoya: if you don't use python, you have to do the same in your language
+[2018-07-02 19:39:50] Hukhoya: set this preference
+[2018-07-02 19:41:05] macstriker: thanks for the right direction
+[2018-07-02 19:41:12] macstriker: i will look how can i achieve this in php
+[2018-07-02 19:41:29] Hukhoya: just search how to set language for chromedriver selenium in php
+[2018-07-02 19:41:43] Hukhoya: it has to be similar to my line
+[2018-07-02 19:52:07] macstriker: @Hukhoya: you see artifacts on images too?
+[2018-07-02 19:56:01] dude-x: @Hukhoya i think it's an issue with chromdriver
+[2018-07-02 20:07:34] Hukhoya: i had this issue
+[2018-07-02 20:07:41] Hukhoya: and solved it like i explained
+[2018-07-02 20:08:02] Hukhoya: you starting chrome in a language that does not exist, so you get black screens and no text
+[2018-07-02 20:16:27] macstriker: yes your images looks exactly the same

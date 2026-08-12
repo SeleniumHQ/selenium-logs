@@ -1,0 +1,107 @@
+[2023-06-27 05:41:40] simonstewart: @jimevans and @Nikolay Borisenko, with this change (https://github.com/SeleniumHQ/selenium/commit/a59a2ede8f4547ddaa4955b1153fa8565ebc7494), I think that `bazel build //dotnet/src/webdriver:pack-webdriver` now works. Can you please check the generated `nupkg` and LMK if it looks okay?
+    [2023-06-27 05:41:59] simonstewart: This is on the branch with the new `rules_dotnet`
+    [2023-06-27 10:56:58] Nikolay Borisenko: ```mkdir pack-webdriver-working-dir && echo $(pwd) && external/bazel_tools/tools/zip/zipper/zipper.exe x bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/pack-webdriver-intermediate.zip -d pack-webdriver-working-dir && cd pack-webdriver-working-dir && ../external/dotnet_x86_64-pc-windows-msvc/dotnet.exe restore --no-dependencies && ../external/dotnet_x86_64-pc-windows-msvc/dotnet.exe pack -p:NuspecFile=Selenium.WebDriver.nuspec --no-build -p:PackageId=Selenium.WebDriver && cp bin/Debug/Selenium.WebDriver.4.10.0.nupkg ../bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/pack-webdriver.nupkg
+      | # Configuration: 10ae0340f4a455825f398aa402931741030f700e52f1f1a30aa403197dd8f90e
+      | # Execution platform: @local_config_platform//:host
+      | /c/users/nikol/_bazel_nikol/ezqrbtve/execroot/selenium
+      |   Determining projects to restore...
+      | C:\users\nikol\_bazel_nikol\ezqrbtve\execroot\selenium\external\dotnet_x86_64-pc-windows-msvc\sdk\6.0.401\NuGet.targets(649,5): error : Value cannot be null. (Parameter 'path1') [C:\users\nikol\_bazel_nikol\ezqrbtve\execroot\selenium\pack-webdriver-working-dir\Selenium.WebDriver.csproj]
+      | Target //dotnet/src/webdriver:pack-webdriver failed to build```
+    [2023-06-27 11:02:59] simonstewart: I suspect this is something to do with me failing to make the `dotnet` invocation sufficiently hermetic.
+    [2023-06-27 11:03:37] simonstewart: I wonder what `path1` is actually meant to be?
+    [2023-06-27 11:04:18] Nikolay Borisenko: `6.0.401` is used, what is good.
+    [2023-06-27 11:04:38] simonstewart: Slowly, slowly, we're making progress
+    [2023-06-27 11:10:43] Nikolay Borisenko: `path1` might be this one [file: file]
+    [2023-06-27 11:18:24] Nikolay Borisenko: usually when we execute `dotnet restore` command, tools pick up *.csproj file and perform the operation for this project. Looks like there are no *.csproj files in working directory.
+    [2023-06-27 11:19:39] Nikolay Borisenko: but also usually the error message is clear in this case, no clues
+    [2023-06-27 12:09:53] simonstewart: How weird. We _do_ have a `.csproj` file at that point.
+    [2023-06-27 12:11:27] simonstewart: Alright. I'm going to continue trying to get `pack` working in EngFlow, then I'll try and figure out what's wrong here
+    [2023-06-27 21:56:08] Nikolay Borisenko: I should notice it earlier rather than later: seems nuget package contains only `net5.0` and `net6.0` (not sure, just looked through build process).
+    [2023-07-03 14:20:38] simonstewart: Only having those two is expected
+[2023-06-27 08:48:36] -> diemol replied in thread started 2023-06-26 12:43:31 (see 2023/06/26.txt)
+[2023-06-27 09:00:53] simonstewart: Right now, I'm tracking down this error:
+  | 
+  | ```/mnt/engflow/worker/work/0/exec
+  | /mnt/engflow/worker/work/0/exec/pack-webdriver-working-dir/Selenium.WebDriver.csproj : error MSB4236: The SDK 'Microsoft.NET.Sdk' specified could not be found.```
+    [2023-06-27 09:01:06] simonstewart: I'm going to guess that's because I've missed some files from the runfiles
+    [2023-06-27 09:01:47] simonstewart: Time to find out how `rules_dotnet` sends up the SDK
+    [2023-06-27 09:20:37] simonstewart: @Daníel P. Purkhús, is there an easy way to get the .Net SDKs from `rules_dotnet`? It looks like this SO answer (https://stackoverflow.com/a/46339086) is pointing the way. MSBUILD throws error: The SDK 'Microsoft.NET.Sdk' specified could not be found
+    [2023-06-27 09:51:51] Daníel P. Purkhús: I think you are missing the targeting packs that we usually set in the private_deps attribute
+    [2023-06-27 09:52:44] Daníel P. Purkhús: I haven't really reverse engineered the dotnet pack command yet though so I'm not sure what it's dependencies are
+    [2023-06-27 09:53:22] Daníel P. Purkhús: I'm not at the computer until later today but I can probably take a look then
+    [2023-06-27 10:22:16] simonstewart: On a local build, this works fine, but I think that's because it's finding my system's SDK.
+    [2023-06-27 10:22:29] simonstewart: I'll investigate the targeting packs, though. Thank you
+[2023-06-27 12:29:39] simonstewart: @Nikolay Borisenko and @jimevans, I notice that the `WebDriver.csproj` file depends on `Microsoft.NET.Sdk`, but there's no DLL by that name anywhere in the tree, nor in the repository created by the call to `dotnet_register_toolchains` in our `WORKSPACE` file. Where does this normally come from?
+    [2023-06-27 12:30:21] simonstewart: Maybe @Daníel P. Purkhús might know where to find it too....
+    [2023-06-27 13:05:27] Daníel P. Purkhús: It comes from the targeting packs
+    [2023-06-27 13:06:27] Daníel P. Purkhús: https://github.com/bazelbuild/rules_dotnet/blob/fa1e285adf34fbf4fc59bbfc65b6d33795b4cc67/examples/basic_csharp/BUILD.bazel#L13C22-L13C22 (https://github.com/bazelbuild/rules_dotnet/blob/fa1e285adf34fbf4fc59bbfc65b6d33795b4cc67/examples/basic_csharp/BUILD.bazel#L13C22-L13C22)
+    [2023-06-27 13:12:05] Daníel P. Purkhús: This is one of the things that MSBuild does magically behind the scenes. It downloads the right version of the targeting packs depending on what framework you are targeting
+    [2023-06-27 13:12:36] simonstewart: Which dep do I need to get `Microsfto.Net.Sdk`?
+    [2023-06-27 13:12:49] Daníel P. Purkhús: It's a possible future improvement but will incur quite a nit of maintenance
+    [2023-06-27 13:13:13] Daníel P. Purkhús: Microsoft.Netcore.App.Ref
+    [2023-06-27 13:13:22] simonstewart: Yeah: downloading things at build time isn't going to work in a lot of cases (eg. the build grid at work has no Net access)
+    [2023-06-27 13:14:05] simonstewart: Alright, then. Let's see if we can make this work :slightly_smiling_face:
+    [2023-06-27 13:14:45] Daníel P. Purkhús: Yeah, this could possibly be solved in a macro where there is an mapping and then have the repo rule fetch all the possible nuget packages
+    [2023-06-27 13:15:21] Daníel P. Purkhús: I'll try to find some time to look at this tonight or tomorrow
+    [2023-06-27 13:15:42] simonstewart: Thank you
+    [2023-06-27 13:15:53] simonstewart: I'll push what I have now to the branch.
+    [2023-06-27 13:16:07] simonstewart: The action is happening in the `nuget_pack.bzl` file
+    [2023-06-27 13:21:07] Nikolay Borisenko: https://github.com/Microsoft/dotnet/tree/main/releases/reference-assemblies - might help
+      + :pray: simonstewart
+    [2023-06-27 13:23:26] simonstewart: OK. I'm out of time for now, as I've got to go pick up my son. I've pushed what I've got to the branch: https://github.com/seleniumhq/selenium/tree/dotnet-bazel
+[2023-06-27 15:48:20] AutomatedTester: tomorrow is a holiday in India so I am meeting free... I will go through PRs tomorrow
+  + :heart: titusfortner, dude-x
+[2023-06-27 17:36:46] Tamsil Amani: Hello,
+  | I was trying to implement `getDomProperty` in JS.
+  | 
+  | In Java, I notice there are only two commands which *combine element & DOM.*
+  | ```String GET_ELEMENT_DOM_PROPERTY = "getElementDomProperty";
+  | String GET_ELEMENT_DOM_ATTRIBUTE = "getElementDomAttribute";```
+  | While in JS, currently there are:
+  | ```GET_ELEMENT_ATTRIBUTE: 'getElementAttribute',
+  | GET_DOM_ATTRIBUTE: 'getDomAttribute',
+  | GET_ELEMENT_PROPERTY: 'getElementProperty',```
+  | Why is Java combing element and DOM and why is JS doing it separately? Which approach should I follow?
+  | 
+  | cc: @titusfortner @diemol
+[2023-06-27 17:49:28] titusfortner: There are 2 w3c specified endpoints, one for attribute and one for property
+  | There is the backwards compatible method for getting an attribute (which does a good job of getting you the information you want whether it is a property or attribute), which is now implemented by sending a JS atom to the execute endpoint
+[2023-06-27 17:50:31] titusfortner: all the languages named this slightly differently, so depending on what you are looking at where...
+[2023-06-27 19:14:53] titusfortner: Python 3.7 is EOL today, not sure what we have to / get to do for the Selenium project as a result?
+    [2023-06-28 11:28:39] dude-x: Probably nothing. Most of the code seems to aim Python 3.7 anyway. Asyncio based code is 3.8 compliant, which is good enough for long term I think.
+[2023-06-27 19:18:46] MichaelMintz: Just because it is end-of-life doesn't mean we have to stop supporting it. Even GitHub Actions still supports Python 3.6
+    [2023-06-28 11:35:45] dude-x: A Corp might have to be conservative with its support schedule but not an open source one.
+[2023-06-27 19:30:42] titusfortner: The problem is that bazel doesn't support it, so we can't test it
+[2023-06-27 19:31:34] titusfortner: de facto we don't support it if we aren't making sure that things not supported in 3.7 don't get into the code
+[2023-06-27 19:32:36] titusfortner: EOL means we can make it official
+[2023-06-27 22:06:00] Nikolay Borisenko: again bazel... Michael, you even don't imagine what is happening in .net world, reverse engineering in action. People spend a lot of time to make bazel work instead of simple
+  | ```install .NET SDK
+  | run `dotnet pack````
+    [2023-06-28 08:37:00] AutomatedTester: @Nikolay Borisenko could we please stop with the passive aggressive commentary towards the TLC members. It seems to be increasing. A decision was made by this group.
+      | 
+      | May I suggest you read the Rule of Snakes https://dev.to/ben/the-three-rules-of-snakes-a-management-metaphor-from-netscape-s-james-barksdale-225f and help work with us to improve things. The Three Rules of Snakes: A Management Metaphor from Netscape's James Barksdale
+    [2023-06-28 09:24:56] simonstewart: Agreed.
+    [2023-06-28 09:25:46] simonstewart: To be fair, trying to get something building in a hermetic and repeatable way is a challenge. Doesn’t matter that it’s Bazel, it could be any tool that attempts hermeticity.
+    [2023-06-28 09:25:49] luke: Be glad you weren't here for crazyfun :smile: Which was neither crazy nor fun.
+    [2023-06-28 09:25:58] simonstewart: But we’re making progress :slightly_smiling_face:
+    [2023-06-28 09:26:18] simonstewart: @luke, I know that crazyfun wasn’t ideal, but do you remember the massive Rakefile before it? *shudder*
+    [2023-06-28 09:26:31] luke: 100%, the fact there is a single toolchain makes it a lot easier than when we pivoted between cf / buck.
+      | 
+      | I do. Because I did a load of fixes for it in 2019/20
+    [2023-06-28 09:26:50] luke: well ish, I might not have seen it if it was worse before that. /shrug
+    [2023-06-28 09:26:53] simonstewart: Hahahaha :slightly_smiling_face:
+    [2023-06-28 09:27:22] luke: Me and you did a fair bit of pairing when I started to break it down. It's where I got my insane amount of commits for the project then when I was quite free in berlin pre-covid
+    [2023-06-28 09:28:06] simonstewart: I remember. It was more a rhetorical question :slightly_smiling_face:
+    [2023-06-28 09:28:22] luke: sorrry haha. You've got 1000 things you're doing I wouldn't blame you if you didn't remember :smile:
+    [2023-06-28 09:29:24] simonstewart: Things would have been a lot worse without your fixes. I really appreciated them
+      + :heart: luke
+    [2023-06-28 13:46:22] titusfortner: My take:
+      | 1. We've made the decision to use Bazel, and we are actively working to make it a solution that everyone can easily use without needing to set up custom dev environments for each language. 
+      | 2. I don't think the 3 snakes applies here; this is a real snake and it isn't dead. Using Bazel for everything causes problems we could fix by not using Bazel for everything (e.g., it would be faster and easier to get something working in .NET by generating things with Bazel, copying them to where the native build tools want to see them and building/testing/releasing with native tools). We could make that choice if we wanted to. BUT, Bazel brings other benefits (that excellent blog post Simon made!) that we consider worth the difficulty of setting it up and using it. While it is possible for us to revisit this in the future, so long as we are actively working on it, we are not going to change this decision.
+      | 3. It's ok to disagree with decisions the project makes! It is ok to be vocal about the disagreement! I think we need this to grow as a project. It isn't passive-aggressive to clearly state facts or give an opinion about them. Making the "hard, difficult choices" *should result in people pointing out that what we are doing might be more difficult than it is worth, and we shouldn't dismiss that feedback out of hand. BUT, constantly bringing up the problems makes it difficult for people doing their best to make the project better by executing on the decisions that the project has made. We don't all have to agree, but we need to be respectful of the decisions that have been made and the work people are doing. Constantly repeating contrary opinions about something that has been agreed to and is being actively improved makes things unnecessarily harder for people volunteering their time and energy.
+      | 4. Taking an uncommon approach increases the barrier to entry for a developer to join a project, which can decrease new developer participation. BUT regular negativity in the developer channels also makes a project less desirable to work in and can decrease new developer participation.
+      | I love this project and this community, and I want what is best for it, and try to do things in service to that. I greatly appreciate the friendships I've developed with all of the long-time active contributors and greatly respect and appreciate the hard work that they have put into it over the years. Everyone here deserves thoughtfulness, kindness and respect. :heart:
+[2023-06-27 22:07:36] Nikolay Borisenko: what is working on linux/win/mac
+    [2023-06-28 09:22:18] simonstewart: For me, the last hold out are the .Net pieces. We’d be further along if I actually knew the .Net ecosystem as well as I do the Java one
+    [2023-06-28 09:22:25] simonstewart: Everything else builds for me
+    [2023-06-28 09:24:03] simonstewart: And with the new rules_dotnet, things will be better. I _never_ managed to get the .Net side of things working properly because I’ve not used a Windows machine for daily development since 2007.

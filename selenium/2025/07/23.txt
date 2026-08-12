@@ -1,0 +1,55 @@
+[2025-07-23 00:21:50] Yawon: Hey, I do not know if I am doing something wrong but I am trying to run commands under HeadlessExperimental and can't seem to be able to do that, with an error of the sort `selenium.common.exceptions.WebDriverException: Message: unknown command: 'HeadlessExperimental.enable' wasn't found` , is there a setting or an option I need to enable?
+[2025-07-23 10:25:10] -> Juan-Fran Martín replied in thread started 2025-07-22 20:59:54 (see 2025/07/22.txt)
+[2025-07-23 10:25:26] -> Juan-Fran Martín replied in thread started 2025-07-22 20:59:54 (see 2025/07/22.txt)
+[2025-07-23 12:00:14] -> Juan-Fran Martín replied in thread started 2025-07-22 20:59:54 (see 2025/07/22.txt)
+[2025-07-23 12:32:25] HIMANSHU THAPLIYAL: Hi Team,
+  | 
+  | in chart version 0.44.2 when we disable the patch object finalizers in values file  it still patches and recreates resources like scaleobject and trigger authentication everytime  at every ARGO sync.
+  | since its set to false it should not do it correct???
+  | 
+  | 
+  | `# -- Override the name of the patch job`
+  |       `nameOverride:`
+  |       `# -- Enable patching finalizers for KEDA scaled resources. Workaround for Hook post-upgrade selenium-grid/templates/x-node-hpa.yaml failed: object is being deleted: scaledobjects.keda.sh "x" already exists`
+  |       `enabled: false`
+  | 
+  | 
+  | @VietND96
+    [2025-07-23 12:38:52] HIMANSHU THAPLIYAL: below is the condition set in *patch-keda/delete-keda-objects-job.yaml. which means it should not create the job at all to patch*
+      | 
+      | 
+      | {{- if and (eq (include "seleniumGrid.useKEDA" $) "true") $.Values.autoscaling.patchObjectFinalizers.enabled }}
+    [2025-07-23 12:57:01] HIMANSHU THAPLIYAL: no even if i remove the hooks it still patches it
+    [2025-07-23 13:11:52] HIMANSHU THAPLIYAL: the parameter is not working as expected i guess. even when its set to false its patching and re creating the resources on every argo sync.
+      | 
+      | 
+      | 
+      | @fyi @Deepak
+    [2025-07-24 05:32:41] VietND96: Is the key name correct in the values file?
+    [2025-07-24 06:18:20] HIMANSHU THAPLIYAL: yup, sharing below: [file: file]
+    [2025-07-24 06:18:23] HIMANSHU THAPLIYAL: @VietND96
+    [2025-07-24 09:27:18] VietND96: I just checked, there is no YAML generated when matching that condition
+    [2025-07-24 09:28:16] VietND96: So, is it due to the annotation set, so the previous resource is still there without being deleted properly?
+    [2025-07-24 09:39:47] HIMANSHU THAPLIYAL: NO NO.
+      | 
+      | So , everytime argo syncs due to any reason, the patch runs and its spins up 2  jobs - that runs, which deletes and then re-creates the trigger authentication....
+      | 
+      | we don't want this.  we want it to be there no matter if we sync it or not. a tests were running  after prod release and it got disturbed during the release window
+    [2025-07-24 09:42:32] HIMANSHU THAPLIYAL: i tried removing the annotations and setting it to false, but still we see the same problem. it deletes and re creates it.
+    [2025-07-24 09:42:36] HIMANSHU THAPLIYAL: [file: file]
+    [2025-07-24 09:43:36] HIMANSHU THAPLIYAL: We have disabled automated argo sync for now
+      | 
+      |  but wanted to understand how to disable it with some parameter ? :slightly_smiling_face:
+    [2025-07-24 09:45:48] VietND96: since a resource with annotation helm hook, it will not manage in cycle anymore. In case that you deploy with it enabled: true then upgrade with enabled: false, resource not deleted. So, whenever it sync, resource still there and run
+    [2025-07-24 09:46:37] VietND96: Any disturb if clean up and redeploy a fresh (revision: 1)?
+      | or delete the resource manually
+    [2025-07-28 11:02:24] HIMANSHU THAPLIYAL: I did not understand what you said :)
+      | 
+      | So you are saying -
+      | • If I deploy with enabled as true it should work fine????
+      | • And whenever I am upgrading the chart i should make it false before upgrading ????
+      | let me know if I understood correctly or not? :slightly_smiling_face:
+    [2025-07-28 12:55:49] VietND96: Ah, I mean deploy with enabled as false from the beginning, and keep it false for every upgrading.
+      | My point is I am suspecting that it won't work correctly if 1st deployment with enabled as true, then upgrading to set enabled: false
+      + :+1: HIMANSHU THAPLIYAL
+    [2025-07-28 13:35:06] HIMANSHU THAPLIYAL: ok but our issue is even without upgrading , lets say argo syncs due to any reason (as happened for us in production) , its patching the resources and hence trigger authentication and scaled objects are recreating on every argo sync and during that time frame we were having issues while running the tests....

@@ -1,0 +1,202 @@
+[2020-06-23 05:41:52] -> Saksham Gupta replied in thread started 2020-06-22 18:12:01 (see 2020/06/22.txt)
+[2020-06-23 07:32:12] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 07:32:54] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 07:35:18] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 08:47:09] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:04:19] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:16:07] -> AutomatedTester replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:18:21] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:18:43] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:19:30] -> AutomatedTester replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:19:39] -> AutomatedTester replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:21:59] -> rajendra replied in thread started 2020-06-22 10:15:52 (see 2020/06/22.txt)
+[2020-06-23 09:34:54] simonstewart: Woot. I have the reactor client hooked up and handling unix domain sockets
+[2020-06-23 09:40:41] simonstewart: Less woot: `WebSocketServingTest` now fails
+[2020-06-23 09:43:47] simonstewart: @rajendra do you need a hand with that JS problem you were having?
+[2020-06-23 09:45:05] rajendra: I have asked for help in bazel slack channel, but let me know if there is anything that I can try…
+[2020-06-23 09:45:53] simonstewart: Walk me through the problem
+[2020-06-23 09:45:57] simonstewart: Please
+[2020-06-23 09:46:50] rajendra: I am trying to generate some files by running a `.js` file using `node <filename>`
+  | I am getting the below error
+  | `Error: EPERM: operation not permitted, open <path to the file that the generator file is trying to open>`
+  | Here is my `genrule` to do this
+  | ```genrule(
+  |     name="create-cdp-srcs",
+  |     srcs=[
+  |     "devtools/generator/protocol-dts-generator.js",
+  |     "devtools/browser_protocol.json",
+  |     "devtools/js_protocol.json",
+  |     ],
+  |     outs=[
+  |     "devtools/types/out.txt",
+  |     ],
+  |     cmd = "node $(location devtools/generator/protocol-dts-generator.js) $@",
+  |     tools=[
+  |     ],
+  | )```
+  | So the idea is `protocol-dts-generator.js` writes to a file in some directory. It is handled in the code. But I get the mentioned error whenever I try to run it via `bazel build javascript/webdriver:create-cdp-srcs`
+    [2020-06-23 09:51:49] simonstewart: Is this available on a branch anywhere?
+    [2020-06-23 09:54:24] rajendra: Yes. https://github.com/SeleniumHQ/selenium/pull/8440/files
+    [2020-06-23 09:54:41] rajendra: Branch is on my fork.
+    [2020-06-23 09:54:45] rajendra: `raju249:js-cdp`
+    [2020-06-23 09:57:48] simonstewart: Running the build, I get the `Error: ENOENT: no such file or directory, open...` problem
+    [2020-06-23 09:58:04] simonstewart: But that’s because of a JS error:
+    [2020-06-23 09:58:07] simonstewart: ```internal/fs/utils.js:230
+      |     throw err;```
+    [2020-06-23 09:59:01] rajendra: Actually I added the generated folder to gitignore as it was decided to not keep it in tree
+    [2020-06-23 09:59:33] rajendra: In a meeting brb
+    [2020-06-23 10:00:10] simonstewart: Yeah. Never keep generated code in the tree if the cost of generation is low
+    [2020-06-23 10:00:25] simonstewart: Particularly with a build system that has efficient caching :slightly_smiling_face:
+    [2020-06-23 10:00:35] simonstewart: BTW, have you come across: https://bazelbuild.github.io/rules_nodejs/Built-ins.html#nodejs_binary rules_nodejs
+    [2020-06-23 11:02:50] rajendra: Yes, just before this via an answer on SO
+    [2020-06-23 11:03:09] rajendra: Let me try to use it
+    [2020-06-23 11:10:42] simonstewart: Build the binary to execute as a `nodejs_binary`, and then add it as a `tool`
+    [2020-06-23 11:12:03] rajendra: Yes, with that I won’t need the node. the definition would be then similar to what we have in Java I think
+    [2020-06-23 11:22:58] simonstewart: Yeah
+    [2020-06-23 15:37:07] rajendra: Now I am able to build the binary
+      | ```nodejs_binary(
+      |     name = "cdp-srcs-generator",
+      |     entry_point = "devtools/generator/protocol-dts-generator.js",
+      |     data = [
+      |       "devtools/browser_protocol.json",
+      |       "devtools/js_protocol.json",
+      |     ]
+      | )
+      | 
+      | genrule(
+      |     name="create-cdp-srcs",
+      |     outs=[
+      |       "devtools/generator/types/protocol.d.js",
+      |       "devtools/generator/types/protocol-mapping.d.js",
+      |       "devtools/generator/types/protocol-proxy-api.d.js"
+      |     ],
+      |     cmd = "$(location :cdp-srcs-generator) $(OUTS)",
+      |     tools=[
+      |       ":cdp-srcs-generator"
+      |     ],
+      | )```
+      | But still some issue with writing the generated files :thinking_face:
+    [2020-06-23 15:45:45] simonstewart: “some issue”?
+    [2020-06-23 15:48:28] rajendra: I got rid of the `types` directory.
+      | Now it works partially.
+      | 
+      | Updated BUILD file
+      | ```nodejs_binary(
+      |     name = "cdp-srcs-generator",
+      |     entry_point = "devtools/generator/protocol-dts-generator.js",
+      |     data = [
+      |       "devtools/browser_protocol.json",
+      |       "devtools/js_protocol.json",
+      |     ]
+      | )
+      | 
+      | genrule(
+      |     name="create-cdp-srcs",
+      |     outs=[
+      |       "devtools/generator/protocol.d.js",
+      |       "devtools/generator/protocol-mapping.d.js",
+      |       "devtools/generator/protocol-proxy-api.d.js"
+      |     ],
+      |     cmd = "$(location :cdp-srcs-generator) $(OUTS)",
+      |     tools=[
+      |       ":cdp-srcs-generator"
+      |     ],
+      | )```
+      | Output:
+      | ```INFO: Analyzed target //javascript/webdriver:create-cdp-srcs (0 packages loaded, 0 targets configured).
+      | INFO: Found 1 target...
+      | INFO: From Executing genrule //javascript/webdriver:create-cdp-srcs:
+      | Writing to /private/var/tmp/_bazel_rajendra/d35bd7986ed188afaa6ed6482d14823e/sandbox/darwin-sandbox/32/execroot/selenium/bazel-out/host/bin/javascript/webdriver/cdp-srcs-generator.sh.runfiles/selenium/javascript/webdriver/devtools/generator/protocol.d.js
+      | Writing to /private/var/tmp/_bazel_rajendra/d35bd7986ed188afaa6ed6482d14823e/sandbox/darwin-sandbox/32/execroot/selenium/bazel-out/host/bin/javascript/webdriver/cdp-srcs-generator.sh.runfiles/selenium/javascript/webdriver/devtools/generator/protocol-mapping.d.js
+      | Writing to /private/var/tmp/_bazel_rajendra/d35bd7986ed188afaa6ed6482d14823e/sandbox/darwin-sandbox/32/execroot/selenium/bazel-out/host/bin/javascript/webdriver/cdp-srcs-generator.sh.runfiles/selenium/javascript/webdriver/devtools/generator/protocol-proxy-api.d.js
+      | ERROR: /Users/rajendra/Personal/OpenSource/selenium/javascript/webdriver/BUILD.bazel:80:8: declared output 'javascript/webdriver/devtools/generator/protocol.d.js' was not created by genrule. This is probably because the genrule actually didn't create this output, or because the output was a directory and the genrule was run remotely (note that only the contents of declared file outputs are copied from genrules run remotely)
+      | ERROR: /Users/rajendra/Personal/OpenSource/selenium/javascript/webdriver/BUILD.bazel:80:8: declared output 'javascript/webdriver/devtools/generator/protocol-mapping.d.js' was not created by genrule. This is probably because the genrule actually didn't create this output, or because the output was a directory and the genrule was run remotely (note that only the contents of declared file outputs are copied from genrules run remotely)
+      | ERROR: /Users/rajendra/Personal/OpenSource/selenium/javascript/webdriver/BUILD.bazel:80:8: declared output 'javascript/webdriver/devtools/generator/protocol-proxy-api.d.js' was not created by genrule. This is probably because the genrule actually didn't create this output, or because the output was a directory and the genrule was run remotely (note that only the contents of declared file outputs are copied from genrules run remotely)
+      | ERROR: /Users/rajendra/Personal/OpenSource/selenium/javascript/webdriver/BUILD.bazel:80:8: not all outputs were created or valid
+      | Target //javascript/webdriver:create-cdp-srcs failed to build
+      | INFO: Elapsed time: 1.727s, Critical Path: 1.34s
+      | INFO: 1 process: 1 darwin-sandbox.
+      | FAILED: Build did NOT complete successfully```
+    [2020-06-23 15:49:03] rajendra: It did create the files, I can see the log lines `Writing to….` But the `outs` failed
+    [2020-06-23 15:52:11] simonstewart: The error messages tell you what’s happened
+    [2020-06-23 15:52:49] simonstewart: It doesn’t believe that your rule created the outputs you said it should
+    [2020-06-23 15:53:40] rajendra: Umm. okay. Yes.
+    [2020-06-23 15:53:53] rajendra: But the script created files for me.
+    [2020-06-23 15:54:15] simonstewart: So run with `--sandbox_debug` and take a look at the outputs it actually generates
+    [2020-06-23 16:02:01] rajendra: @AutomatedTester Similar log lines for me too
+    [2020-06-24 10:48:07] rajendra: I think after today’s investigation of the issue with writing gen files, I am writing to a wrong place, I should read the location to write those files via command line.
+    [2020-06-24 10:49:27] rajendra: Which is done in java client too `
+      | ```Path outputJar = Paths.get(args[0]).toAbsolutePath();```
+    [2020-06-24 11:18:27] rajendra: Looks I am through :tada: :man_dancing: :congapartyparrot:
+      | ```bazel build javascript/webdriver:create-cdp-srcs
+      | INFO: Analyzed target //javascript/webdriver:create-cdp-srcs (0 packages loaded, 0 targets configured).
+      | INFO: Found 1 target...
+      | INFO: From Executing genrule //javascript/webdriver:create-cdp-srcs:
+      | Writing to bazel-out/darwin-fastbuild/bin/javascript/webdriver/devtools/generator/protocol.d.js
+      | Writing to bazel-out/darwin-fastbuild/bin/javascript/webdriver/devtools/generator/protocol-mapping.d.js
+      | Writing to bazel-out/darwin-fastbuild/bin/javascript/webdriver/devtools/generator/protocol-proxy-api.d.js
+      | Target //javascript/webdriver:create-cdp-srcs up-to-date:
+      |   bazel-bin/javascript/webdriver/devtools/generator/protocol.d.js
+      | INFO: Elapsed time: 0.550s, Critical Path: 0.25s
+      | INFO: 1 process: 1 darwin-sandbox.
+      | INFO: Build completed successfully, 2 total actions```
+      | @simonstewart @AutomatedTester
+      + :tada: Saksham Gupta, AutomatedTester
+[2020-06-23 11:12:36] Saksham Gupta: Hey, I'm having some troubles finding how to integrate platformName with capabilities. I was doing a  bit of debugging at saw this:
+  | 
+  | The capabilities contains only browserName and nothing else defined in Capabilities class.
+  | I also tried to find the usages of `getPlatform()` and it was not used anywhere in Grid [file: file]
+[2020-06-23 11:15:42] diemol: But those are the capabilities sent from the client side, right?
+[2020-06-23 11:16:41] simonstewart: There’s a few things going on here
+[2020-06-23 11:16:59] simonstewart: The `Capabilities` for a `Slot` are the stereotypical capabilities
+[2020-06-23 11:17:20] simonstewart: What are the stereotypical capabilities? They’re the ones that are checked when we see whether or not a `Slot` matches an incoming request
+[2020-06-23 11:18:02] simonstewart: Typically they’re just the output of `WebDriverInfo.getCanonicalCapabilities()`
+[2020-06-23 11:18:29] simonstewart: There’s a `WebDriverInfo` for each driver type we support
+[2020-06-23 11:19:31] simonstewart: I should probably settle on “stereotype” rather than “canonical”, but that’s another matter entirely
+[2020-06-23 11:23:15] simonstewart: I’m learning a lot about the reactor client
+[2020-06-23 11:23:19] simonstewart: Also, oooppph
+[2020-06-23 12:33:24] simonstewart: Good news! I broke everything!
+  + :broken_heart: rajendra, deleted
+  + :tada: diemol
+[2020-06-23 12:40:19] simonstewart: I’ll fix it. Turns out that we had a nasty NPE in the reactor websocket implementation. Fixing it is proving challenging
+[2020-06-23 12:44:35] simonstewart: Huh. I thought _something_ was working. It turns out the test was broken
+[2020-06-23 12:44:41] simonstewart: I am on fire.
+[2020-06-23 13:04:18] -> rajendra replied in thread started 2020-06-18 10:46:02 (see 2020/06/18.txt)
+[2020-06-23 13:19:52] Saksham Gupta: So should `getCanonicalCapabilities()`  replaced with a `getStereotypicalCapabilities()`  ? Which returns both, browserName and platformName?
+[2020-06-23 13:21:12] simonstewart: I think there are bigger fish to fry right now
+[2020-06-23 13:21:48] simonstewart: And the stereotype is just a regular `Capabilities` instance. It can contain more (or less) than the browser and platform names
+[2020-06-23 13:22:21] simonstewart: The mental model you have should be around `Capabilities` and not fields within those capabilities
+[2020-06-23 15:08:21] AutomatedTester: is there a way to tell git to ignore all files but file X which has the same file ending as the others I want to ignore
+[2020-06-23 15:12:50] AutomatedTester: appears I need to document it over 2 lines
+[2020-06-23 15:25:19] AutomatedTester: I managed to rebase that git bug away...
+[2020-06-23 15:27:01] AutomatedTester: the python CDP stuff is just about done, need to sort the bazel stuff because it can't see the JSON files
+[2020-06-23 15:29:55] simonstewart: Pass the `$location` in as a command line argument
+[2020-06-23 15:31:12] AutomatedTester: I have
+[2020-06-23 15:31:42] AutomatedTester: @simonstewart https://github.com/SeleniumHQ/selenium/pull/8411/files#diff-6688a3e6a73bc9d44f53000c60cf73f9R124
+[2020-06-23 15:31:58] AutomatedTester: The JSON files are not found, not the generating code
+[2020-06-23 15:34:38] simonstewart: You’re not passing through the location of the inputs
+[2020-06-23 15:35:44] AutomatedTester: I thought the copy put it in the correct place
+[2020-06-23 15:36:12] simonstewart: The script will be run from the equivalent of the root of the workspace
+[2020-06-23 15:36:19] simonstewart: Those files aren’t at the root of the workspace
+[2020-06-23 15:36:38] simonstewart: Run with `--sandbox_debug` and have a look at the place where it’s run
+[2020-06-23 15:58:54] * AutomatedTester gives @simonstewart a big hug for helping me sort the bazel stuff
+[2020-06-23 15:59:56] AutomatedTester: I just need to sort the `outs` problem that you mentioned could be an issue
+[2020-06-23 16:00:28] rajendra: I am on the `outs` issue too :stuck_out_tongue:
+[2020-06-23 16:00:41] rajendra: I am able to write the generated files via script
+[2020-06-23 16:01:06] AutomatedTester: https://www.irccloud.com/pastebin/rpvKX4xq/
+[2020-06-23 16:02:46] simonstewart: I’m in meetings now. I’ll look when I can if you make it easy for me :slightly_smiling_face:
+  + :pray: rajendra
+[2020-06-23 16:02:57] AutomatedTester: @simonstewart <3
+[2020-06-23 16:03:10] rajendra: Similar lines as mine for @AutomatedTester too :smile:
+[2020-06-23 16:03:16] rajendra: log* lines
+[2020-06-23 16:04:26] rajendra: Found this https://stackoverflow.com/questions/42251106/use-generated-code-in-a-bazel-build
+  | It says do a `cp` :thinking_face: Use generated code in a bazel build
+[2020-06-23 16:06:53] simonstewart: “Make it easy” means “tell me exactly what to pull and what targets to run” :slightly_smiling_face:
+[2020-06-23 16:08:08] AutomatedTester: doing that now @simonstewart  :D
+  + :grinning: simonstewart
+  + :+1: simonstewart
+[2020-06-23 16:08:14] AutomatedTester: I know what you meant
+[2020-06-23 16:08:43] AutomatedTester: @simonstewart https://github.com/SeleniumHQ/selenium/pull/8411 #8411 WIP: Py cdp
+[2020-06-23 16:09:09] rajendra: For js cdp - https://github.com/SeleniumHQ/selenium/pull/8440/files
+  | `bazel build javascript/webdriver:cdp-srcs-generator` - to generate binary
+  | `bazel build javascript/webdriver:create-cdp-srcs`  - to generate the files

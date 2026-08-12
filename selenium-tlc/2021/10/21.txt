@@ -1,0 +1,327 @@
+[2021-10-21 00:44:26] -> simonstewart replied in thread started 2021-10-19 12:29:10 (see 2021/10/19.txt)
+[2021-10-21 07:00:17] Slackbot: Reminder: later today we have our Public Project meeting, check your calendars.
+[2021-10-21 07:05:54] Puja Jagani: I helped in adding a few examples in different languages earlier, I think a bunch of them need to re-done with APIs. Will add it to my todo.
+[2021-10-21 07:18:42] Puja Jagani: Thank you for bringing it up :slightly_smiling_face:
+[2021-10-21 07:18:59] Puja Jagani: Our docs need work and this is good time to go fix things
+[2021-10-21 13:58:34] titusfortner: @simonstewart can we merge this and do a java 4.0.1 release?
+  | https://github.com/SeleniumHQ/selenium/pull/9953 #9953 Make `SearchContext.findElements` have a generic return type (https://github.com/SeleniumHQ/selenium/pull/9953)
+[2021-10-21 13:59:03] simonstewart: It’d need to be a 4.1 as it’s a pretty large change to the API
+[2021-10-21 13:59:17] simonstewart: I’m waiting for a Googler to get back to me that the change is safe for them
+[2021-10-21 14:01:58] AutomatedTester: and 4.1 will require everyone ready to do a release
+[2021-10-21 14:02:30] simonstewart: Do we want that to be true?
+[2021-10-21 14:03:14] AutomatedTester: I think we do... X.Y is ideally all languages keeping in step
+[2021-10-21 14:03:40] AutomatedTester: the next . is for language bindings to do out of step releases
+[2021-10-21 14:04:46] AutomatedTester: I feel like that's how we've always done it
+[2021-10-21 14:05:53] simonstewart: Well, I’m happy to make a potentially API-breaking change in a patch release, but the Net will get fussy
+[2021-10-21 14:06:01] simonstewart: Just like they did with 3.14 -> 3.141
+[2021-10-21 14:07:08] AutomatedTester: I am happy to do a 4.1 now... I just think we need to do all the releases. There have been patches that have landed recently in most of the language bindings
+  + :+1: titusfortner
+[2021-10-21 14:07:17] AutomatedTester: now === soon
+[2021-10-21 14:07:25] simonstewart: Well, I’m doing nothing until next week
+[2021-10-21 14:07:46] AutomatedTester: lazy sod... ;)
+[2021-10-21 14:09:44] simonstewart: Indeed
+[2021-10-21 14:11:03] simonstewart: @diemol are you okay to run the status update today?
+[2021-10-21 14:11:15] AutomatedTester: he is on vacation
+[2021-10-21 14:11:25] AutomatedTester: another lazy sod
+[2021-10-21 14:13:01] titusfortner: What are people going to have to change in their code for this?
+  | https://seleniumhq.slack.com/archives/CBH302726/p1634824743002500 It’d need to be a 4.1 as it’s a pretty large change to the API
+[2021-10-21 14:14:42] simonstewart: If my fervent wish is true, then it should be a no-op, but this alters one of the key methods on the key interfaces of the Java bindings.
+[2021-10-21 14:15:03] simonstewart: If I’d known about it before, I’d have rolled this into 4.0.0 and hoped for the best
+[2021-10-21 14:16:28] titusfortner: lol, so a big change that probably won't have any impact, but might, and if it does it could be bad :slightly_smiling_face:
+[2021-10-21 14:16:45] simonstewart: Exactly.
+[2021-10-21 14:16:51] simonstewart: And it’s a bit early for 5.0
+[2021-10-21 14:17:18] titusfortner: you've always been an overachiever, though
+[2021-10-21 14:33:59] titusfortner: So, Java/Augmenter question... I was given this as example code.
+  | ```addDriverAugmentation("chrome", HasLogEvents.class, (caps, exec) -> new HasLogEvents() {
+  |     @Override
+  |     public <X> void onLogEvent(EventType<X> kind) {
+  |         kind.initializeListener((HasLogEvents) augmentedDriver.get());
+  |     }
+  | }```
+  | It requires already having a WebDriver instance to define it, though, so it can't be created in the RemoteWebDriverBuilder
+  | Is there a technical limitation for this, or could we potentially have another `addDriverAugmentation` method with an augmentable reference?
+    [2021-10-21 15:19:41] titusfortner: @Puja Jagani oh, no, I copied from what you had. It works, it is good (though I did have to cast the augmented driver again)
+      + :+1: Puja Jagani
+    [2021-10-21 15:20:05] titusfortner: I was curious if it could be done as part of the Builder, or if you needed to have the driver instance first
+    [2021-10-21 15:20:58] titusfortner: and sounds like you need the driver first, which makes sense :slightly_smiling_face:
+    [2021-10-21 15:21:23] Puja Jagani: It does not work with 4.0.0, but will work with the next release thought :slightly_smiling_face:
+    [2021-10-21 15:24:48] titusfortner: ah, ok, got it. Thanks
+    [2021-10-21 15:28:27] Puja Jagani: I might be missing something
+    [2021-10-21 15:28:36] Puja Jagani: But does the example below solve the doubt you had
+    [2021-10-21 15:28:46] Puja Jagani: ```public class ChromeDevToolsAugmenterDOMMutationRemoteWDBuilder {
+      | 
+      |   public static void main(String[] args) throws MalformedURLException, InterruptedException {
+      |     ChromeOptions chromeOptions = new ChromeOptions();
+      | 
+      |     AtomicReference<DomMutationEvent> seen = new AtomicReference<>();
+      |     AtomicReference<WebDriver> augmentedDriver = new AtomicReference<>();
+      |     CountDownLatch latch = new CountDownLatch(1);
+      | 
+      |     WebDriver driver = RemoteWebDriver.builder()
+      |       .oneOf(chromeOptions)
+      |       .augmentUsing(new Augmenter().
+      |         addDriverAugmentation("chrome", HasLogEvents.class, (caps, exec) -> new HasLogEvents() {
+      |           @Override
+      |           public <X> void onLogEvent(EventType<X> kind) {
+      |             kind.initializeListener(augmentedDriver.get());
+      |           }
+      |         }) )
+      |       .address("http://localhost:4444")
+      |       .build();
+      | 
+      |     augmentedDriver.set(driver);
+      | 
+      |     ((HasLogEvents) driver).onLogEvent(domMutation(mutation -> {
+      |       seen.set(mutation);
+      |       System.out.println(mutation.getAttributeName());
+      |       System.out.println(mutation.getCurrentValue());
+      |       latch.countDown();
+      |     }));
+      | 
+      |     driver.get("https://www.google.com");
+      |     WebElement span = driver.findElement(By.cssSelector("span"));
+      | 
+      |     ((JavascriptExecutor) driver)
+      |       .executeScript("arguments[0].setAttribute('cheese', 'gouda');", span);
+      | 
+      |     latch.await();
+      |     driver.quit();
+      |   }
+      | }```
+    [2021-10-21 15:31:23] titusfortner: oh, because of the AtomicReference
+    [2021-10-21 15:31:32] titusfortner: interesting
+    [2021-10-21 15:32:10] titusfortner: but you still need to explicitly attach it after the builder: `augmentedDriver.set(driver);`
+    [2021-10-21 15:33:31] titusfortner: I think my question was whether it would be possible to pass in that reference to the builder so it just happens in the background, but it makes sense that it adds too much complexity
+      + :+1: Puja Jagani
+[2021-10-21 15:04:46] simonstewart: Just thinking about the number of recursive calls you’d end up makes my brain hurt
+[2021-10-21 15:16:40] titusfortner: yeah, just curious if there was something obvoius
+[2021-10-21 15:16:45] titusfortner: if not, no worries
+[2021-10-21 15:17:52] Luis Correia: speaking of which, any hints on this?
+  | (sorry for crossposting)
+  | https://seleniumhq.slack.com/archives/C0ABCS03F/p1634826454029700 ok, so this is our supporting class for Chrome, which works fine for both Selenium 3 and 4
+  | 
+  | https://pastebin.com/32ZMGSMk
+  | 
+  | But now, I want to make it work without extending EventFiringWebDriver, which has now become deprecated, thanks in advance!
+[2021-10-21 15:19:02] jimevans: i’m working on a refactor of the .NET websocket code for handling CDP, because reasons.
+[2021-10-21 15:19:15] jimevans: i was planning on a 4.0.1 as soon as i get it sorted.
+[2021-10-21 15:44:19] simonstewart: @diemol are having a status meeting today?
+[2021-10-21 15:45:06] diemol: I'm on vacation, I think @AutomatedTester mentioned that :)
+[2021-10-21 15:45:56] simonstewart: Ah! I missed that message
+[2021-10-21 15:45:58] simonstewart: :face_palm:
+[2021-10-21 15:46:03] simonstewart: Have a nice vacation
+[2021-10-21 15:47:54] AutomatedTester: he too is a lazy sod like you @simonstewart :wink:
+[2021-10-21 15:48:11] AutomatedTester: do we want to do it
+[2021-10-21 15:48:19] AutomatedTester: I can get the details quickly and we can do one
+[2021-10-21 15:48:22] simonstewart: Sure.
+[2021-10-21 15:48:36] simonstewart: Let’s keep the rhythm going, because otherwise we’re liable to backslide
+[2021-10-21 15:48:37] simonstewart: :slightly_smiling_face:
+[2021-10-21 15:49:37] AutomatedTester: Meeting time: @diemol @titusfortner @jimevans @Puja Jagani @p0deje @harsha509 @simonstewart
+[2021-10-21 15:50:06] AutomatedTester: Agenda:
+  | • Stats
+  | • AOB
+[2021-10-21 15:50:23] AutomatedTester: Topic: Stats
+[2021-10-21 15:50:52] AutomatedTester: Current issues: 171
+  | PRs: 20
+[2021-10-21 15:51:29] jimevans: there’s an IE driver patch i’m excited about merging.
+  + :100: titusfortner
+[2021-10-21 15:51:43] AutomatedTester: There have not been a large influx of issues coming in for Se4 and so far there haven't been any obvious "we need a new release ASAP"
+[2021-10-21 15:52:24] AutomatedTester: I have done initial triage of all the issues that have come in so could people retriage and checkif there are major issues that need fixing
+[2021-10-21 15:52:27] titusfortner: I've done 3 point releases for Ruby as I've fixed bugs :slightly_smiling_face:
+[2021-10-21 15:53:00] titusfortner: I've been helping with the issues as well since Diego is out :slightly_smiling_face:
+  + :tada: AutomatedTester, Puja Jagani, diemol
+[2021-10-21 15:53:38] titusfortner: can't do much with the grid things, unfortunately :)
+[2021-10-21 15:53:59] titusfortner: really liking the new issues forms, though
+  + :heavy_plus_sign: Puja Jagani
+[2021-10-21 15:54:38] AutomatedTester: I have been looking at the key ones, there is an annoying issue around proxy in python and people wanting a `sdist` version of the releases. Both are nice to haves and ideally will be done soon
+[2021-10-21 15:55:07] titusfortner: I think if the company kindly helping us beta test that Java PR says it works for them, then we could publish it in a 4.0.1 instead of 4.1
+[2021-10-21 15:55:25] AutomatedTester: There are some feature requests around OT that I know Puja has looked into to leave comments
+  + :+1: Puja Jagani
+[2021-10-21 15:55:29] titusfortner: I agree with what you said earlier about how we should be versioning
+[2021-10-21 15:56:09] AutomatedTester: @titusfortner If a bindings maintainer thinks its a non-trivial patch then we should go with their gut so I am happy to move to 4.1
+[2021-10-21 15:56:14] simonstewart: If the API change doesn’t break things, I’m happy with a patch release
+[2021-10-21 15:56:29] titusfortner: I agree with both of you
+[2021-10-21 15:56:29] AutomatedTester: numbers are free
+[2021-10-21 15:56:35] simonstewart: Since I believe that semver is a lie, I’m very relaxed
+[2021-10-21 15:56:40] titusfortner: lol
+[2021-10-21 15:57:06] titusfortner: Semver is harder in a project with multiple implementations
+[2021-10-21 15:57:25] AutomatedTester: semver is a lie in single implementation projects
+[2021-10-21 15:57:32] * AutomatedTester looks at the Rust community...
+[2021-10-21 15:57:55] AutomatedTester: if we are done on Issues I will move to the next topic
+[2021-10-21 15:58:11] AutomatedTester: Topic: AOB (Any other business)
+[2021-10-21 15:58:29] titusfortner: Docs
+[2021-10-21 15:59:02] AutomatedTester: I know Puja has been looking at them and is pretty disgusted with my work in the docs realm (I don't blame her)
+[2021-10-21 15:59:38] titusfortner: Docs is a daunting task and it makes it hard to jump in and do them
+[2021-10-21 15:59:51] titusfortner: we're all bad at them :smile:
+[2021-10-21 16:00:34] AutomatedTester: I have a talk next Tuesday so from tomorrow my time on Selenium is going to disappear so I can do my other tasks and focus on my talk (It's on Se4)
+[2021-10-21 16:00:50] titusfortner: The overall structure of the docs and the content is insufficient, to say nothing of getting updated code examples
+[2021-10-21 16:00:52] AutomatedTester: I want to try set aside time for docs as a whole
+[2021-10-21 16:01:13] titusfortner: Ideally we'd be able to have the code examples in a test repo that can actually run, but maybe with Se4 released that won't be as much of an issue
+[2021-10-21 16:01:46] AutomatedTester: I really wish we can do something like Rust does with docs which is formats them lovely and actually tests the code examples work
+[2021-10-21 16:01:59] titusfortner: I mentioned a couple months ago that I almost thing we should pay someone who organizes technical content as a vocation to structure things so it makes a little more sense. What we have now is a little haphazard
+[2021-10-21 16:02:34] AutomatedTester: I have tried to organise that through BrowserStack, the contractors I reached out to never got back to me
+[2021-10-21 16:03:00] AutomatedTester: and the other Technical Writers I know have permanent jobs and value work/life balance
+[2021-10-21 16:03:01] titusfortner: What we've moved to at Sauce that I really love, is we have a Docusaurus plugin that allows the docs to point to code on github, and we just make sure that the github code is executing and passing.
+[2021-10-21 16:03:17] titusfortner: I don't think Hugo has an equivalent
+[2021-10-21 16:04:28] titusfortner: Yeah, I'll bring it up again with our expert at Sauce. She's overworked like everyone else.
+[2021-10-21 16:06:14] AutomatedTester: anything else re:Docs?
+[2021-10-21 16:06:58] titusfortner: No, just that it's probably the next most important thing that we need to figure out a "plan" for of some kind :slightly_smiling_face:
+[2021-10-21 16:08:23] AutomatedTester: next week Wednesday is the 2 week mark that Se4 has been released and end of @simonstewart tenure within this project so that he can go do other things.
+[2021-10-21 16:08:40] simonstewart: Indeed
+[2021-10-21 16:08:48] simonstewart: Like WebDriver Bidi
+  + :+1: titusfortner
+[2021-10-21 16:08:58] AutomatedTester: if @simonstewart sticks to that, which I hope he does but understand if he didn't, we need to communicate it out to the community
+[2021-10-21 16:09:26] AutomatedTester: @simonstewart would you like to pen that or are you happy for me to do it and you proof it?
+[2021-10-21 16:09:46] AutomatedTester: p.s. I expect a ghost commit on 31 October
+  + :sweat_smile: Puja Jagani
+[2021-10-21 16:09:53] titusfortner: lol
+[2021-10-21 16:10:51] AutomatedTester: There are also the matters of TLC (in hand) and PLC memberships that we should think about
+[2021-10-21 16:11:04] titusfortner: October 31, 2016, the ghost commit that freaked me out
+[2021-10-21 16:11:06] simonstewart: I’ll write something
+[2021-10-21 16:11:19] simonstewart: Who’s organising the ghost commits this year?
+[2021-10-21 16:11:52] AutomatedTester: I will... I can't leave my house or do anything fun... except this
+  + :+1: titusfortner
+[2021-10-21 16:11:58] titusfortner: https://github.com/SeleniumHQ/selenium/commit/a9e7085d8e771ab693149c31b68c270bd1925a28
+  + :rolling_on_the_floor_laughing: simonstewart
+[2021-10-21 16:12:21] simonstewart: Thank you, @AutomatedTester
+[2021-10-21 16:13:18] AutomatedTester: Do we have anything else that people want to bring up?
+[2021-10-21 16:14:21] AutomatedTester: silence is golden... I will call an end to today's meeting. Thanks all for joining
+[2021-10-21 16:15:12] titusfortner: Just wanted to point out that none of the Appium bindings currently support Selenium 4
+[2021-10-21 16:15:51] titusfortner: Ruby & Python each have a Release Candidate, .NET has a branch that is close to working, and Java is held up on that PR we discussed earlier
+[2021-10-21 16:15:58] jimevans: @titusfortner true, but that’s actively being worked on.
+[2021-10-21 16:16:26] AutomatedTester: I think I saw one of the appium contributors chatting in #selenium
+[2021-10-21 16:16:45] titusfortner: Yes, I bring it up because I'm hoping we can talk more
+[2021-10-21 16:16:52] titusfortner: between the groups
+[2021-10-21 16:17:11] titusfortner: because the experience of using Appium & Selenium isn't as seamless as I wish it were
+[2021-10-21 16:17:42] titusfortner: and it varies a lot between languages
+[2021-10-21 16:17:45] AutomatedTester: @jlipps feel free to invite people from here to the appium slack and encourage others the other direction
+[2021-10-21 16:17:55] AutomatedTester: let's see how we can improve this
+[2021-10-21 16:18:45] AutomatedTester: I think it's ignorance and not malice we have got to this situation
+  + :100: titusfortner
+[2021-10-21 16:18:58] titusfortner: @Mykola Mokhnach and @kazucocoa and @Troy Walsh
+[2021-10-21 16:19:21] titusfortner: oh completely not malicious
+[2021-10-21 16:20:26] titusfortner: @kazucocoa are you doing Python now as well?
+    [2021-10-21 17:00:52] kazucocoa: yes
+      + :+1: titusfortner
+[2021-10-21 16:20:52] AutomatedTester: do we have an issue or a sharable document that shows where things fall down?
+[2021-10-21 16:21:17] AutomatedTester: I am looking to expand my team, especially since the person I got started on Appium has left
+[2021-10-21 16:21:31] jlipps: oh i didn’t realize that @AutomatedTester, that’s too bad
+[2021-10-21 16:21:55] titusfortner: @Troy Walsh is Laolu on Slack?
+  + :heavy_check_mark: Troy Walsh
+[2021-10-21 16:21:57] AutomatedTester: no, I am sorry @jlipps
+[2021-10-21 16:22:38] jlipps: at some point i would not mind merging our slack groups
+[2021-10-21 16:23:00] jlipps: but it would probably take some time to shift momentum
+[2021-10-21 16:23:09] jimevans: @titusfortner yes, he is. @Laolu Benson can be added here.
+[2021-10-21 16:23:21] titusfortner: Selenium 5 / Appium 3 is going to be a single server written in Rust?
+[2021-10-21 16:23:35] jlipps: lmao
+[2021-10-21 16:23:43] simonstewart: I like it
+[2021-10-21 16:23:59] jlipps: i think the most that would happen is some of appium might be rewritten in typescript so as to become more spiritually similar to java
+  + :heart: anonymous_hans
+[2021-10-21 16:24:23] AutomatedTester: so if we can get a list of the paper cuts re:appium it can help me plan some engineering effort to get it sorted
+[2021-10-21 16:25:41] jlipps: and  yes, i can confess on behalf of the appium project to not paying enough attention to what’s happening with selenium, given we strictly depend on the client libs. i haven’t been all that great of a coordinator! hoping to help bring some more organization as we desperately need it to get appium 2 out as well
+[2021-10-21 16:26:47] simonstewart: Well, we’re already talking more than we were :slightly_smiling_face:
+  + :tada: titusfortner
+[2021-10-21 16:26:50] AutomatedTester: the same problem exists from selenium to appium... but if we can sort it moving forward it wont matter
+[2021-10-21 16:27:09] AutomatedTester: out of sight... out of mind...
+[2021-10-21 16:27:27] jlipps: yeah, if we’re talking in the same space more often it will be harder for that to occur
+[2021-10-21 16:27:47] Laolu Benson: :wave: Thanks for the seat at the table
+  + :wave: simonstewart, titusfortner, AutomatedTester
+[2021-10-21 16:28:08] AutomatedTester: do end users use appium.slack.com (http://appium.slack.com) or is it purely a dev slack?
+[2021-10-21 16:28:56] titusfortner: I've managed to avoid using Appium much more than I thought I would at Sauce (mostly @Wim Selles's fault), but my 2022 New Years Resolution is to get more mobile :slightly_smiling_face:
+[2021-10-21 16:29:33] jlipps: @AutomatedTester we set it up purely as a dev-to-dev chat
+[2021-10-21 16:29:45] jlipps: but there are hundreds of (mostly silent) people on it, so…
+[2021-10-21 16:30:03] jlipps: but day to day the conversation is about developing appium, not asking for help or talking between users
+[2021-10-21 16:31:02] jlipps: one path forward (not sure what the other appium devs think about this) would be to simply create a (closed or open) #appium-devs channel here
+[2021-10-21 16:31:39] jlipps: and try to move those conversations to this slack group. it might entail a little expenditure of ego not to have our own branded place but there’s really no other reason i can think of to maintain a separate slack org
+[2021-10-21 16:31:50] AutomatedTester: my vote would be for open (though it doesn't count)
+  + :+1: Troy Walsh
+[2021-10-21 16:32:04] jlipps: as would mine
+[2021-10-21 16:32:30] AutomatedTester: I can appreciate the ego part and I don't want people to feel the brand would be nullified
+[2021-10-21 16:32:42] titusfortner: one downside is that our Slack history is only about 3 weeks at this point
+[2021-10-21 16:33:04] titusfortner: 18 days
+[2021-10-21 16:33:06] AutomatedTester: on slack but if we bridge it to matrix we get more
+[2021-10-21 16:33:43] jlipps: i don’t think we use slack history much if at all
+[2021-10-21 16:33:45] titusfortner: just saying if you have a DM conversation with someone about something and go back a few weeks later you won't be able to see it, and that's a consideration
+[2021-10-21 16:34:04] jlipps: yeah, it’s a point
+[2021-10-21 16:34:24] titusfortner: but that's the only downside with a huge upside of having better conversations :slightly_smiling_face:
+[2021-10-21 16:35:10] AutomatedTester: I am happy to setup more bridged channels so we can get people on irc/matrix/slack speaking to each other
+[2021-10-21 16:35:48] AutomatedTester: and work with irc ops folks to get the appium channels locked for people
+[2021-10-21 16:37:29] AutomatedTester: I guess, whatever you decide we can try make it work
+[2021-10-21 16:37:48] jlipps: yeah that would be great. i wuldn’t mind having irc bridge, which would be another benefit of moving here
+[2021-10-21 16:37:51] jlipps: what is matrix?
+[2021-10-21 16:38:15] AutomatedTester: matrix is like IRC but decentralised and federated
+[2021-10-21 16:38:40] AutomatedTester: It's like slack but open source and really great
+[2021-10-21 16:39:36] AutomatedTester: this channel, #selenium and #selenium-plc are all currently bridged for users
+[2021-10-21 16:39:57] jlipps: oh yeah, matrix sounds awesome
+[2021-10-21 16:40:02] jlipps: i had not heard of it
+[2021-10-21 16:43:14] AutomatedTester: we mostly use it for bridging
+[2021-10-21 16:43:26] AutomatedTester: I use it to speak to my Mozilla friends because they moved there
+[2021-10-21 16:50:02] jlipps: ok i’ve started this conversation in the appium slack so we’ll see if there’s any objection
+  + :+1: titusfortner, AutomatedTester
+[2021-10-21 17:08:13] jimevans: so which HTTP client are we _actually_ using in java?
+[2021-10-21 17:17:41] simonstewart: asyncwebcliet
+[2021-10-21 17:18:23] jimevans: so is there still a dependency on okhttp in 4.0?
+[2021-10-21 17:18:38] simonstewart: Sorry: org.asynchttpclient:async-http-client:2.12.3 to be exact
+[2021-10-21 17:18:47] simonstewart: There’s no dep on okhttp
+  + :+1: jimevans
+[2021-10-21 17:19:16] titusfortner: https://github.com/SeleniumHQ/selenium/blob/11934cfe1265e6a32f7894bb4125a9afc4aca962/java/maven_install.json#L957 maven_install.json (https://github.com/SeleniumHQ/selenium/blob/11934cfe1265e6a32f7894bb4125a9afc4aca962/java/maven_install.json )
+[2021-10-21 17:19:30] titusfortner: not sure if this is relevant
+[2021-10-21 17:21:02] simonstewart: It was a while ago
+[2021-10-21 17:21:06] titusfortner: Someone submitted a PR to fix misspellings, which is nice. Should we avoid doing it in the com.thoughtworks package files?
+[2021-10-21 17:21:27] simonstewart: Which PR?
+[2021-10-21 17:21:31] titusfortner: https://github.com/SeleniumHQ/selenium/pull/9964 #9964 fix some typos, mostly in Java code (https://github.com/SeleniumHQ/selenium/pull/9964)
+[2021-10-21 17:21:40] titusfortner: I verified everything other than the thoughtworks ones
+[2021-10-21 17:21:43] simonstewart: @titusfortner some of our transitive deps may use okhttp, but we don’t
+[2021-10-21 17:21:49] titusfortner: :thumbsup:
+[2021-10-21 17:21:53] titusfortner: that makes sense
+[2021-10-21 17:25:13] simonstewart: That should be safe to merge as-is
+[2021-10-21 17:25:34] simonstewart: The `com.thoughtworks.selenium` package isn’t sacrosanct. We just need to keep the API steady
+[2021-10-21 17:28:01] titusfortner: I assumed that anything that had the SFC bits at the top could be touched, but also seems weird to put energy into deprecated code. Glad it's good to go
+[2021-10-21 18:10:32] simonstewart: People still use those APIs
+[2021-10-21 19:11:18] jimevans: oh man, i just had a massive :face_palm: moment.
+[2021-10-21 19:12:22] AutomatedTester: oh?
+[2021-10-21 19:16:38] simonstewart: You okay?
+[2021-10-21 19:17:00] jimevans: so i’ve been struggling with this “CDP session is orphaned when attached CDP target is closed” issue. i have a “solution” in place already, but it’s not working in all cases. one way to do it is to listen for `Target.detachedFromTarget` event, and if that’s the one we’re attached to, reattach to another target (if one is available). that seems like the “right” way, and i have a solution that does that, but it doesn’t work all the time. so i’ve spent an _incredible_ amount of time refactoring .NET websocket code, and not succeeding in solving the problem. i started over on the problem, now mimicking what java does, by hooking into the driver `Close()` method, and manually detaching. that works, but it showed me where the _actual_ problem with my initial solution was…
+[2021-10-21 19:17:35] jimevans: or at least where i _think_ my actual problem was.
+[2021-10-21 19:17:46] simonstewart: Ah! I’d love to do something smarter in the java code
+[2021-10-21 19:18:32] jimevans: and it involves using the newly-invalid session id in the subsequent call after the reinitialization. :face_palm:
+[2021-10-21 19:18:44] simonstewart: Oops
+[2021-10-21 19:19:41] jimevans: i’m going to take my now-working solution (which i have in a local commit for a baseline), and try the event listening and reset again, this time (hopefully) without the bug.
+[2021-10-21 19:20:16] simonstewart: May the Force be with you
+[2021-10-21 19:20:26] simonstewart: And then I’m going to read that code :slightly_smiling_face:
+[2021-10-21 19:21:09] AutomatedTester: wow... and I was feeling clever about what I was doing... nice work @jimevans
+[2021-10-21 19:22:57] AutomatedTester: I have written code to look for `no_proxy` and create the right connection pool and my code is a lot more succinct than the cpython stdlib and seems to be passing all their tests...
+[2021-10-21 19:23:10] AutomatedTester: and I feel like I am missing something
+[2021-10-21 19:56:38] AutomatedTester: @jimevans https://github.com/SeleniumHQ/selenium/pull/9950 #9950 IEDriver NewWindow3 API workaround solution for Edge IEMode (https://github.com/SeleniumHQ/selenium/pull/9950)
+[2021-10-21 22:02:31] jimevans: that’s the IE driver patch i mentioned earlier.
+[2021-10-21 22:04:46] AutomatedTester: aha
+[2021-10-21 22:17:46] titusfortner: and the XPath bit. Watir users can't use the latest IE Driver :disappointed:
+[2021-10-21 22:20:53] titusfortner: should we deprecate/rename `UnexpectedAlertBehaviour` enum to `UnhandledPromptBehavior` ?
+[2021-10-21 22:24:10] jimevans: if watir didn’t do everything via xpath, which as a locator strategy, should die a fiery death upon being nuked from orbit, it wouldn’t have this problem. :stuck_out_tongue:
+[2021-10-21 22:47:22] titusfortner: If CSS gave more flexibility with the ways people want to locate things, we'd switch to it. :slightly_smiling_face:
+[2021-10-21 22:48:56] titusfortner: locating by text and parent / previous sibling is pretty nice
+[2021-10-21 22:57:01] Luis Correia: this is an issue we don't have to deal with
+  | if someone does not assign an unique ID to an element, we raise a BUG and block its release
+  | 
+  | how cool is this?
+  + :tada: AutomatedTester
+[2021-10-21 23:00:07] jimevans: @titusfortner i’m well aware of those limitations of css selectors. you know i was kidding, right?
+[2021-10-21 23:00:29] titusfortner: Yes, :slightly_smiling_face:
+[2021-10-21 23:00:58] jimevans: doesn’t mean i have to like xpath, or our users’ over-reliance on it.
+[2021-10-21 23:01:01] titusfortner: well, Single Page Apps have a problem with too many of the same IDs, so it isn't always an option even with accommodating devs
+[2021-10-21 23:01:11] titusfortner: I don't like people writing XPath
+[2021-10-21 23:01:21] titusfortner: too hard to do "correctly" and too hard to read
+[2021-10-21 23:01:55] titusfortner: and too likely that no0bs will cheat and copy/paste something horrific from their inspect console
+[2021-10-21 23:02:39] titusfortner: and tbh, I don't think 90% of people should be finding things by text value or axis
+[2021-10-21 23:03:23] titusfortner: my blanket advice right now is to just use CSS for everything
+[2021-10-21 23:03:30] titusfortner: unless you are using Watir
+[2021-10-21 23:03:44] jimevans: what i _really_ need, though, is on-demand access to someone who has a very deep knowledge of CDP, and its undocumented inner workings.
+[2021-10-21 23:04:50] titusfortner: weren't the current devs receptive to working with us? Or was that just with Mozilla? And has that changed?
+[2021-10-21 23:04:55] titusfortner: :slightly_smiling_face:
+[2021-10-21 23:05:57] jimevans: at this point, i’d probably be better off just pinging my contacts on the edge team. :slightly_smiling_face:
+[2021-10-21 23:15:54] titusfortner: ah, fair. Oh, speaking of Edge team, any idea why a user is getting this debugger already open error? https://github.com/SeleniumHQ/selenium/issues/9928 #9928 [:bug: Bug]: Turn off remote debugging to open this site in IE mode otherwise it might not work as expected. (https://github.com/SeleniumHQ/selenium/issues/9928)
+    [2021-10-22 06:46:04] simonstewart: If they've used CDP there will be a connection open for that, and I guess that's how the edge driver works, so there's two easy ways to get a debugger connection.
+[2021-10-21 23:16:05] titusfortner: It's not really a Selenium issue
+[2021-10-21 23:16:26] titusfortner: but want to make sure driver and browser are communicating correctly and I wasn't sure the right place to actually file it
+[2021-10-21 23:24:19] jimevans: no idea.
+[2021-10-21 23:27:05] titusfortner: I pinged the one person who I'm guessing works at MS because he's done the Edge PRs, but I'm sure he doesn't follow our Github closely :slightly_smiling_face:

@@ -1,0 +1,112 @@
+[2020-07-03 05:35:21] -> rajendra replied in thread started 2020-07-02 14:53:15 (see 2020/07/02.txt)
+[2020-07-03 08:01:46] AutomatedTester: Apologies, I shouldn’t have used the JavaScript word
+  + :joy: Saksham Gupta
+[2020-07-03 08:33:39] Saksham Gupta: I'm done with adding Active Session IDs for each node.
+  | Here is the PR ready to be merged: https://github.com/SeleniumHQ/selenium/pull/8474
+  | Thoughts? #8474 Add SessionMap data
+    [2020-07-03 08:35:31] rajendra: Can we add tests for the functionality too?
+    [2020-07-03 08:38:00] Saksham Gupta: Will do once I'm sure what I did is the correct way.
+      + :+1: rajendra
+[2020-07-03 08:37:09] rajendra: Quick question on js cdp stuff, I discovered that `getCapabilities` method of webdriver returns a promise. so the test executes even before the promise is resolved. If I try to use `await` I would need to make the function `async` where I am trying to read the caps. Any workaround with this?
+  | cc- @harsha509
+[2020-07-03 08:38:40] Saksham Gupta: Is this function redundant now?
+  | https://github.com/SeleniumHQ/selenium/blob/c8eab210be9236a1c7e80a7588f1082fb8dae056/java/server/src/org/openqa/selenium/grid/data/DistributorStatus.java#L170
+  | IntelliJ tells me so. :confusedparrot: java/server/src/org/openqa/selenium/grid/data/DistributorStatus.java:170
+    [2020-07-03 08:52:57] AutomatedTester: I would triple check with grep
+    [2020-07-03 08:53:20] AutomatedTester: intellij will say something is not used but it could be used via reflection
+    [2020-07-03 09:14:51] simonstewart: It is not redundant
+    [2020-07-03 09:15:14] simonstewart: `toJson` and `fromJson` are used by our JSON library to serialise to and from json
+    [2020-07-03 09:15:20] simonstewart: Removing it will lead to Bad Things happening
+    [2020-07-03 09:15:36] simonstewart: I’d suggest a quick read of the JSON code if you have the time
+    [2020-07-03 09:39:39] Saksham Gupta: Okay thanks
+[2020-07-03 08:51:22] harsha509: Hi @rajendra, The behavior is expected. The user should use async/awaits to resolves promises and no workaround to skip this (This was not the expected behavior previously, WebDriver Control flow was used to sync the commands, now promise manager is removed from JS bindings https://github.com/SeleniumHQ/selenium/issues/2969) #2969 Deprecate and remove the WebDriverJS promise manager
+    [2020-07-03 08:56:14] rajendra: Thanks @harsha509
+      | I have added async await to the function that created a cdp ws connection
+      + :+1: harsha509
+[2020-07-03 08:56:23] harsha509: This behavior is expected to ship with Selenium 4(in Selenium3 `SELENIUM_PROMISE_MANAGER` was introduced to tweak this behavior as user wants). @manoj9788 Please let me know if am wrong here!
+[2020-07-03 08:57:02] manoj9788: you're good!
+[2020-07-03 08:59:36] rajendra: Getting into a bit details here @harsha509
+  | This is my function that makes the cdp connection
+  | ```async createCDPConnection() {
+  |     const caps = await this.getCapabilities()
+  |     const seOptions = caps['map_'].get('se:options') || new Map();
+  |     const vendorInfo = caps['map_'].get(this.VENDOR_COMMAND_PREFIX + ':chromeOptions') || new Map();
+  |     this._wsUrl = seOptions['cdp'] || vendorInfo['debuggerAddress'];
+  | 
+  |     return new Promise((resolve, reject) => {
+  |       try {
+  |         this._wsConnection = new WebSocket("ws://" + this._wsUrl);
+  |       } catch (err) {
+  |         console.log("err is");
+  |         reject(err);
+  |         return
+  |       }
+  | 
+  |       this._wsConnection.on('open', () => {
+  |         this._cdpConnection = new CDPConnection(this._wsConnection);
+  |         resolve(this._cdpConnection);
+  |       })
+  |     });
+  |   }```
+  | And this is the test :point_down:
+  | ```it.only('returns performance metrics using devtools', async function() {
+  |     const cdpConnection = await driver.createCDPConnection();
+  |     cdpConnection.then((connection) => {
+  |       connection.execute('Page.enable', "", function(res, err) {
+  |         if (err) {
+  |           console.log(err);
+  |         }
+  | 
+  |         console.log(res);
+  |       });
+  |     });
+  |   });```
+  | Added `.only` for just running the single test for now.
+  | When I run the test, I get the below output.
+  | ```[INFO] Searching for WebDriver executables installed on the current system...
+  | [INFO] ... located chrome
+  | [INFO] ... located safari
+  | [INFO] Running tests against [chrome, safari]
+  | 
+  | 
+  |   [chrome]
+  |     1) returns performance metrics using devtools
+  | 
+  | 
+  |   0 passing (2s)
+  |   1 failing
+  | 
+  |   1) [chrome]
+  |        returns performance metrics using devtools:
+  |      Uncaught Error: Unexpected server response: 404
+  |       at ClientRequest.<anonymous> (node_modules/ws/lib/websocket.js:579:7)
+  |       at HTTPParser.parserOnIncomingClient [as onIncoming] (_http_client.js:596:27)
+  |       at HTTPParser.parserOnHeadersComplete (_http_common.js:119:17)
+  |       at Socket.socketOnData (_http_client.js:469:22)
+  |       at addChunk (_stream_readable.js:295:12)
+  |       at readableAddChunk (_stream_readable.js:271:9)
+  |       at Socket.Readable.push (_stream_readable.js:212:10)
+  |       at TCP.onStreamRead (internal/stream_base_commons.js:186:23)```
+  | I assume I would need to mock the websocket bit? :thinking_face:  Or does it connect to actual URL which can make a connection?
+    [2020-07-06 06:29:53] rajendra: @harsha509 Can you help please? :sweat_smile:
+    [2020-07-06 06:32:56] harsha509: Sure
+[2020-07-03 09:00:35] rajendra: This is the url that I get from caps
+  | `"debuggerAddress": "localhost:51361"`
+[2020-07-03 09:00:55] rajendra: I must be missing something here.
+[2020-07-03 09:02:25] rajendra: This is the CDPCOnnection class
+  | ```class CDPConnection {
+  |   constructor(wsConnection) {
+  |     this._wsConnection = wsConnection;
+  |   }
+  | 
+  |   execute(method, params, callback) {
+  |     const message = {
+  |       id, method,
+  |       params: params || {}
+  |     };
+  | 
+  |     this._wsConnection.send(JSON.stringify(message), callback);
+  |   }
+  | }```
+[2020-07-03 09:02:43] rajendra: @AutomatedTester just fyi, if I am on right track regarding adding the execute method and the connection bit.
+[2020-07-03 09:02:56] AutomatedTester: ok

@@ -1,0 +1,129 @@
+[2022-10-19 02:28:51] Ed Manlove: @symonk Any progress with updating the Python API docs?
+[2022-10-19 04:29:38] -> Puja Jagani replied in thread started 2022-10-18 16:26:54 (see 2022/10/18.txt)
+[2022-10-19 04:29:43] -> Puja Jagani replied in thread started 2022-10-18 16:26:54 (see 2022/10/18.txt)
+[2022-10-19 04:37:52] -> diemol replied in thread started 2022-10-18 16:26:54 (see 2022/10/18.txt)
+[2022-10-19 04:39:26] -> Puja Jagani replied in thread started 2022-10-18 16:26:54 (see 2022/10/18.txt)
+[2022-10-19 10:13:18] diemol: what an epic failure the live release was :smile:
+[2022-10-19 10:13:35] diemol: the Grid UI did not load and the gpg signature failed :man-facepalming:
+[2022-10-19 10:14:05] diemol: but at least I learned how to do a LinkedIn live
+[2022-10-19 10:21:25] diemol: seems the targets `selenium_server` and `executable-grid` are packing the Grid jar differently
+    [2022-10-19 10:30:32] diemol: just double checked this by running
+      | 
+      | `bazel run //java/src/org/openqa/selenium/grid:executable-grid standalone`
+    [2022-10-19 10:30:59] diemol: `executable_grid` is the command used to build the Grid for a release
+    [2022-10-19 10:31:17] diemol: s/command/target
+    [2022-10-19 10:35:08] simonstewart: The executable grid puts a preamble on the zip file
+    [2022-10-19 10:35:28] simonstewart: Which means that it can be executed directly, without needing a `java -jar` prefix
+    [2022-10-19 10:41:16] diemol: could that be the reason? adding the preamble into de zip is changing how it is packaged?
+    [2022-10-19 10:49:59] diemol: I do not understand how `executable-grid` reuses `selenium_server`, could you please help me, @simonstewart?
+    [2022-10-19 10:51:23] diemol: I see how `selenium_server` has `grid` as a dependency, and that uses `//javascript/grid-ui:react_jar`
+    [2022-10-19 10:51:47] diemol: but I do not see how https://github.com/SeleniumHQ/selenium/blob/9955c130fa90fa68462b98080e245785d31a78ed/java/src/org/openqa/selenium/grid/BUILD.bazel#L8 uses all that BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/9955c130fa90fa68462b98080e245785d31a78ed/java/src/org/openqa/selenium/grid/BUILD.bazel )
+    [2022-10-19 10:58:07] simonstewart: We can ask Bazel: `bazel query "somepath(//java/src/org/openqa/selenium/grid:executable-grid, java/src/org/openqa/selenium/grid:selenium_server)"`
+    [2022-10-19 10:58:21] simonstewart: ```//java/src/org/openqa/selenium/grid:executable-grid
+      | //java/src/org/openqa/selenium/grid:add-build-info
+      | //java/src/org/openqa/selenium/grid:selenium_server_deploy.jar
+      | //java/src/org/openqa/selenium/grid:selenium_server```
+    [2022-10-19 10:58:38] simonstewart: So executable grid depends on “add build info”, and that depends on the deploy jar.
+    [2022-10-19 10:59:15] simonstewart: add-build-info (https://github.com/SeleniumHQ/selenium/blob/9955c130fa90fa68462b98080e245785d31a78ed/java/src/org/openqa/selenium/grid/BUILD.bazel#L130-L136) is the thing that adds the manifest containing the information needed by `BuildInfo` to the jar BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/9955c130fa90fa68462b98080e245785d31a78ed/java/src/org/openqa/selenium/grid/BUILD.bazel )
+    [2022-10-19 11:01:18] simonstewart: The `deploy_jar` is an implicit target constructed by Bazel. I suspect it uses `singlejar` to work its magic
+    [2022-10-19 11:01:36] simonstewart: And I believe that skips adding directory entries.
+    [2022-10-19 11:01:41] simonstewart: I’m just doing a build to confirm
+    [2022-10-19 11:03:14] simonstewart: Nope. That appears to have directories in it
+    [2022-10-19 11:03:57] simonstewart: @diemol what was the actual problem you were seeing/
+    [2022-10-19 11:22:00] diemol: the Grid UI does not load with the `executable-grid` target
+    [2022-10-19 11:26:21] diemol: what generates `selenium_server_deploy.jar`?
+    [2022-10-19 12:17:55] diemol: ok, so doing this `java -jar bazel-bin/java/src/org/openqa/selenium/grid/add-build-info.jar standalone` shows that the Grid UI cannot be loaded
+    [2022-10-19 12:18:13] diemol: it is definitely something with the `add-build-info.jar`
+    [2022-10-19 12:40:43] simonstewart: Furrfu
+    [2022-10-19 12:40:52] simonstewart: I thought we’d fixed this
+    [2022-10-19 12:41:15] diemol: the `selenium_server_deploy.jar` looks fine
+    [2022-10-19 12:41:21] simonstewart: I’m doing a local build of `HEAD` of `trunk`
+    [2022-10-19 12:41:51] diemol: but when it gets to the `add-build-info` target, the resulting jar is not working well (as not showing the UI)
+    [2022-10-19 12:42:43] simonstewart: Looks like the same problem with missing directories
+    [2022-10-19 12:45:51] simonstewart: I’ve got to do $PAID_WORK right now.
+    [2022-10-19 12:46:09] simonstewart: Is it clear _why_ the problem is happening? Do you know what the cause is?
+    [2022-10-19 12:48:03] diemol: the additional `merge_jars` target is screwing the previous `merge_jars`, as in the detailed cause, no clue why
+    [2022-10-19 12:48:54] diemol: the additional `merge_jars` I mean is the `add-build-info` target
+    [2022-10-19 12:49:20] simonstewart: OK. So, let’s go back to the root cause
+    [2022-10-19 12:49:47] simonstewart: Which is this: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/GridUiRoute.java#L36 GridUiRoute.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/GridUiRoute.java )
+    [2022-10-19 12:50:01] simonstewart: There must be a resource within the jar that matches that path
+    [2022-10-19 12:50:06] simonstewart: And that path is a directory entry
+    [2022-10-19 12:50:17] simonstewart: If there’s no directory entry with that path, the UI won’t show itself.
+    [2022-10-19 12:50:42] simonstewart: `add-build-info` takes two inputs: the manifest, and `selenium_server_deploy.jar`
+    [2022-10-19 12:50:52] simonstewart: And it runs our own `merge_jars` command
+    [2022-10-19 12:51:18] simonstewart: Which you can find here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/merge_jars.bzl merge_jars.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/merge_jars.bzl )
+    [2022-10-19 12:51:29] simonstewart: (and it easy to get to with ctl-click in IJ if you have the Bazel IJ plugin)
+    [2022-10-19 12:51:49] simonstewart: To do the merging, we use https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/merge_jars.bzl#L27-L31 merge_jars.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/private/merge_jars.bzl )
+    [2022-10-19 12:52:37] simonstewart: And in the `WORKSPACE` file we see we’re using the latest version of `rules_jvm_external`: https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE#L94-L109 WORKSPACE (https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE )
+    [2022-10-19 12:53:39] simonstewart: Which _should_ have this commit in it: https://github.com/bazelbuild/rules_jvm_external/commit/96c12ccbc6094c0a362ee00d765210429fec2a92
+    [2022-10-19 12:54:34] diemol: so in the resulting jar, I do see the `javascript/grid-ui/build` directory
+    [2022-10-19 12:55:00] diemol: I guess I will now have a look to a PR from Krishnan that claims to fix this issue
+    [2022-10-19 12:56:07] diemol: because it seems the jar has the correct information
+    [2022-10-19 12:56:37] diemol: but it is weird that things work before adding the the `add-build-info`
+    [2022-10-19 12:56:38] diemol: https://github.com/SeleniumHQ/selenium/pull/11113 #11113 Load Console when grid spun off via code (https://github.com/SeleniumHQ/selenium/pull/11113)
+    [2022-10-19 12:58:29] simonstewart: That PR really shouldn’t be necessary
+    [2022-10-19 12:58:58] simonstewart: In particular, this line (https://github.com/SeleniumHQ/selenium/pull/11113/files#diff-360388c710d883e15e1f0e7cd8b95c2fe6671d1d51ffcbe961bac0d07b56168aR47) will give a very odd result
+    [2022-10-19 12:59:39] simonstewart: And we don’t need this if we understand why the problem is occurring
+    [2022-10-19 13:00:04] diemol: probably that is the main thing, I do not clearly understand the underlying issue :slightly_smiling_face:
+    [2022-10-19 13:00:44] simonstewart: _Something_ is stripping the directory entries
+    [2022-10-19 13:00:54] simonstewart: Find that something, fix that issue, and the problem will go away
+    [2022-10-19 13:02:43] simonstewart: At this point, I’ve completely run out of time for anything that’s not work related, but I’d start by using `--override_repository` to see what `MergeJars` is doing
+    [2022-10-19 13:03:06] diemol: ok, just to rule it out, that PR does not fix it… it shows the UI, but many resources (SVGs) fail to load
+    [2022-10-19 13:03:32] simonstewart: That PR isn’t the fix
+    [2022-10-19 13:03:56] diemol: yes, that is what I just saw :slightly_smiling_face:
+    [2022-10-19 13:16:20] diemol: what do you mean by “Something is stripping the directory entries”?
+    [2022-10-19 13:20:17] diemol: I was comparing the jar from 4.4.0 and the one I just generated from `HEAD` and the Grid UI files are there, all of them
+    [2022-10-19 13:38:04] simonstewart: @diemol are all the directory entries there. Specifically one for `javascript/grid-ui/build/`
+    [2022-10-19 13:38:13] diemol: yes
+    [2022-10-19 13:38:21] simonstewart: In the 4.5.1 jar?
+    [2022-10-19 13:38:49] diemol: yes, I compared the 4.4.0 jar and the 4.5.1 (`HEAD`), the files are there
+    [2022-10-19 13:40:14] diemol: I cannot debug the `executable-grid` target because it is not a `java_binary`?
+    [2022-10-19 13:42:15] simonstewart: I really don’t have time to help today
+    [2022-10-19 13:42:28] diemol: ok, I understand, thank you
+    [2022-10-19 13:42:46] simonstewart: I’ll have some time next Monday. We can hop on a VC and work through things together
+    [2022-10-19 16:01:51] diemol: sounds good, thanks
+    [2022-10-19 16:02:23] diemol: in the mean time, I’ve been checking why we do this
+      | and we do this extra step to modify the `MANIFEST.MF`
+    [2022-10-19 16:03:24] diemol: I was reading and  `java_binary` has a `deploy_manifest_lines` but it only seems to admit static values
+    [2022-10-19 16:14:19] diemol: hm, this seems to work
+      | ```    deploy_manifest_lines = [
+      |         "Name: Build-Info",
+      |         "Selenium-Version: %s" % SE_VERSION,
+      |     ],```
+    [2022-10-19 16:14:31] diemol: I need to get the git revision and the date now
+    [2022-10-19 16:16:42] simonstewart: You need the git revision in there too, and the value of that depends on whether or not you’ve run the build with `--stamp`
+    [2022-10-19 16:36:41] diemol: Yes, I am trying to follow what you did on the manifest files.
+    [2022-10-19 16:37:05] diemol: Also need the date
+    [2022-10-19 16:57:12] simonstewart: Only if `--stamp` has been specified, otherwise the builds get really slow
+    [2022-10-19 20:55:07] diemol: is there a way to get the build revision inside the `version.bzl` file?
+    [2022-10-19 20:56:13] diemol: not sure how I could read the info the way you do it here https://github.com/SeleniumHQ/selenium/blob/4199d70eb1973ab6a65a954a0cfa4c200d80e2cd/java/src/org/openqa/selenium/BUILD.bazel#L124 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/4199d70eb1973ab6a65a954a0cfa4c200d80e2cd/java/src/org/openqa/selenium/BUILD.bazel )
+    [2022-10-19 20:56:52] diemol: I was hoping to get that info and put it in a variable like `SE_VERSION`
+    [2022-10-19 20:57:19] diemol: just looking for pointers on how you would tackle this
+    [2022-10-20 07:27:20] diemol: @simonstewart do you know why we need `Build-Revision` and `Build-Time` in the `MANIFEST.MF`?
+      | I remember you helped me to get that file to look like it was looking for Grid 3, because Sauce uses it to find out the Grid version.
+      | However, I am checking the internal Sauce code and it only needs the `Selenium-Version`
+    [2022-10-20 07:27:48] diemol: maybe we just add `Selenium-Version` through `deploy_manifest_lines` and leave it as it is?
+    [2022-10-20 08:37:59] simonstewart: We also need to know the git hash and whether the tree was clean. The version number doesn’t tell us that (especially if we forget to update it)
+    [2022-10-20 08:50:50] simonstewart: Honestly, we don’t need to change anything else, other than figure out how to get the directory entries back in the zip.
+    [2022-10-20 09:29:46] diemol: I was trying to use a native functionality from bazel to remove the workaround we have to build the `MANIFEST.MF`
+    [2022-10-20 09:30:07] diemol: which would be another approach for a solution :slightly_smiling_face:
+    [2022-10-20 10:11:10] diemol: > Honestly, we don’t need to change anything else, other than figure out how to get the directory entries back in the zip.
+      | That is what puzzles me, when I expand the jar, the files are there.
+    [2022-10-20 10:11:43] simonstewart: The files are there, but not the directory entries
+    [2022-10-20 10:12:26] simonstewart: Zip files encode directories as zero-sized entries in the zip, the name of which is the directory name, ending with a `/`
+    [2022-10-20 10:13:07] diemol: how could I live so long without not knowing that? I had no clue
+    [2022-10-20 10:16:40] simonstewart: I’ve spent more time than I care to admit futzing with zip files.
+    [2022-10-20 10:17:31] simonstewart: Because the directory entry isn’t there, the `GridUiRoute` can’t find it, and that’s why we get `null` coming back, and the UI doesn’t render
+    [2022-10-20 11:24:48] diemol: that makes sense
+    [2022-10-20 11:46:07] diemol: well, I want to do this patch release and start preparing 4.6.0, so I will only include `Selenium-Version` through `deploy_manifest_lines` for now in the `MANIFEST.MF` and wait for you on Monday.
+      | We already have the git hash in the `selenium-build.properties` file, which we use to output that information when the Grid is starting.
+[2022-10-19 10:39:20] simonstewart: @diemol is there a plan for when the Docker images with 4.5.1 will be released?
+    [2022-10-19 10:39:27] simonstewart: Or “if” :slightly_smiling_face:
+    [2022-10-19 10:44:15] diemol: right after the 4.5.1 release, which I failed to do a moment ago
+    [2022-10-19 10:54:09] simonstewart: D’oh!
+    [2022-10-19 10:54:14] simonstewart: Need a hand fixing anything?
+    [2022-10-19 10:54:25] diemol: yeah, the Grid UI :slightly_smiling_face:
+    [2022-10-19 10:54:30] diemol: the other thread
+[2022-10-19 11:59:47] diemol: @Puja Jagani I just checked with Nick and he is now able to run tests. We are at the office today.
+    [2022-10-19 12:00:30] Puja Jagani: That's great. Thank you!
+      + :+1: diemol

@@ -1,0 +1,59 @@
+[2025-02-20 10:20:49] -> simonstewart replied in thread started 2025-02-19 20:26:09 (see 2025/02/19.txt)
+[2025-02-20 11:18:43] -> diemol replied in thread started 2025-02-19 17:27:10 (see 2025/02/19.txt)
+[2025-02-20 11:18:53] -> diemol replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-20 11:25:06] -> diemol replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-20 11:26:06] bonigarcia: I have just created a PR that implements desktop recording in Selenium Manager. This can be used in bindings to enable recordings for Selenium sessions: https://github.com/SeleniumHQ/selenium/pull/15311 #15311 [rust] Desktop recording with Selenium Manager and FFmpeg
+  + :heart: Augustin Gottlieb Pequeno, Puja Jagani, Swastik Baranwal
+  + :rocket: shbenzer
+    [2025-02-20 12:23:16] diemol: I think this idea makes sense. I just don’t think this is the approach we should go after. I think we should do it how Playwright does it (which I don’t remember the details).
+      | Basically because that would only record the browser view, rather than the whole screen.
+      + :+1: Nikolay Borisenko
+    [2025-02-20 12:23:37] diemol: @Puja Jagani do you know how far away we are from recording video with BiDi?
+    [2025-02-20 12:28:14] Puja Jagani: Honestly, I don't see an open issue in the repo so I have no idea if its in the works.
+    [2025-02-20 12:29:28] diemol: I think Playwright takes screenshots and stitches them together with CDP. So probably something around those lines.
+    [2025-02-20 14:50:03] p0deje: IIRC CDP has screencasting capabilities, not sure how feasible it’s to implement the same in selenium
+    [2025-02-20 15:31:51] shbenzer: @diemol Playwright also allows for you to enable recording on a specific context, as opposed to the whole session, and lets you set heigh-width params:
+      | 
+      | ```context = browser.new_context(
+      |     record_video_dir="videos/",
+      |     record_video_size={"width": 640, "height": 480}
+      | )```
+    [2025-02-20 15:33:42] shbenzer: I'm not strictly opposed to this implementation being added and then deprecated when we do it through BiDi or like Playwright later- but I am against it being a permanent solution. A work-around to the full-screen recording versus browser could just be forcing driver.maximize_window()
+    [2025-02-20 16:04:41] diemol: What do the others think?
+    [2025-02-20 16:06:54] Nikolay Borisenko: It should be done on browser side per browsing context, like Playwright does it. I am against Selenium is recording my screen.
+      + :heavy_plus_sign: Ish
+    [2025-02-20 16:42:02] Ed Manlove: I am not sure why selenium manager would be the right spot for such functionality. I agree this does not appear to be an API level functionality but a higher level "platform" or ecosystem functionality that should not be part of selenium core.
+    [2025-02-20 16:48:43] Nikolay Borisenko: on radar: https://github.com/w3c/webdriver-bidi/issues/636
+    [2025-02-20 17:06:25] Ed Manlove: Not sure how you see that issue ticket but to me that seems like a feature request from an end user. I see it is based upon a CDP functionality but has there been discussion around with BiDi specification discussions specs for screen recordings? I might be missing something here but I am going back to the question/discussion about whether selenium is an implementation of the webdriver/bidi spec or something more. I lean towards the core being api implementation of the spec.
+    [2025-02-20 18:00:30] Ed Manlove: I don't feel too strongly on this but some insights from my view. As with how there are many different needs and implementations for configuring browsers and drivers, there might be many different ways and needs around screencasting. So by specifying ffmpeg I wonder if one boxes in oneself? or on the other hand does providing such a solution help give others ideas and a model to work from? And then from a project standpoint how does one handle the diversity of needs and requests with such a feature?
+    [2025-02-21 10:00:18] bonigarcia: Regarding "Selenium recording my screen," that will only happen if you, as the developer, explicitly ask for it. In any case, recording your own desktop is not as interesting, in my opinion, as recording the screen in your CI server. In my experience as a Selenium tester, when a complex test fails in CI, having the recording can make a difference in troubleshooting the test. In the example I provided in the PR, this is already happening:
+      | - Linux recording: https://github.com/SeleniumHQ/selenium/actions/runs/13423599803/artifacts/2619814572
+      | - Windows recording: https://github.com/SeleniumHQ/selenium/actions/runs/13423599803/artifacts/2619819319
+    [2025-02-21 10:00:32] bonigarcia: Regarding "selenium manager would be the right spot for such functionality", the aim of implementing this feature in Selenium Manager is to ease the developer experience. As I see it, it is similar to automated browser management, which is something that is already provided by Selenium Manager. Of course, developers can manage their own browsers, or use other platform-level tools for that. However, relying on Selenium Manager to manage browsers eases the overall experience of browser automation. In the specific case of screencasting, other high-level tools already provide screencasting (e.g., Selenium Grid or cloud vendors). But having this feature working quickly in the Selenium API (e.g., `options.enableRecording();`, as proposed in the PR) would benefit many Selenium developers, IMO.
+    [2025-02-21 10:00:40] bonigarcia: Regarding "full-screen recording versus browser" and "different ways and needs around screencasting", FFmpeg allows recording just a region of the desktop (with offset x - y and video size). Those parameters could be used to restrict the recording to the browser. But I didn't investigate further about this until we agreed to continue with this feature, which I suppose will not happen in any case.
+    [2025-02-21 11:27:29] Ed Manlove: I don't disagree that such functionality on an end framework could be useful. In my mind there is an open question about where does this belong since as you mention cloud providers provide it, grid has it, etc. And how does both providing this work together or conflict.
+      | 
+      | I would say i have a strong preference for this to be completely opt in. Don't start asking to download FFmpeg without me explicitely saying so, don't add binaries to selenium package, much more code to a git repo .. etc etc with out an explicit yes I want this. Sorry if that sounds harsh but i really don't want to be burdened with something I didn't ask for.
+    [2025-02-21 13:46:43] diemol: This is interesting https://github.com/systemboogie/measure-selenium-video-recording systemboogie/measure-selenium-video-recording
+    [2025-02-21 13:59:55] Ed Manlove: Regarding the documentation on that source Diego, I would be curious as to what they mean by "Plain command sequence (no screenshots/video)" even though that seems like it should be obvious. Because as I read that chart even if they don't use screen recording this method stills take longer than then the first two methods while using it?!?
+    [2025-02-21 14:13:16] diemol: Hard to say. What I take from that is that taking the screenshots adds a notable overhead.
+      | The difference between the baseline (no screenshots/screencast) and methods 1 and 2 is insignificant, just a few ms.
+    [2025-02-26 14:56:28] Nir Tal IL: i think Boni PR is the way to go - because it will support also old browsers and manage the entire video processing life cycle.
+    [2025-02-26 19:47:40] Nikolay Borisenko: Let me be honest here and straightforward. Please remember: *Selenium automates browsers. That's it!* The approach, proposed in PR, automates recording of desktop screen, not a browser. Why it is not good approach: I have no desktop... My browser is headless... My  browser is remote... I manage many browsers in parallel...
+      | The overall idea is very good, but the implementation should be revisited. In my opinion BiDi is a great candidate who can do it with beneficial quality/technical attributes.
+[2025-02-20 15:59:50] luke: Non-selenium question on github actions.
+  | 
+  | Does anyone know how to have the following
+  | 
+  | Private-orga/repo1 Calling using an action file repo1.yml an action in Private-orga/repo2 calling an action repo2.yml
+[2025-02-20 16:00:14] luke: We've spent hours trawling the docs, we know it's a read/write permission issue. Just curious if there's any :mage: 's here.
+    [2025-02-20 16:32:24] Velo: Iirc you should be an admin to view the org setting but under the actions section there should be an access tab that you can set to make workflows accessible from other repos within the org
+    [2025-02-20 16:38:26] titusfortner: not to be that guy, but a lot of the advanced github action things I've done recently have been created with the help of chat-gpt
+    [2025-02-20 16:41:59] Velo: Docs  (https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-access-to-components-in-a-private-repository)btw
+    [2025-02-20 16:46:38] luke: Yeh we've set all of those up. It's super weird. At the start of the primary action calling the secondary action, it scans the secondary action for all saved actions (like setup ruby, slack plugins e.t.c.) They all download fine.
+      | 
+      | The second we call actions/checkout@v4 it says the repo doesn't exist.... The repo that 30 seconds ago you scanned the yml file of to get the name of every stored action.... :rage:
+    [2025-02-20 18:11:48] Velo: I assume you’re using a pat? Otherwise I don’t think the regular GitHub token worker
+    [2025-02-21 09:22:23] luke: I think this is where we're going wrong. I think we know the "what" but not the "how"
+    [2025-02-21 18:02:23] Velo: Ideally you guys create a GitHub service account, and create the personal access token then and share it as a repo/org secret and use that in your workflows
+    [2025-02-21 18:02:50] Velo: I think GitHub now pushes GitHub Apps but haven’t played around with those too much

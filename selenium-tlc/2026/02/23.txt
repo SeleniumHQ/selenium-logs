@@ -1,0 +1,79 @@
+[2026-02-23 15:41:37] Andrei Solntsev: Hi.
+  | Don’t we want to introduce package “latest” in Selenium Java bindings?
+  | 
+  | So that people could use everywhere `org.openqa.selenium.devtools.latest.network.Network` instead of `org.openqa.selenium.devtools.v144.network.Network` .
+  | Usually people don’t care about the difference between v143 and v144 - they just always mechanically update all imports to the latest version.
+  + :dart: baflQA, Swastik Baranwal
+  + :100: baflQA, Swastik Baranwal
+    [2026-02-23 15:59:47] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/15932 - here is my thoughts about DevTools
+    [2026-02-23 16:06:18] Andrei Solntsev: Agree, but it doesn’t solve the problem that people need to regularly replace the version number in their dependencies/imports.
+    [2026-02-23 16:45:49] Nikolay Borisenko: it solves!
+    [2026-02-23 16:48:06] Nikolay Borisenko: • stop generating version as part of namespace
+      | • generate only "one" version of CDP protocol
+      | • release new version of package
+    [2026-02-23 17:00:18] Andrei Solntsev: But Selenium end-users still need to replace dependency “org.openqa.selenium.devtools-145” by “devtools-146" every time when Chrome gets updated?
+      | 
+      | I mean, those users who explicitly use DevTools methods in their tests.
+    [2026-02-23 17:01:37] Nikolay Borisenko: org.openqa.selenium.devtools-145 -> org.openqa.selenium.devtools
+    [2026-02-23 17:02:28] Nikolay Borisenko: in Java selenium always releases new package with new name? :slightly_smiling_face:
+    [2026-02-23 17:23:00] Nikolay Borisenko: seems so :smile: [file: file]
+    [2026-02-23 17:25:03] Nikolay Borisenko: I’m speechless.
+    [2026-02-23 17:33:44] Corey Goldberg: In python, there is a similar situation.. we ship everything as one package (with latest 3 versions of devtools). You have to exclicitly import devtools modules using the version number.
+      | This would add a "latest" module that points to the latest version: https://github.com/SeleniumHQ/selenium/pull/17133
+    [2026-02-23 17:43:19] Nikolay Borisenko: In DevTools/CDP world there is "stable" version (v1.3 and Chrome/Edge v85 if I remember correctly). I am 99% sure this version is compatible with modern browsers.
+    [2026-02-23 17:45:12] Nikolay Borisenko: but I have no energy to verify it. And even if I prove it, then it is hard to fix "selenium's vision"
+    [2026-02-23 18:51:24] Andrei Solntsev: >  I’m speechless.
+      | No, I don’t care about these jars. With the new Selenium versions, a new version of “*devtools-xxx.jar” comes. It’s ok.
+      | 
+      | What I am talking about is imports.
+      | Every time I need to replace all over my code
+      | 
+      | ```import org.openqa.selenium.devtools.v144.page.Page;
+      | import org.openqa.selenium.devtools.v144.page.model.Viewport;```
+      | by
+      | 
+      | ```import org.openqa.selenium.devtools.v145.page.Page;
+      | import org.openqa.selenium.devtools.v145.page.model.Viewport;```
+    [2026-02-23 19:59:10] diemol: Yeah, there have been changes in CDP from version to version, and some methods have broken. It has only happened 2 or 3 times in 4 years…
+    [2026-02-23 20:00:28] diemol: So, not sure what is better, always force the user to make sure their code is working when using a new version of CDP by making them change the imports, or leave everything under the same import and when it breaks we say “it happens”?
+      + :+1: Krishnan
+    [2026-02-23 20:12:08] Corey Goldberg: I think there are good reasons for both. Users should just be aware that using "latest" would mean that a browser could ship with a breaking change in devtools.
+      | The PR I did for Python would allow either way.
+    [2026-02-23 20:16:55] diemol: in the docker images we have the tag latest, and we advice people to not use it unless they are ok with having unexpected breaking changes
+      + :+1: Krishnan
+    [2026-02-24 08:17:47] Andrei Solntsev: @diemol I vote for the second option:
+      | 
+      | > leave everything under the same import and when it breaks we say “it happens”?
+    [2026-02-24 08:18:45] Andrei Solntsev: Because it’s already true anyway: with evey update of Chrome or Selenium their tests can break. People used to it. If so, they can just rollback Chrome or Selenium version and investigate the problem.
+    [2026-02-26 18:49:16] diemol: True. The only difference is that they are aware of the breaking changes before they run their tests. With “latest,” the breaking change would be a surprise. I am not sure if people like surprises like that.
+    [2026-02-26 19:08:01] Nikolay Borisenko: this is why library should target minimal required dependency. Let's say Selenium is dependent on "FileSystem v1.0" library. It works for users. If user really wants to use "FileSystem v1.1" he just upgrades on his own risk.
+    [2026-02-26 19:08:57] diemol: they can already do that in java
+    [2026-02-26 19:11:35] Nikolay Borisenko: so I can upgrade Selenium and `org.openqa.selenium.devtools.v144.network` compiles?
+    [2026-02-26 19:13:05] diemol: it depends
+    [2026-02-26 19:14:26] Nikolay Borisenko: I guess I cannot use the latest selenium with chrome v130 (because of devtools)
+    [2026-02-26 19:20:28] diemol: you can, simply import devtools 130
+    [2026-02-26 19:21:10] diemol: this is, if. you are using specific CDP features, if you are just using WebDriver, you get a warning but nothing breaks
+    [2026-02-26 19:24:33] Nikolay Borisenko: in .NET I cannot
+    [2026-02-26 19:27:38] Corey Goldberg: same with Python.. devtools is packaged with selenium
+    [2026-02-26 19:30:02] Corey Goldberg: I like the solution I implemented in my PR for Python.
+      | 
+      | 1. If you want to import "latest", go ahead, but a CDP change might break your code someday.
+      | 
+      | 2. If you want to import a specific version, go ahead, but if you update Selenium your code might break if the version you are importing is no longer available.
+      | 
+      | right now, we only offer #2.. my PR makes #1 available if you want to use it
+    [2026-02-26 19:33:49] Nikolay Borisenko: ```Unhandled exception. OpenQA.Selenium.WebDriverException: Unexpected error creating WebSocket DevTools session.
+      |  ---> OpenQA.Selenium.WebDriverException: DevTools version is not in the supported range. Desired version=130, range=5. Supported versions: 145, 144, 143```
+    [2026-02-26 19:35:49] Nikolay Borisenko: for me the solution is very easy: publish "Selenium.DevTools" package.
+    [2026-02-26 19:39:56] Nikolay Borisenko: https://www.npmjs.com/package/devtools-protocol - one package. Package version reflects CDP version.
+    [2026-02-26 22:11:23] Andrei Solntsev: >  With “latest,” the breaking change would be a surprise.
+      | @titusfortner Sorry, I don’t understand. It can happen only when users update Selenium version - so it’s not a surprise.
+      | 
+      | When a user updates Selenium version, he expects problems.
+      | Currently, when I update Selenium version, I *always* bump the CDP version in all my imports. Just mechanically. Never reading changelogs or looking into the latest changes in CDP. _I want to avoid this annoying useless mechanical activity_.
+    [2026-02-26 23:04:05] diemol: Not really. The upgrades have been traditionally without surprises, we try to avoid changes that imply compilation errors.
+    [2026-02-26 23:05:10] diemol: When we released Selenium 4 we gave the message that CDP could break between versions and that is why we make you change the versions on your own.
+    [2026-02-26 23:05:58] diemol: I'm just saying why things are like that. 
+      | What are you hearing from the community? Is this something being manifested by a large group?
+    [2026-02-27 06:45:28] Andrei Solntsev: Yes, the initial request ame from the community. 
+      | But how massive is this complain - probably not too much. Only a few voices. :)

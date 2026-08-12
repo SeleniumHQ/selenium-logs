@@ -1,0 +1,269 @@
+[2022-06-21 12:53:08] diemol: Calling W3C WebDriver experts @jimevans @AutomatedTester
+  | wrt https://github.com/w3c/webdriver/issues/1649 #1649 Custom Locator Strategies (https://github.com/w3c/webdriver/issues/1649)
+[2022-06-21 12:55:27] diemol: in short, people connect an Appium server to Grid 4. Since Appium has several non-W3C locators, then Grid 4 follows the spec and blocks them, which renders the integration Grid <-> Appium useless.
+  | It would be nice if we can forward those `findElement` requests with non-W3C locators to the remote end and let it decide, instead of blocking them.
+  | What do you think?
+[2022-06-21 12:56:38] diemol: I could send a PR suggesting to delete these lines:
+  | > If location strategy is not present as a keyword in the table of location strategies (https://w3c.github.io/webdriver/#dfn-table-of-location-strategies), return error (https://w3c.github.io/webdriver/#dfn-error) with error code (https://w3c.github.io/webdriver/#dfn-error-code) invalid argument (https://w3c.github.io/webdriver/#dfn-invalid-argument).
+  | and amending it to say that we can let the remote end decide.
+[2022-06-21 13:09:11] titusfortner: Also if @whimboo is around ^^
+  | (not sure how tagging works with matrix and if it's only when the person is online)
+[2022-06-21 13:11:07] whimboo: It would be better to cc jgraham on the issue and ask him.
+[2022-06-21 13:14:31] titusfortner: thanks!
+[2022-06-21 14:01:43] diemol: OK, I sent this PR https://github.com/w3c/webdriver/pull/1671
+  | let's see what people say #1671 Limiting locator validation steps to endpoint node (https://github.com/w3c/webdriver/pull/1671)
+  + :tada: titusfortner
+[2022-06-21 14:08:34] titusfortner: I think we still need to specify what the intermediary node does
+[2022-06-21 14:08:46] titusfortner: but I'm not a spec expert
+[2022-06-21 14:13:22] diemol: I assume that will be the case, but since I am not an expert either, and do not know how to describe that in spec words, I hope the feedback tells me how to do it.
+[2022-06-21 14:13:46] diemol: I hope it comes in the shape of "optional for intermediary and mandatory for endpoint"
+[2022-06-21 14:22:09] titusfortner: tbh, I think we want to say that the locators are not enumerated, but merely keywords and remove the part that says to throw an error if it isn't recognized
+[2022-06-21 14:24:14] titusfortner: but maybe your approach is better because there is a process defined for how a driver should respond to each of the others
+[2022-06-21 14:26:39] titusfortner: >   Let elements returned be the result of trying (https://w3c.github.io/webdriver/#dfn-try) to call the relevant element location strategy (https://w3c.github.io/webdriver/#dfn-strategy) with arguments start node, and selector.
+  | otherwise this would need some kind of conditional for what to do when element is not in the table of location strategies WebDriver WebDriver
+[2022-06-21 14:28:24] titusfortner: Something like:
+  | >  perform implementation-specific action dispatch steps to locate element with provided strategy
+[2022-06-21 15:00:28] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2022-06-21 15:13:33] titusfortner: @diemol / @symonk Chrome v103 is releasing tomorrow. Where are we sitting for a 4.3 release of deprecations and updates? Or do we need to do a round of patch releases?
+[2022-06-21 15:13:40] titusfortner: err, 103 is releasing today
+[2022-06-21 15:13:52] titusfortner: where do we stand for doing a Selenium release this week?
+[2022-06-21 15:32:42] diemol: Java is ready, I was actually updating dependencies
+  | and now waiting for Chrome to be released (release should be today)
+[2022-06-21 15:38:48] titusfortner: Have we merged Python things we wanted to? Is CI green? Did we do any updates to any other languages? Do we need to?
+[2022-06-21 15:39:26] titusfortner: Sorry for dumping all of this, I've been traveling for 8 days and today is my first day back and I'm trying to catch up on all the things :confused:
+[2022-06-21 15:43:20] diemol: CI is in a good shape, I think Java and Python need a retry every now and then. Aside from that, :thumbsup:
+  + :tada: titusfortner
+[2022-06-21 15:48:18] titusfortner: I really wish I had time to look at Ruby
+[2022-06-21 15:48:24] titusfortner: did we do anything in JS?
+[2022-06-21 15:48:32] titusfortner: Also should look to see what we've made obsolete in .NET
+[2022-06-21 16:18:38] symonk: python is not even close, i merged a 'fallback' for devtools releases into trunk a while back
+[2022-06-21 16:19:38] symonk: unwinding the deprecations (carefully) is a bit time consuming
+[2022-06-21 16:23:28] titusfortner: We also don't have to do it all
+[2022-06-21 16:23:51] titusfortner: We can start removing the big things and keep optimizing as we go
+[2022-06-21 16:25:14] symonk: I think `RemoteWebDriver` is capable of working with old/new so we could look to peel back some of the subclasses to work with an `options`/`service` API as we'd be shovelling those instances to super ? need to take a look
+  + :+1: titusfortner
+[2022-06-21 16:28:23] symonk: I'll try wrap up a POC using `safari` now, but I have a few questions outstanding, naive draft: https://github.com/SeleniumHQ/selenium/pull/10784 (heavily WIP)
+[2022-06-21 16:29:34] symonk: some inconsistencies in various params depending on the driver type etc
+[2022-06-21 16:37:07] symonk: Q: Safari driver allows connecting to a running instance; that's something we want to keep?
+[2022-06-21 16:37:26] symonk: IIRC they have some limitations around 1 instance so likely thats why that is a thing?
+[2022-06-21 16:41:16] titusfortner: technically we don't "support" connecting to a running instance. Haven't looked at Python code
+[2022-06-21 16:42:59] symonk: it looks like a special case in safari, it accepts a `reuse_service` param, which is deprecated and recommends setting it in the service you provide :confused:
+[2022-06-21 16:43:49] titusfortner: does it work? :slightly_smiling_face:
+[2022-06-21 16:44:08] symonk: does that require a mac? :smile:
+[2022-06-21 16:46:17] titusfortner: are you not on a mac?
+[2022-06-21 16:46:19] titusfortner: :smile:
+[2022-06-21 16:46:33] symonk: only in working hours :smile:
+[2022-06-21 16:46:38] titusfortner: be careful how you answer, we might put you to work...
+[2022-06-21 16:46:46] titusfortner: linux or windows?
+[2022-06-21 16:46:54] symonk: disclaimer: I use ubuntu as my desktop at home ha!
+[2022-06-21 16:46:58] symonk: but nice try
+[2022-06-21 16:49:49] titusfortner: damn
+[2022-06-21 16:49:52] titusfortner: :smile:
+[2022-06-21 16:50:13] titusfortner: I miss Linux, but had a hard time switching keyboard shortcuts from mac to linux
+[2022-06-21 16:55:42] symonk: I feel ya
+[2022-06-21 17:00:15] symonk: I don't really want to add a param to service objects that basically says 'dont even bother starting me', seems questionable
+[2022-06-21 17:00:38] symonk: (Thats what existing deprecation messages point at doing)
+[2022-06-21 17:02:16] symonk: and `quiet=` etc, we should aim for having a consistent API for configuring the subprocess stdout/err error handlers
+[2022-06-21 17:02:34] symonk: *file handlers
+[2022-06-21 17:06:51] titusfortner: Deprecation message says to pass parameter to service object and service object currently accepts it and you want to remove it?
+[2022-06-21 17:07:43] symonk: I mean, its used internally to guide the log path for the subprocess, other services allow a customised path - it should be consistent
+[2022-06-21 17:08:11] titusfortner: compatible with what we've told people we support is the most important thing
+[2022-06-21 17:09:04] titusfortner: if we need to deprecate things to make it consistent, we can do that, but we have to be explicit with users about anything changing that they can do now
+[2022-06-21 17:09:15] titusfortner: I don't know the details of what you're working with to know details :slightly_smiling_face:
+[2022-06-21 17:11:55] symonk: I guess I will deprecate the `quiet=` inside the service here and mention it will becoming `log_path` in future (and yes I don't want to break anything or change any public APIs)
+[2022-06-21 17:12:17] symonk: but we are also telling people to configure `reuse_service` _inside_ the service now
+[2022-06-21 17:14:06] titusfortner: if it works now, we have to keep letting it work until we tell users we've deprecated it
+[2022-06-21 17:14:21] titusfortner: you mean as a property not as a kwarg?
+[2022-06-21 17:14:59] symonk: not sure what we want the intended implementation to be, but again its making a weird inconsistent API inside `Service` objects
+[2022-06-21 17:15:59] titusfortner: so we tell them to do:
+  | ```service = Service()
+  | service.reuse_service = True```
+[2022-06-21 17:16:18] titusfortner: instead of
+  | ```service = Service(reuse_service=True)```
+[2022-06-21 17:16:33] symonk: but right now its not available inside services; only an arg to the `WebDriver`
+[2022-06-21 17:16:46] symonk: i also don't like the idea of adding a boolean flag to services that 80% of drivers cannot actually use?
+[2022-06-21 17:16:47] titusfortner: ah, we tell people to do something that doesn't work?
+[2022-06-21 17:17:14] symonk: right now the webdriver init says 'if you passed reuse_service' we wont call `.start()` on the service
+[2022-06-21 17:17:19] symonk: service itself is not aware of such a concept
+[2022-06-21 17:17:41] symonk: but the deprecation message says its part of the services responsibility in future
+[2022-06-21 17:17:53] titusfortner: "passed" as in kwarg?
+[2022-06-21 17:18:03] symonk: positional/keyword yes
+[2022-06-21 17:18:03] titusfortner: and responsibility even though we don't support it
+[2022-06-21 17:18:17] symonk: ```    def __init__(self, port=0, executable_path=DEFAULT_EXECUTABLE_PATH, reuse_service=False,
+  |                  desired_capabilities=DEFAULT_SAFARI_CAPS, quiet=False,
+  |                  keep_alive=True, service_args=None, options: Options = None, service: Service ```
+[2022-06-21 17:18:30] titusfortner: what's the deprecation message?
+[2022-06-21 17:18:36] symonk: ```        if reuse_service:
+  |             warnings.warn("reuse_service has been deprecated, please use the Service class to set it",```
+[2022-06-21 17:18:42] symonk: which doesn't make sense to me
+[2022-06-21 17:18:48] titusfortner: but we don't actually allow it to be set on Service class
+[2022-06-21 17:18:53] symonk: correct
+[2022-06-21 17:18:57] titusfortner: ahhh, ok
+[2022-06-21 17:20:05] symonk: I am cautious of tangling the API more, I am trying to get it streamlined as-is
+[2022-06-21 17:21:00] symonk: we could leave it in the webdriver init + like before not start the service until we figure out the API properly
+[2022-06-21 17:22:21] symonk: alternatively have it as a flag to the safari service and allow it to be passed
+[2022-06-21 17:23:47] titusfortner: yeah that param doesn't make sense
+[2022-06-21 17:24:41] titusfortner: safaridriver is started on a random port
+[2022-06-21 17:24:58] titusfortner: just not starting the safaridriver won't by default use the existing driver unless the port is specified
+[2022-06-21 17:25:05] titusfortner: I guess that works
+[2022-06-21 17:26:53] symonk: I guess people can just build a service with the 'known' port and hand it off to the remote connection w/o starting it in a subprocess
+[2022-06-21 17:28:41] titusfortner: no, because the service will try to start on that port
+[2022-06-21 17:29:11] symonk: Yep if we don't do something with `reuse_service`
+[2022-06-21 17:29:29] symonk: so i guess - stick the option on the service? or have the webdriver keep the option?
+[2022-06-21 17:29:30] titusfortner: ok ok, so currently you can start a driver by specifying an existing known port
+[2022-06-21 17:29:43] titusfortner: which will use the existing safaridriver
+[2022-06-21 17:30:08] titusfortner: but... I'm not sure what that saves you
+[2022-06-21 17:30:26] titusfortner: it's going to create a new driver instance
+[2022-06-21 17:30:30] titusfortner: with a new session id
+[2022-06-21 17:30:43] titusfortner: even if it points to the same safaridriver / port
+[2022-06-21 17:30:59] titusfortner: I guess we do that because it takes some time to stop and start the driver?
+[2022-06-21 17:31:34] symonk: Yes because remote webdriver is going to `start_session()` regardless?
+[2022-06-21 17:31:40] titusfortner: right
+[2022-06-21 17:32:19] titusfortner: So I guess if you don't call quit() on the driver
+[2022-06-21 17:32:34] titusfortner: you can get a new session id for a new driver object on the existing driver
+[2022-06-21 17:32:38] symonk: but I thought safari won't allow more than 1 session anyway? or is it just 1 instance running
+[2022-06-21 17:33:06] titusfortner: yeah, you only get one session with the driver, so using a random free port doesn't really make sense to me, anyway
+[2022-06-21 17:33:28] titusfortner: but it also *does take a beat to stop and restart, so if you can avoid doing that...
+[2022-06-21 17:33:46] symonk: the important thing is not to break any public APIs, but I want to make sure i'm adding appropriate future deprecations to get things streamlined _sooner_
+[2022-06-21 17:34:33] titusfortner: ohh, quit() is overridden in safari webdriver so it doesn't end the session if that param is set
+[2022-06-21 17:34:40] symonk: yes ^
+[2022-06-21 17:34:46] symonk: do other languages allow this behaviour btw?
+[2022-06-21 17:36:25] titusfortner: I don't think so, but it is kind of nice; again, if you only get one session, makes sense to not kill the service between tests
+[2022-06-21 17:37:03] symonk: alright, so should the service be told to 'reuse' or should the webdriver keep that control?
+[2022-06-21 17:37:35] titusfortner: Ruby might be the only one that doesn't randomize the ports, though
+[2022-06-21 17:38:01] titusfortner: I don't think reuse works unless we limit the port as well
+[2022-06-21 17:38:15] symonk: I guess it's handy enough to inspect at runtime and store the port for future use in tests or whatever should someone need it
+[2022-06-21 17:38:55] titusfortner: oh, interesting, port is a required parameter, there is no default
+[2022-06-21 17:39:21] symonk: I prefer letting the OS tell me what port is free than trying to specify it, then you have more edge cases to consider with ports in use etc
+[2022-06-21 17:39:33] symonk: if someone really needs it to reuse they can hold a reference to the port assigned anyway
+[2022-06-21 17:39:52] titusfortner: Ruby just grabs `7050` for some reason, then if it is taken, it finds the first free port above it
+[2022-06-21 17:40:10] titusfortner: I think every other language grabs random free port
+[2022-06-21 17:44:29] titusfortner: So the weird thing is... if right now you are *not using service instance in safari webdriver:
+  | ```            self.service = Service(executable_path, port=port, quiet=quiet, service_args=service_args)```
+  | setting `reuse_service` will never call `start()` on the instance it creates
+[2022-06-21 17:44:37] titusfortner: but I think if you don't have the right port it won't work
+[2022-06-21 17:44:52] titusfortner: but also it will ignore executable_path & service_args, which is weird
+[2022-06-21 17:45:09] titusfortner: path is probably hard coded
+[2022-06-21 17:45:12] symonk: that seems ok? as we can't start another service in a subprocess, all we really need is the port i assume
+[2022-06-21 17:45:19] titusfortner: yeah, I think so
+[2022-06-21 17:45:28] symonk: I mean, I don't think its overly _clean_ overall :smile:
+[2022-06-21 17:45:40] titusfortner: probably cleaner before we changed things
+[2022-06-21 17:45:46] titusfortner: maybe cleaner
+[2022-06-21 17:46:11] symonk: I've also let `start_error_message` be bubbled through the safari service as that was not possible..
+[2022-06-21 17:47:00] symonk: Gonna grab some food, please take 5 mins on the safari draft/PR if you have any time, would appreciate a steer
+[2022-06-21 17:47:22] titusfortner: so maybe we want...
+  | ```service = Service()
+  | service.reuse_service(port)
+  | driver = WebDriver(service=service)```
+[2022-06-21 17:48:36] titusfortner: or `reuse_existing()`
+[2022-06-21 17:48:49] titusfortner: something that demonstrates a port is required
+[2022-06-21 17:49:04] titusfortner: then it overwrites the `start()` `stop()` in the server class rather than in the driver class
+[2022-06-21 17:49:45] titusfortner: need to verify it works
+[2022-06-21 17:50:11] titusfortner: let's leave it alone for now
+[2022-06-21 17:50:21] titusfortner: and create an issue; can look at it in all the languages
+[2022-06-21 17:50:26] symonk: if reuse is set we can not call `super().start()` in the instance, rather than have webdriver responsible for it
+[2022-06-21 17:50:49] symonk: just return early (same for stopping)
+[2022-06-21 17:58:27] titusfortner: right
+[2022-06-21 18:07:05] symonk: i guess we also can't run safari tests on github actions right?
+[2022-06-21 18:08:20] titusfortner: We totally can, we just haven't set it up
+[2022-06-21 18:08:26] titusfortner: I run Safari tests for watir suite
+[2022-06-21 18:09:12] symonk: oh! g2k
+[2022-06-21 18:10:58] symonk: Gonna walk the dog, i've moved that safari PR from draft to reviewable, touch base in a little bit
+[2022-06-21 18:13:54] titusfortner: I think our driver set up is specific to linux right now. Wonder if we should try to build our own driver manager in JavaScript and we could make a public github action for it
+[2022-06-21 18:14:32] symonk: as in, auto download the binaries?
+[2022-06-21 18:14:37] titusfortner: the current driver managers in npm do not do automatic updates and/or check existing browser version to automatically download correct driver
+[2022-06-21 18:14:39] symonk: IIRC it was high up in a previous survey
+[2022-06-21 18:14:52] titusfortner: 2 separate things
+[2022-06-21 18:15:13] symonk: i use `webdriver-manager` in work (python) for similar stuff
+[2022-06-21 18:15:14] titusfortner: 1. Add-on Language specific driver management tools
+  | 2. Auto-driver install built into Selenium
+[2022-06-21 18:15:35] titusfortner: yeah, I wrote `webdrivers` gem in Ruby & @bonigarcia has `WebDriverManager` in Java
+[2022-06-21 18:15:56] titusfortner: I think @AutomatedTester idea was to create a manager in Rust that all languages could use
+[2022-06-21 18:16:08] MichaelMintz: @symonk SeleniumBase has its own webdriver manager
+[2022-06-21 18:16:21] titusfortner: but it might be more flexible if we created one in JavaScript
+[2022-06-21 18:16:24] symonk: it kept acquiring `2.4X` when i used it
+[2022-06-21 18:17:11] titusfortner: there are a ton of special cases for it.
+[2022-06-21 18:17:34] MichaelMintz: @symonk Not anymore
+  + :+1: symonk
+[2022-06-21 18:17:50] titusfortner: actually, if we did it in JS, we'd need people to have a JS dev environment, so that's probably not the route we want to go for an auto-install
+[2022-06-21 18:17:55] symonk: idk how you make it language agnostic so to speak (without getting into complications of environmental build issues)
+[2022-06-21 18:19:03] titusfortner: You should be able to package the release with Rust binaries for all OS, pick which one, execute it, then have it download the correct driver, and execute it
+[2022-06-21 18:19:13] MichaelMintz: If you run a test without chromedriver in your path, it'll download the latest one that matches. If you run ``sbase get chromedriver latest``, it'll get the latest one. If you run ``sbase get chromedriver``, it'll download the compatibility version that works on any version of Chrome.
+[2022-06-21 18:20:04] titusfortner: we've had to do weird things for ours when people want to run on M1 or on various custom build containers that don't have the browser where you expect it, etc.
+[2022-06-21 18:20:23] titusfortner: I'm sure Boni can describe all the various conditionals
+[2022-06-21 18:20:55] titusfortner: the point being, it isn't simple, and there are a lot of edge cases, all of which makes creating something in Rust that can be agnostic to everything difficult
+    [2022-06-22 08:55:12] bonigarcia: In a nutshell, to manage drivers automatically, you need to discover the browser version and then, discover the matching driver version. With the driver version, you need to download the proper driver (matching the operating system and architecture). But yes, several corner cases should be considered in the process.
+      | 
+      | I explained a bit more about this process in the WebDriverManager doc (https://bonigarcia.dev/webdrivermanager/#resolution-algorithm). And a much more detailed explanation about it in a journal paper (https://link.springer.com/article/10.1007/s10664-021-09975-3). Automated driver management for Selenium WebDriver
+[2022-06-21 18:21:36] symonk: Go similarly i guess, seems viable tho
+[2022-06-21 18:22:05] titusfortner: yeah, we've done more with Rust than Go which is what that's what we were looking at, but same idea
+[2022-06-21 18:22:09] symonk: I did half a day training on Golang ya know :rolling_on_the_floor_laughing:
+[2022-06-21 18:22:21] titusfortner: another option is to just pull in the various driver managers into Selenium
+[2022-06-21 18:22:30] titusfortner: and have 5 language specific things
+[2022-06-21 18:25:17] symonk: did you look any further into the urllib redirect issue?
+[2022-06-21 18:25:48] titusfortner: no, it's lower on my list
+[2022-06-21 18:26:04] AutomatedTester: It's in rust so we can easily cross compile and just ship a binary
+[2022-06-21 18:26:13] titusfortner: but one thing about driver managers, is that there is something decent in each language except for JS
+[2022-06-21 18:26:21] titusfortner: and if there was something decent in JS, we could use it as a github action
+[2022-06-21 18:26:24] AutomatedTester: But… I'm going to be on a plane in 2 weeks and oh boy I will get to code
+  + :tada: titusfortner
+[2022-06-21 18:26:54] titusfortner: we'd need to ship multiple binaries depending on OS?
+[2022-06-21 18:27:17] AutomatedTester: Probably but I don't see that being a problem
+[2022-06-21 18:27:21] titusfortner: me either
+[2022-06-21 18:27:28] titusfortner: just wanted to clarify the tech
+[2022-06-21 18:27:45] AutomatedTester: But that's why I wrote it in rust
+[2022-06-21 18:27:58] symonk: do you still stream David?
+[2022-06-21 18:28:13] AutomatedTester: Because we just cross compile on mac to everything
+[2022-06-21 18:28:21] titusfortner: no, it's the ideal solution if we can get enough of the edge cases built in
+[2022-06-21 18:28:41] AutomatedTester: No… @symonk … I don't have the time
+[2022-06-21 18:28:46] symonk: sure would be nice, alot of the problems are people can't configure their path correctly :smile:
+[2022-06-21 18:28:59] titusfortner: path correctly for which?
+[2022-06-21 18:29:07] AutomatedTester: But… I am trying to figure a way to start it up again
+  + :+1: symonk
+[2022-06-21 18:29:19] symonk: get quite a few gh issues with chromedriver not on path etc
+[2022-06-21 18:29:36] titusfortner: https://www.selenium.dev/documentation/webdriver/getting_started/install_drivers/ Install browser drivers
+[2022-06-21 18:29:47] titusfortner: ^^ this is updated and has good info
+[2022-06-21 18:30:01] AutomatedTester: I ordered some stickers folks…
+  + :tada: titusfortner
+  + :+1: symonk
+[2022-06-21 18:30:24] symonk: perhaps some 'sticky' github issues with links to such things could be good - thoughts?
+[2022-06-21 18:30:28] MichaelMintz: `sbase get chromedriver latest --path`
+[2022-06-21 18:31:42] titusfortner: In general we should be able to answer any general question with Selenium documentation, or else add the documentation :smile:
+[2022-06-21 18:31:53] MichaelMintz: Or if using SeleniumBase, it doesn't need to be on the PATH. Just in the seleniumbase/drivers folder:
+  | ```sbase get chromedriver latest
+  | 
+  | *** chromedriver version for download = 102.0.5005.61 (Latest)
+  | 
+  | Downloading chromedriver_mac64.zip from:
+  | https://chromedriver.storage.googleapis.com/102.0.5005.61/chromedriver_mac64.zip ...
+  | Download Complete!
+  | 
+  | Extracting ['chromedriver'] from chromedriver_mac64.zip ...
+  | Unzip Complete!
+  | 
+  | The file [chromedriver] was saved to:
+  | /Users/michael/github/SeleniumBase/seleniumbase/drivers/chromedriver
+  | 
+  | Making [chromedriver 102.0.5005.61] executable ...
+  | [chromedriver] is now ready for use!```
+  + :+1: symonk
+[2022-06-21 18:32:18] symonk: fair :smile:
+[2022-06-21 18:36:37] symonk: deprecations say `keep_alive` will be configured in the service, does that _really_ have anything to do with a 'service'? its more the remote connection specifically;
+  | ```        if not keep_alive:
+  |             warnings.warn("keep_alive has been deprecated, please use the Service class to set it",
+  |                           DeprecationWarning, stacklevel=2)```
+  | Heading out for a bit, I'm aware i've been spamming this channel, apologies for that, too many questions!
+[2022-06-21 18:38:22] titusfortner: yeah, that should be part of the http client settings
+[2022-06-21 18:38:35] titusfortner: because service only applies locally, but http client is both local & remote
+[2022-06-21 18:43:58] AutomatedTester: The service is the closest thing to http without being remote connection as it starts the http server
+[2022-06-21 18:47:21] diemol: Browser drivers are not the issue in GitHub actions, there are actions already setting them up
+[2022-06-21 18:47:46] diemol: The issue is setting Chrome properly 
+  | I tried it and didn't work out of the box
+[2022-06-21 18:47:53] diemol: So we need to investigate
+[2022-06-21 18:48:26] diemol: Firefox would work in all OS
+[2022-06-21 18:56:08] AutomatedTester: It's because of Rust…
+[2022-06-21 18:57:56] diemol: lol
+[2022-06-21 21:48:19] titusfortner: Chrome works in other OS in watir project just fine
+[2022-06-21 21:48:38] titusfortner: Only difference I can imagine is drivers
+[2022-06-21 22:28:57] diemol: Only with latest or also with beta?
+[2022-06-21 22:40:31] titusfortner: We only test production on each OS

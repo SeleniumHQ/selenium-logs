@@ -1,0 +1,100 @@
+[2023-10-03 02:35:39] titusfortner: and I'm not even sure this script pinning is doing what I'm expecting it to do
+[2023-10-03 03:01:47] Scott Babcock: What is it supposed to do? Generally, I can see that it's supposed to inject JavaScript into the page and allow execution by identifier.
+[2023-10-03 03:03:24] Scott Babcock: I've done similar things, but the injected functions are explicitly invoked by name.
+[2023-10-03 03:05:56] titusfortner: theoretically, I'm supposed to be able to pass in a script via the socket, and then call it in the future with a key instead of sending the whole script
+[2023-10-03 03:07:01] Scott Babcock: Is this a BiDi feature? I really need to study the specs
+[2023-10-03 03:07:07] titusfortner: it's CDP
+[2023-10-03 03:07:09] titusfortner: presumably?
+[2023-10-03 03:07:21] titusfortner: unless this is a placeholder for eventual BiDi implementation
+[2023-10-03 03:07:25] titusfortner: that might make more sense
+[2023-10-03 03:08:16] Scott Babcock: I'm behind in my CDP studies as well :face_palm:
+[2023-10-03 03:09:23] titusfortner: hmm, ruby actually seems to do what I expect
+[2023-10-03 03:09:53] Scott Babcock: Is the core implementation provided by the browser, or does the driver do the work?
+[2023-10-03 03:10:35] Scott Babcock: Perhaps Ruby will spill the secrets.
+[2023-10-03 03:14:21] titusfortner: Java just isn't implemented right, somehow
+[2023-10-03 03:17:52] titusfortner: Ah, because JavaScriptExecutor can't also be a HasDevTools
+[2023-10-03 03:18:07] titusfortner: so it does the fallback behavior
+[2023-10-03 03:18:44] titusfortner: So, Script pinning is always broken, it just doesn't tell you it is broken if you don't augment
+[2023-10-03 03:20:41] Scott Babcock: The lack of feedback is definitely sub-optimal
+[2023-10-03 03:21:17] titusfortner: This is all a large pain :slightly_smiling_face:
+[2023-10-03 03:21:53] Scott Babcock: The downside to partitioned APIs
+[2023-10-03 03:23:16] Scott Babcock: How does Ruby avoid the problem?
+    [2023-10-03 11:39:08] titusfortner: It's dynamically typed we can mix in the functionality without needing to cast
+    [2023-10-03 15:23:24] Scott Babcock: You were able to invoke the method in your Java code, though. Why did the call fail at runtime? You mentioned fallback handling.
+    [2023-10-03 15:34:58] titusfortner: fallback means it gets stored in the class and the full script is sent across the wire like normal, even when you only reference the key in the code
+    [2023-10-03 15:35:12] titusfortner: the whole point of pinning is so that you only have to send the atom once
+[2023-10-03 09:15:20] simonstewart: @Nikolay Borisenko I just pushed the env vars you wanted added, so I think packing the `nupkg` files works on Windows now
+[2023-10-03 09:23:50] Nikolay Borisenko: no changes, I am on PR's branch
+[2023-10-03 09:24:29] simonstewart: That’s weird. Pushed again
+[2023-10-03 09:25:43] Nikolay Borisenko: it works, thank you
+[2023-10-03 09:26:46] simonstewart: Hurrah!
+[2023-10-03 09:26:54] simonstewart: OK for me to merge what we have with `trunk`?
+[2023-10-03 09:28:20] Nikolay Borisenko: let me verify packages, and then I think it is OK having this in trunk
+[2023-10-03 09:29:22] simonstewart: Great. Thank you
+[2023-10-03 09:39:37] Nikolay Borisenko: I am happy
+[2023-10-03 09:40:52] simonstewart: Great! I’ll rebase the PR and merge to trunk
+  + :tada: titusfortner
+[2023-10-03 09:40:53] simonstewart: Thank you!
+[2023-10-03 09:52:35] simonstewart: Now to figure out why removing the timeout from `SeleniumManager` has caused the RBE tests to fail for Chrome
+[2023-10-03 10:30:35] Nikolay Borisenko: `assembly:InternalsVisibleTo("WebDriver.Common.Tests")` doesn't work because bazel builds tests as `AlertsTest-firefox.dll` when `WebDriver.Common.Tests.dll` is expected.
+[2023-10-03 10:51:35] simonstewart: That makes sense
+[2023-10-03 10:51:42] simonstewart: We put each test into its own DLL
+[2023-10-03 10:51:52] simonstewart: It parallelises better
+[2023-10-03 11:42:08] Nikolay Borisenko: can we keep assembly identity correct?
+  | ```AlertsTest-firefox, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null```
+  | It looks strange when we say "making internal class as public because of bazel"
+[2023-10-03 12:42:55] simonstewart: Can multiple DLLs have the same assembly identity?
+[2023-10-03 12:52:41] Nikolay Borisenko: let's try :slightly_smiling_face:
+[2023-10-03 12:57:31] simonstewart: I also need to find out how to set that value….
+[2023-10-03 12:57:36] simonstewart: Or you could have a play?
+[2023-10-03 13:02:04] Nikolay Borisenko: no, I don't know what is bazel ) I think we can improve tests parallelization later after fixing basic things.
+[2023-10-03 13:02:28] simonstewart: The bazel stuff isn’t too mysterious
+[2023-10-03 13:02:45] simonstewart: All it does is prepare a command line to pass to `csc` (when compiling a `csharp_library`)
+[2023-10-03 13:03:47] simonstewart: The docs for the ruleset we use are all here: https://github.com/bazelbuild/rules_dotnet/tree/master/docs and the ones for `csharp_library` and `csharp_test` are https://github.com/bazelbuild/rules_dotnet/blob/master/docs/csharp_library.md and https://github.com/bazelbuild/rules_dotnet/blob/master/docs/csharp_test.md
+[2023-10-03 13:04:10] simonstewart: The `out` parameter looks like it might be useful
+[2023-10-03 14:54:43] diemol: @James Mortensen https://github.blog/2023-10-02-introducing-the-new-apple-silicon-powered-m1-macos-larger-runner-for-github-actions/
+  | Do you think we can build the ARM containers there? Introducing the new, Apple silicon powered M1 macOS larger runner for GitHub Actions
+[2023-10-03 14:55:13] diemol: @bonigarcia not sure if this helps to build SM for ARM in a more simple way.
+    [2023-10-03 15:38:57] bonigarcia: I think we don't need these runners since we are already building a universal macOS binary (both for X64 and ARM64) in the `macos-latest` runner.
+    [2023-10-03 15:41:59] bonigarcia: Not sure for compiling ARM64 for Linux. Perhaps it might be done using `cross-rs` , as we are already using for `x86_64-unknown-linux-musl`
+    [2023-10-03 15:42:20] diemol: :+1:
+[2023-10-03 14:56:16] titusfortner: I think that's the one thing we're able to cross compile well
+[2023-10-03 14:56:56] titusfortner: the question is whether we can cross compile a linux binary from that runner
+[2023-10-03 15:05:29] diemol: That was one of my intents
+[2023-10-03 15:08:23] titusfortner: This only addresses 1 of my 6 concerns here - https://github.com/SeleniumHQ/selenium/issues/12651#issuecomment-1734813993 Comment on #12651 [:bug: Bug]: selenium-webdriver's manager usage breaks Ruby bindings on Linux aarch64
+[2023-10-03 15:11:45] diemol: at least it addresses one of them :slightly_smiling_face:
+[2023-10-03 15:13:33] titusfortner: agreed :slightly_smiling_face:
+[2023-10-03 15:14:07] titusfortner: and I guess point 4 I'm saying isn't really an issue, even if some people will complain (more)
+[2023-10-03 15:14:42] titusfortner: I actually think there is a way to automatically require packages based on architecture in some of the languages at least?
+[2023-10-03 15:15:07] titusfortner: low priority, but might be worth looking into at some point
+[2023-10-03 15:40:14] Nikolay Borisenko: .Net CI Build is broken:
+  | ```ERROR: Skipping '//dotnet/src/support:package': no such target '//dotnet/src/support:package': target 'package' not declared in package 'dotnet/src/support' defined by D:/a/selenium/selenium/dotnet/src/support/BUILD.bazel (Tip: use `query "//dotnet/src/support:*"` to see all the targets in that package)```
+  | what is better: adjust github workflow or bazel target name?
+[2023-10-03 15:41:30] titusfortner: is package needed for testing or only for releasing?
+[2023-10-03 15:44:12] Nikolay Borisenko: on github side we verify that packaging process is really works, no need for unit tests.
+[2023-10-03 15:45:17] Nikolay Borisenko: I remember releasing process is still manual, most likely your steps to do it also should be adjusted (or we just return targets names as it was before)
+[2023-10-03 16:39:46] simonstewart: Modify the CI, I think, though either way is good. If you change the target name, please check that the RBE CI still works
+[2023-10-03 16:39:55] simonstewart: Or, at least, doesn’t fail any of the .net bits.
+[2023-10-03 16:49:51] Nikolay Borisenko: I prefer to modify CI, thus it can be simplified command to get packages
+  | ```bazel build //dotnet/src/webdriver```
+[2023-10-03 16:53:42] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/12863
+[2023-10-03 16:54:35] Nikolay Borisenko: the question about how to execute tests is still open, @simonstewart I suppose you are still working in this area
+[2023-10-03 17:26:52] titusfortner: @Puja Jagani would really appreciate your feedback on how I split this up when you get a chance - https://github.com/SeleniumHQ/seleniumhq.github.io/pull/1489 #1489 Revamp Bidi Documentation
+    [2023-10-04 04:32:37] Puja Jagani: Sure! Adding it to my todo.
+[2023-10-03 17:44:50] Nikolay Borisenko: @simonstewart ci .net build is still failing on github actions:
+  | ```mkdir webdriver-working-dir
+  | 
+  | mkdir: cannot create directory 'webdriver-working-dir': File exists```
+  | I think it is because of we execute "chained" bazel targets: `bazel build //dotnet/src/webdriver //dotnet/src/support` . Can you please help to resolve it?
+[2023-10-03 18:42:27] simonstewart: That should work fine out of the box.
+[2023-10-03 18:42:58] simonstewart: Does it fail for you locally when you run the same targets?
+[2023-10-03 18:45:04] Nikolay Borisenko: success (with --stamp flag)
+[2023-10-03 18:47:54] Nikolay Borisenko: I re-ran the gh flow, and I don't hope it resolves the issue
+[2023-10-03 19:20:49] Nikolay Borisenko: failed again, so the failure is consistent.
+[2023-10-03 20:59:05] titusfortner: should we go back to not compiling the selenium manager for testing on windows?
+[2023-10-03 21:26:04] Nikolay Borisenko: it's not rust related
+[2023-10-03 21:35:47] Nikolay Borisenko: what I see, targets are invoked in parallel, and its transitive targets are also invoked in parallel: [file: file]
+[2023-10-03 21:37:28] Nikolay Borisenko: right, and at the end I get this error:
+  | ```mkdir: cannot create directory 'webdriver-working-dir': File exists```
+  | ps: I executed `bazel clean` before `bazel build //dotnet/src/webdriver //dotnet/src/support --stamp`
+[2023-10-03 21:40:17] Nikolay Borisenko: ps ps: seems bazel doesn't consider transitive targets as a dependency for upstream targets. `dotnet sdk` does it.

@@ -1,0 +1,138 @@
+[2022-05-07 05:39:50] diemol: On login2 you should have a Hub and a Node or a Standalone  Grid.
+    [2022-05-07 19:18:26] Sai Manoj Kumar Rudra: ahh i think we did try hub and node and it did not work, gave the same error...but the standalone grid is something we did not try yet let me try that let you know.....Thanks @diemol
+    [2022-05-09 21:13:03] Sai Manoj Kumar Rudra: @diemol Thanks Standalone grid worked fine thanks a lot ...im trying HUB and NODE we are having issues since 4444 is already running on login1 maybe we have to open another port like 4445 and try it....cuz we are getting error : Could not start a new session when hitting : <http://l|http://><ip>:4445 using login 2
+[2022-05-07 15:59:40] tete_: hi, i am trying to upgrade the firmware on my zyxel switch with selenium, but unfortunately that fails with "Unable to upload files due to cross origin frames in the page". is there some way to disable all those checks?
+[2022-05-07 15:59:46] tete_: s/selenium/selenium-ide
+[2022-05-07 16:16:57] titusfortner: how old is the Selenium IDE? I don't think there should be cross origin issues for frames with the more recent versions, but I'm not an IDE user
+[2022-05-07 16:23:12] tete_: i use the latest chromium plugin to generate the .side and then run it in selenium-side-runner
+[2022-05-07 16:23:18] tete_: got it working with --disable-web-security
+  + :+1: titusfortner
+[2022-05-07 16:41:41] Mitch Hanberg: Question about the ruby selenium bindings.
+  | 
+  | How does it start selenium? does it start it in the background on the command line or does it actually use FFI to the selenium java code?
+  | 
+  | by "on the command line", I guess i mean something like `system("selenium-server standalone")` in another thread or something
+[2022-05-07 16:42:29] Mitch Hanberg: when i was on a rails project that used capybara (which i think uses the selenium ruby bindings), i don't have a memory of having to install selenium locally
+[2022-05-07 16:43:17] titusfortner: Capybara uses Selenium Ruby
+[2022-05-07 16:43:43] titusfortner: It does not start the server by default, it sends commands directly to the drivers
+[2022-05-07 16:54:22] Mitch Hanberg: I see, thanks
+[2022-05-07 21:48:01] Dmitry Kireev: Is there way to increase selenium's session handling performance? Running multiple tests, and each one is slower than the previous one. And they are same tests
+[2022-05-07 22:10:57] titusfortner: the bottleneck is typically the site loading the application under test, not Selenium.
+    [2022-05-08 21:04:44] Dmitry Kireev: Hey @titusfortner thanks for your response. It could be a possibility, potentially, but I'm watching the latency to a site and it's not changing really
+    [2022-05-08 21:07:41] titusfortner: Are you using grid, are you running in parallel?
+      | Selenium doesn't actually do a lot that would slow down over time
+    [2022-05-08 21:08:13] Dmitry Kireev: HEy @titusfortner happy Sunday :slightly_smiling_face:
+      | 
+      | Using grid. Correct. Yes, submitting them in parallel to different instances
+    [2022-05-08 21:08:50] Dmitry Kireev: I've tried 100 separate containers (although one hub). My next try - store sessions in redis and hnave multiple hub containers/instnaces
+    [2022-05-08 21:09:00] titusfortner: Are you sure that your System under test might not be getting bogged down with all those requests?
+    [2022-05-08 21:09:16] titusfortner: Is the hub getting overwhelmed?
+    [2022-05-08 21:09:49] titusfortner: I'm not a grid expert, nor a containers expert, so I'm not going to be a ton of help on those
+    [2022-05-08 21:10:44] Dmitry Kireev: System overwhelmed - can't answer with 100% certainty, but my most recent test was in 100 separate containers that run on Fargate with plenty of resources, and the only shared resource was the hub...
+    [2022-05-08 21:11:18] Dmitry Kireev: [file: file]
+    [2022-05-08 21:11:50] Dmitry Kireev: Here's datadog's breakdown that has sesionn stuff being extremely slow
+    [2022-05-08 21:12:06] Dmitry Kireev: [file: file]
+    [2022-05-08 21:12:33] Dmitry Kireev: [file: file]
+    [2022-05-08 21:12:56] titusfortner: Is the system under test containerized, or just the nodes?
+    [2022-05-08 21:13:50] Dmitry Kireev: it's "unknown", let's say
+    [2022-05-08 21:13:55] Dmitry Kireev: total black box
+    [2022-05-08 21:14:39] Dmitry Kireev: well, the test that has same symptoms uses python.org (http://python.org) and still shows them
+    [2022-05-08 21:16:18] titusfortner: hmm, ok
+    [2022-05-08 21:16:31] titusfortner: probably need to wait for @diemol to get back online and see if he has ideas
+    [2022-05-08 21:19:56] Dmitry Kireev: Even this shows the same symptoms:
+      | ```start_time = datetime.datetime.now()
+      | print("START: {}".format(start_time))
+      | print("Running on {}".format(SELENIUM_ENDPOINT))
+      | chrome_options = webdriver.ChromeOptions()
+      | chrome_options.set_capability('browserName', 'chrome')
+      | chrome_options.set_capability('javascriptEnabled', True)
+      | 
+      | 
+      | driver = webdriver.Remote(
+      |     options=chrome_options,
+      |     command_executor=SELENIUM_ENDPOINT
+      | )
+      | 
+      | 
+      | print("Running useless test on python.org (http://python.org)")
+      | for i in range(3):
+      |     driver.get("https://www.python.org")
+      |     search_bar = driver.find_element(By.NAME, "q")
+      |     search_bar.clear()
+      |     search_bar.send_keys("getting started with python")
+      |     search_bar.send_keys(Keys.RETURN)
+      |     search_bar = driver.find_element(By.NAME, "q")
+      |     search_bar.clear()
+      |     search_bar.send_keys("print")
+      |     search_bar.send_keys(Keys.RETURN)
+      |     pep_0214 = driver.find_element(By.PARTIAL_LINK_TEXT, "PEP 214")
+      |     pep_0214.click()
+      |     h1 = driver.find_element(By.TAG_NAME, "h1")
+      | 
+      | driver.close()
+      | driver.quit()
+      | end_time = datetime.datetime.now()
+      | print("END: {}".format(end_time))
+      | print("DURATION: {}".format((end_time - start_time).total_seconds()))```
+    [2022-05-08 21:27:27] Dmitry Kireev: 1. I'll make sure I'll look deeper and verify that the nodes are not hammered and have enough capacity left
+      | 2. I'll make sure I can find a way to see that the target testing site is not changing it's performance while being tested
+      + :100: titusfortner
+    [2022-05-08 21:27:54] Dmitry Kireev: thanks again @titusfortner
+    [2022-05-08 21:28:18] Dmitry Kireev: I'm just going over the same thing over and over again, and hopefully the next pass I'll discover I've missed something.
+    [2022-05-08 21:29:03] titusfortner: Yeah, I know how that goes :slightly_smiling_face:
+    [2022-05-08 21:30:50] Dmitry Kireev: @titusfortner do you know if selenium 3 has ability to store sessions in redis as well as v4?
+    [2022-05-08 21:31:01] Dmitry Kireev: I have a hunch that's the issue here...
+    [2022-05-08 21:31:13] Dmitry Kireev: (session storage)
+    [2022-05-08 21:32:40] titusfortner: Selenium removed direct support for session storage with w3c
+    [2022-05-08 21:32:47] titusfortner: you need to manage it via JavaScript
+    [2022-05-08 21:33:24] Dmitry Kireev: I mean storage of Selenium sessions specifically
+    [2022-05-08 21:33:46] Dmitry Kireev: that happen via `POST /wd/hub/session`
+    [2022-05-08 21:33:52] Dmitry Kireev: Grid sessions, I gues
+    [2022-05-08 21:34:21] titusfortner: that you have to ask Diego about :slightly_smiling_face:
+      + :+1: Dmitry Kireev
+    [2022-05-08 21:50:13] Dmitry Kireev: Yeah, even with 10 parallel runs, job#10 finishes 2 secs later than the 1st one...
+    [2022-05-08 21:50:16] Dmitry Kireev: I just checked
+    [2022-05-08 21:53:00] Dmitry Kireev: ```START: 2022-05-08 22:52:19.357831
+      | END: 2022-05-08 22:52:31.989062
+      | DURATION: 12.631231
+      | START: 2022-05-08 22:52:19.357515
+      | END: 2022-05-08 22:52:32.013369
+      | DURATION: 12.655854
+      | START: 2022-05-08 22:52:19.357242
+      | END: 2022-05-08 22:52:32.059684
+      | DURATION: 12.702442
+      | START: 2022-05-08 22:52:19.357416
+      | END: 2022-05-08 22:52:32.131269
+      | DURATION: 12.773853
+      | START: 2022-05-08 22:52:19.357784
+      | END: 2022-05-08 22:52:32.270186
+      | DURATION: 12.912402
+      | START: 2022-05-08 22:52:19.357181
+      | END: 2022-05-08 22:52:32.323445
+      | DURATION: 12.966264
+      | START: 2022-05-08 22:52:19.357369
+      | END: 2022-05-08 22:52:32.346959
+      | DURATION: 12.98959
+      | START: 2022-05-08 22:52:19.357235
+      | END: 2022-05-08 22:52:32.474582
+      | DURATION: 13.117347
+      | START: 2022-05-08 22:52:19.357650
+      | END: 2022-05-08 22:52:32.478196
+      | DURATION: 13.120546
+      | START: 2022-05-08 22:52:19.357794
+      | END: 2022-05-08 22:52:32.742588
+      | DURATION: 13.384794```
+    [2022-05-08 21:55:24] Dmitry Kireev: ...more tests to come
+    [2022-05-08 22:02:58] Dmitry Kireev: @MichaelMintz see the test above, it's dead-simple and I think it uses all quit procedures
+    [2022-05-08 22:58:52] Dmitry Kireev: for visibility here, no idea why this is such a slow call :disappointed: [file: file]
+    [2022-05-09 05:59:55] diemol: Grid 3 had issues when handling a large amount of Nodes. I remember one needed to play with the configuration values, I don't remember exactly what they were. Try Grid 4 and let us know how it goes.
+    [2022-05-09 08:25:16] Dmitry Kireev: Sounds good @diemol. Looks like a good enough reason to try it!
+    [2022-05-11 22:09:36] Dmitry Kireev: hey @diemol, I'm having exactly the same behavior with selenium 4...
+    [2022-05-11 22:10:01] Dmitry Kireev: session post requests increase over time
+    [2022-05-11 22:10:52] Dmitry Kireev: is there a recommended spec for selenium hub to handle 100 nodes / 100 concurrent sessions?
+    [2022-05-11 22:13:26] Dmitry Kireev: should I be storing sessions in redis?
+    [2022-05-12 07:10:01] diemol: I would need more details. How is the Grid started? And a better description on what "session post requests increase over time" is
+    [2022-05-13 04:27:46] Dmitry Kireev: @diemol I've tried to provide as much details as pussible in this and another thread.
+    [2022-05-13 04:29:11] Dmitry Kireev: I will update the startup for selenium 4 but they are nearly the same. 
+      | 
+      | It's ECS, hub is in EC2 now and nodes are on Fargate

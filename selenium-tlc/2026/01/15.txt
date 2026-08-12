@@ -1,0 +1,56 @@
+[2026-01-15 04:59:22] -> Michael Render replied in thread started 2025-12-23 11:49:51 (see 2025/12/23.txt)
+[2026-01-15 11:40:36] -> simonstewart replied in thread started 2025-12-23 11:49:51 (see 2025/12/23.txt)
+[2026-01-15 15:22:45] Corey Goldberg: Anyone seen this before?:
+  | ```./selenium-manager --grid --debug
+  | [2026-01-15T15:16:39.649Z DEBUG] grid not found in the system
+  | [2026-01-15T15:16:39.650Z DEBUG] Required driver: selenium-server 4.39.0
+  | [2026-01-15T15:16:39.650Z DEBUG] Acquiring lock: /home/cgoldberg/.cache/selenium/grid/4.39.0/sm.lock
+  | [2026-01-15T15:16:39.650Z DEBUG] Downloading selenium-server 4.39.0 from https://github.com/SeleniumHQ/selenium/releases/download/selenium-4.39.0/selenium-server-4.39.0.jar
+  | [2026-01-15T15:16:44.856Z ERROR] Cross-device link (os error 18)```
+[2026-01-15 15:24:37] Corey Goldberg: I'm on a brand new system (Linux). I think the error has something to do with renaming a file on a different filesystem, and I have `/tmp` mounted on a separate filesystem
+[2026-01-15 15:26:57] titusfortner: haven't seen that. SM locks the resource to prevent multiple tests from downloading the same file
+[2026-01-15 15:27:12] titusfortner: did you exit a job before it finished?
+[2026-01-15 15:27:50] titusfortner: at the point it's pointing to ~/.cache it shouldn't be an issue with /tmp I don't think
+[2026-01-15 15:29:25] Corey Goldberg: I looked up that error and it has something to do with moving or renaming a file across a filesystem boundary.. and the only thing I have mounted as a different filesystem is `/tmp` , so I thought that might be it
+[2026-01-15 15:31:05] Corey Goldberg: it works for everything else besides grid.. not sure what's special about that
+    [2026-01-15 15:33:13] titusfortner: @bonigarcia probably knows
+    [2026-01-15 15:37:44] bonigarcia: I never seen that error before either. But I suppose it's because SM uses the temporal folder to download driver/browser packages (zip, etc.)
+    [2026-01-15 15:38:21] Corey Goldberg: Does it try to do a do a rename from somewhere in /tmp?
+    [2026-01-15 15:39:51] Corey Goldberg: like does it download the grid to `/tmp` and then try to rename it to `~/.cache/selenium/grid/` ?
+    [2026-01-15 15:41:03] bonigarcia: I don't remember exactly, but the package (e.g., zip) is manipulated in the tmp (i.e., uncompress), and then the resulting binary (or files, in the case of browsers) are moved (I believe) to the cache.
+    [2026-01-15 15:42:49] titusfortner: is there a reason it is in tmp and not in CACHE_PATH?
+    [2026-01-15 15:43:39] titusfortner: I get that you need selenium manager installed before it can look for that, but this seems to have the SM already
+    [2026-01-15 15:44:31] Corey Goldberg: I think the problem is it's trying to do a rename, rather than moving the file, and rename isn't allowed across filesystems.. is there another mechanism to move files in rust?
+    [2026-01-15 15:46:59] bonigarcia: I'm checking the source code. Indeed there is a `fs::rename` , but only in the Grid. I don't remember why I did in that way. I believe it can be changed. Let me see
+    [2026-01-15 15:49:14] Corey Goldberg: I think if you do a copy/move instead of rename it will work
+    [2026-01-15 15:58:06] bonigarcia: This should do it: https://github.com/SeleniumHQ/selenium/pull/16911
+    [2026-01-15 15:59:27] Corey Goldberg: nice.. that world be great if we can get that in 4.40 (today?)
+    [2026-01-15 15:59:28] bonigarcia: @titusfortner SM uses the tmp folder since I believe is cleaner to do all the manipulation in a volatile folder, and the just move the clean required assets to the cache
+    [2026-01-15 16:02:02] bonigarcia: let's wait to see CI green and then we can merge it to trunk. Then I suppose it can go in 4.40
+    [2026-01-15 16:03:42] titusfortner: yeah, I was just thinking of Corey's use case, he can't change the location of tmp if it is mounted weird. If the rename works, that works, though. Thanks for the quick fix
+      + :+1: bonigarcia
+    [2026-01-15 16:08:20] Corey Goldberg: I think most people running newer versions of Linux will have /tmp mounted like this. It uses in-memory filesystem  `tmpfs` instead a of a traditional directory on disk. Fedora and Debian made the change a few months ago, so most distros are doing the same
+    [2026-01-15 16:10:09] titusfortner: most people just don't download the grid on demand
+    [2026-01-15 16:10:41] Corey Goldberg: I do :)
+      + :+1: titusfortner
+    [2026-01-15 16:12:15] titusfortner: Yeah, I'm glad it's an option for Ruby, Python & Java to dynamically get it
+    [2026-01-15 16:12:26] titusfortner: would be nice if we had a solution in .NET
+[2026-01-15 15:32:10] Corey Goldberg: @titusfortner btw, you broke running python tests locally without using bazel :slightly_smiling_face:  I'll have a PR to fix it in a min
+[2026-01-15 15:32:58] titusfortner: oh? which commit?
+[2026-01-15 15:35:15] Corey Goldberg: https://github.com/SeleniumHQ/selenium/commit/b1904f8a894585a806a8e95706bf0caec3d2a631 you added the runfiles import and that's only available if you are running bazel. I'm having it just skip trying to locate the java path with runfiles if the import fails
+    [2026-01-15 15:37:36] titusfortner: what ruby does: https://github.com/SeleniumHQ/selenium/blob/d58b3a48628b7cbc34ffd3787acf4ccaf8ebae[…]integration/selenium/webdriver/spec_support/test_environment.rb (https://github.com/SeleniumHQ/selenium/blob/d58b3a48628b7cbc34ffd3787acf4ccaf8ebae01/rb/spec/integration/selenium/webdriver/spec_support/test_environment.rb#L158) test_environment.rb (https://github.com/SeleniumHQ/selenium/blob/d58b3a48628b7cbc34ffd3787acf4ccaf8ebae01/rb/spec/integration/selenium/webdriver/spec_support/test_environment.rb)
+    [2026-01-15 15:40:03] simonstewart: @Corey Goldberg, you should be able to pull in the runfiles library (https://pypi.org/project/bazel-runfiles/) from pypi. In the java code, we definitely used to have code that would do the equivalent of:
+      | 
+      | 1. Check the runfiles
+      | 2. Check the normal resources location
+      | 3. Check the local disk
+      | And return whichever came up first.
+    [2026-01-15 15:43:02] Corey Goldberg: I could do it that way.. but right now I have it just check local disk if runfiles isn't available, which I think is fine
+      + :+1: simonstewart
+    [2026-01-15 15:44:29] titusfortner: are the runfiles not there when it isn't bazel, or just if grid hasn't been built and trying to run with python?
+    [2026-01-15 15:48:30] Corey Goldberg: i want to be able to run with a local grid if it's not built... Right now it's just failing because runfiles isn't installed. I'll add it to `requirements.txt` and look for grid in the order simon suggested
+    [2026-01-15 15:49:41] titusfortner: yeah, that's essentially what Ruby does, it actually downloads the latest grid if one isn't built, but `./go rb:local_dev` builds it as part of running directly with rspec
+    [2026-01-15 15:50:10] titusfortner: I've found myself doing everything with bazel for the first time as I'm trying to get things working across bindings
+    [2026-01-15 15:51:26] Corey Goldberg: I just got a new PC and it's actually fast enough to use Bazel... I was mostly not using it because it was painfully slow when my workstation was a Chromebook or Raspberry Pi
+    [2026-01-15 16:46:19] Corey Goldberg: I think this does what we want: https://github.com/SeleniumHQ/selenium/pull/16912
+[2026-01-15 15:36:26] titusfortner: ah, that makes more sense why Ruby doesn't use runfiles for it then, :joy:

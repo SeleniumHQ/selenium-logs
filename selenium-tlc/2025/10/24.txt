@@ -1,0 +1,59 @@
+[2025-10-24 01:34:22] dude-x: If you want a single handler I think concurrent.ThreadPool might be a good thing in Python.
+[2025-10-24 02:37:34] titusfortner: I think the pattern I'm looking at right now is:
+  | 1. Driver Thread ("main")
+  | 2. WebSocketConnection Thread - reads socket traffic; instead of spawning a thread for each of the registered callbacks to execute, adds the event and parameters to a dispatch queue
+  | 3. Dispatcher Thread - maintains all the handlers/subscriptions/interceptions and processes the dispatch queue as it comes in; If an error happens it sets a flag of some kind
+  | Driver thread queries dispatcher thread for errors before/after http/socket calls
+  | 
+  | Exactly what we do with which errors we can argue over later :slightly_smiling_face:
+[2025-10-24 02:40:09] titusfortner: We _could_ split up the dispatcher thread to run multiple in parallel, but that's at best a performance improvement for later. The key to start with is that we have more control over what things are going where in what order, etc :smile:
+[2025-10-24 03:30:53] titusfortner: I kicked off the Release Preparation PR
+[2025-10-24 05:03:37] titusfortner: @bonigarcia do you have time to check rust failure? https://github.com/SeleniumHQ/selenium/actions/runs/18769300152
+    [2025-10-24 09:59:41] bonigarcia: Yes, it is a broken test due a Edge version in Linux that is not available anymore. This should fix it: https://github.com/SeleniumHQ/selenium/pull/16501
+    [2025-10-24 13:24:32] titusfortner: Thank you!
+      + :+1: bonigarcia
+[2025-10-24 05:11:14] titusfortner: @Nikolay Borisenko there seem to be some .NET errors here, complains about cdp version, but I can't find anything that wasn't updated
+  | https://github.com/SeleniumHQ/selenium/actions/runs/18769300112/job/53550717201
+    [2025-10-24 11:37:38] Nikolay Borisenko: Browser supports 141, but we request 142 explicitly
+    [2025-10-24 12:01:21] Nikolay Borisenko: BTW I proposed how to fix it: https://github.com/SeleniumHQ/selenium/issues/15932
+    [2025-10-24 13:13:23] titusfortner: Oh, this is because we're technically loading the beta still
+    [2025-10-24 13:16:57] titusfortner: Right, when we build with the Early Stable version before the official release, the bindings are all testing the new version of CDP against the old version of the browser (except python and ruby which are also testing chrome beta).
+      | 
+      | A separate package here wouldn't help unless we released the package before we tested, but we have to test before we can release?
+    [2025-10-24 13:54:15] titusfortner: Is the a way we can temporary tell the tests to use the beta version of the driver? I can't tell where it's pulling from
+    [2025-10-24 13:54:34] titusfortner: I'm not looking very deeply to be fair
+    [2025-10-24 13:55:35] titusfortner: Appconfig specifies chrome, it gets picked up by something to use the pinned version, can we just change that to chrome beta for the release?
+    [2025-10-24 14:06:45] titusfortner: It's set from environment manager, but I don't see where BrowserLocation is set, does it pull from environment variable? Not seeing that either
+    [2025-10-24 14:21:27] titusfortner: Aha, bazel file dotnet nunit test suite
+[2025-10-24 14:42:30] titusfortner: Since we're releasing with the "Early Release" version, it is still "beta" so I'm doing this just for the testing:
+  | https://github.com/SeleniumHQ/selenium/pull/16499/commits/1d4d4d40113b5442c7a32b0078e6a8f5b3173a69
+[2025-10-24 15:45:04] titusfortner: @Corey Goldberg / @Navin Chandra can we hold off on merging things until after we tag a release? Each merge requires updating the changelog manually and running all the tests :joy:
+    [2025-10-24 15:45:49] Navin Chandra: Sure! Thanks for reminding, and sorry for the hassle!
+    [2025-10-24 15:47:03] titusfortner: no worries, we still have failing tests that we need to figure out, but should be ready soon :slightly_smiling_face:
+    [2025-10-24 15:47:57] Navin Chandra: Sure, tag us if you need any help for python
+    [2025-10-24 15:53:52] titusfortner: Python is looking good
+      + :+1: Navin Chandra, Corey Goldberg
+[2025-10-24 15:45:54] Corey Goldberg: sure :slightly_smiling_face:   next time just give us a shout that release prep has started
+[2025-10-24 15:49:13] titusfortner: yeah, I guess in the past there's been a decent amount of time between PR running and merging
+[2025-10-24 15:50:31] diemol: Not really, you are just too slow :trollface:
+[2025-10-24 15:51:48] titusfortner: I mean, this isn't not true
+[2025-10-24 15:52:16] titusfortner: Do we have a way to force RBE tests to rerun?
+  | I changed the browser version but it passed everything as cached
+[2025-10-24 15:52:34] titusfortner: oh
+[2025-10-24 15:52:46] titusfortner: there's a toggle in the manual execution :joy:
+[2025-10-24 15:53:25] titusfortner: I'm guessing my browser version hack is going to make bazel build unhappy, but hopefully will still run the tests with chrome 142
+[2025-10-24 15:54:25] diemol: I guess you are struggling because some parts of the Chrome release are still in beta. When I did the releases we were late.
+[2025-10-24 15:58:35] titusfortner: Yeah, the tests are more obviously passing
+[2025-10-24 15:58:47] titusfortner: .NET hard codes them so need to match
+[2025-10-24 18:41:55] Swastik Baranwal: Hi, can anyone please review https://github.com/SeleniumHQ/selenium/pull/16347 (https://github.com/SeleniumHQ/selenium/pull/16347) ? #16347 [java][BiDi] implement `browsingContext.downloadEnd` event
+[2025-10-24 18:46:44] titusfortner: There's a python test failing on release prep
+  | //py:common-firefox-bidi-test/selenium/webdriver/common/driver_element_finding_tests.py
+[2025-10-24 18:46:58] titusfortner: running locally
+[2025-10-24 18:47:25] titusfortner: does it need to restart the browser every test?
+[2025-10-24 18:47:35] titusfortner: it's just locators?
+[2025-10-24 18:54:49] titusfortner: oh, it's bidi and your implementation isn't clearing the handlers well enough (Ruby's isn't yet, either)
+[2025-10-24 18:57:44] titusfortner: passing locally
+[2025-10-24 18:58:06] titusfortner: but took a long time, wonder if it is just much slower on RBE and timing out?
+[2025-10-24 18:58:32] titusfortner: What do we think of only running bidi tests on test files that have bidi implementations?
+[2025-10-24 20:05:26] Corey Goldberg: That test file is notoriously flaky, even though it's all straight forward locators. And yea, I want to fix up our Python tests so it only uses BiDi where necessary... that will dramatically speed up CI.. I was complaining about that the other day
+[2025-10-24 20:22:09] titusfortner: Yeah, being able to properly clear handlers sent me down a rabbit hole of figuring out how to manage error handling first

@@ -1,0 +1,173 @@
+[2021-01-15 00:22:16] titusfortner: I did my first Dev Tools hacking with the Ruby code; Java code for this looks much easier than I could get working in Ruby :) (https://github.com/SeleniumHQ/selenium/pull/9049)
+  | Should we add a `D-devtools` label on GitHub?
+[2021-01-15 03:42:12] -> robin replied in thread started 2021-01-14 08:45:17 (see 2021/01/14.txt)
+[2021-01-15 04:52:16] -> rajendra replied in thread started 2021-01-14 16:54:19 (see 2021/01/14.txt)
+[2021-01-15 05:32:07] -> rajendra replied in thread started 2021-01-13 09:36:59 (see 2021/01/13.txt)
+[2021-01-15 08:50:06] barancev: @simonstewart any clue how can we detect CDP version for Firefox?
+[2021-01-15 08:57:36] anonymous_hans: @barancev same as with Chrome, if you request `/json/version` you get a JSON that contains a `Protocol-Version` property that is currently at `1.0`
+[2021-01-15 08:58:25] anonymous_hans: given that the FF team probably won’t implement CDP and therefor won’t be 100% compliant to Chrome not sure how reliable that is tho
+[2021-01-15 08:58:42] anonymous_hans: won’t implement _all_ CDP
+[2021-01-15 08:59:00] barancev: hm… we consider CDP version numbers tied to Chrome version numbers (86, 87, 88, 89). so what Firefox CDP 1.0 matches to?
+[2021-01-15 08:59:26] barancev: should we have a separate version series for FF?
+[2021-01-15 09:03:02] anonymous_hans: as long as CDP is not yet available in a FF stable release you can only pin it a FF nightly browser
+[2021-01-15 09:05:52] barancev: yes, but we should choose what version of protocol we have to use to send commands
+[2021-01-15 09:06:51] barancev: atm Java client supports multiple protocol versions, and I’m afraid we need more ones, special protocol versions for Firefox
+[2021-01-15 09:09:25] barancev: ok, trying to connect to Firefox, it returns these capabilities:
+  | ```Capabilities {acceptInsecureCerts: true, browserName: firefox, browserVersion: 86.0a1, javascriptEnabled: true, moz:accessibilityChecks: false, moz:buildID: 20210114083245, moz:debuggerAddress: localhost:56988, moz:geckodriverVersion: 0.29.0, moz:headless: false, moz:processID: 24751, moz:profile: /var/folders/4h/wq4nzz4j5mz..., moz:shutdownTimeout: 60000, moz:useNonSpecCompliantPointerOrigin: false, moz:webdriverClick: true, pageLoadStrategy: normal, platform: MAC, platformName: MAC, platformVersion: 20.2.0, rotatable: false, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify}```
+[2021-01-15 09:09:30] barancev: moz:debuggerAddress: localhost:56988
+[2021-01-15 09:10:23] barancev: but an attempt to create a Connection throws:
+  | https://gist.github.com/barancev/96c70ace26a74e7e98ed1f826b284682
+[2021-01-15 09:11:18] barancev: either our java http client is not compatible, or geckodriver does not respond properly
+[2021-01-15 09:11:34] barancev: it’s time to warm up wireshark…
+[2021-01-15 09:19:57] AutomatedTester: @barancev I spoke to whimboo about this and they asked to pin to the same version as Chrome 85
+[2021-01-15 09:20:21] barancev: thanks!
+[2021-01-15 09:20:34] AutomatedTester: There was a "breaking" change in Chrome 86
+[2021-01-15 09:21:03] AutomatedTester: https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/log.py#L204-L209 py/selenium/webdriver/remote/log.py:204-209
+[2021-01-15 09:22:22] AutomatedTester: iirc it's got to do with the console log stuff needed an extra argument in Chrome 86
+[2021-01-15 09:23:27] barancev: as far as I see @simonstewart implemented CDP versions v86+ in Java
+[2021-01-15 09:23:38] barancev: so we need another one for Firefox
+[2021-01-15 09:23:51] AutomatedTester: CDP for chrome 85 is still in the tree
+[2021-01-15 09:24:42] AutomatedTester: he removed it in https://github.com/SeleniumHQ/selenium/commit/4610dcfb35ddf6ee635773e4e9c1c26537271813#diff-3e8ff3a52e8e6c0b195ea328[…]0abca1ce1624110607da20691d7a9 (https://github.com/SeleniumHQ/selenium/commit/4610dcfb35ddf6ee635773e4e9c1c26537271813#diff-3e8ff3a52e8e6c0b195ea328e17c50ba6d90abca1ce1624110607da20691d7a9)
+[2021-01-15 09:25:15] AutomatedTester: and then whimboo messaged me to say it was broken so I added it back to python in https://github.com/SeleniumHQ/selenium/commit/677fb41efda3954638a0d600758bd4c37f446c21#diff-3e8ff3a52e8e6c0b195ea328[…]0abca1ce1624110607da20691d7a9 (https://github.com/SeleniumHQ/selenium/commit/677fb41efda3954638a0d600758bd4c37f446c21#diff-3e8ff3a52e8e6c0b195ea328e17c50ba6d90abca1ce1624110607da20691d7a9)
+[2021-01-15 09:25:45] barancev: I see
+[2021-01-15 09:26:00] AutomatedTester: Currently the only version of Firefox that ships CDP is nightly but when the next train for Firefox is cut it will move to beta
+  + :raised_hands: anonymous_hans
+[2021-01-15 09:26:21] AutomatedTester: whimboo added the stuff we need for it to get to release Firefox
+[2021-01-15 09:27:00] AutomatedTester: I know I never mention this so it might be a surprise to you all but for a "stable" protocol CDP is shit
+  + :laughing: titusfortner
+[2021-01-15 10:01:59] -> simonstewart replied in thread started 2021-01-13 09:36:59 (see 2021/01/13.txt)
+[2021-01-15 10:07:37] luke: So do I need to bring the doughnuts to the first meeting?
+[2021-01-15 10:39:18] -> AutomatedTester replied in thread started 2021-01-14 08:45:17 (see 2021/01/14.txt)
+[2021-01-15 10:39:49] diemol: most definitely
+[2021-01-15 10:49:10] -> AutomatedTester replied in thread started 2021-01-14 08:45:17 (see 2021/01/14.txt)
+[2021-01-15 10:49:36] AutomatedTester: ideally shipped from Voodoo Donuts...
+  + :heart_eyes: Puja Jagani, simonstewart
+    [2021-01-15 10:52:50] Puja Jagani: That would be ideal
+[2021-01-15 10:52:33] luke: wtf... Is that like a posh london thing? I was thinking Morrisons own or maybe krispy kreme if you're feeling particularly special.
+[2021-01-15 10:53:06] AutomatedTester: Lol... London... that's cute
+[2021-01-15 10:53:24] luke: sorry "The South"
+[2021-01-15 10:53:25] AutomatedTester: They are an amazing set of donuts from Portland, Oregon
+[2021-01-15 10:53:54] AutomatedTester: https://www.voodoodoughnut.com/ Voodoo Doughnut | The magic is in the hole! |
+[2021-01-15 10:53:58] Puja Jagani: People wait in line on a normal day for about 30-40 mins for them
+[2021-01-15 10:54:07] diemol: they are also in Austin
+[2021-01-15 10:54:23] diemol: I tried them in my first Selenium Conference, back in 2017
+[2021-01-15 10:54:50] AutomatedTester: In downtown Portland they are this tiny shop, or they were when I went there about 5 years ago
+    [2021-01-15 14:18:37] titusfortner: I grew up in Portland, but I think that was the only time I've stood in line for voodoo. :)
+[2021-01-15 10:55:30] Puja Jagani: It's mostly the same
+[2021-01-15 10:56:29] luke: haha rightio. Well if I ever get over to the states I'll give them a whirl, although america is a bit of a big place. Especially compared to where I'm currently based.
+[2021-01-15 10:58:10] simonstewart: Damn. I want some doughnuts now
+[2021-01-15 10:58:17] simonstewart: Crosstown in London are pretty good
+[2021-01-15 11:09:51] AutomatedTester: I had some this week, they were meh, but my kids loved the treat
+[2021-01-15 11:56:29] luke: The only sort of "ditch" type thing I like that's a bit upmarket and posh (And I think is only london), is something called ChinChinLabs. It's Nitro Ice cream.
+[2021-01-15 11:59:57] AutomatedTester: I loved the old Mozilla London office which was near china town and used to go get amazing food there
+[2021-01-15 13:18:22] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:19:30] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:20:27] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:21:00] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:22:53] rajendra: Added this place-to-visit list.
+[2021-01-15 13:24:53] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:25:46] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:27:25] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:27:46] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:28:37] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:29:10] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:31:47] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:33:37] diemol: seems the `firefox_atom_tests` started to fail a few commits ago, does anyone know why?
+[2021-01-15 13:33:54] diemol: I am not sure where to check
+[2021-01-15 13:39:31] barancev: can be related to `merge` too, let me see...
+[2021-01-15 13:40:35] diemol: that’s on the JS workflow, how can that be related?
+[2021-01-15 13:41:05] barancev: we use java test harness to run atom tests
+[2021-01-15 13:42:23] diemol: ah, ok, I didn’t know
+[2021-01-15 13:44:24] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 13:48:27] barancev: well, no, the tests were green after this change: https://github.com/SeleniumHQ/selenium/runs/1696065845?check_suite_focus=true
+[2021-01-15 13:50:22] barancev: ```10:01:43.668  ERROR in testClickFocusOnAnElementBeforeFinishingClickSequence
+  | Timed out while waiting for a promise returned from testClickFocusOnAnElementBeforeFinishingClickSequence to resolve. Set goog.testing.TestCase.getActiveTestCase().promiseTimeout to adjust the timeout.
+  | Elapsed time: 999ms.
+  | goog.testing.TestCase.prototype.rejectIfPromiseTimesOut_/</timeoutId<@http://localhost:20192/filez/com_google_javascript_closure_library/closure/goog/testing/testcase.js:2147:14```
+[2021-01-15 13:50:28] diemol: ah ok, let me check the next workflow
+[2021-01-15 13:51:31] barancev: all the broken tests are related to focus
+[2021-01-15 13:52:00] barancev: looks like a brower regression or an environment regression
+[2021-01-15 13:54:30] barancev: started to fail since this moment:
+  | https://github.com/SeleniumHQ/selenium/actions/runs/485047168
+[2021-01-15 13:55:27] diemol: but that PR has not been merged
+[2021-01-15 13:56:03] barancev: no matter, because the failures re not related to our code
+[2021-01-15 13:56:21] barancev: it's either browser or environment change
+[2021-01-15 13:57:47] barancev: geckodriver 0.28.0 (c00d2b6acd3f 2020-11-03 16:29 +0200)
+[2021-01-15 13:58:09] barancev: so it's not realted to the new geckodriver version 0.29
+[2021-01-15 13:59:51] diemol: and no recent firefox release either
+[2021-01-15 14:03:42] barancev: ```10:00:49.337 INFO [Distributor.newSession] - Session created by the distributor. Id: 0e41e9c2-d61d-4dc4-9317-bc6534087e48, Caps: Capabilities {acceptInsecureCerts: true, browserName: firefox, browserVersion: 84.0.2, moz:accessibilityChecks: false, moz:buildID: 20210105180113, moz:geckodriverVersion: 0.28.0, moz:headless: false, moz:processID: 5912, moz:profile: /tmp/rust_mozprofileNMpz5c, moz:shutdownTimeout: 60000, moz:useNonSpecCompliantPointerOrigin: false, moz:webdriverClick: true, pageLoadStrategy: normal, platformName: linux, platformVersion: 5.4.0-1036-azure, rotatable: false, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify}```
+[2021-01-15 14:03:56] barancev: that's the build of Firefox reported by the failed test
+[2021-01-15 14:04:21] barancev: ```moz:buildID: 20210105180113```
+  | looks rather fresh
+[2021-01-15 14:04:32] barancev: there was an env change too
+[2021-01-15 14:05:26] barancev: green:
+  | ```Virtual Environment
+  |   Environment: ubuntu-18.04
+  |   Version: 20201210.0
+  |   Included Software: https://github.com/actions/virtual-environments/blob/ubuntu18/20201210.0/images/linux/Ubuntu1804-README.md```
+  | red:
+  | ```Virtual Environment
+  |   Environment: ubuntu-18.04
+  |   Version: 20210111.1
+  |   Included Software: https://github.com/actions/virtual-environments/blob/ubuntu18/20210111.1/images/linux/Ubuntu1804-README.md```
+[2021-01-15 14:06:26] diemol: Firefox 84 is one of the differences
+[2021-01-15 14:07:10] barancev: yes, 83 upgraded to 84.0.2
+[2021-01-15 14:10:12] diemol: yep, I also got failures locally, using Firefox 84
+[2021-01-15 14:11:17] diemol: before I forget, @barancev, it looks like this PR https://github.com/SeleniumHQ/selenium/pull/8275 (and the linked one) can be closed, I believe those Chrome tests are already running fine, right? #8275 3199 Chrome java build follow up
+[2021-01-15 14:13:09] barancev: as @simonstewart commented on the PR, we tend to use bazel filters instead of explicit description of test suites
+[2021-01-15 14:14:46] barancev: so I disfavour this part of the PR
+[2021-01-15 14:15:09] diemol: I saw this comment:
+  | > Thanks, I guess we can close this one and use bazel test --test_tag_filters=chrome //java/... for test.
+  | > We used to make the build in Selenium and copied over all the jars for chrome test and run it on our side.
+  | then I thought that the PR is not needed anymore
+[2021-01-15 14:15:16] barancev: so we run these tests or not -- not sure, let me check...
+[2021-01-15 14:15:35] barancev: s/so/do/
+[2021-01-15 14:16:43] barancev: yes, we do run tests in `org.openqa.selenium.chrome` package
+[2021-01-15 14:18:44] diemol: ok, then I think both PRs can be closed
+[2021-01-15 14:18:51] barancev: I agree
+[2021-01-15 14:21:30] AutomatedTester: There was something that @simonstewart said was good and we can extract but I cant remember what that was
+[2021-01-15 14:22:35] simonstewart: Eh?
+[2021-01-15 14:23:49] AutomatedTester: THe chrome tests PR
+[2021-01-15 14:24:02] AutomatedTester: I might have a bad memory (likely)
+[2021-01-15 14:28:44] AutomatedTester: Rust TDD felt clunky at the beginning but it turns out it was my Rust knowledge
+[2021-01-15 14:40:06] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 14:40:37] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 14:43:12] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 14:43:57] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 14:45:57] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 14:47:14] -> Puja Jagani replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 14:47:29] -> diemol replied in thread started 2021-01-07 16:43:20 (see 2021/01/07.txt)
+[2021-01-15 16:04:10] AutomatedTester: not sure if I mentioned this earlier, the python actions are green
+  + :tada: diemol, harsha509
+[2021-01-15 17:01:27] simonstewart: This is good news
+[2021-01-15 18:37:36] barancev: I have some progress with Firefox CDP in Java, but it does not work yet…
+[2021-01-15 18:37:46] barancev: sending a request to <ws://localhost:59942/devtools/browser/d1d96939-c060-2e4c-b073-a805f136eb25>
+[2021-01-15 18:38:27] barancev: ```GET /devtools/browser/7bf2f22f-20c2-a24a-8e2e-65c915b33f68 HTTP/1.1
+  | upgrade: websocket
+  | connection: upgrade
+  | sec-websocket-key: PVcEwBy4ZRRAg54cU+qcOg==
+  | sec-websocket-version: 13
+  | origin: http://localhost:59770
+  | host: localhost:59770
+  | accept: */*
+  | user-agent: AHC/2.1```
+[2021-01-15 18:38:54] barancev: but the Firefox log says
+  | ```JavaScript error: <chrome://remote/content/server/WebSocketHandshake.jsm>, line 99: Error: The handshake request has incorrect Connection header```
+[2021-01-15 18:39:11] barancev: what’s wrong with the connection header?
+[2021-01-15 18:39:33] barancev: (and the response is `Invalid Status code=400 text=Bad Request`)
+[2021-01-15 18:43:30] barancev: looking at the source code of `WebSocketHandshake.jsm`…
+[2021-01-15 18:44:35] barancev: aha!
+[2021-01-15 18:44:38] barancev: ```   89   const connection = headers.get("connection");
+  |    90   if (
+  |    91     !connection ||
+  |    92     !connection
+  |    93       .split(",")
+  |    94       .map(t => t.trim())
+  |    95       .includes("Upgrade")
+  |    96   ) {
+  |    97     throw new Error("The handshake request has incorrect Connection header");
+  |    98   }```
+[2021-01-15 18:45:08] barancev: it expects “Upgrade”, capitalized, but we send `connection: upgrade`
+[2021-01-15 18:45:30] barancev: looks like a Firefox bug
+[2021-01-15 19:36:57] barancev: reported: https://bugzilla.mozilla.org/show_bug.cgi?id=1687021 1687021 - An attempt to set connection to devtools rejected because of "incorrect Connection header"
+[2021-01-15 21:14:13] AutomatedTester: @barancev you could have uploaded a patch... its what... 8 characters to fix :smile:

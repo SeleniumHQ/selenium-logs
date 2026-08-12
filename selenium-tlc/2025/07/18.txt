@@ -1,0 +1,201 @@
+[2025-07-18 05:20:58] -> Navin Chandra replied in thread started 2025-07-17 20:37:09 (see 2025/07/17.txt)
+[2025-07-18 07:15:10] diemol: In RBE we should not use Selenium Manager, because we want the environment as stable as possible. Hence we have pinned browsers.
+  + :white_check_mark: Nikolay Borisenko, Swastik Baranwal
+[2025-07-18 12:45:44] Navin Chandra: Agree, I will have to figure out why those specific option/driver instances are not using pinned browsers, @Corey Goldberg any idea why that happens or how does the normal driver fixture access the updated browsers?
+[2025-07-18 12:54:29] Corey Goldberg: This should fix it so they used pinned browsers: https://github.com/SeleniumHQ/selenium/pull/16071 (I didn't test it locally, but we'll see if CI passes)
+  + :+1: Navin Chandra
+[2025-07-18 13:22:49] Corey Goldberg: @Navin Chandra We should also merge https://github.com/SeleniumHQ/selenium/pull/16069/files right?
+[2025-07-18 13:23:09] Navin Chandra: Yes
+[2025-07-18 13:32:57] Corey Goldberg: ok merged
+  + :+1: Navin Chandra
+[2025-07-18 14:29:19] Corey Goldberg: Those tests passed on RBE for my PR, so I merged it.. everything should be all set now.
+  + :thankyou: diemol, Navin Chandra
+[2025-07-18 14:50:24] Swastik Baranwal: Hi I would need help with my PR https://github.com/SeleniumHQ/selenium/pull/16070. `//java/test/org/openqa/selenium/bidi/emulation:EmulationTest-chrome` and `//java/test/org/openqa/selenium/bidi/emulation:EmulationTest-chrome-remote` are failing on CI but they are passing locally for me.
+    [2025-07-18 15:53:09] p0deje: Do you run locally with --pin_browsers?
+    [2025-07-18 15:56:22] Swastik Baranwal: No, I don't know how to run with that flag :sweat_smile:
+    [2025-07-18 16:00:06] Swastik Baranwal: Can you tell please
+    [2025-07-18 16:02:17] p0deje: bazel test --pin_browsers //java/test/org/openqa/selenium/bidi/emulation:EmulationTest-chrome
+    [2025-07-21 09:02:28] Swastik Baranwal: Using `pin-browsers` passes locally for me too
+    [2025-07-21 13:57:39] p0deje: Ok, then maybe RBE has some constraints that prevent emulation from working
+    [2025-07-21 13:57:53] p0deje: What is the error you are seeing?
+    [2025-07-21 13:58:07] p0deje: Also, can you reproduce it by running bazel test --config rbe …
+    [2025-07-21 14:01:35] Swastik Baranwal: ``` getGeolocationOverrideWithCoordinatesInContext() (org.openqa.selenium.bidi.emulation.EmulationTest)
+      | org.openqa.selenium.bidi.BiDiException: {"error":"invalid argument","id":16,"message":"Permission can't be granted in current context.","type":"error"}
+      | Build info: version: '4.35.0-SNAPSHOT', revision: 'Unknown'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '6.1.0-37-cloud-amd64', java.version: '21.0.4'
+      | Driver info: driver.version: unknown
+      | 	at org.openqa.selenium.bidi.Connection.sendAndWait(Connection.java:178)
+      | 	at org.openqa.selenium.bidi.BiDi.send(BiDi.java:51)
+      | 	at org.openqa.selenium.bidi.module.Permission.setPermission(Permission.java:68)
+      | 	at org.openqa.selenium.bidi.module.Permission.setPermission(Permission.java:45)
+      | 	at org.openqa.selenium.bidi.emulation.EmulationTest.getBrowserGeolocation(EmulationTest.java:52)
+      | 	at org.openqa.selenium.bidi.emulation.EmulationTest.getGeolocationOverrideWithCoordinatesInContext(EmulationTest.java:93)```
+    [2025-07-21 14:02:00] Swastik Baranwal: all functions in emulation are failing with this exact error
+    [2025-07-21 14:46:57] p0deje: Found error in chromium source but it doesn’t tell me much https://source.chromium.org/chromium/chromium/src/+/main:content/browser/devtools/prot[…]27t%20be%20granted%20in%20current%20context.%22&ss=chromium (https://source.chromium.org/chromium/chromium/src/+/main:content/browser/devtools/protocol/browser_handler.cc;l=405?q=%22Permission%20can%27t%20be%20granted%20in%20current%20context.%22&ss=chromium) Search and explore code
+    [2025-07-21 14:48:46] Swastik Baranwal: same
+    [2025-07-21 14:48:56] Swastik Baranwal: chrome passes locally for me
+    [2025-07-21 14:49:16] p0deje: Have you tried bazel test --config rbe …?
+    [2025-07-21 14:49:32] p0deje: I’m sure it will fail but you can then iterate over it locally
+    [2025-07-21 14:50:08] Swastik Baranwal: I get
+      | 
+      | ```ERROR: The Build Event Protocol local file upload failed: io.grpc.StatusRuntimeException: UNAUTHENTICATED
+      | FAILED: 
+      |     Fetching repository @@aspect_rules_ts++ext+npm_typescript; starting
+      |     Fetching repository @@+pin_browsers_extension+linux_edge; starting
+      |     Fetching repository @@+pin_browsers_extension+linux_edgedriver; starting
+      |     Fetching repository @@+pin_browsers_extension+linux_chrome; starting
+      |     Fetching repository @@+pin_browsers_extension+linux_chromedriver; starting
+      |     Fetching repository @@+pin_browsers_extension+linux_geckodriver; starting
+      |     Fetching repository @@+pin_browsers_extension+linux_firefox; starting
+      |     Fetching ...e-stable_138.0.3351.83-1_amd64.deb; 727.0 KiB (0.4%) ... (13 fetches)```
+    [2025-07-21 14:52:08] Swastik Baranwal: looks like I may be missing something?
+    [2025-07-21 15:01:13] p0deje: Yeah, you need access, hold on
+    [2025-07-21 15:04:21] Swastik Baranwal: ok
+    [2025-07-21 15:26:45] p0deje: @Swastik Baranwal I’ve granted you access to RBE cluster
+    [2025-07-21 15:27:04] p0deje: To use it, you need to create GitHub token and configure Bazel to use it
+    [2025-07-21 15:27:46] p0deje: Create a personal classic token (https://github.com/settings/tokens) with the following permissions: _`delete:packages, read:user, repo, user:email, write:packages`_
+    [2025-07-21 15:28:23] Swastik Baranwal: how do I configure bazel to use it?
+    [2025-07-21 15:28:36] p0deje: Are you on Mac or Linux?
+    [2025-07-21 15:28:39] Swastik Baranwal: mac
+    [2025-07-21 15:29:26] p0deje: ```./scripts/credential-helper.sh set YOUR_TOKEN```
+    [2025-07-21 15:29:58] p0deje: Or not :smile:
+    [2025-07-21 15:30:00] p0deje: Let me try
+    [2025-07-21 15:31:43] Swastik Baranwal: ok sure
+    [2025-07-21 15:32:06] p0deje: I think the proper command is
+      | ```echo TOKEN | ./scripts/credential-helper.sh set```
+    [2025-07-21 15:32:12] p0deje: please try
+    [2025-07-21 15:33:45] Swastik Baranwal: it works as rbi command is still going on
+    [2025-07-21 15:35:09] Swastik Baranwal: ```ERROR: /Users/swastikb/Documents/git/selenium/third_party/jruby/BUILD.bazel:1:8: Executing genrule //third_party/jruby:update failed: (Exit 127): bash failed: error executing Genrule command (from target //third_party/jruby:update) 
+      |   (cd /private/var/tmp/_bazel_swastikb/24f1aa70043b0e88e0b299b18af5f3c1/execroot/_main && \
+      |   exec env - \
+      |     BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 \
+      |     HOME=/home/dev \
+      |     JRUBY_OPTS=--dev \
+      |     PATH=/bin:/usr/bin:/usr/local/bin \
+      |   /bin/bash -c 'source external/bazel_tools/tools/genrule/genrule-setup.sh; java -jar third_party/jruby/jruby-complete.jar third_party/jruby/update.rb bazel-out/k8-fastbuild/bin/third_party/jruby/jruby-complete-new.jar')
+      | # Configuration: 79a6f2531499acddda4cb98de6081281f20ab668a1deecf4794a14262c53f256
+      | # Execution platform: //common/remote-build:platform
+      | Execution result: https://gypsum.cluster.engflow.com/actions/executions/ChAS-F03n91cdriKOfOqUYysEgdkZWZhdWx0GiUKINOeezRFAywtcZ6-ieVv_s6_5x9JIx9TRzXoo8m_zaAFELcD
+      | /bin/bash: java: command not found```
+      | it can't find java?
+    [2025-07-21 15:36:01] p0deje: What command do you run exactly?
+    [2025-07-21 15:37:34] Swastik Baranwal: `bazel test --config rbe ...` itself
+    [2025-07-21 15:38:01] p0deje: Oh, that’s too broad
+    [2025-07-21 15:38:19] p0deje: try this
+      | ```bazel test --config rbe //java/test/org/openqa/selenium/bidi/emulation:EmulationTest-chrome```
+    [2025-07-21 15:38:54] Swastik Baranwal: I assumed `...` would run everything
+    [2025-07-21 15:39:08] p0deje: Yes, and everything is not RBE-compatible :slightly_smiling_face:
+    [2025-07-21 15:39:17] Swastik Baranwal: fair
+    [2025-07-21 15:39:40] p0deje: You might want `java/...`  instead
+    [2025-07-21 15:40:06] Swastik Baranwal: right
+    [2025-07-21 15:40:21] Swastik Baranwal: I assume only maintainers have access to RBE cluster?
+    [2025-07-21 15:40:31] p0deje: It would be slow though, let’s start with `//java/test/org/openqa/selenium/bidi/emulation:EmulationTest-chrome`
+    [2025-07-21 15:41:08] p0deje: Yes, TLC and then we give access to committers when necessary
+    [2025-07-21 15:42:30] Swastik Baranwal: ok its fails locally now
+    [2025-07-21 15:42:43] Swastik Baranwal: better way to debug compared to committing everytime to git
+    [2025-07-21 15:43:11] p0deje: Ok, now you can try to add some extra logging to triage and we can try few things here
+    [2025-07-21 15:43:20] Swastik Baranwal: yes
+    [2025-07-21 15:43:36] p0deje: One of those is adding `requires-network` tag to Bazel target
+    [2025-07-21 15:45:16] Swastik Baranwal: you mean when the bazel runs rbe?
+    [2025-07-21 15:49:58] p0deje: Hmm, we already have these tags added
+    [2025-07-21 15:50:13] p0deje: ```bazel query //java/test/org/openqa/selenium/bidi/emulation:EmulationTest-chrome --output=build | grep tags
+      |   tags = ["browser-test", "chrome", "no-lint", "no-sandbox", "no-sandbox", "requires-network"],```
+    [2025-07-21 15:53:46] p0deje: @Swastik Baranwal Can you trying setting any other permissions?
+    [2025-07-21 15:54:23] Swastik Baranwal: you mean like `DENIED` and others?
+    [2025-07-21 15:55:31] p0deje: I mean different type, not `geolocation`
+    [2025-07-21 15:55:40] p0deje: I wonder if it’s specific to geolocation at all
+    [2025-07-21 15:56:26] Swastik Baranwal: `test/org/openqa/selenium/bidi/permissions/PermissionsTest.java` uses geolocation entirely
+    [2025-07-21 15:56:52] Swastik Baranwal: and also passes on rbe
+    [2025-07-21 17:03:30] p0deje: Ok, that’s good. What is the difference between the two tests then?
+    [2025-07-21 17:03:41] p0deje: I thought the test fails when it tries to set permission…
+    [2025-07-21 17:22:14] Swastik Baranwal: It does fail when it tries to set the permission
+    [2025-07-21 17:29:43] p0deje: Ok, so we have 2 tests - both set permissions and one of them is failing?
+    [2025-07-21 17:29:50] p0deje: What’s the difference between these two
+    [2025-07-21 17:43:23] Swastik Baranwal: ```class EmulationTest extends JupiterTestBase { 
+      |    Object getBrowserGeolocation(WebDriver driver, String userContext) { 
+      |      JavascriptExecutor executor = (JavascriptExecutor) driver; 
+      |   
+      |  //    BrowsingContext context = new BrowsingContext(driver, driver.getWindowHandle()); 
+      |  //    String url = appServer.whereIs("blank.html"); 
+      |  //    context.navigate(url, ReadinessState.COMPLETE); 
+      |  //    driver.switchTo().window(context.getId()); 
+      |   
+      |      Permission permission = new Permission(driver); 
+      |      var origin = executor.executeScript("return window.location.origin;"); 
+      |      String originValue = (String) origin; 
+      |   
+      |      permission.setPermission( 
+      |          Map.of("name", "geolocation"), PermissionState.GRANTED, originValue); 
+      |   
+      |      return executor.executeAsyncScript( 
+      |          "const callback = arguments[arguments.length - 1];\n" 
+      |              + "        navigator.geolocation.getCurrentPosition(\n" 
+      |              + "            position => {\n" 
+      |              + "                const coords = position.coords;\n" 
+      |              + "                callback({\n" 
+      |              + "                    latitude: coords.latitude,\n" 
+      |              + "                    longitude: coords.longitude,\n" 
+      |              + "                    accuracy: coords.accuracy,\n" 
+      |              + "                    altitude: coords.altitude,\n" 
+      |              + "                    altitudeAccuracy: coords.altitudeAccuracy,\n" 
+      |              + "                    heading: coords.heading,\n" 
+      |              + "                    speed: coords.speed,\n" 
+      |              + "                    timestamp: position.timestamp\n" 
+      |              + "                });\n" 
+      |              + "            },\n" 
+      |              + "            error => {\n" 
+      |              + "                callback({ error: error.message });\n" 
+      |              + "            }\n" 
+      |              + "        );"); 
+      |    }```
+    [2025-07-21 17:43:42] Swastik Baranwal: This is the function working
+    [2025-07-21 17:44:32] Swastik Baranwal: ```    String url = appServer.whereIs("blank.html"); 
+      |      context.navigate(url, ReadinessState.COMPLETE); 
+      |      driver.switchTo().window(context.getId()); 
+      |   
+      |      Emulation emul = new Emulation(driver); 
+      |      GeolocationCoordinates coords = 
+      |          new GeolocationCoordinates(37.7749, -122.4194, 10.0, null, null, null); 
+      |      emul.setGeolocationOverride( 
+      |          new SetGeolocationOverrideParameters(coords, null, List.of(contextId), null)); 
+      |   
+      |      Object result = getBrowserGeolocation(driver, null);
+      | ```
+      |   
+      | This is how I use this function
+    [2025-07-21 17:44:47] Swastik Baranwal: This passes locally but not on RBE
+    [2025-07-21 17:59:52] p0deje: Where exactly it fails?
+      | ```permission.setPermission( 
+      |          Map.of("name", "geolocation"), PermissionState.GRANTED, originValue); ```
+    [2025-07-21 18:13:13] Swastik Baranwal: Yes here only
+    [2025-07-21 19:56:50] p0deje: Ok, the other test only runs on Firefox, it fails with the same error if I run PermissionsTest on Chrome
+    [2025-07-21 19:58:42] p0deje: I’d go ahead and raise a ChromeDriver bug for this, maybe we need some extra flags on Linux environment
+    [2025-07-21 20:08:09] Swastik Baranwal: `//java/test/org/openqa/selenium/bidi/emulation:EmulationTest             FAILED in 2 out of 2 in 27.3s` also fails on firefox but on rbe
+    [2025-07-28 10:45:42] Swastik Baranwal: I debugged this but its not working still
+    [2025-07-28 11:37:33] Swastik Baranwal: Firefox gives the error `{error=User denied geolocation prompt}`
+    [2025-07-30 14:44:00] Swastik Baranwal: I fixed this issue in https://github.com/SeleniumHQ/selenium/pull/16070/commits/1a5e17864211ccc4834292abd0b0da72f4054bac
+      | 
+      | The workaround was to add accept self-signed and invalid certificates for HTTPS testing
+    [2025-07-30 17:17:07] p0deje: wohoo!
+[2025-07-18 15:05:19] Nikolay Borisenko: > https://msedgedriver.azureedge.net/LATEST_RELEASE_138_LINUX
+  | update from trunk?
+[2025-07-18 15:10:48] Nikolay Borisenko: nevermind, your issue is
+  | >  Permission can't be granted in current context.
+[2025-07-18 15:11:02] Swastik Baranwal: Yes
+[2025-07-18 19:10:50] Nikolay Borisenko: > CDN moved from azureedge.net (http://azureedge.net) to microsoft.com (http://microsoft.com)
+  | All users are affected, I would say blocked. What to do?
+    [2025-07-18 19:18:31] Nikolay Borisenko: I predict you will choose one of the following options:
+      | 1. suggest users just to wait next release
+      | 2. trigger release process of minor version ASAP
+      | Do we see a big gap of our possibilities? I see.
+    [2025-07-18 19:19:01] Nikolay Borisenko: Let's release a *patch*!
+    [2025-07-18 19:20:54] Nikolay Borisenko: Ha, but how.. we lost the latest release source code.
+    [2025-07-18 19:21:30] Nikolay Borisenko: Solution? Easy!
+      | `main` and `dev` branches.
+    [2025-07-18 19:35:58] diemol: I think we’ve discussed this many times and you know the answer
+    [2025-07-18 19:36:23] diemol: They can overcome the issue by setting an environment variable
+    [2025-07-18 19:37:31] Nikolay Borisenko: it was predicted.
+    [2025-07-18 19:47:16] Nikolay Borisenko: Users are happy. Instead of Selenium bot hits one button, thousands should apply workaround.
+    [2025-07-18 20:05:41] diemol: Thank you
+    [2025-07-18 20:08:12] Nikolay Borisenko: Thank YOU too, for giving a possibility to write in this channel.
+    [2025-07-18 21:14:17] Nikolay Borisenko: Haha, *selenium bot, what it means, definitely not you. I don't see a problem to release a patch (in the world when releasing a patch is supposed to be happened)

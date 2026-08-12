@@ -1,0 +1,53 @@
+[2024-06-22 00:18:32] p0deje: I’m trying to add Ruby tests for browser+server to RBE and I struggle to figure out why the server cannot start more than 1 browser simultaneously.
+  | For example, locally this passes, but not in EngFlow:
+  | ```bazel test --test_output streamed --test_env=DEBUG=1 --pin_browsers //rb/spec/integration/selenium/webdriver/firefox:profile-firefox-remote```
+  | The first browser starts and then the second one gets a timeout: https://gist.github.com/p0deje/e4963b29bbb12d03fce31ef83b1015a2
+    [2024-06-24 09:59:43] simonstewart: The workers in the RBE aren’t that big. If you treat each of them as being roughly equivalent to a free GHA runner you’re not too far from the truth.
+    [2024-06-24 10:00:06] simonstewart: So prefer to parallelise tests per target rather than using threads.
+    [2024-06-24 10:00:29] simonstewart: (Which is why the Java tests create a test target per test class)
+    [2024-06-24 13:33:05] p0deje: There are a couple of tests that need 2 drivers running side by side (e.g. to check that browser profiles can be re-used)
+    [2024-06-24 13:33:19] p0deje: For now, I’ve just disabled them on remote+RBE combination
+[2024-06-22 00:22:07] p0deje: Any tips on how to debug that are also appreciated!
+[2024-06-22 00:50:36] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 00:57:49] -> titusfortner replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 01:02:06] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 01:03:01] -> titusfortner replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 01:16:33] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 01:17:07] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 02:33:22] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 02:35:14] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 02:42:44] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 02:44:43] Puja Jagani: @titusfortner Which part of BiDi documentation are you talking about?
+    [2024-06-22 03:42:41] titusfortner: I'll PR it for feedback before I merge it, but mixing up the intention of the idealized api, and generally making the section more complicated than it needs to be
+    [2024-06-24 05:39:36] Puja Jagani: Got it! I think we should have a section for idealized API and also another section for them to use the module specific commands and events too. We need both in my opinion.
+    [2024-06-24 12:18:44] titusfortner: I was entirely mistaken on BiDi API section for CDP. So we can either
+      | • Rename that to idealized API
+      | • Simplify the whole CDP section so it shows examples of the "best" way to do any particular thing
+      | The last time I rewrote the docs I feel like it was me kind of figuring out the history and the reasons for the implementations, when really users probably just want to know what code to write to get things to work.
+    [2024-06-24 12:19:19] titusfortner: So I'm kind of thinking we may want to try to simplify that whole section with more examples and less conversation about how Selenium implements things
+    [2024-06-24 12:20:25] Puja Jagani: That sounds great!
+[2024-06-22 03:17:16] -> Scott Babcock replied in thread started 2024-04-20 22:32:56 (see 2024/04/20.txt)
+[2024-06-22 03:26:46] -> Scott Babcock replied in thread started 2024-04-20 22:32:56 (see 2024/04/20.txt)
+[2024-06-22 04:25:53] -> Scott Babcock replied in thread started 2024-04-20 22:32:56 (see 2024/04/20.txt)
+[2024-06-22 18:42:53] -> Ed Manlove replied in thread started 2024-06-21 19:48:31 (see 2024/06/21.txt)
+[2024-06-22 19:29:49] p0deje: The first create session logs:
+  | ```18:59:31.791 DEBUG [HttpTracing.inject] - Injecting (POST) /session into OpenTelemetrySpan{traceId=39350b704536d75bf69621a16bd0f92b,spanId=f3fba9528c84ee66} at org.openqa.selenium.remote.tracing.SpanWrappedHttpHandler:85
+  | 18:59:31.802 INFO [LocalDistributor.newSession] - Session request received by the Distributor:
+  |  [Capabilities {acceptInsecureCerts: true, browserName: firefox, moz:debuggerAddress: true, moz:firefoxOptions: {binary: external/_main~pin_browsers..., prefs: {remote.active-protocols: 3}, profile: UEsDBBQAAAAIAG+X1lhcdTffxAA...}}]```
+  | The second create session logs:
+  | ```18:59:35.549 DEBUG [HttpTracing.inject] - Injecting (POST) /session into OpenTelemetrySpan{traceId=c12a759a79329cd12a8eaa2ba9712829,spanId=eefd6689065dfb8c} at org.openqa.selenium.remote.tracing.SpanWrappedHttpHandler:85
+  | 18:59:37.709 DEBUG [HttpClientImpl$SelectorManager.run] - [HttpClient-1-SelectorManager] [11s 995ms] HttpClientImpl(1) next timeout: 0
+  | 18:59:37.709 DEBUG [HttpClientImpl$SelectorManager.run] - [HttpClient-1-SelectorManager] [11s 995ms] HttpClientImpl(1) next expired: 0
+  | ...
+  | 19:00:35.615 DEBUG [RequestConverter.channelInactive] - Channel became inactive.```
+  | @diemol You know Grid, any clue what this could mean?
+[2024-06-22 19:34:34] diemol: Those are Netty’s debug logs; most of the time, it does not mean anything relevant to the user. We should filter those in some way.
+  | Are you getting any errors?
+[2024-06-22 19:38:20] p0deje: Yes, it just timeouts
+[2024-06-22 19:38:38] p0deje: But only in RBE, I cannot reproduce the problem locally :shrug:
+[2024-06-22 19:39:08] p0deje: This happens in every test that tries to create 2+ drivers - only the 1st starts successfully
+[2024-06-22 21:36:58] MichaelMintz: @titusfortner After a Chrome update, seeing this for Swag Labs. Given that it's expected for that password to be known to the world, what's the best way of preventing this notification type? [file: file]
+[2024-06-22 21:38:35] MichaelMintz: I'm trying to get a SeleniumBase release out today to upgrade to the latest Selenium, but I need to make all the tests work first.
+[2024-06-22 21:41:06] MichaelMintz: Also maybe @diemol will know, (also at Sauce), where they probably started seeing this recently.
+[2024-06-22 21:50:37] MichaelMintz: N/M, figured it out: `prefs["safebrowsing.enabled"] = False`
+  + :+1: Pallavi

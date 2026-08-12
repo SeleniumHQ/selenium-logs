@@ -1,0 +1,104 @@
+[2021-04-07 11:37:25] Madhu Palagani: Hi,
+  | Can we create multiple chrome node images in docker-compose file, like below
+  | 
+  | version: "3"
+  | services:
+  |   chrome1:
+  |     image: selenium/node-chrome:4.0.0-beta-3-prerelease-20210402
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |     depends_on:
+  |       - selenium-hub
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=selenium-hub
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |       - SE_NODE_MAX_SESSIONS=10
+  |       - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+  |     ports:
+  |       - "6900:5900"
+  | 
+  |   chrome2:
+  |     image: selenium/node-chrome:4.0.0-beta-3-prerelease-20210402
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |     depends_on:
+  |       - selenium-hub
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=selenium-hub
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |       - SE_NODE_MAX_SESSIONS=50
+  |       - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+  |     ports:
+  |       - "6900:5900"
+  | 
+  |   selenium-hub:
+  |     image: selenium/hub:4.0.0-beta-3-prerelease-20210402
+  |     container_name: selenium-hub
+  |     ports:
+  |       - "4442:4442"
+  |       - "4443:4443"
+  |       - "4444:4444"
+[2021-04-07 11:40:10] diemol: You need to have a different port mapped to the host for each one of them, but yes, it is possible
+  + :white_check_mark: Madhu Palagani
+[2021-04-07 11:45:22] Pierre Gaucherand: Alternatively you can use docker service scale chrome1=x where x is the number of instances you need
+[2021-04-07 12:32:04] Ali Raju: What will be the xpath for the icon?
+  | Url : https://www.westwingnow.de/moebel/?searched=m%C3%B6bel [file: file]
+[2021-04-07 12:47:55] diemol: I see a `data-testid` attribute, could you use that one?
+    [2021-04-07 13:16:36] Ali Raju: Yes
+[2021-04-07 12:54:53] Fred Lordick: Hi guys, Has anybody found a way to start chrome with an active user profile with side-runner yet?
+[2021-04-07 13:16:49] diemol: :mirrored
+[2021-04-07 13:16:50] selbot2: Gentle reminder to our Slack-only participants: this channel is mirrored to IRC, so Slack-only features like threads will not work properly for our IRC users. Let’s try to keep this community welcoming to all who find it by not using Slack-only features.
+[2021-04-07 14:04:56] benkan abraham: Hello all! i'm using Java to wait for an element to disappear what has me confused is the seemingly the same function behaves very differently.
+  | ```wait.until(ExpectedConditions.invisibilityOfElementLocated(By.id("google-search")));```
+  | VS
+  | ```wait.until(ExpectedConditions.invisibilityOf(element));```
+  | the first one works as you might  expect but the second one don't really work. Even though the element is no longer visible(does not even appear in the DOM)) it still waits.
+[2021-04-07 14:06:26] benkan abraham: I mean i could just use the first one. but it's rather ugly having to get the ID when i already have the element.
+[2021-04-07 14:16:44] ardesco: have you got any implicit waits set?  The second one is probably waiting for an exception to be thrown and may be returning before your implicit wait timeout has completed
+[2021-04-07 14:17:29] ardesco: As a side note I wrote this to help with page objects, you can get a WebElement or a Locator out of it:
+  | 
+  | https://github.com/Ardesco/Query Ardesco/Query
+[2021-04-07 14:26:12] benkan abraham: Thats intressting. i noticed you choose to store locators instead of WebElements. Perhaps that proper way of doing it?
+[2021-04-07 14:26:36] titusfortner: implicit wait is only for first locating an element. Once you have it, checking `invisibilityOf()` it won't matter.
+[2021-04-07 14:26:46] titusfortner: It's probably this: https://github.com/SeleniumHQ/selenium/pull/8063 #8063 'isInvisible()' now returns true on 'NoSuchElementException' instead of  causing 'TimeoutException'
+[2021-04-07 14:27:00] titusfortner: Try with the latest version of Selenium 4 beta
+[2021-04-07 14:37:56] ardesco: @titusfortner what if the implicit wait is set to 60 seconds and you have a 10 second explicit wait.  Surely the explicit wait will return before the TimeoutException has been triggered
+[2021-04-07 14:38:59] ardesco: or is it now locked in the explicit wait until the implicit wait has completed forcing a 60 second wait?
+[2021-04-07 14:39:29] titusfortner: I don't understand the scenario you think is happening
+[2021-04-07 14:39:51] titusfortner: querying whether a found element is displayed will not be affected by an implicit wait value
+[2021-04-07 14:41:19] ardesco: I thought the implicit wait logic used to be pretty basic and ignore exceptions for a period of time whilst waiting to see if a condition became true
+[2021-04-07 14:41:36] titusfortner: probably waiting for an element not to be displayed is not the ideal implementation most of the time, regardless :)
+[2021-04-07 14:42:31] titusfortner: implicit wait will get used when locating the element: `invisibilityOfElementLocated(By.id("google-search"))` but not when using an element: `invisibilityOf(element)`
+[2021-04-07 14:42:43] titusfortner: the scenario described above is that the first is working
+[2021-04-07 14:43:01] titusfortner: in which case there isn't a weird interaction with implicit waits causing the problem
+[2021-04-07 14:43:46] ardesco: I thought they were used with more than just locating elements, I’m either out of date, or had that wrong
+[2021-04-07 14:46:41] titusfortner: per the spec it is used for location, as well as the `/clear` and `/sendKeys` endpoints
+[2021-04-07 14:47:25] titusfortner: no idea why those two and not anything else, but ...
+[2021-04-07 14:53:14] ardesco: I suppose you could be waiting for a text entry box to enable once the page has loaded, that would make that scenario easier if using implicit waits
+[2021-04-07 15:03:39] titusfortner: It waits for interactability, which has to do with displayed /obscured. I don't think it cares about enabled
+[2021-04-07 15:05:46] benkan abraham: you were right @titusfortner i upgraded to `4.0.0-beta-1`  and it now works using
+  | ```wait.until(ExpectedConditions.invisibilityOf(element));```
+[2021-04-07 15:06:10] benkan abraham: selenium 4 can't come soon enough :smile: does it have a release date?
+[2021-04-07 15:09:07] titusfortner: Use the beta (v2 is out), it's better than latest 3.x. The things holding up production release are grid related or entirely new features getting tweaked.
+[2021-04-07 15:09:55] titusfortner: Everyone should be using 4.x bindings, even if they are still beta
+[2021-04-07 15:44:35] systemboogie: Hey there! :wave: Hopefully I’m in the right channel to ask the following question: I would like to intercept network events with the JS bindings. While some other CDP-backed features are already available there (e.g. listening for console errors), a network interceptor (like in Java https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/support/devtools/NetworkInterceptor.java) is not implemented yet. Am I missing something? Or is there maybe some spec work required on https://github.com/w3c/webdriver-bidi before a network interceptor can land in the other language bindings? java/client/src/org/openqa/selenium/support/devtools/NetworkInterceptor.java w3c/webdriver-bidi
+[2021-04-07 15:44:49] Eduardo Marcelo: Hello, i'm trying to lauch driver with proxy, but seems not yet possible to add authentication. Is there a way to include proxy authentication on headless browser?
+[2021-04-07 15:53:53] titusfortner: @harsha509 do we have JS examples for @systemboogie?
+[2021-04-07 15:55:32] harsha509: We have few JS code samples in here https://www.selenium.dev/documentation/en/support_packages/chrome_devtools/#listen-to-js-exceptions-on-a-web-page Chrome Devtools :: Documentation for Selenium
+[2021-04-07 16:34:33] systemboogie: Thanks @harsha509! So, then indeed it does not seem to be possible currently to intercept network requests (or, as an alternative, to listen to network events) in the JS bindings. Is that for a technical or an organizational reason? Or is it just that nobody added it yet? I was thinking about creating a PR (or helping on a planned one), but not sure about whether there are things that need to happen first.
+[2021-04-07 18:59:16] MichaelMintz: @Eduardo Marcelo For proxy authentication on a headless display, you'll have to use a virtual display. If using SeleniumBase, that's done automatically with:
+  | `pytest --proxy=USERNAME:PASSWORD@SERVER:PORT`
+[2021-04-07 19:22:41] Tubs: hi, I am new here and have some questions about building the selenium ide
+[2021-04-07 19:25:36] MichaelMintz: @Tubs Nothing to build. The IDE is a Chrome/Firefox extension that you can install. But personally, I switched over to the Katalon Recorder extension years ago because it runs more reliably and lets me export the recordings into scripts more easily.
+[2021-04-07 19:27:12] Tubs: well, what I am trying to do is add to the plugin.  There are things I would like the plugin to do which are extra so I took v3, put it into a WSL environment, but when I try to build it, it looks like it is missing files
+[2021-04-07 19:28:12] MichaelMintz: What would you like the plugin to do?
+[2021-04-07 19:32:10] Tubs: for starters i would like to be able to put my cursor on an element, right click and have it generate the n number of "getters" without the need to record.  Reason is, we have a tool which runs on Selenium but has some of its own magic based on a code-gen.  Sometimes the elements are not always obvious how to get to them but the IDE seems to be able to interrogate them pretty well.  Doesn't always get it right but it at least provides n number of ways to do it.
+[2021-04-07 19:36:31] MichaelMintz: That might be beyond my knowledge of the IDE. I'll let someone else chime in.
+[2021-04-07 19:36:57] benkan abraham: @titusfortner great information about the versions we should use. thanks
+[2021-04-07 19:37:00] Tubs: the playback engine isn't all that robust but i take the output file, from the recorder, and parse it to then feed our playback engine and between the 2 we have an awesome thing
+[2021-04-07 19:39:25] MichaelMintz: That's similar to what I do. I use the Katalon Recorder to export the recording into Python/Webdriver/unittest format. Then I run another script on that to convert the output into SeleniumBase/Python format. Then I can easily run that test on 5 different web browsers.
+[2021-04-07 19:40:16] Tubs: thx, i will take a look at Katalon
+[2021-04-07 19:41:35] MichaelMintz: Make sure you find the Katalon "Recorder", not the "Studio". Totally different.
+[2021-04-07 19:46:33] Tubs: got it. thx

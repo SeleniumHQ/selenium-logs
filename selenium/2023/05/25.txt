@@ -1,0 +1,157 @@
+[2023-05-25 00:02:23] SriaPathre: I have running version of selenium tests in my windows computer. When I try to publish it in azure pipeline where agent is windows it gives me error image operating system "linux" cannot be used on this platform: operating system is not supported
+[2023-05-25 00:02:23] SriaPathre: Unable to find image 'selenium/standalone-chrome:latest' locally
+[2023-05-25 05:34:03] Karanjeet Ahluwalia: Hi all, I'm having an issue with session queue on selenium grid. We are running 55 parallel browsers and 3 browsers are sitting in the session queue. However we are getting the exception -
+  | ```org.openqa.selenium.remote.UnreachableBrowserException: Error communicating with the remote browser. It may have died.```
+  | TOML file -
+  | ```[node]
+  | override-max-sessions = true
+  | register-cycle = 10
+  | max-sessions = 3
+  | selenium-manager = true
+  | detect-drivers = false
+  | enable-managed-downloads = true
+  | hub = "http://{url}:4444"
+  | grid-url= "http://{url}:4444"
+  | session-timeout = 1800
+  | [sessionqueue]
+  | session-request-timeout=1200
+  | session-retry-interval=15
+  | [[node.driver-configuration]]
+  | max-sessions = 3
+  | display-name = "Chrome"
+  | stereotype = '{"browserName": "chrome", "platformName": "WIN10","networkname:applicationName":"node_6", "nodename:applicationName":"app_6"}'
+  | [events]
+  | publish= "tcp://{url}:4442"
+  | subscribe= "tcp://{url}:4443"```
+  + :white_check_mark: Karanjeet Ahluwalia
+    [2023-05-25 06:26:43] Karanjeet Ahluwalia: also does sessionqueue only work with distributed grid setup?
+    [2023-05-25 07:29:44] diemol: Where do you get that exception?
+    [2023-05-25 07:44:45] Karanjeet Ahluwalia: it's after 3 minutes of starting the suite, although a lot of browsers are already open and test cases are running. but everytime exactly after 3 minutes I get this exception.
+    [2023-05-25 07:45:19] Karanjeet Ahluwalia: I can see on grid UI that sessions are in queue but it looks like they fail to wait
+    [2023-05-25 07:48:32] Karanjeet Ahluwalia: This is the way i'm spawning remote webdriver @diemol
+      | ```driver = new RemoteWebDriver(new URL(gridUrl, chromeOptions);
+      | 					driver = new Augmenter().augment(driver);```
+    [2023-05-25 07:50:46] diemol: ok, so you need to increase the timeout on the client side, when you are creating the `RemoteWebDriver`
+    [2023-05-25 07:51:07] diemol: or scale up the Grid, seems you are running more tests than the ones you can handle?
+    [2023-05-25 07:53:24] Karanjeet Ahluwalia: isn't timeout handled in sessionQueue in toml config?
+      | 
+      | for scaling grid I have 6 machines in total- I have 15 browsers on 4 machines, and I have set a limit of 3 browsers per machines for other 2 nodes because I need only some specific tests on those 2 nodes
+    [2023-05-25 07:54:01] diemol: every http connection has a timeout
+    [2023-05-25 07:54:22] diemol: when you open a `RemoteWebDriver` you start an http connection from the client to the Grid
+    [2023-05-25 07:54:36] diemol: that is the timeout you need to increase
+    [2023-05-25 07:54:48] Karanjeet Ahluwalia: how can that be increased?
+    [2023-05-25 07:54:53] diemol: the SessionQueue has its own timeout, but you are not being affected by it
+    [2023-05-25 07:55:50] diemol: You need to use the `RemoteWebDriver._builder_()`
+    [2023-05-25 07:56:09] diemol: and you will see how there is an option to pass the `ClientConfig`
+    [2023-05-25 07:56:52] Karanjeet Ahluwalia: I see, thank you for the help. :slightly_smiling_face: I thought session timeout only worked with distributed grid.
+    [2023-05-25 07:58:03] diemol: It works in all Grid modes
+      + :raised_hands: Karanjeet Ahluwalia
+    [2023-05-29 04:35:11] Karanjeet Ahluwalia: Hi @diemol it worked fine for some time with `RemoteWebDriver._builder_()`but it has started giving me this exception now without any change in the code, same version of chrome (113) as earlier -
+      | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Could not start a new session. New session request timed out```
+      | stacktrace -
+      | ``` Driver info: driver.version: SeleniumDriver
+      | 09:55:47 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:136)
+      | 09:55:47 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:94)
+      | 09:55:47 	at org.openqa.selenium.remote.RemoteWebDriverBuilder.getRemoteDriver(RemoteWebDriverBuilder.java:399)
+      | 09:55:47 	at org.openqa.selenium.remote.RemoteWebDriverBuilder.build(RemoteWebDriverBuilder.java:372)
+      | 09:55:47 	at com.birdeye.Selenium.SeleniumDriver.startDriver(SeleniumDriver.java:147)
+      | 09:55:47 	at com.birdeye.Suites.TestBase.initializePages(TestBase.java:57)
+      | 09:55:47 	at com.birdeye.Suites.EmailViaInboxTCs.initialize(EmailViaInboxTCs.java:57)
+      | 09:55:47 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+      | 09:55:47 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+      | 09:55:47 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 09:55:47 	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+      | 09:55:47 	at org.testng.internal.invokers.MethodInvocationHelper.invokeMethod(MethodInvocationHelper.java:139)
+      | 09:55:47 	at org.testng.internal.invokers.MethodInvocationHelper.invokeMethodConsideringTimeout(MethodInvocationHelper.java:69)
+      | 09:55:47 	at org.testng.internal.invokers.ConfigInvoker.invokeConfigurationMethod(ConfigInvoker.java:361)
+      | 09:55:47 	at org.testng.internal.invokers.ConfigInvoker.invokeConfigurations(ConfigInvoker.java:296)
+      | 09:55:47 	at org.testng.internal.invokers.TestMethodWorker.invokeBeforeClassMethods(TestMethodWorker.java:180)
+      | 09:55:47 	at org.testng.internal.invokers.TestMethodWorker.run(TestMethodWorker.java:122)```
+      | any inputs?
+    [2023-05-29 04:35:59] Karanjeet Ahluwalia: this is how I'm building remote webdriver
+      | ```ClientConfig config = ClientConfig.defaultConfig().readTimeout( Duration.ofMinutes(20) );
+      | 					driver = RemoteWebDriver.builder().address(new URL(gridUrl)).oneOf(chromeOptions).config(config).build();
+      | 					driver = new Augmenter().augment(driver);```
+    [2023-05-29 04:44:56] Karanjeet Ahluwalia: This time the error occurs extactly after 5 minutes 40 seconds
+    [2023-05-29 07:40:45] diemol: Check the Grid logs, probably the request is timing out there
+    [2023-05-29 08:54:05] Karanjeet Ahluwalia: how can I check those? I dont have them enabled currently
+    [2023-05-29 09:07:04] diemol: check the logs? well, wherever the Grid is running some logs should be shown
+    [2023-05-30 07:43:30] Karanjeet Ahluwalia: Hey @diemol this is the exception im getting in the logs
+      | ```07:39:42.864 WARN [DefaultChannelPipeline.onUnhandledInboundException] - An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+      | org.openqa.selenium.WebDriverException: java.lang.IllegalArgumentException: statusCode
+      | Build info: version: '4.9.0', revision: 'd7057100a6'
+      | System info: os.name: 'Windows Server 2016', os.arch: 'amd64', os.version: '10.0', java.version: '17.0.7'
+      | Driver info: driver.version: unknown
+      |         at org.openqa.selenium.remote.http.jdk.JdkHttpClient$5.send(JdkHttpClient.java:238)
+      |         at org.openqa.selenium.netty.server.WebSocketMessageHandler.lambda$channelRead0$0(WebSocketMessageHandler.java:47)
+      |         at io.netty.util.concurrent.AbstractEventExecutor.runTask(AbstractEventExecutor.java:174)
+      |         at io.netty.util.concurrent.AbstractEventExecutor.safeExecute(AbstractEventExecutor.java:167)
+      |         at io.netty.util.concurrent.SingleThreadEventExecutor.runAllTasks(SingleThreadEventExecutor.java:470)
+      |         at io.netty.channel.nio.NioEventLoop.run(NioEventLoop.java:566)
+      |         at io.netty.util.concurrent.SingleThreadEventExecutor$4.run(SingleThreadEventExecutor.java:997)
+      |         at io.netty.util.internal.ThreadExecutorMap$2.run(ThreadExecutorMap.java:74)
+      |         at io.netty.util.concurrent.FastThreadLocalRunnable.run(FastThreadLocalRunnable.java:30)
+      |         at java.base/java.lang.Thread.run(Thread.java:833)
+      | Caused by: java.lang.IllegalArgumentException: statusCode
+      |         at java.net.http/jdk.internal.net.http.websocket.WebSocketImpl.sendClose(WebSocketImpl.java:309)
+      |         at org.openqa.selenium.remote.http.jdk.JdkHttpClient$5.lambda$send$2(JdkHttpClient.java:221)
+      |         at org.openqa.selenium.remote.http.jdk.JdkHttpClient$5.send(JdkHttpClient.java:228)
+      |         ... 9 more
+      | 07:39:43.499 INFO [SessionSlot.stop] - Stopping session 05aa65207d424695ea0ecda82aed3e43Q```
+    [2023-05-30 07:52:57] diemol: That is a warning and is not related to your issue
+    [2023-05-30 07:53:03] diemol: Also, please use 4.9.1
+    [2023-05-30 07:53:53] Karanjeet Ahluwalia: i see, apart from this there is no log. Sure, I'll update the dependencies.
+    [2023-05-30 07:54:06] Karanjeet Ahluwalia: Also, thank you so so much for helping me out.
+    [2023-05-30 07:59:55] diemol: Also check the timeout parameters for the session queue https://www.selenium.dev/documentation/grid/configuration/cli_options/#sessionqueue CLI options in the Selenium Grid
+    [2023-05-30 08:12:52] Karanjeet Ahluwalia: I think these timeouts should be enought no?
+      | ```session-request-timeout=1200
+      | session-retry-interval=15```
+    [2023-05-30 08:19:37] diemol: It depends on your needs, you need to try and find the values for you
+    [2023-05-30 08:28:03] Karanjeet Ahluwalia: Okay, I selected those because none of my test cases takes more than 20 minutes.
+    [2023-06-01 08:22:01] Karanjeet Ahluwalia: so weird I noticed it is only happening in headless mode
+[2023-05-25 10:17:47] Luis Correia: @diemol Hi, getting a side question related to what you just replied to Karanjeet.
+  | you say that when we create a new RemoteWebDriver it starts a http connection to grid
+  | if I for some reason do a driver.quit() and then try to reuse the same object, I'm now getting a
+  | "SessionID is null, using webdriver after calling quit"
+  | 
+  | Is there any shortcut I can use to be able to start a new session on the grid?
+  | 
+  | (we're trying to make sure a test run does not hog the resources on the grid, killing its driver if some other project is waiting in queue)
+[2023-05-25 10:20:46] diemol: the remote driver will have a session id associated, so if you quit the Grid won’t have that session id anymore but it will be still in the remote driver object
+[2023-05-25 10:20:58] diemol: so you need to create a new remote driver instance
+[2023-05-25 10:25:02] Luis Correia: yeah, we need to rethink how we do it
+  | 
+  | we have made it particularly difficult for ourselves (the way we return browser objects to testing teams)
+  | 
+  | also related: sessions queued in the grid will timeout with an criptic message (gateway timeout)
+  | 
+  | I know why but the error could be improved
+[2023-05-25 10:28:43] Luis Correia: ```java.lang.ExceptionInInitializerError at [REDACTED].initialSetup([REDACTED].java:44)
+  | Caused by: org.openqa.selenium.SessionNotCreatedException: 
+  | Could not start a new session. Unable to parse remote response: Gateway Timeout 
+  | [REDACTED]
+  | Caused by: org.openqa.selenium.json.JsonException: Unable to parse: Gateway Timeout
+  | [REDACTED]
+  | Caused by: org.openqa.selenium.json.JsonException: 
+  | Unable to determine type from: G. Last 1 characters read: G```
+  | this is what we get if a session stays in queue for a bit
+[2023-05-25 10:34:30] Luis Correia: We would prefer that the error message would something more clear such as
+  | "no available node at this time"
+[2023-05-25 10:47:06] diemol: `Gateway Timeout` this does not come from Grid, the message from Grid is clear and has the W3C WebDriver format
+[2023-05-25 10:47:37] diemol: `Could not start a new session. Unable to parse remote response: Gateway Timeout`
+  | Unable to parse the remote response means that the blob had an unexpected format
+[2023-05-25 10:47:51] diemol: most likely you have a layer on top of Grid
+[2023-05-25 10:48:00] diemol: nginx or apache
+[2023-05-25 10:48:18] Luis Correia: yes, we have a SSL terminator that forwards requests to Selenium Hub
+[2023-05-25 10:48:57] Luis Correia: it's a Traefik instance
+[2023-05-25 10:49:40] diemol: and that must have its own timeout
+[2023-05-25 10:50:16] Luis Correia: it hasn'0t timeouts, it keeps forwarding requests as long as Hub is available
+[2023-05-25 13:09:43] Luis Correia: in another issue, I'm trying to figure out building Selenium Hub docker image locally, but am experiencing problems with proxy handling
+  | 
+  | ```BUILD_ARGS="--build-arg http_proxy=http://acme:3128 --build-arg https_proxy=http://acme:3128" make build```
+  | These are the instructions but even though I'm placing correct values, Coursier won't fetch additional packages
+[2023-05-25 13:19:34] Tezzigator: Hi all - is there a trick on using javascript within selenium IDE (Win/Chrome) to access local files or to play audio? I can get the following single-line script to work in regular web browsers, but for selenium it will not work for either runscript or for executescript (new Audio('file:///c://Users//me//horn.mp3')).play()
+[2023-05-25 14:01:58] Luis Correia: yeah, as I already found out months ago, I can't use Coursier, access to repo1.maven.org (http://repo1.maven.org) is not allowed as per security team
+  | 
+  | and I have no way to let CS use our internal repo
+[2023-05-25 18:31:02] tteewf: hi

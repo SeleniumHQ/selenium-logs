@@ -1,0 +1,87 @@
+[2020-10-08 00:23:54] Ralph39: Hi
+[2020-10-08 01:18:31] beginner: trying to get my selenium rspec to accept user input and send it as a variable in send.key
+[2020-10-08 01:18:35] beginner: Thanks
+[2020-10-08 05:09:33] afsal backer: Is there a way to fetch an OTP generated on a mobile app using Selenium-Java ? I do not have an SMS OTP option.
+[2020-10-08 05:20:31] shweta43: How we can handle dropdown in selenium?
+[2020-10-08 06:46:07] -> Memnon replied in thread started 2020-10-07 19:50:50 (see 2020/10/07.txt)
+[2020-10-08 07:52:43] luke: @simonstewart / @diemol With the upgrade from se3 containers to se4 (Without changing any scripts)> I get this error
+  | 
+  | ```2020/10/08 07:52:17 Received 404 from http://public-website-node-firefox.test:5555/wd/hub/static/resource/hub.html. Sleeping 1s
+  | 2020/10/08 07:52:17 Received 404 from http://public-website-node-chrome.test:5555/wd/hub/static/resource/hub.html. Sleeping 1s
+  | 2020/10/08 07:52:17 Received 404 from http://public-website-hub.test:4444. ```
+[2020-10-08 07:53:36] diemol: Those URLs do not exist in Grid 4
+  | what are you trying to assert?
+[2020-10-08 07:57:04] luke: It's my "wait for ready" script I remember chatting to you about.
+[2020-10-08 08:01:14] diemol: the status endpoint for Grid 3 and Grid 4 is almost the same
+  | there is no need to check those html pages
+[2020-10-08 08:01:56] diemol: it is a better approach to assert the `ready` field in the json returned from the status endpoint
+[2020-10-08 08:02:49] luke: did that exist in grid3?
+[2020-10-08 08:04:15] luke: Our script is
+  | 
+  | ```docker-compose run cucumber dockerize -wait http://hub:4444 \
+  |   -wait http://node-chrome:5555/wd/hub/static/resource/hub.html \
+  |   -wait http://node-firefox:5555/wd/hub/static/resource/hub.html \
+  |   -timeout 60s bundle exec rake smoke $@```
+[2020-10-08 08:07:16] diemol: yes, it does exist
+[2020-10-08 08:07:39] diemol: https://github.com/seleniumhq/docker-selenium/#waiting-for-the-grid-to-be-ready
+[2020-10-08 08:08:02] diemol: https://github.com/seleniumhq/docker-selenium/#using-a-bash-script-to-wait-for-the-grid
+[2020-10-08 08:10:17] luke: No I know that, but this is one that was a bit more reliable than that.
+[2020-10-08 08:20:04] luke: I can't manually get the status command to return me connected nodes. I have even exposed the ports so I can manually navigate to the grid console.
+[2020-10-08 08:20:32] luke: ```[09:18:34] luke@luke-VirtualBox:~/Code/...$ curl -sSL "http://localhost:4444/wd/hub/status"
+  | {
+  |   "status": 0,
+  |   "value": {
+  |     "ready": true,
+  |     "message": "Hub has capacity",
+  |     "build": {
+  |       "revision": "e82be7d358",
+  |       "time": "2018-11-14T08:25:53",
+  |       "version": "3.141.59"
+  |     },
+  |     "os": {
+  |       "arch": "amd64",
+  |       "name": "Linux",
+  |       "version": "5.4.0-48-generic"
+  |     },
+  |     "java": {
+  |       "version": "1.8.0_252"
+  |     }
+  |   }```
+[2020-10-08 08:39:26] diemol: when the `ready` field has a `true` value, it means that nodes are connected
+[2020-10-08 08:39:48] diemol: you should also be able to see the connected nodes and their capabilities when using Grid 4
+[2020-10-08 08:39:57] diemol: (as part of the status endpoint)
+[2020-10-08 08:40:15] luke: Yeh I just realised I needed to use grid4.
+[2020-10-08 08:40:22] luke: So I've got the script working standalone, now it's combining the two together.
+[2020-10-08 08:40:35] luke: So for us I did
+  | 
+  | ```
+  | while ! curl -sSL "http://localhost:4444/wd/hub/status" | jq '.value.nodes | length == 2'
+  |     echo 'Waiting for the 2 Nodes to Register to the Hub'
+  |     echo "Grid is not yet ready"
+  |     sleep 1
+  | done```
+[2020-10-08 08:41:03] diemol: :thumbsup:
+[2020-10-08 08:43:10] luke: Now trying to get them all combined again into 1 command. Before I used -wait as a flag on the `run`
+[2020-10-08 08:43:17] luke: but a secondary script can't be ran as a flag like that,.
+[2020-10-08 08:44:16] luke: but I can use `&&` and multiple commands I think. So I'll have a little play.
+[2020-10-08 08:45:04] luke: So I'll have to do `up` then `wait` then `run`
+[2020-10-08 08:45:09] luke: instead of `run with wait`
+[2020-10-08 09:26:19] simonstewart: @luke Se4 has a `/readyz` and a `/status` endpoint you can hit
+[2020-10-08 09:26:53] simonstewart: `/readyz` is designed for use in k8s, and can respond to a regular http get probe you can configure for a container
+[2020-10-08 09:28:09] simonstewart: eg: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/distributor/httpd/DistributorServer.java#L110 java/server/src/org/openqa/selenium/grid/distributor/httpd/DistributorServer.java:110
+[2020-10-08 09:37:59] luke: I'll maybe try come back to this once I get a primitive thing working. I think I need to re-expose the port for hub, so it can be hit by this waiting script (Previously we used something in the docker process which didn't require it).
+[2020-10-08 09:38:23] luke: I'm not quite comfortable with kubernetes yet to try doing fancy stuff. Also most of our testing stuff is only dockerised and on jenkins not quite in k8s
+[2020-10-08 09:39:44] simonstewart: TL;DR: if you get a `200` from `/readyz` the component believes it’s ready to go
+[2020-10-08 09:40:06] simonstewart: It’s not k8s-specific, it just conforms to what the k8s http probes expect
+[2020-10-08 11:14:22] Mark: Good Afernoon. I had a general question - how does selenium run in Safari compared to Chrome? Would there be a lot of workarounds required, similar to Internet Explorer 11?
+[2020-10-08 11:18:35] simonstewart: If you’re using the Safari Tech Preview, it’s pretty good
+[2020-10-08 11:18:55] simonstewart: Some of the folks who work on it are sometimes in this channel
+[2020-10-08 12:20:35] Trainee: Hey, anyone have worked on invoking microsoft edge with remote debugging off?
+[2020-10-08 12:20:53] Trainee: I want to run my application in IE mode of Edge but not able to do that..
+[2020-10-08 12:21:01] Trainee: Ny help is appreciated..
+[2020-10-08 14:31:25] kaido: What are the best proxies to rotate with selenium. My scraper is being blocked by Youtube.
+    [2020-10-08 15:00:36] Rabii: https://stackoverflow.com/questions/59409418/how-to-rotate-selenium-webrowser-ip-address i'm not an expert of the matter How to rotate Selenium webrowser IP address
+[2020-10-08 20:16:17] Shubham: Hello team, i am new on slenium, and trying to automate a functionality, click event if drop down display. Can anyone correct me, is there any logical mistake i am doing here?
+  | I am getting error in first line: org.openqa.selenium.NoSuchElementException: no such element: Unable to locate element:
+  | 
+  | I want if the element is not displayed, then else statement should be execute. [file: file]

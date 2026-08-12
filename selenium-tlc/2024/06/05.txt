@@ -1,0 +1,54 @@
+[2024-06-05 06:59:23] -> simonstewart replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-05 07:04:01] -> Scott Babcock replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-05 17:15:32] Scott Babcock: I'm looking at strategies for improving the efficiency of my remote *HtmlUnitDriver* implementation.
+    [2024-06-05 17:29:14] Scott Babcock: @Krishnan and I had a conversation about what I've put together so far. The primary idea: Host the remote *HtmlUnitDriver* sessions within the process that runs *HtmlUnitDriverService*. This is essentially how things worked in Selenium 3.
+      | I'm also migrating the new remote-specific functionality to a separate Maven artifact. This limits the scope of changes directly affecting the HtmlUnitDriver project.
+    [2024-06-05 17:44:04] Scott Babcock: Questions:
+      | • Will I need to stand up a specific server to handle remote *HtmlUnitDriver* requests?
+      | • If so, what is the recommended base class for such a server?
+[2024-06-05 19:00:02] titusfortner: @p0deje what of the Ruby tests are being run on RBE right now?
+[2024-06-05 19:25:34] p0deje: @titusfortner unit + chrome + firefox + edge
+[2024-06-05 19:26:14] p0deje: I’ve PR to run remote too, but there are some flaky failures in https://github.com/SeleniumHQ/selenium/pull/13906 #13906 [rb] Run remote tests on RBE
+[2024-06-05 19:50:54] titusfortner: looking at the PR the thing preventing them from running now is the `"skip-remote"` tag?
+[2024-06-05 19:51:26] titusfortner: @p0deje if I create these bidi targets, are they going to automatically run?
+[2024-06-05 19:51:42] titusfortner: I guess I can run and see if I can tell, lol
+[2024-06-05 19:54:48] p0deje: @titusfortner They will unless you add `skip-remote` tag
+[2024-06-05 19:56:30] titusfortner: ohhh, I see, "remote" is for "remote build execution" not for "remote driver" lol
+[2024-06-05 20:00:07] p0deje: yeah, we need new names :slightly_smiling_face:
+[2024-06-05 20:00:21] p0deje: maybe we should rename `remote` in tests to `grid` or `server`
+    [2024-06-07 12:10:35] simonstewart: We can rename the tag to `skip-rbe` to be unambiguous
+[2024-06-05 20:00:33] p0deje: and rename `remote` in Bazel to `rbe`
+[2024-06-05 20:09:49] titusfortner: Looking good so far
+  | > (20:08:50) [14,968 / 14,971] 1691 / 1694 tests; Testing //rb/spec/integration/selenium/webdriver/chrome:service-chrome-bidi; 507s remote, remote-cache ... (3 actions running)
+    [2024-06-05 20:16:46] titusfortner: actually this one isn't looking good; looks like the test is hanging :confused:
+    [2024-06-05 20:38:07] p0deje: On RBE?
+    [2024-06-05 20:38:22] p0deje: Service tests hang because they use SM internally and RBE block network
+    [2024-06-05 20:50:56] titusfortner: ohhhh
+    [2024-06-05 20:51:19] titusfortner: I need to add to the skip file
+    [2024-06-05 20:52:09] titusfortner: but they are supposed to be actually skipped...
+    [2024-06-05 20:52:57] titusfortner: it's not supposed to be able to execute
+    [2024-06-05 22:42:40] p0deje: Usually we put them to `.skipped-tests` but it’s only used on CI
+    [2024-06-05 22:43:07] p0deje: I want to rework it so that each target explicitly defines `skip-remote` when it cannot be used in RBE
+    [2024-06-05 22:44:14] titusfortner: Well, things are passing at least, except I broke trunk
+    [2024-06-05 22:44:19] titusfortner: Need to fix trunk
+    [2024-06-05 22:45:02] titusfortner: Is it worth trying to prevent ie-bidi and safari-bidi?
+    [2024-06-05 22:45:32] titusfortner: They all get skipped at least in test environment
+    [2024-06-05 22:45:40] titusfortner: Or not skipped
+    [2024-06-05 22:45:43] p0deje: Sure, you could just skip if browser name is `ie` or `safari`
+      + :+1: titusfortner
+    [2024-06-05 22:45:50] titusfortner: Entirely because browsers still open
+    [2024-06-05 22:46:51] titusfortner: I'll see if I can figure out the conditional
+    [2024-06-05 22:47:50] p0deje: You went with `--bidi` flag?
+    [2024-06-05 22:49:40] p0deje: Ah, it’s not merged yet in https://github.com/SeleniumHQ/selenium/pull/14083 #14083 [build] Add Bazel bidi flag
+    [2024-06-05 22:54:38] titusfortner: No, removed it and did what you suggested
+    [2024-06-05 22:54:44] titusfortner: Much better thanks
+[2024-06-05 20:11:34] titusfortner: @p0deje so we already shouldn't be running local ruby tests on ubuntu in CI?
+[2024-06-05 20:12:34] titusfortner: I just removed the safari tests because it can't seem to start the driver most of the time, and when it started breaking doesn't make sense for the code or the infra
+[2024-06-05 20:14:34] titusfortner: Seen this a twice now...
+  | > ERROR: D:/_bazel/external/protobuf~/BUILD.bazel:316:14: Generating Descriptor Set proto_library @@protobuf~//:timestamp_proto [for tool] failed: (Exit -1073741819): protoc.exe failed: error executing GenProtoDescriptorSet command (from target @@protobuf~//:timestamp_proto)
+  | Rerunning seems to work
+[2024-06-05 23:04:14] titusfortner: @p0deje running locally is failing here for undefined constant - https://github.com/SeleniumHQ/selenium/blob/7fc9a12d280f557bef7ce8e9db242ea41f686000/rb/spec/unit/selenium/webdriver/spec_helper.rb#L22 should it be available if the require statement doesn't give a load error? spec_helper.rb (https://github.com/SeleniumHQ/selenium/blob/7fc9a12d280f557bef7ce8e9db242ea41f686000/rb/spec/unit/selenium/webdriver/spec_helper.rb )
+[2024-06-05 23:11:23] p0deje: @titusfortner Are you using JRuby?
+[2024-06-05 23:11:43] p0deje: Yes, it should be guarded if require fails
+[2024-06-05 23:28:45] titusfortner: Require didn't fail is the weird thing
+[2024-06-05 23:29:18] titusfortner: It passed that and failed on the next line, and this was with standard ruby

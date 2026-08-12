@@ -1,0 +1,61 @@
+[2024-10-02 10:01:35] Luis Correia: Hey all,
+  | I've been experiencing issues running our new Selenium grid 4 in distributed mode.
+[2024-10-02 10:03:07] Luis Correia: I can't seem to figure out how can I export logs from all components into some centralized place (heck, even files would be acceptable)
+  | 
+  | this is running in a docker swarm and the symptoms of things going wrong is processes piling up in queue, while I get some excpections in router component
+    [2024-10-02 10:26:52] Amar Deep Singh: That is the pitfall of distributed computing. You need a solution that supports it. Example elasticstack, opentelemetry etc. Basically an observability stack is needed.
+    [2024-10-02 10:28:19] Luis Correia: I don't thing I need telemetry, just externalized logs
+      | 
+      | (have tried telemetry with jaeger, didn't get what I was expecting, plus tests started to take triple the time to execute)
+    [2024-10-02 10:34:37] Amar Deep Singh: Opentelemetry is not limited to traces. The logs correlation is also part of it. You need some kind of logs collectors like logstash, fluentd or datadog collectors. Observability has 3 main pillars logs, traces and metrices. If you just need logs you can explore elk stack which i think is free for selfmanaged instance. If you want a managed solution there are tons of options.  There is no easy way to do it to be honest.
+    [2024-10-02 10:36:34] Luis Correia: ok, I get it
+      | 
+      | but I can't figure out how to setup any log solution although I know we use graylog internally, to where I can ship logs
+      | 
+      | it's just a matter of knowing howto
+      | 
+      | any help is really appreciated :slightly_smiling_face:
+    [2024-10-02 10:53:10] Amar Deep Singh: A quick google and AI search indicated about GELF driver that is natively supported via Docker. I know it's not very helpful but worth chasing if you have access on Linux servers running docker and can get the details of target graylog endpoints.
+    [2024-10-02 11:06:32] Luis Correia: ok, but how do I tell Selenium containers to export logs ?
+      | 
+      | that's the help we need right now :slightly_smiling_face:
+    [2024-10-03 05:09:02] Amar Deep Singh: The containers by default write logs to console depending on Logging level. Please check selenium docs for logging levels. Technically it's possible to find the exact location/files of logs somewhere in Linux host machine (/var/lib/docker/) but that is not recommended in container world as containers are ephemeral in nature. You have to configure docker to ship all logs to a desired backend via some collector/driver for example GELF in your case.
+[2024-10-02 10:05:58] Luis Correia: weird things happed, this is in the Distributor:
+  | 
+  | 10:50:10.249 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+  | 10:50:10.313 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://selenium-event-bus:4442> and <tcp://selenium-event-bus:4443>
+  | 10:50:11.373 INFO [UnboundZmqEventBus.<init>] - Event bus ready
+  | 10:50:11.651 INFO [LoggingOptions.getTracer] - Using null tracer
+  | 10:50:14.641 INFO [Node.<init>] - Binding additional locator mechanisms: relative
+  | 10:50:14.839 INFO [LocalDistributor.add] - Added node 1174e6d0-f52d-494b-bb0a-2b91e5a469fa at http://4ac29e4fe2b1:5555. Health check every 120s
+  | 10:50:14.911 WARN [GuardedRunnable.lambda$guard$0] - Unable to execute task
+  | 	at org.openqa.selenium.remote.http.jdk.JdkHttpClient.execute0(JdkHttpClient.java:458)
+  | 	at org.openqa.selenium.remote.http.Filter.lambda$andFinally$1(Filter.java:55)
+  | 	at org.openqa.selenium.remote.tracing.TracedHttpClient.execute(TracedHttpClient.java:54)
+  | 
+  | any hints, @VietND96?
+    [2024-10-02 10:10:05] VietND96: `http://4ac29e4fe2b1:5555` is this the origin ip address in logs, or it was masked?
+    [2024-10-02 10:11:28] VietND96: 10:50:11.651 INFO [LoggingOptions.getTracer] - Using null tracer
+      | any log config is set?
+    [2024-10-02 10:13:24] Luis Correia: that's the address of one of the browser nodes
+    [2024-10-02 10:13:58] Luis Correia: no log config is set, honestly, I can't figure out "how"
+      | 
+      | (don't have anyone in my workplace that can help)
+    [2024-10-02 10:18:08] Luis Correia: I've now started a new test on this grid
+      | 
+      | and I get errors
+      | 
+      | [IT] - 2024-10-02 11:16:27,966 [main] INFO  p.s.i.f.REDACTED -- Initializing chromedriver WebDriver
+      |       org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Unable to parse remote response: Gateway Timeout
+      | Host info: host: 'REDACTED, ip: '127.0.1.1'
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:100) [file: file]
+    [2024-10-02 10:19:32] Luis Correia: things pile up in queue and eventually fail
+[2024-10-02 10:25:40] Luis Correia: a related question:
+  | our docker swarm selenium grid 4 isn't dynamic, are there any advantages in running it with hub only or it is preferred to be fully distributed?
+  | 
+  | (we're only using 36 browser nodes in total)
+    [2024-10-02 10:42:11] Amar Deep Singh: I am running in hub mode with 125 browser nodes and it's pretty stable till now. Just make sure to assign it enough CPU and RAM. Based on my experience less the moving parts, better in general. The first assumption of distributed computing is "stable" network which is not very common. If your hub mode does not scale then try distributed mode.
+    [2024-10-02 10:43:04] Luis Correia: ok, that's a good data point
+      | I guess I'll revert back to hub only mode
+[2024-10-02 11:25:20] Tushar: passing any custom handler stop the websocket connection - driver.script.add_console_message_handler(customHandler)
+[2024-10-02 11:25:44] Tushar: Anyway to solve it?

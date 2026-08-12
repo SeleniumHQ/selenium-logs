@@ -1,0 +1,59 @@
+[2022-02-10 04:45:31] -> Puja Jagani replied in thread started 2022-02-09 17:04:00 (see 2022/02/09.txt)
+[2022-02-10 08:52:21] Puja Jagani: I have prepared a Google doc on the same that lists the CDP methods and events Selenium uses with the respective features. As discussed in the meeting, I have shared it with Henrik. Please share  you email ids so I can provide access for the same doc. One of the things discussed in the meeting with Mozilla was that we need to list the CDP features we use in Firefox, so they could (ideally) provide the same set of features in BiDi
+  | then we could swap CDP for BiDi in Firefox
+    [2022-02-10 08:55:19] diemol: diemol@gmail.com
+      + :+1: Puja Jagani
+    [2022-02-10 08:58:17] Puja Jagani: https://docs.google.com/document/d/1ijAtiDbTJUeIp6nVDr2P3JVytE82l4CMthSgqJPxnc8/edit Please confirm if you are able to access it. Thank you!
+    [2022-02-10 09:21:35] diemol: I do and thank you
+      + :+1: Puja Jagani
+    [2022-02-10 11:14:03] diemol: I think I lost access to it
+    [2022-02-10 11:56:09] Puja Jagani: Apologies. I have moved it to a space that is easier to share https://docs.google.com/document/d/1RVlnOlMLe8PTfh4RrW9SNIewvZ-h1VlImhwgGJbZ-VQ/edit
+    [2022-02-10 11:58:51] diemol: Thank you
+[2022-02-10 08:53:04] Puja Jagani: cc: @diemol @titusfortner @p0deje @jimevans @barancev
+[2022-02-10 08:56:12] -> diemol replied in thread started 2022-02-09 20:20:49 (see 2022/02/09.txt)
+[2022-02-10 08:56:23] Puja Jagani: The Google doc https://docs.google.com/document/d/1ijAtiDbTJUeIp6nVDr2P3JVytE82l4CMthSgqJPxnc8/edit (this needs access)
+  + :+1: diemol
+[2022-02-10 09:51:43] Puja Jagani: Starting a :thread: to continue the discussion It was shared and we started discussion. I also added the necessary APIs for event subscription
+    [2022-02-10 09:52:35] Puja Jagani: Whimboo: how does Selenium currently filter the log events? does it check the target id for cdp to throw away all the unrelated events from other targets?
+    [2022-02-10 09:52:53] Puja Jagani: Puja: Selenium currently only uses the page target https://github.com/SeleniumHQ/selenium/blob/0b053325cbca00fa7363ef4b81e7668ade7b92a7/java/src/org/openqa/selenium/devtools/DevTools.java#L100. So it uses the target id only to attach to the page target. This is true for all bindings. DevTools.java (https://github.com/SeleniumHQ/selenium/blob/0b053325cbca00fa7363ef4b81e7668ade7b92a7/java/src/org/openqa/selenium/devtools/DevTools.java )
+    [2022-02-10 09:53:05] Puja Jagani: Puja: Each language bindings listens on the web socket connection for an incoming message and upon receiving it, it filters messages.
+      | 
+      | Javascript binding does a simple matching: https://github.com/SeleniumHQ/selenium/blob/0b053325cbca00fa7363ef4b81e7668ade7b92a7/javascript/node/selenium-webdriver/lib/webdriver.js#L1400
+      | 
+      | Java binding allows client to register listeners for events which then get called when event occurs:
+      | https://github.com/SeleniumHQ/selenium/blob/c788fd3bbcab3873d139af359c589d05759b40b8/java/src/org/openqa/selenium/devtools/Connection.java#L165
+      | 
+      | https://github.com/SeleniumHQ/selenium/blob/c788fd3bbcab3873d139af359c589d05759b40b8/java/src/org/openqa/selenium/devtools/Connection.java#L208
+    [2022-02-10 09:53:19] Puja Jagani: Whimboo: But I miss the part where log entries are mapped to specific tabs. How does Selenium filter out i.e. console API calls as done in a different window that is not currently selected?
+    [2022-02-10 09:53:41] Puja Jagani: Puja: I am aware of this detail. I will have to look into this and see how do we do this exactly. Simon did the heavy lifting of implementing CDP stuff in Java and then rest of the bindings used that as a reference.
+    [2022-02-10 09:54:01] Puja Jagani: Just providing the conversation so far with the context :arrow_up:
+      + :+1: Element Bridge, diemol
+    [2022-02-11 10:38:40] Puja Jagani: I did a code walkthrough and ran a few examples. However, I do not see an explicit filtering happening for logs. Selenium is attaching to the first page target and using the returned session id for rest of the commands. So the console logs in that page are displayed. If I open another tab (this creates a new page target) and navigate to a url, that tab's console logs are not displayed.
+    [2022-02-11 10:38:53] Puja Jagani: Apologies if I missed something. Feel free to correct my understanding.
+    [2022-02-11 11:25:14] whimboo: Oh, so even if the other target is active no log events arrive for that tab when navigation or script execution causes console API calls. Does that happen for Firefox or / and Chrome?
+    [2022-02-11 11:43:00] Puja Jagani: Yes, that is what I observed. I tested for Chrome. Let me check for Firefox and get back.
+    [2022-02-11 11:45:07] whimboo: It's fine if you tested it for Chrome. No need to test with Firefox.With using BiDi we can only have an improvement :)
+    [2022-02-11 11:46:31] whimboo: The question then would be if Selenium wants to subscribe for `log.entryAdded` events per tab (no filtering but subscription for every new tab needed) or globally (with filtering for current tab)
+    [2022-02-11 11:46:59] Puja Jagani: Same behaviour for Firefox as well
+    [2022-02-11 11:51:52] Puja Jagani: I think subscribing for each tab might be better. It is good idea to ask opinion from a larger audience, in case they have any concerns or ideas. cc: @diemol @AutomatedTester @titusfortner @p0deje What do you think?
+    [2022-02-11 11:51:58] Puja Jagani: @jimevans
+    [2022-02-11 15:12:29] p0deje: I think now in CDP we attach to the first tab by default so the entries should be coming only from it
+    [2022-02-11 15:12:38] p0deje: (I haven’t checked this though)
+    [2022-02-11 16:13:17] titusfortner: are listeners limited by tab or browsing context? (i.e. would this same concern apply to iframes as to tabs)?
+    [2022-02-14 04:39:08] Puja Jagani: @p0deje You are right. I have checked that.
+[2022-02-10 10:07:44] p0deje: @Puja Jagani I’ve added pin/unpin scripts to the document
+[2022-02-10 10:07:56] Puja Jagani: Thank you!!
+[2022-02-10 10:08:49] p0deje: Or not, I’ve lost access to the document :slightly_smiling_face:
+    [2022-02-10 11:56:32] Puja Jagani: Apologies. I have moved it https://docs.google.com/document/d/1RVlnOlMLe8PTfh4RrW9SNIewvZ-h1VlImhwgGJbZ-VQ/edit
+[2022-02-10 10:54:14] diemol: Sorry for asking again but I completely forgot what we said about this issue @AutomatedTester @titusfortner
+  | https://github.com/SeleniumHQ/selenium/issues/9668 #9668 Webelements inside the vue.js's fragment are not visible to Selenium webdriver  (https://github.com/SeleniumHQ/selenium/issues/9668)
+[2022-02-10 11:06:15] AutomatedTester: I couldn't reproduce but I didn't spin up the whole project. the jsfiddle page doesn't work
+[2022-02-10 11:07:46] AutomatedTester: I didn't try the git repo, feel free to try reduce it down to pure html so we can put it into an atom test
+[2022-02-10 11:57:16] Puja Jagani: Please refer to the new link for Selenium CDP APIs. I have moved the document so it is easier to access and share. https://docs.google.com/document/d/1RVlnOlMLe8PTfh4RrW9SNIewvZ-h1VlImhwgGJbZ-VQ/edit The Google doc https://docs.google.com/document/d/1ijAtiDbTJUeIp6nVDr2P3JVytE82l4CMthSgqJPxnc8/edit (this needs access)
+[2022-02-10 14:55:38] AutomatedTester: I have 35 mins "free"... going to do the pointer stuff in JS bindings
+[2022-02-10 15:16:49] AutomatedTester: @harsha509 hey, do you know why `Pointer#move` in `input.js` takes an object as an argument?
+[2022-02-10 17:47:13] titusfortner: @jimevans I'm not sure if this is a dumb question, but does Selenium work with .NET 6?
+[2022-02-10 17:51:51] jimevans: @titusfortner it’s not a dumb question. i’ve not yet updated it to directly support .NET 6. why? because you can’t build .NET 6 projects with an IDE other than VS 2022, and bazel doesn’t support VS 2022 (that i know of; that may have changed since i last looked).
+[2022-02-10 17:54:40] titusfortner: oh weird
+[2022-02-10 17:54:51] titusfortner: thanks for the clarification
+[2022-02-10 17:55:27] jimevans: down-level IDE support is coming, and i assume bazel support for VS 2022 is coming too, but i don’t think we’re there yet on either thing.

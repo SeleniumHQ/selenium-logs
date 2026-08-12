@@ -1,0 +1,140 @@
+[2024-05-30 00:03:30] titusfortner: Yeah, it's kind of impressive just how much is available in core dotnet libraries. The ecosystem is a little much, but the actual c# of it all makes a pretty nice language
+[2024-05-30 00:14:03] titusfortner: The goal needs to be minimizing maintenance costs. Each of the bindings have put in a lot of effort to minimize the dependencies we rely on. At the same time, if another library does something we need out of the box, it's much easier to use that then reimplement it. It's a balance that should include a discussion. 
+  | 
+  | For instance, if you implemented a custom bidi solution then left the project over something else, I wouldn't be able to fix problems very easily, compared to Jim being able to fix issues in his project and /or my being able to raise an issue on that project as needed.
+[2024-05-30 00:16:19] titusfortner: So I do actually want to understand what it is about the transitive dependencies we don't want to rely on, and why we should implement all of it ourselves
+[2024-05-30 00:23:29] titusfortner: But yeah, every other language binding has multiple dependencies on libraries with code we don't want to maintain ourselves, so it's a little difficult for us to set a very strict standard in one part of the code that doesn't apply anywhere else.
+[2024-05-30 00:25:38] p0deje: I would like to remind of the idea to generate BiDi types/functions directly from spec similar to how we do CDP. It will greatly simplify maintenance in the future and also would remain dependency-free because all the bindings will simply generate their relevant code + have some abstraction to maintain websocket connection.
+  + :heavy_plus_sign: Puja Jagani
+[2024-05-30 00:26:12] titusfortner: That would definitely make a difference!
+    [2024-05-30 04:47:22] Puja Jagani: This is help a lot in the longer run
+    [2024-05-30 12:57:27] titusfortner: I'm just concerned about how long it will take and who will do it
+    [2024-05-30 12:57:53] titusfortner: I definitely don't want to make it a condition of Selenium 5 release
+    [2024-05-30 14:20:27] Puja Jagani: +1 to that
+[2024-05-30 00:26:34] titusfortner: That's a good example of why we might do it ourselves if we can do that across the board, but...
+[2024-05-30 00:27:06] titusfortner: I want to have a minimal set of objectives so we can release selenium 5 sooner
+  + :+1: Puja Jagani
+[2024-05-30 00:27:12] p0deje: … CDDL parsing is not easy :disappointed:
+  + :100: titusfortner, Puja Jagani
+[2024-05-30 00:27:32] titusfortner: So I want to push back on all non easy things until we release 5 :)
+[2024-05-30 00:28:30] p0deje: If you want to implement BiDi in all languages manually, it’s also not easy, though a lot of work is already done by @Puja Jagani and @Tamsil Amani
+[2024-05-30 00:29:01] titusfortner: We can get away with a small subset I think?
+    [2024-05-30 04:48:59] Puja Jagani: I think we can. We can just implement what is required. The way we started with Java or Js is to keep up with the spec and kind of send out the messaging to the browser vendors and users that we support BiDi with whatever capacity we have.
+[2024-05-30 00:29:26] titusfortner: Whatever we decide is minimum viable to work with
+[2024-05-30 01:35:54] Scott Babcock: I'm looking at the serialized form (JSON) of *WheelInput$ScrollInteraction* objects. The `origin` property is of type ScrollOrigin:
+  | ```private ScrollOrigin(Object originObject, int xOffset, int yOffset) {
+  |   this.originObject = originObject;
+  |   this.xOffset = xOffset;
+  |   this.yOffset = yOffset;
+  | }```
+    [2024-05-30 01:38:11] Scott Babcock: When objects of this gets serialized, though, the `xOffset` and `yOffset` properties are ignored:
+      | ```    public Object asArg() {
+      |       Object arg = originObject;
+      |       while (arg instanceof WrapsElement) {
+      |         arg = ((WrapsElement) arg).getWrappedElement();
+      |       }
+      |       return arg;
+      |     }```
+    [2024-05-30 01:39:59] titusfortner: good point, looks like the method was just copied from `PointerInput` class
+    [2024-05-30 01:40:28] Scott Babcock: That's kinda what I thought
+    [2024-05-30 01:40:28] titusfortner: which is interesting because the tests do pass :slightly_smiling_face:
+    [2024-05-30 01:40:54] Scott Babcock: And we test Actions in remote configurations?
+    [2024-05-30 01:41:29] Scott Babcock: ... with specified offsets?
+    [2024-05-30 01:42:23] titusfortner: https://github.com/SeleniumHQ/seleniumhq.github.io/blob/trunk/examples/java/src/test/java/dev/selenium/actions_api/WheelTest.java WheelTest.java (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/trunk/examples/java/src/test/java/dev/selenium/actions_api/WheelTest.java )
+    [2024-05-30 01:42:34] titusfortner: in production code even
+    [2024-05-30 01:46:15] Scott Babcock: Those offsets aren't that big. Is it possible that the test could pass even with the offset omitted?
+    [2024-05-30 01:48:04] Scott Babcock: Oops! Didn't mean to tap the "sent to" checkbox
+    [2024-05-30 01:51:22] Scott Babcock: It would be easy to include the origin offsets in the serialized form. This applies to both element origin and viewport origin.
+    [2024-05-30 01:53:31] Scott Babcock: Should I open a bug for this? Perhaps this is an issue of the API having vestiges of a feature that got dropped from the W3C spec.
+    [2024-05-30 02:11:24] titusfortner: No, they fail without those offsets
+    [2024-05-30 02:12:13] titusfortner: and no, it's all in the spec, it's just an abstraction because the spec wants 6 params that aren't entirely independent of each other which means they are confusing :slightly_smiling_face:
+    [2024-05-30 02:12:46] titusfortner: Sure, we can check it out. Can you give an example of a failing test trying to use them?
+    [2024-05-30 02:16:08] Scott Babcock: The Actions API is new to me. I'll need to poke at it for a bit to see what I can figure out.
+    [2024-05-30 02:18:21] titusfortner: yeah, it's a lot
+    [2024-05-30 02:28:51] Scott Babcock: Changing the origin offsets has no effect on the serialized output.
+    [2024-05-30 02:37:04] Scott Babcock: ... or perhaps it does. The origin offsets are extracted from the ScrollOrigin object and used as the `x` and `y` arguments for the `scrollFromOrigin()` method.
+    [2024-05-30 02:37:52] Scott Babcock: So the ScrollOrigin properties get flattened into the containing Action object.
+    [2024-05-30 02:38:15] Scott Babcock: It's just a bit convoluted.
+    [2024-05-30 02:40:00] Scott Babcock: This...
+      | ```[0]	WheelInput$ScrollInteraction  (id=183)	
+      | 	deltaX	64	
+      | 	deltaY	128	
+      | 	duration	Duration  (id=192)	
+      | 	origin	WheelInput$ScrollOrigin  (id=142)	
+      | 		originObject	HtmlUnitWebElement  (id=134)	
+      | 		xOffset	16	
+      | 		yOffset	32	
+      | 	source	WheelInput  (id=156)	
+      | 	x	16	
+      | 	y	32	```
+    [2024-05-30 02:40:36] Scott Babcock: Becomes this...
+      | ```{duration=250, deltaX=64, deltaY=128, origin={element-6066-11e4-a52e-4f735466cecf=1}, x=16, y=32, type=scroll}```
+    [2024-05-30 02:41:38] Scott Babcock: It's all there... just in a slightly different form than I expected.
+    [2024-05-30 02:58:27] titusfortner: right, yes, that's what the driver expects to see
+    [2024-05-30 02:59:15] titusfortner: actually, some of the complexity went away when Mozilla explained how it is supposed to work
+    [2024-05-30 02:59:40] titusfortner: Chrome does it in a more helpful but more confusing and actually incorrect way
+      + :face_palm: Scott Babcock
+    [2024-05-30 03:11:45] titusfortner: If I'd understood the purpose of it better, I would have argued for a different design ¯\_(ツ)_/¯
+    [2024-05-30 03:11:54] titusfortner: what I get for not going to w3c meetings
+      + :joy: Scott Babcock
+    [2024-05-31 01:42:46] Scott Babcock: Remote actions are working... except for the stuff that's not actually implemented in *HtmlUnitDriver* like the "wheel" interactions.
+    [2024-05-31 01:43:32] Scott Babcock: The alert tests should be relatively simple (famous last words).
+    [2024-05-31 02:41:28] Scott Babcock: It's a good thing that I added documentation to the *Json* API. What that, implementing codecs was a snap.
+[2024-05-30 01:37:30] titusfortner: Yeah, the origin is where you place the cursor when you start the scroll
+[2024-05-30 01:38:04] titusfortner: it's either offset from upper left of viewport or from the in-view center of an element
+[2024-05-30 09:13:47] simonstewart: Well, that looks like an eventful evening last night. Perhaps it might help if I set a little context?
+[2024-05-30 09:14:33] simonstewart: Back in the day, the java world had a wealth of logging libraries, some of which worked nicely together, some of which didn’t, and some of which worked nicely at one version with others, but not at another.
+[2024-05-30 09:15:20] simonstewart: That would have been fine, but the way that people build java apps is they end up having dozens (hundreds, sometimes!) of jars on the classpath, and weird issues occur.
+[2024-05-30 09:15:49] simonstewart: App authors tend to want to use their own choice of logging framework, so it’s clearly a bug if something they depend on doesn’t allow that, or doesn’t make it easy
+[2024-05-30 09:16:20] simonstewart: So we made a choice in the java bindings not to rely on a third-party logging library. We’d use `java.util.logging` even if it’s not that great.
+[2024-05-30 09:16:31] simonstewart: That way, we’d leave the door open to anyone using whatever they wanted.
+[2024-05-30 09:17:11] simonstewart: Similarly, our dependency on guava caused countless bug reports when they changed an API and things broke in apps using selenium in interesting ways.
+[2024-05-30 09:17:28] simonstewart: We used to ask people to update to (or past) the version of guava we were using.
+[2024-05-30 09:17:43] simonstewart: Both of those examples highlight a problem:
+[2024-05-30 09:18:06] simonstewart: Applications want to control their dependencies, and libraries shouldn’t be imposing choices on people
+[2024-05-30 09:18:16] simonstewart: Selenium is a library
+[2024-05-30 09:18:59] simonstewart: Consequently, we (certainly, *I*) want to minimise the number of dependencies we take to the absolute minimum.
+[2024-05-30 09:19:27] simonstewart: If it’s unavoidable, or too expensive to write and maintain our own code, then taking a dependency is a reasonable thing to do.
+[2024-05-30 09:20:03] simonstewart: (Which, BTW, is why we’re far more happy to take dependencies into the Selenium Server than we are to the core libraries. The server is an app)
+[2024-05-30 09:20:42] simonstewart: So, @Nikolay Borisenko is entirely correct when he says we’re trying to reach zero deps. That would be the ideal position to be in, since it means that people who depend on us are free to make any choices they want to.
+[2024-05-30 09:21:15] simonstewart: But @titusfortner is also right when he says that it’s fine to take a dep if we’ve thought it through and decided the benefits outweigh the costs
+[2024-05-30 09:22:06] simonstewart: And @p0deje’s pointing out that if we could generate the low-level Bidi classes from the spec we’d be in a great position? That’s right too.
+[2024-05-30 09:22:37] simonstewart: So the thing we need to do (as @titusfortner said) was saying was to have a discussion about the costs and benefits of taking on a dep
+[2024-05-30 09:23:03] simonstewart: (BTW, the mess of JSON libraries in Java is why I wrote our java json package. I really didn’t want to wander into the middle of that hot mess)
+[2024-05-30 09:24:19] simonstewart: >  So the thing we need to do (as @titusfortner said) was saying was to have a discussion about the costs and benefits of taking on a dep
+  | should be:
+  | So the thing we need to do (as @titusfortner was saying) was to have a discussion about the costs and benefits of taking on a dep
+[2024-05-30 10:00:31] diemol: My two cents are that we all have opinions, and some are stronger than others. But in the end, we collaborate and discuss the best path to move forward together as a team. When you joined @Nikolay Borisenko, you had opinions, and we had others; through dialogs, we came to a place to work together. We’ve always been open to hearing other points of view, but being blunt and unwilling to listen to them is not helpful. I hope you have the will to have a technical conversation with the rest of the team.
+[2024-05-30 12:38:29] simonstewart: Slowly getting there with getting the JS tests to work on the RBE.
+[2024-05-30 12:39:01] simonstewart: The current issue is that there are a pile of `instanceof` checks, which pass for classes loaded from the same library, but which fail when something is pulled from another library
+[2024-05-30 12:45:48] titusfortner: Interesting, I hadn't thought of dependencies in terms of there being multiple choices of packages, and if we pick one and someone else is using another one for a different reason, they end up with a bunch of different JSON packages.
+[2024-05-30 12:46:31] simonstewart: In large java projects, it’s pretty common to have at least three json packages
+  + :lolsob: titusfortner
+[2024-05-30 12:58:46] titusfortner: @Puja Jagani have you used BiDi for executing scripts?
+[2024-05-30 12:58:57] titusfortner: I'm not sure the route I'm taking makes sense
+[2024-05-30 13:00:05] titusfortner: I think we want the script.calFunction (https://w3c.github.io/webdriver-bidi/#command-script-callFunction) command and convert the provided execute script string to a function?
+    [2024-05-30 14:20:13] Puja Jagani: This has some heavy serialization required since there lot of parameters, specially arguments and various types. Implementing this in Java was interesting give the sheer amount of types involved. However, I have not ported the classic command to BiDi for this.
+[2024-05-30 13:00:33] titusfortner: which means inserting the args into the function string
+[2024-05-30 13:00:36] titusfortner: (I think)
+[2024-05-30 13:03:05] titusfortner: I'm trying to see what it looks like for existing JS tests in the .NET suite, and of course I'm running into serialization problems, but I'm not sure if it's my code or the browser implementation :joy:
+[2024-05-30 13:32:57] whimboo: @titusfortner: for `script.callFunction` the arguments are sent separately but yes you have to list them in the function's argument list
+    [2024-05-30 13:34:52] whimboo: you can take a look at our wdspec tests https://github.com/web-platform-tests/wpt/blob/master/webdriver/tests/bidi/script/call_function/arguments.py wpt/webdriver/tests/bidi/script/call_function/arguments.py at master · web-platform-tests/wpt
+    [2024-05-30 13:40:18] titusfortner: ah thanks
+    [2024-05-30 13:40:30] titusfortner: also running into crazy serialization issues
+    [2024-05-30 13:40:39] titusfortner: but I think it's implementation details
+    [2024-05-30 13:41:00] titusfortner: I think I need @jimevans help in his library
+    [2024-05-30 13:55:33] whimboo: np feel free to ask if it's implementation or spec specific
+[2024-05-30 14:40:11] simonstewart: Took some hacking, but I’ve now got a JS test using a browser running in the RBE: https://gypsum.cluster.engflow.com/invocations/default/562310b1-d2cc-4421-909f-294e71699aaf#targets
+  + :tada: titusfortner, diemol
+[2024-05-30 14:40:25] simonstewart: Now to unpick the nasty hacks and get things looking good again
+[2024-05-30 16:07:40] jimevans: @titusfortner As you're looking for "how to use" stuff re: the WebDriverBiDi .NET library, you should look at the demo scenarios in the source repo (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs). There's sample code there. DemoScenarios.cs (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs )
+[2024-05-30 16:15:11] titusfortner: Yes, that's where I'm looking! but there's no implementation analogous to the Selenium ExecuteScript, and nothing where arguments have to get passed in
+[2024-05-30 16:22:29] simonstewart: Well, that’s progress: https://gypsum.cluster.engflow.com/invocations/default/6f18b670-bf40-4bf2-9bb2-e676ced05763#targets
+[2024-05-30 16:22:49] simonstewart: Can’t yet get Firefox to start up using a pinned browser, though, and that’s causing me some grief
+[2024-05-30 16:23:30] simonstewart: And if I make `driver = await env.builder().build()` work when we’re using Bazel, then I think we’ll get a lot more tests passing
+[2024-05-30 16:25:42] simonstewart: But my time for hacking on this stuff is almost up, so I’m going to leave it here.
+[2024-05-30 18:21:50] simonstewart: Hmmm… in the JS bindings, is there an accepted way for use to use our builder and configure it through env vars to make it easier to create new driver instances?
+    [2024-05-31 05:35:17] manoj9788: https://github.com/SeleniumHQ/seleniumhq.github.io/blob/trunk/examples/javascript/test/getting_started/firstScript.spec.js#L8
+      | May be this? firstScript.spec.js (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/trunk/examples/javascript/test/getting_started/firstScript.spec.js )
+    [2024-05-31 08:40:10] simonstewart: But that doesn’t seem to examine env vars for the location of the driver or the browser.
+    [2024-05-31 13:09:52] diemol: I believe this is the place https://github.com/SeleniumHQ/selenium/blob/ec54309d204fc84778c9147a0a3956afa64ebfcc/javascript/node/selenium-webdriver/testing/index.js#L98 index.js (https://github.com/SeleniumHQ/selenium/blob/ec54309d204fc84778c9147a0a3956afa64ebfcc/javascript/node/selenium-webdriver/testing/index.js )

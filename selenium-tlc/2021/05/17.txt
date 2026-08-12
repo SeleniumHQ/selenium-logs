@@ -1,0 +1,36 @@
+[2021-05-17 09:00:25] AutomatedTester: bluetooth in Big Sur is a big pile of shit
+[2021-05-17 12:06:27] AutomatedTester: Are we on track for a release this week?
+[2021-05-17 12:09:44] diemol: From the Grid side, I’d say yes
+[2021-05-17 12:10:12] diemol: probably Java is good for a release
+[2021-05-17 12:10:22] AutomatedTester: same with Python
+[2021-05-17 12:11:55] jimevans: I need a day of uninterrupted selenium work time. 
+  | L
+[2021-05-17 12:12:34] AutomatedTester: today then...
+[2021-05-17 12:12:35] AutomatedTester: :stuck_out_tongue:
+[2021-05-17 12:27:57] simonstewart: I've found two nasty bugs:
+  | 1. The `*Option` classes don't act the same way as an equivalent `Capabilities` object in the java bindings.
+  | 2. Exhausting the available slots can lead to the Grid jamming
+[2021-05-17 12:28:09] simonstewart: The first is bad, but can be fixed later. The second is a show stopper
+[2021-05-17 12:29:40] simonstewart: If you have access to my private repo, check out the `stalled-queue` branch, and then run the `QueuingSessionsTest`
+[2021-05-17 12:29:48] simonstewart: I'm tracking it down now
+[2021-05-17 12:30:20] simonstewart: I also think we may have broken tracing, since we're not capturing the trace headers once something enters the `LocalNewSessionQueue`
+[2021-05-17 12:30:59] simonstewart: (Which we can fix by storing most HTTP headers in the `SessionRequest` and `CreateSessionRequest`, but we need to make sure to exclude (eg) `Content-Length`
+[2021-05-17 13:02:19] simonstewart: To replicate:
+    [2021-05-17 13:02:44] simonstewart: `java -jar selenium.jar standalone -D selenium/standalone-firefox:latest '{"browserName": "firefox"}' --max-sessions 2 --relax-checks true`
+    [2021-05-17 13:03:09] simonstewart: Attempt to create three sessions: `curl -d '{"capabilities": {"alwaysMatch": {"browserName": "firefox"}}}' http://localhost:4444/session`
+    [2021-05-17 13:03:30] simonstewart: The third should get put in the queue, waiting for the Grid to have some capacity
+    [2021-05-17 13:03:35] simonstewart: So kill a session
+    [2021-05-17 13:03:52] simonstewart: The new session starts, but the `curl` invocation continues to hang.
+    [2021-05-17 13:42:15] simonstewart: Oh. This is weird. After I've added a ton of logging, it appears to be happier
+    [2021-05-17 13:44:02] simonstewart: But there's a 20 second delay until the result it pulled from the distributor....
+    [2021-05-17 13:44:07] simonstewart: That number seems suspicious
+    [2021-05-17 13:52:45] simonstewart: Looks like that should be a "up to 30 second delay"
+    [2021-05-17 14:05:52] simonstewart: @diemol and @Puja Jagani want to join in the fun?
+    [2021-05-17 14:06:23] simonstewart: (Got to go and do the school run. See y'all later)
+    [2021-05-17 14:06:57] diemol: I can have a look later tonight, but from the load test I did, I did not see any session in the queue hanging
+    [2021-05-17 18:55:29] simonstewart: You’ll find a 20-30 second pause between the session being created on the slot, and the response actually being sent
+    [2021-05-17 18:58:37] simonstewart: I think that’s why we’re not seeing 100% utilisation in the Grid as well in our tests
+    [2021-05-18 05:09:01] Puja Jagani: I will have a look today. Thank you for the detailed steps Simon.
+    [2021-05-18 09:46:53] simonstewart: Thank you!
+[2021-05-17 20:49:32] AutomatedTester: @rajendrak @ddavison https://bugzilla.mozilla.org/show_bug.cgi?id=1711169 :clap: :clap: :clap: 1711169 - gitlab login endless browser check when navigator.webdriver is "true"
+  + :eyes: rajendrak

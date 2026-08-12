@@ -1,0 +1,75 @@
+[2024-11-15 03:27:56] -> Puja Jagani replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 05:28:32] -> Augustin Gottlieb Pequeno replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 05:28:56] -> Puja Jagani replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 11:02:18] -> Nikolay Borisenko replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 11:16:02] -> Puja Jagani replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 13:19:15] -> Nikolay Borisenko replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 13:52:25] -> AutomatedTester replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 16:44:52] -> Nikolay Borisenko replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 16:47:16] p0deje: One thing we haven’t talked about BiDi in SF is how to handle multiple request handlers. For example, I would like to register 2 handlers - 1 to block requests to Google and 1 to log all requests. The following pseudo-code would do that:
+  | ```driver.network.add_request_handler('https://google.com') do |request|
+  |   request.fail() # this emits https://w3c.github.io/webdriver-bidi/#command-network-failRequest
+  | end
+  | 
+  | driver.network.add_request_handler() do |request|
+  |   # ... some code to log request
+  |   request.continue() # this emits https://w3c.github.io/webdriver-bidi/#command-network-continueRequest
+  | end```
+  | Should the request to Google be blocked or continued?
+  | 1. Do we have to track request handling order so that only first callback that `fail` the requests prevents the second callback for `continue` it?
+  | 2. Do we have to guarantee the order of handlers?
+    [2024-11-15 17:12:28] Nikolay Borisenko: Should be ordered by default. The same code, which is executed 100 times, should return the same results. This is why .NET/BiDi always invokes handlers one by one. Keeping in mind, that user might want to execute handlers in background (like just log http requests), in this case user will be able to specify how his handler should be invoked (but by default it is always ordered).
+    [2024-11-15 18:25:48] p0deje: Then we need to make sure that next handlers, even if they call `continue` , will have no impact on the requests handled before
+    [2024-11-15 18:29:38] Nikolay Borisenko: ordered invocation.. invoke the 1st one, wait, invoke the second. Or I am missing something
+    [2024-11-15 18:35:24] Nikolay Borisenko: I guess you misunderstands:
+      | ```# ... some code to log request
+      |   request.continue() # this emits https://w3c.github.io/webdriver-bidi/#command-network-continueRequest```
+      | This is wrong approach. It is just enough to subscribe without intercepting.
+    [2024-11-15 18:39:08] Nikolay Borisenko: If you are in context of what to do when there are 2 handlers to intercept, then it should be ordered definitely (in my opinion). Because of it should be predictable. And it is mistake of user, that he wants to `ccontinue` the same request many times.
+    [2024-11-15 18:42:01] Nikolay Borisenko: and the 2nd `continue` request should be fail (always in scope of 100 times execution)
+    [2024-11-15 18:42:49] Nikolay Borisenko: this is why I strongly recommend to make handlers invocation ordered
+    [2024-11-15 18:43:40] Nikolay Borisenko: keeping in mind that user might want to make some handler like "please invoke me in background"
+    [2024-11-15 18:50:15] Nikolay Borisenko: > Then we need to make sure that next handlers, even if they call `continue` , will have no impact on the requests handled before
+      | server side error, shown to user
+    [2024-11-15 18:51:44] Nikolay Borisenko: obviously, user is doing wrong
+    [2024-11-15 18:53:15] Nikolay Borisenko: (next handlers are even not invoked)
+    [2024-11-15 19:13:20] p0deje: Then the user cannot add generic handler to log requests and continue them. it will raise an error always
+    [2024-11-15 19:13:42] Nikolay Borisenko: on server side yes
+    [2024-11-15 19:13:54] p0deje: what do you mean by server side?
+    [2024-11-15 19:14:00] p0deje: Can you show an example based on mine how it should be written in code?
+    [2024-11-15 19:14:10] p0deje: I mean user’s code
+    [2024-11-15 19:14:51] Nikolay Borisenko: 5 secs
+    [2024-11-15 19:21:43] Nikolay Borisenko: ```            await using var bidi = await driver.AsBiDiAsync();
+      | 
+      |             await bidi.Network.InterceptRequestAsync(async e => await e.Request.Request.FailAsync());
+      | 
+      |             await bidi.Network.OnBeforeRequestSentAsync(Console.WriteLine);```
+    [2024-11-15 19:24:55] p0deje: 1. This is low-level API, can you consider writing it using https://github.com/SeleniumHQ/selenium/issues/13993?
+      | 2. It should fail only requests to https://google.com #13993 [:rocket: Feature]: Implement high level BiDi network commands
+    [2024-11-15 19:29:20] Nikolay Borisenko: I can, but will not do. The proposed API is not aligned with .NET
+    [2024-11-15 19:30:30] Nikolay Borisenko: and yes, this "low-lewel" API
+    [2024-11-15 19:31:57] p0deje: In what sense “not aligned”? That’s smth we are aiming to have across all bindings like with findElement, Actions, etc. There are different variations of the same API to accommodate specifics of the language and fell more native to this language, but the overall feel for the user-facing API is the same.
+    [2024-11-15 19:33:44] Nikolay Borisenko: `addAuthenticationHandler()` in .net `+= () => {}`
+    [2024-11-15 19:34:31] Nikolay Borisenko: `removeAuthenticationHandler()` in .net `-= () => {}` - which user has never use - memory leak
+    [2024-11-15 19:35:06] Nikolay Borisenko: `clearAuthenticationHandlers()` - no alternatives
+    [2024-11-15 19:35:39] p0deje: Yeah, Titus mentioned that in the ticket:
+      | > We can’t do everything just like this in all the languages, because, for example, .NET uses events with a += and -= for adding and removing handler events so we don’t went “add” and “remove” methods.
+      | Can you then update the examples using +=/-= syntax?
+    [2024-11-15 19:36:29] Nikolay Borisenko: no :disappointed:
+      | 
+      | now we are talking about `sync over async` problem.
+    [2024-11-15 19:37:36] Nikolay Borisenko: Right now, BiDi is implemented in .NET very good publicly. I don't know even how to improve it
+    [2024-11-15 19:38:47] Nikolay Borisenko: functionally yes, but technically no
+[2024-11-15 16:49:33] p0deje: @diemol @jimevans @Puja Jagani We are currently surfacing this API in https://github.com/SeleniumHQ/selenium/pull/14592 so it would be nice to have a proper implementation from the beginning // cc @shbenzer #14592 [py] BiDi Network implementation of Intercepts and Auth in Python
+  + :eyes: shbenzer
+  + :+1: Puja Jagani
+[2024-11-15 21:47:31] -> AutomatedTester replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 21:51:29] -> Nikolay Borisenko replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 22:16:23] -> AutomatedTester replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 22:20:11] -> Nikolay Borisenko replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 22:58:55] -> Augustin Gottlieb Pequeno replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 23:02:04] -> shbenzer replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 23:10:03] -> Augustin Gottlieb Pequeno replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 23:20:17] -> shbenzer replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 23:22:33] -> shbenzer replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)
+[2024-11-15 23:28:00] -> Augustin Gottlieb Pequeno replied in thread started 2024-11-14 09:29:50 (see 2024/11/14.txt)

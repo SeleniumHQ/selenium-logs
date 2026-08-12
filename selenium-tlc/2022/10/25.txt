@@ -1,0 +1,197 @@
+[2022-10-25 02:33:52] titusfortner: playing around trying to get bazel to execute in Windows with Python tests...
+  | Running into weird things like - https://github.com/titusfortner/selenium/actions/runs/3317679913/jobs/5480820864#step:15:55
+[2022-10-25 02:34:21] titusfortner: I'm literally getting zero results when I try googling anything related to that error
+[2022-10-25 02:34:59] titusfortner: but hey, mac tests work
+[2022-10-25 02:35:46] titusfortner: to be fair, I don't think Ruby bazel works at all with windows right now
+[2022-10-25 02:39:03] p0deje: it definitely does not
+[2022-10-25 02:52:39] titusfortner: lol
+[2022-10-25 08:27:23] -> bonigarcia replied in thread started 2022-10-24 20:56:33 (see 2022/10/24.txt)
+[2022-10-25 09:41:21] simonstewart: @diemol want to do some pairing on this problem with the UI not displaying?
+    [2022-10-25 10:08:46] simonstewart: I’m going offline for a while to focus on Wednesday’s talk. Will be back in a couple of hours
+    [2022-10-25 11:54:04] diemol: I was with my daughter during the morning, but I will have time in the afternoon if you are free
+[2022-10-25 11:52:00] -> diemol replied in thread started 2022-10-24 18:36:42 (see 2022/10/24.txt)
+[2022-10-25 11:54:10] -> titusfortner replied in thread started 2022-10-24 20:56:33 (see 2022/10/24.txt)
+[2022-10-25 11:55:23] -> bonigarcia replied in thread started 2022-10-24 20:56:33 (see 2022/10/24.txt)
+[2022-10-25 13:18:49] Corina Pip: qq: for the new webdriver manager, is there a way for people to keep a specific version of driver in their project? e.g. if they have some specific requirements that only certain browser versions are allowed within their org, how would that work for them?
+[2022-10-25 13:19:21] titusfortner: not in the first version
+[2022-10-25 13:20:30] titusfortner: This is the full document - https://docs.google.com/document/d/16TwXLJdeW1r4QHp8PlqC-7C4Max1HV25hZGkK5eGUKQ/edit#heading=h.uz3z4e5kmnok
+[2022-10-25 13:21:58] titusfortner: M1 we're working to bundle it with the release packages and reference it from inside the project rather than having users install it & put it on path, etc
+[2022-10-25 13:22:53] titusfortner: looks like we're actually at M2 since it works in Windows & Mac as well right now
+[2022-10-25 13:25:07] titusfortner: `--driver-version` & `--browser-version` are both available in the manager, but we haven't tied that into the code, yet
+[2022-10-25 13:42:09] titusfortner: sigh. @bonigarcia / @diemol am I leading us down the wrong path on this implementation?
+  | How are we thinking to allow user to specify driver version / browser version / browser location?
+  | If we don't do singletons we could do something like this...
+  | ```SeleniumManager manager = new SeleniumManager();
+  | manager.setBrowserName(Browser.CHROME);
+  | manager.setBrowserVersion('100');
+  | String location = manager.getDriverPath();
+  | 
+  | ChromeDriverService service = ChromeDriverService.createDefaultService();
+  | service.setLocation(location);
+  | 
+  | ChromeDriver driver = new ChromeDriver(service, new ChromeOptions());```
+[2022-10-25 13:43:07] titusfortner: With the current API at least we can change things as we need
+[2022-10-25 13:43:37] ardesco: that looks like a way to download and spin up a specific version of a browser, not a driver binary which is not quite the same thing
+[2022-10-25 13:43:51] titusfortner: it will do both
+[2022-10-25 13:44:37] ardesco: but driver binaries support multiple versions of browser.  Do you pull the latest driver binary, or the one that came out when chrome 100 came out?  The latest may have important bug fixes you need for chrome 100
+[2022-10-25 13:46:22] titusfortner: well, with singleton pattern it'll check once during the Java execution and use the results for all subsequent sessions
+[2022-10-25 13:46:42] ardesco: does this set the env variable `webdriver.chrome.driver`?  Does it override an existing `webdriver.chrome.driver` that has been set on the machine you are testing on (there may be a working driver binary already configered and if you clobber it you may breaks stuff)
+[2022-10-25 13:46:49] titusfortner: but yes, I've written a driver download manager, you aren't explaining any complexities I don't already know. :slightly_smiling_face:
+[2022-10-25 13:47:04] ardesco: same here
+[2022-10-25 13:47:08] diemol: > am I leading us down the wrong path on this implementation?
+  | why do you ask that?
+[2022-10-25 13:47:11] ardesco: that’s why I’m asking again as it was a PITA
+[2022-10-25 13:47:49] titusfortner: We want to create something that is bundled with Selenium
+[2022-10-25 13:48:18] titusfortner: initial beta right now will be just bare bones that will work for 90% use cases (and 99% of beginner use cases)
+[2022-10-25 13:50:00] titusfortner: @diemol I'm just looking at the next step and thinking that we probably do need `SeleniumManager` class to be able to be instantiated and for `driverPath()` to be an instance method instead of static
+[2022-10-25 13:50:07] ardesco: The biggest issue I had was keeping track of driver binary releases and mapping them across to supported selenium versions (in the end mine was a manual mapping you set yourself so people could decide what they wanted to use with a default to the latest, assuming I had updated it.  I haven’t for a while https://github.com/Ardesco/driver-binary-downloader-maven-plugin) Ardesco/driver-binary-downloader-maven-plugin
+[2022-10-25 13:50:13] MichaelMintz: As long as there's a way to disable it via arg/option. Then in the case where the new functionality might break things for people, there's an alternative. We want to create something that is bundled with Selenium
+[2022-10-25 13:50:25] titusfortner: initial beta is completely transparent
+[2022-10-25 13:51:00] titusfortner: it will only be used if you would otherwise get an exception in your code
+  + :+1: MichaelMintz
+[2022-10-25 13:51:53] ardesco: oh proxys were also a PITA.  Not an MVP item but you probably want to try and use the system proxy if one is configured
+[2022-10-25 13:53:19] titusfortner: webdrivers gem locates the default Chrome browser, determines its version and gets the latest associated driver; just gets the latest geckodriver
+[2022-10-25 13:54:07] titusfortner: but that requires people to manually specify versions if they want something other than the defaults, etc
+[2022-10-25 13:54:12] titusfortner: and snap makes everything weird
+[2022-10-25 13:59:39] MichaelMintz: > and gets the latest associated driver
+  | Does the user get to specify the folder? Sometimes Selenium does not have access to the System PATH.
+[2022-10-25 14:04:35] titusfortner: stored in `$HOME/.cache` per some standard somewhere :slightly_smiling_face:
+  + :+1: MichaelMintz
+[2022-10-25 14:05:15] diemol: well, singleton or not, since it is internal code, we can iterate after the release if we need to change it
+[2022-10-25 14:05:47] symonk: got a TLDR of the issue?
+[2022-10-25 14:06:12] titusfortner: How does Jane indicate it is internal code?
+[2022-10-25 14:06:16] titusfortner: Java even
+[2022-10-25 14:06:47] diemol: besides, with singleton we uncompress the binary just once
+  + :100: titusfortner
+[2022-10-25 14:08:14] titusfortner: Just trying to think through how we will get info to the class in the future
+[2022-10-25 14:09:19] titusfortner: What do we lose if we make the get binary method static instead of using a singleton class?
+    [2022-10-25 14:15:38] diemol: if you make the get binary method static, then you will end up uncompressing the binary several times
+    [2022-10-25 14:15:46] diemol: which would not be performant
+    [2022-10-25 14:36:52] titusfortner: Several times as in once per thread?
+    [2022-10-25 14:37:22] diemol: every time Selenium Manager is needed
+    [2022-10-25 14:38:44] titusfortner: Java can't set a class level variable that's preserved across instances?
+    [2022-10-25 14:39:32] diemol: that is the static var
+    [2022-10-25 14:40:12] diemol: well, I guess both approaches are implementable, and they could have around the same pros/cons I believe
+    [2022-10-25 14:40:19] titusfortner: Right, so a static method that sets  static variable
+    [2022-10-25 14:40:28] diemol: but I just want to get this ahead
+      + :100: titusfortner
+[2022-10-25 14:13:09] diemol: ```      - name: Setup bazelisk
+  |         uses: ./.github/actions/setup-bazelisk```
+  | removing this in the PR makes things harder to review
+    [2022-10-25 14:13:33] simonstewart: You want to use bazelisk: it’s the thing that reads the bazel version and pins the build to use that
+    [2022-10-25 14:16:03] diemol: plus that, so not sure why we want to remove that, @titusfortner
+    [2022-10-25 14:17:43] diemol: I see, it is already installed in the GitHub runners https://github.com/actions/runner-images/blob/main/images/linux/Ubuntu2204-Readme.md#tools
+    [2022-10-25 14:25:34] titusfortner: Yeah, no longer needed
+      | That said I made a mess of the PR playing around with things last night I'll tidy in a bit
+    [2022-10-25 14:26:52] diemol: No worries!
+      | I’d love to get the PR merged and then see what we need to make C# and JS work. Maybe we can chat about it in today’s meeting with John
+      + :+1: titusfortner
+[2022-10-25 14:17:39] Nir Tal IL: what is the difference between selenium manager to webdriver manager?  after having selenium manager i won’t need webdriver manager anymore or i should need them both?
+    [2022-10-25 14:28:54] bonigarcia: Selenium Manager is the "official" implementation of a driver management tool (i.e., download, setup, etc) for Selenium. Selenium Manager will be used in all binding languages (Java, JavaScript, Ruby, etc.) in Selenium. The third-party managers (i.e., WebDriverManager is for Java, webdriver-manager for Python, etc.) are focused in a single language. In the long term, yes, Selenium Manager will replace them. But so far, it is the first version of Selenium Manager, and there is still work to do
+    [2022-10-25 15:04:35] Nir Tal IL: thanks for the clarification.
+[2022-10-25 14:39:12] AutomatedTester: ```WARNING: Download from https://mirror.bazel.build/github.com/bazelbuild/rules_rust/releases/download/0.10.0/rules_rust-v0.10.0.tar.gz failed: class java.io.FileNotFoundException GET returned 404 Not Found```
+    [2022-10-25 14:40:41] simonstewart: It’s a warning.
+    [2022-10-25 14:42:08] simonstewart: If you drop this line (https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE#L159), it’ll be fine. WORKSPACE (https://github.com/SeleniumHQ/selenium/blob/trunk/WORKSPACE )
+    [2022-10-25 14:44:18] AutomatedTester: ok, I was just sharing in case someone needed to do a release and forgot
+[2022-10-25 14:39:36] AutomatedTester: ^ @simonstewart @bonigarcia
+[2022-10-25 14:40:58] titusfortner: Rust stuff has caused build failures for me
+[2022-10-25 14:41:48] titusfortner: Is there a way to not require rust rules things if I'm going to run tests that don't need rust?
+    [2022-10-25 14:43:07] simonstewart: Just don’t build the rust targets.
+    [2022-10-25 14:43:41] simonstewart: We might have to go through the dance of downloading bits because *sigh*, but once that’s done, you should be home free
+    [2022-10-25 14:43:46] simonstewart: What problems do you see, BTW?
+    [2022-10-25 14:43:50] simonstewart: There shouldn’t be any….
+    [2022-10-25 14:52:33] titusfortner: this is stuff that is getting loaded in Workspace, which I think always happens?
+    [2022-10-25 14:52:39] titusfortner: this is what I saw most recently https://github.com/titusfortner/selenium/actions/runs/3316601445/jobs/5478617049
+    [2022-10-25 14:52:46] titusfortner: (there are other issues keeping this job from working)
+    [2022-10-25 14:53:15] titusfortner: but like, my build that executes Python shouldn't fail because it can't find rules rust
+    [2022-10-25 14:55:11] titusfortner: I see in the other thread we can fix this particular issue by removing that line, but I guess I'm generally curious if the workspaces stuff has to always get loaded :slightly_smiling_face:
+    [2022-10-25 15:11:44] simonstewart: You can safely ignore the warning
+    [2022-10-25 15:12:07] simonstewart: It’s just saying that it tried to download from one location, and that failed, but we specify two, and the second download succeeds
+    [2022-10-25 15:12:32] simonstewart: The actual problem with that build is on line 52 (https://github.com/titusfortner/selenium/actions/runs/3316601445/jobs/5478617049#step:15:54) `ERROR: No test targets were found, yet testing was requested`
+    [2022-10-25 15:13:03] simonstewart: As a rule of thumb, with Bazel, `WARNING` is just that: a non-fatal warning.
+    [2022-10-25 15:13:13] simonstewart: The thing you want to look out for is `ERROR`
+    [2022-10-25 15:34:27] titusfortner: aha, got it, thanks! :slightly_smiling_face:
+[2022-10-25 15:12:40] Corina Pip: Just some feedback on my part regarding the SeleniumManager release/docs:
+  | 1. I took a look at the blog post (https://github.com/SeleniumHQ/seleniumhq.github.io/pull/1204/files). From what i understand (do correct me) this will only be a blog post highlighting the new feature. Where is the actual documentation bit? The one specifying how to actually use the new feature? From the post it is not clear to me how to use the feature.
+  | 2. Something that might be confusing for people who did not use the manager libraries previously: the naming. In my head there was a confusion between SeleniumManager and WebDriverManager as we use Selenium and WebDriver interchangeably. I would suggest highlighting with bold every occurrence of the new name in the post, so that it jumps out more
+  | 3. If you are to publish an M1 release, all communication regarding this release should strongly highlight that this is not the finished product. People will tend to take any release as a 'fully functional software release' otherwise. Also i am pretty sure not that many people know what an M1 release is. It would be a shame for people to complain that the release is not ok due to their expectation that the feature is fully developed.
+[2022-10-25 15:27:30] ardesco: I read M1 and M2 release and assume it’s a binary for new M1/M2 macs…
+  + :100: James Mortensen
+[2022-10-25 15:28:41] diemol: M1 is Milestone 1
+[2022-10-25 15:32:43] titusfortner: Yeah, I think we need to start referring to it as "Beta" when we're talking about it to public
+[2022-10-25 15:33:01] titusfortner: @bonigarcia also, I just noticed we don't have "Internet Explorer" on the roadmap
+[2022-10-25 17:29:58] titusfortner: sigh, I'm getting this bazel error trying to run a test :confused:
+  | ```ERROR: /Users/titusfortner/code/selenium/java/test/org/openqa/selenium/BUILD.bazel:55:25 Middleman _middlemen/java_Stest_Sorg_Sopenqa_Sselenium_SClickTest-runfiles failed: 1 input file(s) do not exist```
+[2022-10-25 17:31:29] titusfortner: Let me update intellij plugin and see what happens
+[2022-10-25 17:41:34] titusfortner: nope. trunk, bazel cleaned, plugin updated, cache invalidated... still broked :disappointed:
+    [2022-10-25 17:51:05] simonstewart: Weird. Try a b`azel clean —expunge`
+      + :+1: titusfortner
+    [2022-10-25 18:36:22] titusfortner: looks like that worked! ¯\_(ツ)_/¯
+    [2022-10-25 18:52:11] titusfortner: Sigh.
+      | >  WARNING: TestExecutionListener [com.github.bazel_contrib.contrib_rules_jvm.junit5.BazelJUnitOutputListener] threw exception for method: testPlanExecutionFinished(org.junit.platform.launcher.TestPlan@2a492f2a)
+      | > java.lang.NullPointerException
+    [2022-10-25 19:11:27] titusfortner: huh, somehow it's seeing `selenium.skiptest`
+    [2022-10-25 20:54:48] simonstewart: If it repros reliably, send me instructions on how to make it happen
+    [2022-10-25 20:55:01] simonstewart: At the very least, I need a line number to debug that
+[2022-10-25 20:02:43] titusfortner: Ok, ok, my Bazel PR is cleaned up with the junk removed.
+  | I need to double check things work properly on Windows, because there might be an issue with the `exe` parts
+[2022-10-25 20:03:11] titusfortner: @symonk I changed everything around to match Ruby/Java, can you make sure I'm Pythoning correctly? https://github.com/SeleniumHQ/selenium/pull/11120
+[2022-10-25 20:04:52] titusfortner: Once I verify Windows and Simon² signs off on it, I think we're good to merge
+[2022-10-25 20:05:59] titusfortner: then I get to figure out if I can implement it in .NET by copying some things from Java and some things from is-displayed.js implementations :smile:
+  | and @harsha509 said he should be able to get the JS implementation on Friday
+  + :+1: diemol
+[2022-10-25 20:07:22] titusfortner: sigh. I said Bazel PR, I meant the Selenium Manager PR
+[2022-10-25 20:07:32] titusfortner: I'm just in a fight with Bazel
+[2022-10-25 20:07:54] jimevans: Are you considering storing the executable as a resource in the .NET assembly and extracting and executing it at runtime?
+[2022-10-25 20:08:02] titusfortner: yes?
+[2022-10-25 20:08:03] titusfortner: :slightly_smiling_face:
+[2022-10-25 20:08:04] titusfortner: for now
+[2022-10-25 20:08:17] jimevans: I'd caution against that.
+[2022-10-25 20:08:42] jimevans: That's the kind of behavior antimalware software _loves_ to flag as malicious.
+[2022-10-25 20:10:03] jimevans: I'm not saying there's a better choice, but that's been my experience with "magic executables that show up in a temp directory from another executable and attempt to run"
+[2022-10-25 20:10:49] jimevans: It's one reason the .NET bindings never just said, "to hell with it," and embedded the driver executables.
+[2022-10-25 20:10:55] titusfortner: yeah, we're talking about eventually having the code *download the "right" Selenium Manager, then running it to download the right driver
+[2022-10-25 20:11:27] titusfortner: hmm, actually...
+[2022-10-25 20:12:26] titusfortner: that might not be that hard to do for all the bindings unless I'm missing something
+[2022-10-25 20:14:33] titusfortner: and this is definitely a "beta" feature so if everyone complains we've screwed up 4.6.0, we can always remove it in 4.6.1 :smile:
+[2022-10-25 20:15:07] titusfortner: Did Java used to embed drivers?
+[2022-10-25 20:15:22] titusfortner: I know Firefox was special because it was an extension not a standalone executable
+[2022-10-25 20:18:13] jimevans: No bindings have done the "embedded drivers" thing, as far as I know, where "embedded drivers" means "standalone executable"
+  + :+1: titusfortner
+[2022-10-25 20:18:56] Luis Correia: related:
+  | please have  into account those behind copr proxies that don't have direct access to the Internet
+  | (not our personal case but I'm sure people will ask)
+[2022-10-25 20:19:53] titusfortner: for sure. we've talked about supporting that; it needs to get added to the roadmap, though
+[2022-10-25 20:34:42] titusfortner: ok, so for some reason I thought we would need a whole Selenium Manager Manager to download things instead of bundling them and we just don't... So we can probably just update the `getBinary()` methods to auto-download from Github Releases.
+[2022-10-25 20:50:30] simonstewart: For Java, I’d suggest having Selenium Manager be a separate dependency, and have it be downloaded
+[2022-10-25 20:51:40] titusfortner: Dependency how
+[2022-10-25 20:54:17] simonstewart: A new `java_export` target, and make it a dependency of something
+[2022-10-25 20:59:53] diemol: Wouldn’t that be a jar that contains the binary?
+[2022-10-25 21:01:22] simonstewart: It’s technically possible to have a classifier and upload the executable
+[2022-10-25 21:01:32] simonstewart: Frankly, I’ve no idea how well that would work with the bazel rules
+[2022-10-25 21:01:41] simonstewart: So putting it into a jar is the safest thing to do
+[2022-10-25 21:14:43] titusfortner: I think we are putting manager code in a separate jar; isn't that what this is doing?
+  | https://github.com/SeleniumHQ/selenium/pull/11120/files#diff-ee98e028c59b193d58fde56ab4daf54d43c486ae674e63d50ddf300b07943e0fR113
+    [2022-10-26 07:05:29] simonstewart: That’s what that’s doing, yes.
+    [2022-10-26 07:05:35] simonstewart: I’d not seen that PR
+      + :+1: titusfortner
+    [2022-10-26 07:06:04] simonstewart: There probably need to be two macOS versions: one for x86 and one for Apple silicon
+    [2022-10-26 07:06:40] titusfortner: yes, but we can't build apple silicon because github actions doesn't support it. :wink:
+    [2022-10-26 07:07:07] titusfortner: on the roadmap
+[2022-10-25 21:19:56] diemol: That’s the current approach, yes
+[2022-10-25 21:24:24] titusfortner: So I think we're looking to do what Simon is suggesting if we download instead of bundle?
+[2022-10-25 21:24:38] titusfortner: or am I missing a component of the recommendation?
+[2022-10-25 21:28:58] diemol: I think Simon recommends bundle, which is what the current implementation does. We are now thinking of downloading instead.
+[2022-10-25 21:29:47] titusfortner: ah, "have it be downloaded" the 'it' is an optional dependent jar
+[2022-10-25 22:59:06] Nikolay Borisenko: or deploy Selenium Manager as a service and all bindings will call it via http. Personally I am voting for bundle.
+    [2022-10-25 23:04:59] Nikolay Borisenko: but having centralized hosted Selenium Manager in public Internet brings more possibilities like
+      | • technically you can monitor "most popular" selenium binaries
+    [2022-10-25 23:06:58] Nikolay Borisenko: • improve downloading speed via CDN
+      | • make upgrades without upgrading language bindings
+    [2022-10-25 23:59:43] titusfortner: ooh, tracking which binding is calling for driver manager *would be really interesting.
+    [2022-10-26 00:00:39] titusfortner: I still don't see the use case for upgrading manager without upgrading the bindings
+    [2022-10-26 00:00:52] titusfortner: if it's a new feature, then the wrapper code will need to be able to access it
+    [2022-10-26 00:01:30] titusfortner: and the edge cases are where it gets complicated
+    [2022-10-26 00:19:06] titusfortner: @diemol Plausible should be able to track query values? Like if we did: `https://www.selenium.dev/selenium/manager.html?language=ruby&os=macos` and had that provide the url to the correct manager?
+    [2022-10-26 07:54:36] diemol: I am not sure, would need to check their docs
+    [2022-10-26 07:55:25] diemol: We’d need to add the JS script they have to the `manager.html` page

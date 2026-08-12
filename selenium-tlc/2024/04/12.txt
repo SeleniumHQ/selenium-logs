@@ -1,0 +1,90 @@
+[2024-04-12 17:26:34] Scott Babcock: Where can I find documentation and examples of the interface between the Grid 4 node server and driver binaries?
+[2024-04-12 18:16:19] titusfortner: Nodes essentially use the java bindings, what are you trying to understand?
+    [2024-04-12 18:31:19] Scott Babcock: I'm trying to implement a wrapper application for HtmlUnitDriver to enable it to be vended from Grid 4. This needs to operate as a driver binary, like `chromedriver` does.
+    [2024-04-12 18:48:22] titusfortner: really depends on how you implement it
+    [2024-04-12 18:49:00] titusfortner: but, you can have a custom stereotype that allows it
+    [2024-04-12 18:49:18] titusfortner: then the client code would need to specify the location of the driver on the node
+    [2024-04-12 18:50:14] titusfortner: You would probably need to implement your own Service class
+    [2024-04-12 18:51:15] titusfortner: not actually sure how that would work with grid code. @diemol would have a better feel for what is required than I do
+    [2024-04-13 18:41:11] Scott Babcock: I'm currently poking at an extension to *TemplateGridServerCommand*, but not making much progress. There are many unknown details that I have yet to resolve.
+    [2024-04-14 03:48:33] Scott Babcock: The current theory is that my *HtmlUnitDriverService* will spawn a Java command line application that starts up an *HtmlUnitDriverServer* which acts as a remote proxy for an *HtmlUnitDriver* instance. Perhaps this is overkill, and the amount of boilerplate I'm going to need for the proxy is daunting. Does the Selenium 4 API include any classes that will make this less verbose?
+    [2024-04-14 15:42:35] titusfortner: Why can't *HtmlUnitDriverService* spawn the *HtmlUnitDriverServer* directly?
+    [2024-04-14 15:42:52] titusfortner: that's what all the other DriverService classes do with the associated drivers
+    [2024-04-14 18:57:11] Scott Babcock: For the existing *RemoteWebDriver* binaries, the underlying implementation uses the driver service to acquire the bits and pieces needed to assemble a command line, which is used to launch a separate driver binary process. If I deviate from this pattern, I think I'll end up reinventing a large chunk of the existing architecture. Besides, building a Java command line application is relatively simple. The piece I'm currently focused on is the communication between the Grid 4 node and the driver binary, and then connecting the HTTP requests to their corresponding WebDriver methods.
+    [2024-04-14 19:22:27] Scott Babcock: @diemol Is my understanding of driver binary process management accurate? My intent is to create a Java command line application that implements the same interfaces as `chromedriver` et al.
+    [2024-04-14 20:03:55] titusfortner: I'm not sure what bits and pieces you mean. There's no "command line application" that starts a driver, the driver object calls a start method on a service class that executes the command that starts a driver in a separate process.
+    [2024-04-14 20:06:00] titusfortner: I know what it looks like to have a MutableCapabilities and subclassed DriverService class locally, I'm not sure how the grid would know what service parameters to use if it isn't a known Driver type
+    [2024-04-14 20:06:12] titusfortner: that's the piece I'm missing
+    [2024-04-14 20:14:42] Scott Babcock: This is the job of the driver service - to assemble the command line arguments and properties needed to launch the driver binary. The core *DriverService* implementation assembles the command line from the elements provided by the browser-specific implementation and launches the driver binary process.
+      | https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverService.java#L189 DriverService.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/service/DriverService.java )
+    [2024-04-14 20:24:03] titusfortner: Just saying that's not a separate command line application starting the driver. Because remote webdriver doesn't accept a service class from the user, it gets the values from system properties, but knowing which class to use to get the right properties likely requires it being a known driver class. You can probably fake it by using a known class and overriding the values, but also might need to be something added to Selenium code
+    [2024-04-14 20:53:08] Scott Babcock: I already have an *HtmlUnitDriverService* class implemented and registered. Nothing needs to be added to the core Selenium API for this to work. What I'm looking for is base classes or utility methods from which to implement the HTTP service that the node will talk to. Beyond what I've found already, such classes or methods may not exist.
+    [2024-04-14 23:32:32] titusfortner: Once the service starts the driver, it records the ip/port and the http client directs all commands to it.
+      | The driver server needs to implement the w3c webdriver protocol
+    [2024-04-14 23:33:42] titusfortner: There are no classes or methods for that implementation, the communication between the driver server and the browser is unique to the browser
+    [2024-04-15 00:19:05] Scott Babcock: That's what I suspected. *TemplateGridServerCommand* seems like a good foundation to build on, so I'll continue to flesh out the W3C routes there. Thanks for the feedback!
+    [2024-04-15 16:17:06] Scott Babcock: This is the sort of implementation I'm creating. One thing I noticed when examining the existing route declarations is that the majority of those that return content omit the `Content-Type` header. Clearly these aren't required, but it is good practice to include them?
+      | 
+      | ```    @Override
+      |     protected Handlers createHandlers(Config config) {
+      |         return new Handlers(Route.combine(
+      |                 delete("/session/{sessionId}").to(() -> req -> {
+      |                     driver.quit();
+      |                     return new HttpResponse();
+      |                 }),
+      | 
+      |                 get("/session/{sessionId}/timeouts").to(() -> req -> {
+      |                     Timeouts timeouts = driver.manage().timeouts();
+      |                     Map<String, Long> serialized = ImmutableMap.of(
+      |                             "script", timeouts.getScriptTimeout().toMillis(),
+      |                             "pageLoad", timeouts.getPageLoadTimeout().toMillis(),
+      |                             "implicit", timeouts.getImplicitWaitTimeout().toMillis());
+      |                     return new HttpResponse().setContent(asJson(serialized));
+      |                 }),
+      | 
+      |                 post("/session/{sessionId}/timeouts").to(() -> req -> {
+      |                     HttpResponse response = new HttpResponse();
+      |                     Timeouts timeouts = driver.manage().timeouts();
+      |                     Map<String, Long> newTimeouts = fromJson(req, MAP_OF_LONGS);
+      |                     newTimeouts.forEach((key, value) -> {
+      |                         if (value < 0 || value > (2^53 - 1)) {
+      |                             Throwable e = new InvalidArgumentException(
+      |                                     String.format("Invalid value '%d' for timeout '%s'", value, key));
+      |                             response.setStatus(400);
+      |                             response.setContent(asJson(ErrorCodec.createDefault().encode(e)));
+      |                             return;
+      |                         }
+      |                         switch(key) {
+      |                         case "script":
+      |                             timeouts.scriptTimeout(Duration.ofMillis(value));
+      |                             break;
+      |                         case "pageLoad":
+      |                             timeouts.pageLoadTimeout(Duration.ofMillis(value));
+      |                             break;
+      |                         case "implicit":
+      |                             timeouts.implicitlyWait(Duration.ofMillis(value));
+      |                             break;
+      |                         }
+      |                     });
+      |                     if (response.getStatus() == HTTP_OK) {
+      |                         Map<String, Long> serialized = ImmutableMap.of(
+      |                                 "script", timeouts.getScriptTimeout().toMillis(),
+      |                                 "pageLoad", timeouts.getPageLoadTimeout().toMillis(),
+      |                                 "implicit", timeouts.getImplicitWaitTimeout().toMillis());
+      |                         response.setContent(asJson(serialized));
+      |                     }
+      |                     return response;
+      |                 }),```
+    [2024-04-16 13:11:51] diemol: I am not following
+    [2024-04-16 13:12:19] diemol: Is HtmlUnitDriver a binary? Why do you want to start it with a CLI command?
+    [2024-04-16 13:16:14] diemol: You could implement something like the `RelaySessionFactory` or the `DockerSessionFactory` , and handing over the commands to HtmlUnitDriver
+    [2024-04-16 17:51:36] Scott Babcock: @diemol *HtmlUnitDriver* is not a binary. It's a Java artifact that provides a *WebDriver* interface to *HtmlUnit*, but it only runs as a dependency of Java test projects. It cannot be used as a *RemoteWebDriver* process attached to a Grid 4 node. The project I'm working on will add this feature.
+    [2024-04-16 17:54:42] Scott Babcock: In Grid 3, the node server included special-case support for *HtmlUnitDriver* thru an *InMemorySession* class. This support was not retained in Grid 4, which seems like a reasonable choice.
+    [2024-04-16 18:42:41] Scott Babcock: Regarding *DockerSession* and *RelaySession*, these are both just conduits that connect to existing *RemoteWebDriver* servers, allowing them to operate in alternate contexts. As indicated, *HtmlUnitDriver* doesn't currently implement *RemoteWebDriver*. This is what I'm attempting to create. I think I have a start on the *HttpRequest* handlers I'll need. Another detail I have to work out is the format of the command line options accepted by the binary. Since it's already being used by existing Selenium components, I'm planning to use *JCommander* to handle this piece.
+    [2024-04-16 18:44:18] diemol: I know it is not a binary, but it was mentioned above so I was wondering if things were clear.
+    [2024-04-16 18:45:31] diemol: But you can take what has done for a SessionFactory and invoke the HtmlUnit jar.
+    [2024-04-16 18:46:00] diemol: So, newSession, you end up creating a Session with that jar
+    [2024-04-16 19:28:09] Scott Babcock: I may be implementing more than I need to, but the *DriverService* class seems to be expecting to launch and manage a command line application via the *ExternalProcess* API. This strongly suggests that I need to provide a stand-alone binary that runs an HTTP server implementing the W3C WebDriver protocol. The existing `htmlunit3-driver` JAR doesn't declare a *Main-Class* and therefore cannot be launched from the command line.
+    [2024-04-16 20:12:05] diemol: Not at all, you need to respond to the different remote commands with an equivalent in html unit
+    [2024-04-16 20:12:32] diemol: And you can do that with a SessionFactory
+    [2024-04-17 06:38:36] Scott Babcock: I thing all I need to supply is *DriverService Builder*. This is used by *DriverServiceSessionFactory* to create *ActiveSession* objects.

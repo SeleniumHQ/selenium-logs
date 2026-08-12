@@ -1,0 +1,77 @@
+[2025-02-12 15:50:34] shbenzer: updated branch and am getting this in the CI workflow:
+  | 
+  | ```
+  | Run bazel build //py:selenium-wheel //py:selenium-sdist
+  | Extracting Bazel installation...
+  | Starting local Bazel server and connecting to it...
+  | INFO: Invocation ID: 8e52c7ea-865a-4a07-b68a-178ab2d6ed4f
+  | Computing main repo mapping: 
+  | Computing main repo mapping: 
+  | ERROR: Error computing the main repository mapping: Yanked version detected in your resolved dependency graph: rules_cc@0.1.0, for the reason: rules_cc 0.1.0 is yanked due to incompatible change (prematurely removing cc_proto_library from defs.bzl), please upgrade to 0.1.1.
+  | Yanked versions may contain serious vulnerabilities and should not be used. To fix this, use a bazel_dep on a newer version of this module. To continue using this version, allow it using the --allow_yanked_versions flag or the BZLMOD_ALLOW_YANKED_VERSIONS env variable.```
+    [2025-02-12 15:57:16] simonstewart: Looks like `rules_cc` 0.1.0 has been yanked
+      + :saluting_face: shbenzer
+    [2025-02-12 15:57:20] simonstewart: Update this line https://github.com/SeleniumHQ/selenium/blob/trunk/MODULE.bazel#L18
+    [2025-02-12 15:57:32] simonstewart: To version 0.1.1
+    [2025-02-12 15:57:39] simonstewart: There’s more information here: https://registry.bazel.build/modules/rules_cc
+    [2025-02-12 16:06:14] shbenzer: Already done, PR is here: https://github.com/SeleniumHQ/selenium/pull/15278
+      | 
+      | Was just waiting on the CI to clear before I asked for review
+    [2025-02-12 16:15:53] simonstewart: I’ll re-run the failed job, as it looks like a flaky test
+      + :+1: shbenzer
+    [2025-02-12 16:30:29] shbenzer: #15278 is merged
+    [2025-02-12 16:32:31] simonstewart: Thank you!
+      + :saluting_face: shbenzer
+[2025-02-12 16:32:15] shbenzer: Can someone take a look at https://github.com/SeleniumHQ/selenium/pull/14592 (python) - browser is hanging during testing. Unsure if the issue is add_intercept, continue, both, etc. #14592 [py] BiDi Network implementation of Intercepts and Auth in Python
+[2025-02-12 16:55:34] MichaelMintz: Were people aware that by using chrome-headless-shell as the Chrome browser binary, it's possible to make Selenium faster than Playwright? I ran several tests that showed this.
+    [2025-02-12 16:58:38] MichaelMintz: There was a post about chrome-headless-shell here by Mathias: https://developer.chrome.com/blog/chrome-headless-shell Download old Headless Chrome as chrome-headless-shell  |  Blog  |  Chrome for Developers
+    [2025-02-12 17:00:17] MichaelMintz: It's available as a download in the same area where chromedriver is downloaded from: https://googlechromelabs.github.io/chrome-for-testing/
+    [2025-02-12 17:01:31] MichaelMintz: Here's where and how I collected the metrics: https://github.com/mdmintz/playwright-vs-seleniumbase
+    [2025-02-12 22:06:47] Philip Becker: Is this the old playwright headless or the new chrome headless?
+    [2025-02-12 22:08:00] MichaelMintz: @Philip Becker All the new stuff
+    [2025-02-12 22:08:22] Philip Becker: So Playwright New Chrome Headless vs Selenium New Chrome Headless?
+    [2025-02-12 22:08:37] Philip Becker: and Selenium is faster?
+    [2025-02-12 22:10:05] MichaelMintz: Both with their headless modes (latest new versions).
+      | On Linux, both were about the same speed.
+      | On macOS, Selenium was much faster.
+      | On Windows, Playwright was faster.
+    [2025-02-12 22:10:25] Philip Becker: Interesting.
+    [2025-02-12 22:12:45] MichaelMintz: Tests were performed in GitHub Actions (https://github.com/mdmintz/playwright-vs-seleniumbase).
+      | All examples are available.
+      + :raised_hands::skin-tone-2: Josh
+    [2025-02-12 22:13:03] Philip Becker: Thank you sir
+      + :+1: MichaelMintz
+[2025-02-12 17:02:53] MichaelMintz: In the case of macOS, I was able to get Selenium to be 2X faster than Playwright after configuring settings with chrome-headless-shell.
+[2025-02-12 17:05:39] diemol: but isn’t that the old headless Chrome browser that is not actually the real browser?
+[2025-02-12 17:07:28] MichaelMintz: It's a real Chrome browser (headless only). It's missing some optional features, but it can be used to run the same tests as with a regular Chrome browser.
+[2025-02-12 17:09:31] MichaelMintz: The main missing feature is that it doesn't support extensions. If you have a test that doesn't need to use Chrome extensions, then it's fine to use.
+  + :+1::skin-tone-2: Josh
+[2025-02-12 17:12:39] diemol: but… the Chrome team itself said it was not the same browser real users use
+[2025-02-12 17:12:46] diemol: That is why I mention this
+[2025-02-12 17:13:11] diemol: So even if it is faster, it might give you false positive or viceversa
+[2025-02-12 17:15:34] MichaelMintz: I haven't seen that. Do you have any tests (that don't require extensions) to confirm your theory? I haven't seen false positives for situations when the extra features aren't needed.
+[2025-02-12 17:15:42] diemol: https://developer.chrome.com/blog/chrome-headless-shell
+[2025-02-12 17:16:45] MichaelMintz: They talk "in general", but no direct examples of getting different results.
+[2025-02-12 17:18:10] MichaelMintz: I've run thousands of actual tests on various websites showing that chrome-headless-shell can be used as a substitute for regular Chrome and get the same results (but faster).
+[2025-02-12 17:20:00] MichaelMintz: For what I've gathered, here are the situations when you wouldn't want to use chrome-headless-shell:
+  | • You need to use extensions.
+  | • You need to be stealthy (evade bot-detection)
+  | • You need to download files as part of your test. (Possible issue)
+[2025-02-12 17:21:28] MichaelMintz: After doing a bit of digging, I found that Playwright is using the headless shell, which is how they were able to make their earlier speed claims: https://github.com/search?q=repo%3Amicrosoft%2Fplaywright+chromium-headless-shell&type=code
+    [2025-02-12 20:45:32] Michael Render: Playwright moved away from the headless shell recently, and includes it as a separate opt-in feature https://github.com/microsoft/playwright/issues/33566 #33566 Changes in Chromium headless in Playwright v1.49
+[2025-02-12 17:27:27] MichaelMintz: And if people are using Selenium for web-scraping (instead of testing) then any theoretical different between chrome-headless-shell and regular Chrome wouldn't matter (but the extra speed of chrome-headless-shell does matter)
+[2025-02-12 17:32:07] MichaelMintz: Probably @mathias (the expert on `chrome-headless-shell`) would be able to elaborate more on that.
+[2025-02-12 20:05:17] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/15279 - this one wants to be included into upcoming release. Diego, I don't remember procedure, just via `trunk` ? Or into `trunk` and cherry pick into PR?
+    [2025-02-12 20:20:38] Nikolay Borisenko: Merged into trunk. cc @Michael Render
+      + :raised_hands: Michael Render
+    [2025-02-12 21:36:35] Nikolay Borisenko: @diemol merging trunk into Release PR...
+    [2025-02-12 21:39:04] Nikolay Borisenko: updated from trunk
+    [2025-02-12 21:42:04] Nikolay Borisenko: we should make this process safer... `trunk` is not for releasing...
+    [2025-02-13 08:41:11] diemol: thank you
+    [2025-02-13 18:55:46] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/15283 also wants to be released, requested by Appium. @Michael Render please help to review.
+    [2025-02-13 19:46:43] Nikolay Borisenko: Thanks Mike for help.
+      | I am going to clean up dotnet changelog. Do we have any rules? I don't see problems to keep all commits.
+    [2025-02-13 20:06:13] Nikolay Borisenko: done
+[2025-02-12 20:52:33] MichaelMintz: Yes, they admit new headless is slower (old headless is still available). The speed comparisons that were made in the past were comparing the faster headless-shell to regular headless, which means that past claims of Playwright being faster than Selenium were done in a less-scientific way.
+  + :eyes: Michael Render
+[2025-02-12 20:53:34] MichaelMintz: (Old headless being available via chromium-headless-shell)

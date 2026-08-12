@@ -1,0 +1,155 @@
+[2020-07-06 10:49:21] luke: Is safari driver w3c compatible?
+[2020-07-06 10:50:29] simonstewart: Yes
+[2020-07-06 10:50:49] simonstewart: I’d suggest using the Tech Preview rather than the stock safaridriver, but only because it has more bug fixes in it :slightly_smiling_face:
+[2020-07-06 10:51:20] luke: "should" safaridriver "by default" in selenium 3.xxx use w3c mode?
+[2020-07-06 10:51:53] simonstewart: It can’t use any other mode
+[2020-07-06 10:51:59] luke: right, that's helped a lot then.
+[2020-07-06 10:52:10] luke: So I think 2 of the issues I've found all boil down to a tiny error in handshake.
+[2020-07-06 10:52:41] luke: The class I have for a driver object (and the bridge down the line) is
+  | ```Selenium::WebDriver::Remote::OSS::Bridge:0x00005602028a80e0 ```
+[2020-07-06 10:52:49] luke: which then trips up on some capybara hooks.
+[2020-07-06 10:53:00] simonstewart: That seems less than ideal
+[2020-07-06 10:53:03] luke: When I try use the w3c version of the command that trips it up, it "seems" to work.
+[2020-07-06 10:53:06] simonstewart: It should be the w3c version
+[2020-07-06 10:53:16] luke: I'll try set w3c to true as an enforced cap.
+[2020-07-06 10:54:21] luke: although I'm not sure exactly how to do that, as in chrome it was in `goog:chromeOptions`
+[2020-07-06 10:54:22] selbot2: Wiki: https://github.com/SeleniumHQ/selenium/wiki/ChromeDriver | Info: https://goo.gl/D2sZsH | Download: https://goo.gl/gQyZy4
+[2020-07-06 10:54:32] luke: is there like a `apl:safariOptions` key?
+[2020-07-06 10:54:32] selbot2: Intro: https://goo.gl/sBhzTl
+[2020-07-06 10:54:37] simonstewart: No
+[2020-07-06 10:54:49] simonstewart: The safaridriver _only_ speaks w3c
+[2020-07-06 10:54:52] luke: aaaah
+[2020-07-06 10:54:58] simonstewart: How you’re getting the OSS conneciton is the issue
+[2020-07-06 10:55:02] luke: rightio :+1:
+[2020-07-06 10:55:11] luke: I mean it's not an OSS connection necessarily. Just an OSS class.
+[2020-07-06 10:55:24] luke: so maybe just a simple boolean flag to switch
+[2020-07-06 10:56:34] simonstewart: @p0deje or @titusfortner might know….
+[2020-07-06 10:58:30] luke: that's fine. I'm in the right file.
+[2020-07-06 10:58:32] luke: I'll take a look.
+[2020-07-06 10:58:44] simonstewart: :thumbsup:
+[2020-07-06 11:04:18] luke: So what's happening is the safari driver responds with a kvp of `oss_status = response['status'] # 0`
+[2020-07-06 11:04:27] luke: whereas other drivers when they're in w3c mode respond with `nil`
+[2020-07-06 11:04:42] luke: but I'm trying to see what a driver looks like in oss mode, deliberately. to check.
+[2020-07-06 11:04:43] simonstewart: Does it?
+[2020-07-06 11:05:05] luke: then 0 is truthy, so it evaluates as `:oss` dialect
+[2020-07-06 11:05:31] luke: But oddly, when I set chrome to v73 and w3c to false. It still evaluates as `nil`
+[2020-07-06 11:05:37] luke: so that would come through as w3c dialect?
+[2020-07-06 11:05:39] luke: :shrug:
+[2020-07-06 11:06:07] simonstewart: https://gist.github.com/shs96c/4a9887027fafcbf4ae74cfcc41466e30
+[2020-07-06 11:06:19] simonstewart: I’m seeing a pure w3c response there
+[2020-07-06 11:06:31] p0deje: @luke do you run locally or remotely?
+[2020-07-06 11:06:48] luke: remotely. I'm on ubuntu so everything here is hitting bstack.
+[2020-07-06 11:07:37] luke: ```#<Selenium::WebDriver::Remote::Response:0x000055c413944558 @code=200, @payload={"status"=>0, "sessionId"=>"cb2c57993066fdf5cb1c7fffcb8879a6bfec9b43", "value"=>{"applicationCacheEnabled"=>true, "rotatable"=>false, "databaseEnabled"=>true, "handlesAlerts"=>true, "version"=>"13605.3.8", "cleanSession"=>true, "platform"=>"macOS", "nativeEvents"=>true, "locationContextEnabled"=>false, "webStorageEnabled"=>true, "browserName"=>"safari", "javascriptEnabled"=>true, "platformName"=>"macOS", "cssSelectorsEnabled"=>true}}, @error_payload={"status"=>0, "sessionId"=>"cb2c57993066fdf5cb1c7fffcb8879a6bfec9b43", "value"=>{"applicationCacheEnabled"=>true, "rotatable"=>false, "databaseEnabled"=>true, "handlesAlerts"=>true, "version"=>"13605.3.8", "cleanSession"=>true, "platform"=>"macOS", "nativeEvents"=>true, "locationContextEnabled"=>false, "webStorageEnabled"=>true, "browserName"=>"safari", "javascriptEnabled"=>true, "platformName"=>"macOS", "cssSelectorsEnabled"=>true}}, @status=0>```
+[2020-07-06 11:07:47] p0deje: ok, it would be great to see the logs
+[2020-07-06 11:08:01] p0deje: that looks like OSS indeed
+[2020-07-06 11:08:18] simonstewart: Hmmm….
+[2020-07-06 11:08:19] luke: The only thing I could think is atm I'm still on selenium 3. But that shouldn't matter right?
+[2020-07-06 11:08:23] p0deje: maybe it’s older Grid version?
+[2020-07-06 11:08:28] simonstewart: That shouldn’t matter
+[2020-07-06 11:08:34] simonstewart: @AutomatedTester ^^
+[2020-07-06 11:09:04] p0deje: Can you show the payload we send? Just run driver creation with `Selenium::WebDriver.logger.level = :debug`
+[2020-07-06 11:09:08] luke: This relates to a problem I have in both IE11 and Safari sadly. Think they're all the same thing.
+[2020-07-06 11:09:13] luke: sure. 2 seconds.
+[2020-07-06 11:10:29] AutomatedTester: ?
+[2020-07-06 11:10:40] luke: whats the command alex again? The logs are quite plentiful.
+[2020-07-06 11:10:56] simonstewart: Does BrowserStack modify outgoing responses to look as if they’re using the Json Wire Protocol?
+[2020-07-06 11:11:12] luke: everything is coming through at INFO level.
+[2020-07-06 11:12:08] luke: ```{"desiredCapabilities":{"browserName":"Safari","version":"","platform":"ANY","javascriptEnabled":false,"cssSelectorsEnabled":false,"takesScreenshot":false,"nativeEvents":false,"rotatable":false,"bstack:options":{"os":"OS X","osVersion":"High Sierra"},"browserVersion":"11.1"},"capabilities":{"firstMatch":[{"bstack:options":{"os":"OS X","osVersion":"High Sierra"},"browserName":"Safari","browserVersion":"11.1","safari:automaticInspection":true}]}}
+  | 2020-07-06 12:11:33 DEBUG Selenium      > {"Accept"=>"application/json", "Content-Type"=>"application/json; charset=UTF-8", "User-Agent"=>"selenium/3.142.7 (ruby linux)", "Content-Length"=>"448"}
+  | 2020-07-06 12:11:37 INFO Selenium <- {"status":0,"sessionId":"c60845d43fc1eac5ee7675f74ce05e61d7d5301b","value":{"applicationCacheEnabled":true,"rotatable":false,"databaseEnabled":true,"handlesAlerts":true,"version":"13605.3.8","cleanSession":true,"platform":"macOS","nativeEvents":true,"locationContextEnabled":false,"webStorageEnabled":true,"browserName":"safari","javascriptEnabled":true,"platformName":"macOS","cssSelectorsEnabled":true}}
+  | 2020-07-06 12:11:42 INFO Selenium Detected OSS dialect.```
+[2020-07-06 11:13:22] AutomatedTester: I don't know, I don't think we do since we have the server
+[2020-07-06 11:13:41] simonstewart: Maybe a DM, but which version of the server?
+[2020-07-06 11:13:42] AutomatedTester: @Dharin ^
+[2020-07-06 11:14:16] luke: ```    def selenium_jar_version
+  |       "3.141.59"
+  |     end```
+[2020-07-06 11:14:37] luke: the only one where that isn't the case is chrome, as @AutomatedTester convinced me to change it to alpha6 to trick chromedriver.
+[2020-07-06 11:14:46] luke: See: https://bugs.chromium.org/p/chromedriver/issues/detail?id=3525
+[2020-07-06 11:15:31] luke: @p0deje Maybe we alter the conditional inside dialect detection to check for `nil` explicitly?
+[2020-07-06 11:16:12] p0deje: The response from BS isn’t really W3C
+[2020-07-06 11:16:21] luke: ooh :stuck_out_tongue:
+[2020-07-06 11:16:39] luke: Have I opened up a can of worms here.
+[2020-07-06 11:18:41] p0deje: https://seleniumhq.slack.com/archives/C0ABCS03F/p1594033928031500 has a payload to play around with ```{"desiredCapabilities":{"browserName":"Safari","version":"","platform":"ANY","javascriptEnabled":false,"cssSelectorsEnabled":false,"takesScreenshot":false,"nativeEvents":false,"rotatable":false,"bstack:options":{"os":"OS X","osVersion":"High Sierra"},"browserVersion":"11.1"},"capabilities":{"firstMatch":[{"bstack:options":{"os":"OS X","osVersion":"High Sierra"},"browserName":"Safari","browserVersion":"11.1","safari:automaticInspection":true}]}}
+  | 2020-07-06 12:11:33 DEBUG Selenium      > {"Accept"=>"application/json", "Content-Type"=>"application/json; charset=UTF-8", "User-Agent"=>"selenium/3.142.7 (ruby linux)", "Content-Length"=>"448"}
+  | 2020-07-06 12:11:37 INFO Selenium <- {"status":0,"sessionId":"c60845d43fc1eac5ee7675f74ce05e61d7d5301b","value":{"applicationCacheEnabled":true,"rotatable":false,"databaseEnabled":true,"handlesAlerts":true,"version":"13605.3.8","cleanSession":true,"platform":"macOS","nativeEvents":true,"locationContextEnabled":false,"webStorageEnabled":true,"browserName":"safari","javascriptEnabled":true,"platformName":"macOS","cssSelectorsEnabled":true}}
+  | 2020-07-06 12:11:42 INFO Selenium Detected OSS dialect.```
+[2020-07-06 11:19:57] luke: I'm going to vanish for 45mins or so. Happy to help diagnose anything else if needs be. Or if the answer is, stop poking, I can do that too. I just need to try get all these diff issues sorted so we can do browser testing en masse for this new project. And I started clean without a set of large monkeypatches
+[2020-07-06 11:25:51] simonstewart: @luke After a little exploration, it looks like BrowserStack will give you an ancient version of Safari if you just ask for “safari”. If you set the `browser_version` capability to `"13"` things will be a lot smooter
+[2020-07-06 11:37:43] luke: I asked for safari 11.1 - Isn't that the latest?
+[2020-07-06 11:39:33] luke: Was just using this url, is this info wrong? https://www.browserstack.com/automate/capabilities?tag=selenium-4 Selenium WebDriver capabilities for running tests on BrowserStack.
+[2020-07-06 11:48:02] Dharin: hey @luke - catching up with you on DM if you dont mind. Need to know the context
+[2020-07-06 11:49:44] simonstewart: @luke Apparently “13” is the latest
+[2020-07-06 12:11:55] luke: :man-facepalming:
+[2020-07-06 12:25:39] luke: Rightio, so we've got some of them being triaged by Dharin now which is good, hopefully we can get some fixes in. Still struggling with the NPE one, not sure how easy that is to mitigate / fix.
+[2020-07-06 12:30:09] simonstewart: I’m neck deep in paid work, but when I come up to breathe, it’s on my list
+[2020-07-06 12:55:26] luke: no rush. Get on with higher priority things first. It's quite easy to mitigate around atm.
+[2020-07-06 14:18:46] luke: Is there any good refs to `text` property of webElements? I'm getting slightly different behaviour with safari. I've managed to mitigate it by using a better locator. But I always though all drivers behaved the same when it came to `text`
+[2020-07-06 14:23:04] jimevans: @luke all drivers that use the selenium project’s `getText` atom should behave identically. those that don’t should, according to the spec, have their implementation be entirely 100% interoperable with the selenium implementation (since the spec directly references the selenium atom. if an implementation isn’t yielding the same results, it’s a bug in the driver.
+[2020-07-06 14:23:25] luke: It's fairly quick to explain here, so let me know if I should raise this.
+[2020-07-06 14:23:32] jimevans: (note: above is true for level 1 of the spec)
+[2020-07-06 14:23:52] luke: So a snippet of the dom is easy to show
+  | ```<li>
+  |   <a ..........>TEXT</a>
+  | </li>
+  | # 5+ of those.```
+[2020-07-06 14:24:02] jimevans: in know safaridriver, in particular, does not normalize whitespace properly.
+[2020-07-06 14:24:40] luke: I hook onto `...... li` using `find_elements`  then map the text.
+  | 
+  | In chrome/ff/ie I get `[TEXT, TEXT, TEXT]`
+[2020-07-06 14:24:54] luke: In safari I get `[\nTEXT\n, \nTEXT\n.....]`
+[2020-07-06 14:25:08] luke: If I alter my selector to be the `a` it's all fine.
+[2020-07-06 14:25:55] jimevans: @luke i refer my right honorable friend to the response i gave some moments ago
+[2020-07-06 14:26:20] jimevans: white space is not properly normalized by the safaridriver. it’s a known issue for years now.
+[2020-07-06 14:26:28] luke: Ah rightio. Is this deliberate / WIP / something else / Not sure?
+[2020-07-06 14:26:53] jimevans: @brrian knows about it, but it’s not had enough priority to get fixed.
+[2020-07-06 14:27:14] jimevans: it’s a safaridriver spec compliance bug, plain and simple
+[2020-07-06 14:27:20] luke: that's fine. I've avoided it for now quite simply. I didn't know if I was doing something wrong. I've come back to browser automation recently and had a few teething problems.
+[2020-07-06 14:27:43] luke: last 2 jobs were API testing, and now I'm needing to re-learn a lot of selenium / browsers e.t.c.
+[2020-07-06 14:54:10] brrian: To be blunt, the click endpoints keep breaking and i spend most of my energy on that and New Session.
+[2020-07-06 14:56:51] brrian: And trying to keep —enable working in all the horrible setups people use for CI
+[2020-07-06 14:57:39] jimevans: @brrian i know you’ve got a massive amount of stuff you’re juggling. not meant to be a criticism, and i apologize, since i’m sure it came across that way.
+[2020-07-06 14:58:22] brrian: it’s a valid criticism :stuck_out_tongue_winking_eye:
+[2020-07-06 14:58:25] luke: that's cool. Most stuff I am getting wrong atm, so just wanted to check.
+[2020-07-06 15:19:31] jimevans: @brrian i’m not sure the criticism is entirely valid. i know how much effort you (the collective you) have put in on the safaridriver project.
+[2020-07-06 15:20:32] brrian: We are hiring engineers to work on safaridriver. Just saying
+[2020-07-06 15:24:38] luke: well I think having the official vendors trying to support OSS is definitely good stuff.
+[2020-07-06 16:42:21] MichaelMintz: The story of my work life. Always lots of paid work to do, but when I get breaks, I make improvements to SeleniumBase. I’m neck deep in paid work, but when I come up to breathe, it’s on my list
+[2020-07-06 17:40:32] AutomatedTester: brrian: is Sam's new role to hook up wpt?
+[2020-07-06 17:40:49] AutomatedTester: that would save you effort (one would hope)
+[2020-07-06 17:56:20] Sachin Johi: #selenium : I am using using runas command to open Chrome browser for other users with whom I am not logged into the machine (for SSO). I want to gain control of already opened browser with say pid, port or session. How exactly i can achieve this? I am relatively new to command prompt so not aware how can I get the PID or port from the command prompt to pass as an argument to webdriver object. Looking for any pointers. Thank you!
+[2020-07-06 17:59:38] jimevans: @Sachin Johi selenium doesn’t allow the kind of thing you’re asking about out of the box, and it’s highly unlikely to do so. what you’d be asking for could be very easily misappropriated for malware purposes, and introduces a huge security hole.
+[2020-07-06 18:02:54] Sachin Johi: @jimevans: I really don't want to do that but here the requirement is to execute scripts with different user than the logged in user as url is sso. So if I don't use this approach how I can achieve this?
+[2020-07-06 18:04:22] Sachin Johi: AutoIt is one option but will it work for headless execution?
+[2020-07-06 18:05:36] jimevans: okay, let me try this another way: how are you launching the browser under a separate user account?
+[2020-07-06 18:07:15] Sachin Johi: Command prompt: runas command
+[2020-07-06 18:08:59] jimevans: so you’re launching chrome directly. i see. what happens if you launch chromedriver as another user from within your automation code?
+[2020-07-06 18:11:04] jimevans: you’ve not mentioned what language bindings you’re using, but in theory, you could rig up the .NET bindings to launch the service (chromedriever.exe) as a different user, which might run the browser as that same user.
+[2020-07-06 18:13:26] jimevans: @Sachin Johi this would be how you accomplish that in C#/.NET. i can’t speak to whether other language bindings have a similar construct for controlling how the driver service process is started. https://gist.github.com/jimevans/d31a14954b812b5a57d6d97c723feade
+[2020-07-06 18:14:15] jimevans: (note: that’s an example, not a complete solution. you _will_ need to customize that code to your particular situation)
+[2020-07-06 18:20:29] Sachin Johi: @jimevans: my apologies, I am using java binding with chrome 83.x version
+[2020-07-06 23:39:21] Esther Song: Hi everyone, I am trying to scrape the text between ‘span class’ using find_elements_by_css_selector
+[2020-07-06 23:40:12] Esther Song: `<div class="css-1dbjc4n r-18u37iz r-1wbh5a2">`
+  |  `<div dir="ltr" class="css-901oao css-bfa6kz r-1re7ezh r-18u37iz r-1qd0xha r-a023e6 r-16dba41 r-ad9z0x r-bcqeeo r-qvutc0">`
+  |   `<span class="css-901oao css-16my406 r-1qd0xha r-ad9z0x r-bcqeeo r-qvutc0">@1fbusa</span>`
+  |  `</div>`
+  | `</div>`
+[2020-07-06 23:40:37] Esther Song: however when I do `elements = driver.find_elements_by_css_selector('.css-1dbjc4n r-18u37iz r-1wbh5a2')`
+[2020-07-06 23:40:45] Esther Song: I do not get any results — what would I be doing wrong here?
+[2020-07-06 23:43:36] twalpole: @Esther Song That's not a valid css selector you want `elements = driver.find_elements_by_css_selector('.css-1dbjc4n.r-18u37iz.r-1wbh5a2')`
+[2020-07-06 23:44:01] twalpole: (well not valid for what you're trying to find)
+[2020-07-06 23:46:44] twalpole: You might want to review the available CSS selectors using something like https://flukeout.github.io/ CSS Diner
+  + :+1: Benjamin Bischoff
+[2020-07-06 23:48:28] Esther Song: @twalpole thank you - so I was able to get the elements, but it is not getting the text between <span> </span>
+[2020-07-06 23:48:38] Esther Song: `elements = driver.find_elements_by_css_selector('span.css-901oao.css-16my406.r-1qd0xha.r-ad9z0x.r-bcqeeo.r-qvutc0')`
+  | `for i in elements:`
+  |     `print(i.get_attribute('text'))`
+[2020-07-06 23:49:33] twalpole: Where are you getting your examples from?  `text` isn't an attribute of the element
+[2020-07-06 23:50:35] Esther Song: but if the text is between <span class> </span> shouldn’t it work?
+[2020-07-06 23:50:42] Esther Song: `<span class="css-901oao css-16my406 r-1qd0xha r-ad9z0x r-bcqeeo r-qvutc0">@1fbusa</span>`
+[2020-07-06 23:50:52] twalpole: No - it's not an attribute
+[2020-07-06 23:50:53] Esther Song: I am trying to extract @1fbusa
+[2020-07-06 23:50:58] Esther Song: I see
+[2020-07-06 23:50:59] twalpole: What language are you writing in?
+[2020-07-06 23:52:06] twalpole: it's probably just `i.text`  or something like that
+[2020-07-06 23:52:16] Esther Song: python - I will try i.text

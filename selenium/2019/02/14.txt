@@ -1,0 +1,271 @@
+[2019-02-14 00:27:57] symonk: Hey all, is it possible with raw selenium to tap into pending XHR? I want to write a wait for network idle
+[2019-02-14 00:29:47] symonk: by raw selenium, I mean js executor :slightly_smiling_face:
+[2019-02-14 00:45:48] dude-x: @symonk depends on the framework used. the app i have tested has a data structure where they write the results of XHRs
+[2019-02-14 06:41:54] dhiwakar: Hello
+[2019-02-14 06:42:06] dhiwakar: I have a problem I'm trying to solve
+[2019-02-14 06:42:15] dhiwakar: can someone please help me out ?
+[2019-02-14 06:56:40] Kamal_: Hi team
+[2019-02-14 06:57:29] Kamal_: I want you guys to provide Export feature in current selenium IDE
+[2019-02-14 07:27:20] titusfortner: .online
+[2019-02-14 08:53:47] hazmeister: @symonk if you pair selenium with a proxy, you can inspect network traffic
+[2019-02-14 10:39:48] Ella: Hello
+[2019-02-14 10:49:03] luke: .online iwonder
+[2019-02-14 10:49:04] se-irc: No users are online matching 'iwonder'.
+[2019-02-14 10:57:30] hazmeister: ello ella
+[2019-02-14 11:40:23] symonk: interesting, sounds kinda heavy tho?
+[2019-02-14 11:40:33] symonk: react is problematic with ajax XHR for us right now
+[2019-02-14 11:51:07] hazmeister: nothing in the UI reflecting the fact that something finished?
+[2019-02-14 11:51:30] hazmeister: because surely that would be a problem for your users
+[2019-02-14 12:01:26] symonk: well not necessarily, jQuery.active == 0 but requests will be fired soon.  Its hard too because its some get_text() lookups where you can't _really_ say 'wait until text is this'
+[2019-02-14 12:01:46] symonk: getting text will return for a brief period 'loading your dashboard data... please wait'
+[2019-02-14 12:02:06] symonk: could wait _until_ it is not that, but thats one use case.  we will have many over the app
+[2019-02-14 12:05:14] symonk: puppeteers wait for network idle is really useful for stuff like this, brain dumping if I can do something similar
+[2019-02-14 12:05:28] symonk: probably requires a XHR wrapper to be browser agnostic?
+[2019-02-14 12:08:07] hazmeister: does ‘loading your dashboard data... please wait’ show in a common class div?
+[2019-02-14 12:08:42] hazmeister: you could write a expected condition which waits for it to be greater than 1, and another condition which waits for it to be 0
+[2019-02-14 12:10:08] symonk: we have tons of stuff unfortunately, selenium clicking buttons that are still in animation, waiting for jQuery.active / page ready state does not work.  we actually implemented a double ended queue and polled against the page source which really stabilized our app and tests, but its not a good solution
+[2019-02-14 12:11:49] hazmeister: well if you go the proxy route, here’s how I wait for stuff:
+[2019-02-14 12:11:59] symonk: awesome thanks!
+[2019-02-14 12:12:00] hazmeister: ```    private static HarEntry getRequest(String href) {
+  |         if(!recallProxyUsed()) {
+  |             System.out.println("Proxy not recording, skipping fetch");
+  |             return null;
+  |         }
+  |         int retries = 0;
+  |         Har har = null;
+  |         while (retries < 30) {
+  |             sleep(100);
+  |             retries++;
+  |             har = getHar();
+  |             List<HarEntry> entries = har.getLog().getEntries();
+  |             for (HarEntry entry : entries) {
+  |                 String url = entry.getRequest().getUrl();
+  |                 if (url.contentEquals(href)) {
+  |                     stopRecording();
+  |                     return entry;
+  |                 }
+  |             }
+  |         }
+  |         writeHarFile(har, "missing-request");
+  |         return null;
+  |     }```
+[2019-02-14 12:12:08] symonk: dang i miss java :smile:
+[2019-02-14 12:12:27] symonk: would this query all 'pending' requests?
+[2019-02-14 12:12:29] hazmeister: ja:heart:a
+[2019-02-14 12:12:38] symonk: i moved to python 6 months ago, love it also :smile:
+[2019-02-14 12:12:48] hazmeister: this is wait for a specific request
+[2019-02-14 12:13:05] symonk: which I see, thats very useful because we have 1-2 culprits firing quite late
+[2019-02-14 12:13:28] symonk: does a proxy have any implications when running on a distributed grid? does it impact performance in general etc?
+[2019-02-14 12:13:43] hazmeister: it’s an extra hop, so minor speed reduction
+[2019-02-14 12:13:48] hazmeister: and I use browser mob proxy
+[2019-02-14 12:13:55] hazmeister: which doesn’t seem to support ip6 very well
+[2019-02-14 12:14:00] symonk: Ive actually did something in an old project using browsermob to get har data/files
+[2019-02-14 12:14:10] symonk: with a proxy do we have direct access to the XMLHttpRequest obj?
+[2019-02-14 12:14:26] hazmeister: don’t believe so
+[2019-02-14 12:14:45] hazmeister: if you are recording a HAR, you can query the network requests
+[2019-02-14 12:15:05] hazmeister: I believe you will be able to identify those still in progres
+[2019-02-14 12:15:06] symonk: if you look at puppeteer it has a waitForNetworkIdle which is fantastic (chrome dev tools), lets get together and build something similar for selenium :smile:
+[2019-02-14 12:15:24] hazmeister: off the top of my head, they don’t have a status code yet if the request is still happening
+[2019-02-14 12:15:31] symonk: ok well that is very interesting
+[2019-02-14 12:15:34] symonk: really appreciate this
+[2019-02-14 12:15:47] hazmeister: if I had more time, I’d help you dig more
+[2019-02-14 12:15:50] symonk: got 3 stacks to release here and then this afternoon I will investigate getting a proxy involved
+[2019-02-14 12:16:10] symonk: knowing python it will be, pretty straight forward like everything in this language!
+[2019-02-14 12:22:35] hazmeister: https://github.com/AutomatedTester/browsermob-proxy-py AutomatedTester/browsermob-proxy-py
+[2019-02-14 12:32:13] jyrmo: Hello could anyone tell me how i can check if an pop up menu is closed in selenium IDE?
+[2019-02-14 13:06:47] symonk: excellent thanks haz
+[2019-02-14 13:06:56] symonk: im using selenium base, i think it has proxy support
+[2019-02-14 13:23:54] Arun: @hazmeister
+[2019-02-14 13:24:21] Arun: i am already using test (priority =1) anotations for running test in order
+[2019-02-14 13:24:40] Arun: now i want to implement grouping also using  group annotations
+[2019-02-14 13:24:51] Arun: how to use prioiry and group Annotation both
+[2019-02-14 13:24:52] Arun: http://s3.micp.ru/nK5q9.png 564x304px image
+[2019-02-14 15:00:36] Pramod: test case failing on jenkins which properly running on eclipse.
+[2019-02-14 15:00:55] Pramod: can anyone help?
+[2019-02-14 15:04:26] Pramod: anyone here to help?
+[2019-02-14 15:04:35] Krosheninnikov Artem: Good days, sirs and ma’ams. Does anybody know two things related to selenium?
+  | 1) How to set ‘chrome’ in a w3c mode? It looks like chromeoptions should be set somehow tricky? Java mortal here in case it matters
+  | 2) When client asks to create session, a request is sent to the hub, then some magic happens to start chromedriver/geckodriver on the node and waits till the browser/driver is ready. I’m struggling to understand where do these action happen, on the node, on the hub or on the client (where tests were launched)?
+[2019-02-14 15:08:14] HelloThere: hello, idk why but this is always resulting in "false" even though the text exists and even when I search the page source using the xpath it brings me right to the line where the text is
+[2019-02-14 15:08:20] HelloThere: boolean textFound;         try {             driver.findElement(By.xpath("//*[contains(text(),'Manage System Users')]"));             textFound = true;         } catch (Exception e) {             textFound = false;         }
+[2019-02-14 15:09:01] HelloThere: when in page source this is the line: <a class="block" routerlink="/system/user/search" title="Manage System Users" href="/system/user/search">Manage System Users</a>
+[2019-02-14 15:09:39] luke: @Krosheninnikov Artem - Just as a heads up. Putting it into w3c mode will do some weird things, because currently it isn't w3c compatible.
+[2019-02-14 15:09:52] HelloThere: if anyone can tell me why my java code always results in "false" I'd greatly appreciate it
+[2019-02-14 15:09:55] luke: but there should be a direct kvp to set it to w3c mode, as you're in java I'm not 100% sure what it is.
+[2019-02-14 15:11:03] luke: The direct kvp to edit should look "something" like this. `"goog:chromeOptions": {"w3c": "true"}`
+[2019-02-14 15:11:04] selbot2: Wiki: https://github.com/SeleniumHQ/selenium/wiki/ChromeDriver | Info: https://goo.gl/D2sZsH | Download: https://goo.gl/gQyZy4
+[2019-02-14 15:11:40] luke: HelloThere - :gist please
+[2019-02-14 15:11:41] selbot2: Please paste >3 lines of code or text to https://gist.github.com if you have a github account, or https://pastebin.com if not, and share the resulting URL
+[2019-02-14 15:11:48] luke: makes it easier for others to read.
+[2019-02-14 15:14:08] HelloThere: really it's just this one part: driver.findElement(By.xpath("//*[contains(text(),'Manage System Users')]"));
+[2019-02-14 15:14:25] HelloThere: for some reason it's always going to return "false"
+[2019-02-14 15:14:45] HelloThere: even though this is the page source: <a class="block" routerlink="/system/user/search" title="Manage System Users" href="/system/user/search">Manage System Users</a>
+[2019-02-14 15:21:35] gfraley: HelloThere: In the browser JS console, what happens when you give it `document.evaluate("//*[contains(text(),'Manage System Users')]", document).iterateNext()`?
+[2019-02-14 15:21:37] Salmon Mode: @Krosheninnikov Artem for the second one, the selenium language bindings are largely just sending web requests for every command they want to run. As for that general flow, though, IIRC:
+  | 
+  | When not using Grid, those requests are sent to a sort of selenium service, which knows how to talk to the actual drivers (e.g. chromedriver, geckodriver). This service is responsible for compensating for any undesired behavior that some browsers have so that the web requests from your scripts can be as uniform as possible. When you send a request to it, it sends the (potentially altered) necessary commands to the actual drivers which then controls the browsers. In the case of Grid, they basically relay everything through the hub, and they talk to that selenium service which is running on the machines that the browsers are running on along with the actual drivers.
+  | 
+  | To put it in a simpler way, I believe your scripts are only sending web requests to the hub, and the hub is just relaying those to the necessary node, where everything else happens.
+[2019-02-14 15:21:56] Salmon Mode: (I might be wrong, but hopefully someone will correct me if I am)
+[2019-02-14 15:29:52] HelloThere: gfraley: <a class="block" routerlink="/system/user/search" title="Manage System Users" href="/system/user/search">Manage System Users</a>
+[2019-02-14 15:32:40] gfraley: Weird.  I've seen variations on what XPath queries give between browser and driver, but only really when Shadow DOM is involved or document.evaluate is overridden
+[2019-02-14 15:33:39] gfraley: Is there any reason you can't match on another attribute of the link, like By.xpath("//*[contains(@title, 'Manage System Users')]"), or even better, By.cssSelector("[title='Manage System Users']")?
+[2019-02-14 15:36:16] gfraley: Also, check the exception you're getting.  You might be getting some irrelevant exception that's causing textFound to get set to false
+[2019-02-14 16:05:50] jimevans: g'day all!
+[2019-02-14 16:06:07] jimevans: thought experiment time!
+[2019-02-14 16:06:09] jimevans: https://twitter.com/jimevansmusic/status/1096077766527725568?s=20 Let's do a little open source software thought experiment. Let me preface this by saying I would never, *ever* actually do what I'm proposing below, but I'm interested in people's thoughts.
+[2019-02-14 16:08:34] dude-x: jimevans well the obvious question is, what would justify payment for a feature that is historically "free"
+[2019-02-14 16:09:07] dude-x: in lieu of the movement to get open source developers paid
+[2019-02-14 16:09:45] barancev: "free" for whom?
+[2019-02-14 16:09:49] dude-x: the feature is not free, but the improvement to the library is free.
+[2019-02-14 16:10:02] dude-x: that's why free is in quotes. there is a cost.
+[2019-02-14 16:10:44] jimevans: dude-x: let me get specific for a moment. what if i were able to make it so that not setting protected mode settings in IE before running tests wouldn't fail on first navigation? that's a not-insignificant improvement for a huge number of users who's machines are locked down to prevent changes. it's been a problem with the IE driver for years, and i've not yet been able to crack it.
+[2019-02-14 16:11:31] jimevans: but if i were, and held that change (or "fix") hostage, what would people think of that?
+[2019-02-14 16:12:11] dude-x: a base user may think that selenium is "Selling out/going corporate" or something
+[2019-02-14 16:12:31] dude-x: i would think, well if you're going to charge money, i would expect ongoing support and/or development
+[2019-02-14 16:12:51] jimevans: dude-x: you'd be surprised how many people already think selenium is "corporate."
+[2019-02-14 16:12:56] barancev: jimevans: we can consider differend sources of income: 1) end users (donations?), 2) direct sponsoring of a specific feature, 3) seleniumhq budget (created from sponsor money too, but they did not pay for a specific feature)
+[2019-02-14 16:13:23] dude-x: did that fellowship for simon ever pan out?
+[2019-02-14 16:13:48] jimevans: like i said in the preamble to the twitter thread, i'd likely never, ever do that, but that's what thought experiments are for… :D
+[2019-02-14 16:14:05] jimevans: dude-x: yes, insomuch as he would remember to submit invoices.
+[2019-02-14 16:14:15] jimevans: which was relatively seldom
+[2019-02-14 16:14:19] jimevans: because, simon.
+[2019-02-14 16:14:22] dude-x: yeah
+[2019-02-14 16:19:45] luke: It's a fair comment `jimevans`: And my first gut reaction is it should be something Microsoft should cover, as the direct users of the browser would benefit the most.
+[2019-02-14 16:20:06] dude-x: @luke microsoft has no interest
+[2019-02-14 16:20:47] luke: I know this, but that's my gut reaction.
+[2019-02-14 16:21:29] luke: Chrome / Firefox "pay" by having their software teams develop the driver. I know Jim gets a little bit of help,  but it feels wrong that it's on his shoulders to maintain it, they should chime in a lot more imo.
+[2019-02-14 16:21:39] jimevans: @luke: yeah, what dude-x said. IE is a dead technology to them, and gets no money, developer attention, or anything else like that.
+[2019-02-14 16:21:53] jimevans: doesn't even really get any support from MSFT at this point.
+[2019-02-14 16:22:05] luke: But aren't they still releasing security patches (I've not used IE in about 18months)
+[2019-02-14 16:22:37] jimevans: i have some contacts on the web platform team who can browse the source code if i ask direct questions, but i can't go to that well too often (they have their own priorities)
+[2019-02-14 16:23:05] jimevans: egregious security patches in common system components, yes. not much in the way of patches to the IE code base directly.
+[2019-02-14 16:23:53] hazmeister: I seem to recall there was a  bounty platform where people could say how much they willing to pay for a specific bug to be fixed
+[2019-02-14 16:24:14] Staunch: hey friendlies, is the #appium channel where i want to go for appium questions, or is this a better place? There are only like 6 people in the appium room
+[2019-02-14 16:24:30] hazmeister: there is a channel on slack
+[2019-02-14 16:24:54] hazmeister: I think the appium guys themseleves mainly live in gitter
+[2019-02-14 16:25:10] hazmeister: https://gitter.im/appium/appium appium/appium
+[2019-02-14 16:25:11] Staunch: perfect, thanks @hazmeister!
+[2019-02-14 16:25:29] jimevans: i've had some luck connecting with them via slack, but then again, i'm not much of a gitter user.
+[2019-02-14 16:25:48] hazmeister: the number of chat clients is too damn high
+[2019-02-14 16:25:55] dude-x: yeah
+[2019-02-14 16:26:16] luke: Fair point. I suppose another Point of View is I believe Month on month IE11 usage is coming down, and Edge will invariably increase. Plus to my knowledge there is a dedicated team developing the Edge driver?
+[2019-02-14 16:27:19] jimevans: @luke: there's a dedicated team developing Edge, which also owns the edge driver. or rather, making an edge-specific port of chromium/chromedriver.
+[2019-02-14 16:27:32] jimevans: _is still bitter about the abandonment of edgehtml_
+[2019-02-14 16:28:22] hazmeister: who will take the crown from google?
+[2019-02-14 16:29:26] jimevans: no one, until the situation is so untenable as to be painful. if MSFT had open-sourced IE years ago, IE6 (and its successors) would still be king of the castle.
+[2019-02-14 16:30:04] jimevans: (that should be "open-sourced," as it wouldn't really be open source as i believe it should be, just as i think chromium isn't either)
+[2019-02-14 16:30:58] hazmeister: perhaps, but firefox has been open source from the start, and they’re still a long way from chrome’s market share
+[2019-02-14 16:31:30] barancev: MS writes on the edge home page that it's "37% faster than Chrome", and then -- "we're moving to chromium". WHAT?!
+[2019-02-14 16:32:44] hazmeister: I’m interested to see how they distribute the windows build
+[2019-02-14 16:32:55] hazmeister: will it be as embedded as IE / edge?
+[2019-02-14 16:33:42] jimevans: @hazmeister: not anymore. they've already indicated they'll eventually be delivering edge to versions of windows other than 10, and eventually to other platforms as well.
+[2019-02-14 16:34:34] nirvdrum: barancev: I'm more concerned about the battery life.
+[2019-02-14 16:35:01] nirvdrum: I usually use Firefox, but Edge is a capable browser that's pretty light on resources.
+[2019-02-14 16:35:06] hazmeister: I think edge was to disguise some of its energy usage behind the rest of the OS
+[2019-02-14 16:35:22] hazmeister: where does the browser end and the OS begin?
+[2019-02-14 16:36:06] nirvdrum: But, battery life tests were run. A laptop will simply run longer using Edge than it will Chrome.
+[2019-02-14 16:36:11] barancev: nirvdrum: I'm an old-schooler, I prefer desktop computer with two large monitors and don't care about batteries :)
+[2019-02-14 16:36:20] nirvdrum: It shouldn't be too surprising. Safari is the same way on MacBooks.
+[2019-02-14 16:37:23] nirvdrum: barancev: Fair enough. But one of my major gripes with modern tech is the degree to which we just chug through power. Even on a desktop, power consumption has a measurable environmental impact.
+[2019-02-14 16:38:36] hazmeister: jimevans, these were the guys I was thinking of
+[2019-02-14 16:38:37] hazmeister: https://www.bountysource.com/
+[2019-02-14 16:39:11] barancev: I bet my computer is one of the least energy consuming devices in my house :)
+[2019-02-14 16:40:09] barancev: but, yes, I dislike the fan noise, and it's related to energy consumption
+[2019-02-14 16:40:51] titusfortner: @jimevans - firstly I answered your tweet on the twitters :)
+  | Secondly, how do you consider chromium not really open sourced?
+[2019-02-14 16:41:24] nirvdrum: That's a bit myopic. You need to multiply the waste by the number of people using said service/program.
+[2019-02-14 16:44:27] nirvdrum: _looks and sees VS Code is constantly consuming 16% of a CPU core for some unknown reason._
+[2019-02-14 16:45:32] barancev: I see your point. yes, energy consumption is important. as well as material consumtion. the more load the faster materials degrade
+[2019-02-14 16:46:09] jimevans: @titusfortner: make no mistake, chromium is owned and operated by google. the barrier to entry to getting involved in the project is extraordinarily high. i fully agree with the term "public source" to describe it. (yes, i'm fully aware that chromium is "open source" by any reasonable definition of the term; i'm being deliberately provocative in my wording, because of the tight-fisted control google exerts over the project.)
+[2019-02-14 16:46:50] titusfortner: I guess if you can't easily fork it and use your own...
+[2019-02-14 16:48:26] nirvdrum: jimevans: I've had a terrible experience with their issue tracker. I just don't even bother anymore.
+[2019-02-14 16:48:51] jimevans: monorail is marginally better than the old google code tracker they used to use.
+[2019-02-14 16:48:55] jimevans: but not much.
+[2019-02-14 16:50:11] nirvdrum: I meant interacting with people, not the tool itself.
+[2019-02-14 16:53:03] jimevans: gotcha
+[2019-02-14 16:55:44] nirvdrum: Mostly along the lines of "we designed it to do X and while this issue is about how X doesn't work in your environment, it's not a bug because it works as designed."
+[2019-02-14 16:57:47] titusfortner: Last time I was in SF, I met a Chromium dev in a bar
+[2019-02-14 16:57:59] titusfortner: I pulled up my bug on my phone and asked if he could fix it for me :)
+[2019-02-14 16:58:02] titusfortner: #thatguy
+[2019-02-14 16:58:34] nirvdrum: Heh.
+[2019-02-14 17:12:58] Staunch: hey friends, is there a way for me to… override the ElementNotVisible exception and click an element anyway?
+[2019-02-14 17:13:21] jimevans: Staunch: use the actions api, maybe?
+[2019-02-14 17:13:23] Staunch: there's a strange thing happening with a custom dropdown menu and an element that is actually underneath the option in the menu, but Selenium believes the element is covering up the option.
+[2019-02-14 17:13:39] hazmeister: you can force it using javascript
+[2019-02-14 17:13:50] Staunch: both of these options seem interesting
+[2019-02-14 17:13:53] hazmeister: but usually its best to figure out why selenium thinks its covered
+[2019-02-14 17:14:12] hazmeister: sometimes the button is styled with a div
+[2019-02-14 17:14:12] Staunch: the test started breaking when the Z-index of the "blocking" element changed from 1 to 0
+[2019-02-14 17:14:31] Staunch: yeah i thought of that. It's a <ul><li>…</ul> that's styled to look like a dropdown
+[2019-02-14 17:14:40] jimevans: Staunch: all browsers, or just one?
+[2019-02-14 17:14:48] Staunch: just one that i know about so far
+[2019-02-14 17:14:56] Staunch: lemme ask which one
+[2019-02-14 17:15:01] hazmeister: sounds like you want to click the styled element instead, I think
+[2019-02-14 17:15:27] Staunch: here, i can share what it is
+[2019-02-14 17:15:37] jimevans: because the implementation might be different too… the IE implementation had a fair amount of changes in the "is element obscured" algorithm between releases.
+[2019-02-14 17:16:02] Staunch: on https://www.petfinder.com/search/, click the "more" button. It's those options in that list, Selenium thinks the "pet card" beneath the dropdown is covering it up.
+[2019-02-14 17:19:33] hazmeister: let me try
+[2019-02-14 17:22:26] hazmeister: looks like theree are multiple buttons, depending on your viewport size
+[2019-02-14 17:22:47] hazmeister: I can see comments like <!--Tablet button --> in the source
+[2019-02-14 17:25:39] hazmeister: .online Staunch
+[2019-02-14 17:25:40] se-irc: 'Staunch' matched the following users: Staunch
+[2019-02-14 17:25:50] hazmeister: `List<WebElement> buttons = driver.findElements(By.cssSelector("pfdc-animal-search-filters button"));` finds me two buttons
+[2019-02-14 17:27:41] hazmeister: ```        List<WebElement> buttons = driver.findElements(By.cssSelector("pfdc-animal-search-filters button"));
+  |         for (WebElement button : buttons) {
+  |             if(button.isDisplayed()) {
+  |                 button.click();
+  |             }
+  |         }```
+[2019-02-14 17:27:59] hazmeister: so if you find the displayed button, selenium will click it
+[2019-02-14 17:29:03] Staunch: interesting. Thanks again, @hazmeister! :)
+[2019-02-14 17:30:19] hazmeister: no worries
+[2019-02-14 17:30:23] Staunch: oh woops, i gave you the wrong instructions
+[2019-02-14 17:30:35] Staunch: it's actually one of the options in the "Days on Petfinder" dropdown
+[2019-02-14 17:30:45] hazmeister: if you are working with the dev team, they may be able to put some better locators in the source
+[2019-02-14 17:30:54] hazmeister: there’s not much to work with
+[2019-02-14 17:31:17] Staunch: yeah, i'll definitely suggest that (i'm sort of the liaison here, a coworker is the one having the issues)
+[2019-02-14 17:31:25] jimevans: watfo this actually works for the whole test suite? :D
+[2019-02-14 17:32:46] hazmeister: wrap in a magicClick() method and call it a day :D
+[2019-02-14 17:32:50] dude-x: the mixed privilege mode hack?
+[2019-02-14 17:33:08] jimevans: dude-x: yeah, that.
+[2019-02-14 17:33:55] jimevans: i fully expect failures in the tests that don't show up when protected mode is properly set, because race conditions.
+[2019-02-14 17:34:23] jimevans: but if it finishes the test suite without crashing the browser, the driver, or hanging, i may be willing to continue development on it.
+[2019-02-14 17:34:33] dude-x: nice
+[2019-02-14 17:34:50] dude-x: jimevans you said that you didn't know how to fix it. what was the thing you learned that made you think you can fix it
+[2019-02-14 17:35:02] jimevans: well "fix" is a strong word.
+[2019-02-14 17:35:38] jimevans: it doesn't "fix" it by any means. just works around using some hacks of the highest order.
+[2019-02-14 17:36:02] jimevans: so this is worth a blog post, maybe.
+[2019-02-14 17:37:55] jimevans: how things work is that when a protected mode boundary is crossed (you navigate into or out of protected mode by crossing), the browser you're attached to before the navigation is exited and a new one created (to the user's perspective) "in-place"
+[2019-02-14 17:38:21] jimevans: unfortunately, there's no good way to detect when that might happen.
+[2019-02-14 17:39:13] jimevans: there's a "NewProcess" event that's supposed to fire when a new process would be created, but if you start the browser using anything other than CoCreateInstance (the COM mechanism for instantiating a COM object), the event will never fire.
+[2019-02-14 17:40:38] jimevans: so i played with doing exactly that, using CoCreateInstance instead of IELaunchURL to start the browser, but that leads to a lot of unexpected consequences with browser instances.
+[2019-02-14 17:42:37] jimevans: we can know when the browser is quit due to a protected mode boundary crossing (the OnQuit event fires just fine). so we can know when we might need to look for new browser processes.
+[2019-02-14 17:43:10] jimevans: the challenge is knowing which process is the new one, as opposed to the old one, because by the time OnQuit fires, the new process has already been created.
+[2019-02-14 17:43:40] jimevans: (aside: that's the advantage of the NewProcess event, if it worked, that it fired before the new process was created, so we could tell when the new process was about to happen)
+[2019-02-14 17:44:38] jimevans: the other down side to not knowing when a new process creation is imminent is that we can't hook all the events we want/need to before navigation starts.
+[2019-02-14 17:45:17] jimevans: this was further complicated by legacy versions of IE not having all the plumbing to make this work as it should.
+[2019-02-14 17:45:41] jimevans: so after stumbling around trying to get CCI to work, i hit upon the following thoughts:
+[2019-02-14 17:47:19] jimevans: first, that we may not be able to tell when *every* new process launch is imminent, but we can take a stab at knowing some non-trivial percentage as a subset (navigate to URL, click on a link that navigates, click a link that opens a new top-level browsing context).
+[2019-02-14 17:49:41] jimevans: second, that since the "right" way to configure the browser for use with the driver is to set the protected mode settings to prevent boundary crossings, it's okay to be slightly suboptimal in handling the events and potentially missing some traffic with proxies and so on. the user is already using a hack that's not guaranteed to work in the first place.
+[2019-02-14 17:50:10] jimevans: so, i've devised a mechanism that will attempt to detect protected mode boundary crossings those cases in the common "mixed protected mode settings" cases outlined above.
+[2019-02-14 17:50:42] jimevans: it's far from perfect, and doesn't work in anywhere close to all of the possible cases, but i'm testing it now to see how bad it'll be.
+[2019-02-14 17:54:32] jimevans: if it's at least better than it was before ("i'm a user who can't change my protected mode settings because of IT restrictions, so i used the capability to let me ignore those, but the second i navigate to my site, i'm broken because the URL is in a zone with different protected mode settings than localhost"), it'd be a help to at least that subset of users.
+[2019-02-14 17:55:46] dude-x: very interesting.
+[2019-02-14 17:59:53] gsfraley: +1 on the explanation/idea.  Also, what do you mean by the new one is created "in-place"?  Is it a whole separate window spawned with a new process?
+[2019-02-14 18:07:05] joeconlin: gsfraley: jimevans wrote a great blog entry about why this is an issue here - http://jimevansmusic.blogspot.com/2012/08/youre-doing-it-wrong-protected-mode-and.html
+[2019-02-14 18:08:22] gsfraley: Awesome, thanks for the link
+[2019-02-14 19:51:47] titusfortner: @jimevans ooc & wrt the tweet, how many hours of work guesstimate, or is that hard to predict at this point?
+[2019-02-14 20:20:40] Krosheninnikov Artem: @luke, @Salmon Mode, thanks for your answers about w3c and `createSession` thing
+[2019-02-14 20:30:29] Salmon Mode: :+1:
+[2019-02-14 21:51:43] tri: Hi, I have a question about https://github.com/SeleniumHQ/docker-selenium/tree/master/tests/SeleniumTests - is there a way to set proxy for the chrome/ firefox browsers? I'm running the test from within a corporate network and it requires a proxy to reach out to the internet
+[2019-02-14 22:26:56] patrikpihlstrom: Has anybody run into "'geckodriver' executable needs to be in PATH." recently? I had everything working not too long ago... Dockerfile: https://pastebin.com/hk0wpy5r build log: https://pastebin.com/3fS6smvv run log: https://pastebin.com/K6zyz56r path: https://pastebin.com/1Kz0iVeE
+[2019-02-14 22:28:06] brrian: !seen SimonStewart
+[2019-02-14 22:28:16] brrian: how to IRC
+[2019-02-14 22:28:19] brrian: ~_~
+[2019-02-14 22:42:47] patrikpihlstrom: omg I'm a moron
+[2019-02-14 22:42:58] patrikpihlstrom: brrian: nevermind
+[2019-02-14 23:04:34] jimevans: brrian: :seen simonstewart
+[2019-02-14 23:04:34] selbot2: simonstewart was last seen 3 days ago, quitting. ()
+[2019-02-14 23:05:03] jimevans: (but i happen to know simonstewart is in rome at the moment, and headed to athens after the weekend)
+[2019-02-14 23:07:02] brrian: _is jealous_

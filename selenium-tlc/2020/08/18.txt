@@ -1,0 +1,99 @@
+[2020-08-18 08:55:08] simonstewart: My plan for today is to land:
+  | • CDP implementations of v84 and v85 of the protocol
+  | • The “log interesting events” thing from the “what can we do with bidi (https://github.com/SeleniumHQ/selenium/issues/8168)” issue
+  | • Add back `Credentials` and a new `HasAuthentication` API for handling basic and digest authentications
+  + :+1: diemol, harsha509
+[2020-08-18 08:55:47] simonstewart: After that, I think we have all the features for 4 in the Java bindings, but they’re pretty unstable
+[2020-08-18 08:58:36] luke: #3 on checklist for bidi is super cool for us at citizens advice (As we have a fragile back-end monolith environment for advisers), which often busts cos of JS.
+[2020-08-18 08:59:11] luke: doesn't full page screenshot go against w3c protocols though?
+[2020-08-18 09:00:04] simonstewart: The only reason it wasn’t in the spec is because browser vendors said it wasn’t possible
+[2020-08-18 09:02:36] simonstewart: The main problem being infinite scroll, refreshing in resize and something about IE and the viewport IIRC
+[2020-08-18 09:06:33] AutomatedTester: it's back iirc
+[2020-08-18 09:06:43] luke: But it used to exist in Se 2.53 e.t.c.
+[2020-08-18 09:06:52] AutomatedTester: Firefox has always been able to do it
+[2020-08-18 09:06:55] luke: although was that something that was enabled by OSS protocol?
+[2020-08-18 09:07:05] AutomatedTester: it was the others that umm'ed about it
+[2020-08-18 09:07:18] diemol: Something I saw yesterday about IE
+  | https://www.theverge.com/2020/8/17/21372487/microsoft-internet-explorer-11-support-end-365-legacy-edge Microsoft will bid farewell to Internet Explorer and legacy Edge in 2021
+[2020-08-18 09:07:28] luke: think in chrome/firefox we had it, and for the others it didn't crash when you said `full_screenshot: true`
+[2020-08-18 09:07:35] luke: OOOOH Diego!!! Yes.
+[2020-08-18 09:07:51] AutomatedTester: @simonstewart the "unstable parts", can we just stick a `@beta` and then handle the comments that come in
+[2020-08-18 09:08:26] AutomatedTester: without meaningful feedback it's going to be hard truthfully
+[2020-08-18 09:13:34] simonstewart: Indeed
+[2020-08-18 09:13:48] simonstewart: My point wasn’t “they’re unstable”, my point was “finally, they’re there”
+[2020-08-18 09:13:51] simonstewart: :slightly_smiling_face:
+[2020-08-18 09:14:21] simonstewart: OK, what log events do we want?
+[2020-08-18 09:14:32] AutomatedTester: console.log
+[2020-08-18 09:14:38] simonstewart: Stuff going to `console` in JS and JS errors are the obvious two
+[2020-08-18 09:14:41] simonstewart: DOM mutations
+[2020-08-18 09:15:16] simonstewart: Our issue lists: Log what’s going on in the browser including console and JS errors
+[2020-08-18 09:15:37] AutomatedTester: Start with that
+[2020-08-18 09:16:23] simonstewart: That was my plan.
+[2020-08-18 09:16:29] AutomatedTester: People may want to do `MutationObservers` but I am doubtful QA folk know enough about them (Iv've seen web devs not understand them)
+[2020-08-18 09:16:38] simonstewart: What do people using puppeteer like to check?
+[2020-08-18 09:17:21] simonstewart: It’s be nice to have a pleasant API offering some form of parity.
+[2020-08-18 09:18:23] AutomatedTester: https://bugzilla.mozilla.org/showdependencytree.cgi?hide_resolved=1&id=1539202
+[2020-08-18 09:18:36] AutomatedTester: That's a bug list from an actual test suite
+[2020-08-18 09:28:14] simonstewart: `NetworkInterceptor` does some of this already. `consoleAPICalled` seems to be the biggie you can’t do with Selenium, right?
+[2020-08-18 10:15:13] simonstewart: OK folks. I guess we want to be able to pass in lambdas to the logging API extension
+[2020-08-18 10:16:12] simonstewart: And not keen on thousand different APIs for people to call (eg. `onJsEvent`, `onDomEvent`, etc) since that makes adding new types harder
+[2020-08-18 10:16:40] simonstewart: So a single `onLoggingEvent` API seems reasonable, but the “shape” of the loggable data differs
+[2020-08-18 10:16:57] simonstewart: Meh. I’ll bodge something and we can discuss
+[2020-08-18 10:33:11] simonstewart: This seems reasonable: `logger.onLogEvent(consoleEvent(event -> LOG.info (http://LOG.info)(event)));`
+[2020-08-18 11:40:39] simonstewart: I hate it when I’m a muppet
+[2020-08-18 11:57:33] simonstewart: This next bit will be fun.
+[2020-08-18 11:57:59] simonstewart: I have to figure out how to interop between `WebElement` and CDP `NodeId`
+[2020-08-18 11:59:52] diemol: I feel old today, I just learned that the stack people use today is called MERN
+  | I grew with LAMP
+[2020-08-18 12:00:01] simonstewart: MERN?
+[2020-08-18 12:00:12] diemol: I know
+  | MongoDB, Express, React and Node.js
+[2020-08-18 12:00:22] simonstewart: That’s a complex stack
+[2020-08-18 12:09:57] * simonstewart looks at `NodeId`
+[2020-08-18 12:10:02] simonstewart: Welp, it’s gotta go somewhere
+[2020-08-18 12:25:54] AutomatedTester: @simonstewart could you add more info to https://github.com/SeleniumHQ/selenium/issues/7761 in case we have another flyby person #7761 Expose Server components over JMX
+[2020-08-18 12:38:03] simonstewart: My life would be easier if I could set a breakpoint and also have a browser work
+[2020-08-18 14:09:13] simonstewart: Well, shoot.
+[2020-08-18 14:09:26] simonstewart: It looks like I need to register a `MutationObserver` and then do some magic
+[2020-08-18 14:18:41] simonstewart: So it looks like I can call `Runtime.addBinding` and then wait for a `Runtime.bindingCalled` event.
+[2020-08-18 14:19:24] * simonstewart has a think
+[2020-08-18 14:21:33] simonstewart: I may need to modify how things are done
+[2020-08-18 14:24:56] simonstewart: I think I need script pinning before I get dom mutation
+[2020-08-18 14:27:26] simonstewart: Time to clean up my git history and land some stuff, I think
+[2020-08-18 14:27:34] simonstewart: Brace yourselves
+[2020-08-18 14:42:28] simonstewart: Very slowly
+[2020-08-18 14:42:33] simonstewart: Brace yourselves very slowly
+[2020-08-18 15:30:20] simonstewart: And it’s in
+[2020-08-18 15:30:47] simonstewart: We can now listen for `console.log` events
+[2020-08-18 15:31:10] simonstewart: Authentication and credentials should sit upon the same primitives that `NetworkInterceptor` uses
+[2020-08-18 15:31:15] simonstewart: Script pinning next
+[2020-08-18 15:35:51] diemol: so a BiDi implementation in an afternoon? :slightly_smiling_face:
+[2020-08-18 15:36:16] simonstewart: Well, it’s fugly
+[2020-08-18 15:37:14] simonstewart: Not quite sure how to ship this backwards and forwards:
+[2020-08-18 15:37:22] simonstewart: https://developer.mozilla.org/en-US/docs/Web/API/MutationRecord MutationRecord
+[2020-08-18 17:46:04] simonstewart: Holy smokes. I think I can get this working
+[2020-08-18 17:55:44] simonstewart: OK folks. I think I’m done for the day
+[2020-08-18 17:56:04] simonstewart: Since my operation is next week, I won’t be hacking on code for a while
+[2020-08-18 17:56:13] simonstewart: I’ve just pushed my current WIP to the tree
+[2020-08-18 17:56:55] simonstewart: @diemol @anonymous_hans and @barancev this is the way into the new wrappers: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/devtools/events/CdpEventTypes.java java/client/src/org/openqa/selenium/devtools/events/CdpEventTypes.java
+[2020-08-18 17:57:21] simonstewart: You can see it in use here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/test/org/openqa/selenium/chromium/LoggingTest.java java/client/test/org/openqa/selenium/chromium/LoggingTest.java
+[2020-08-18 17:57:46] simonstewart: We _probably_ want people injecting the mutation listener only when they want to use it
+[2020-08-18 17:58:04] simonstewart: So what it’s doing right now is less than ideal, but it’s enough to prove the point
+[2020-08-18 17:58:18] simonstewart: I’ll be lurking this week if you need to chat
+[2020-08-18 17:59:15] simonstewart: As of now, the java bindings will pick CDP versions v84 or v85 as needed, and the route to adding more is pretty clear now
+[2020-08-18 19:27:04] titusfortner: Does the driver keep track of the capabilities? The only way for the client code to know the actual capabilities is if it stores them in the return value of the session creation, right?
+[2020-08-18 19:27:59] titusfortner: I'm thinking through the implementation here: https://github.com/SeleniumHQ/selenium/pull/8590
+  | Wouldn't make sense to be able to access a different session if you don't know what the capabilities are, and I don't think we can do that right now. Was there a reason we didn't want to allow that? #8590 [dotnet] Attach RemoteWebDriver to existing session.
+[2020-08-18 20:06:12] jimevans: @titusfortner true story, there used to be an end point to get the capabilities of an existing session, but the spec working group declined to add it, because the user creates the session, so if they care about what capabilities they have, they should examine the response from the new session command. (not saying that’s necessarily correct, but that’s the logic therein)
+[2020-08-18 20:10:52] titusfortner: Yeah I kind of figured that was the case. I get it, but that makes all the difference in wanting to support that PR. Would it be worth suggesting a PR to the spec, or is it likely not to get a positive reception?
+[2020-08-18 20:13:12] jimevans: i can’t speak to the type of reception such a PR would get. but you’d have to make the case why the new session response was insufficient, and prove to browser vendors that session hijacking (because you have the session id) is worth the risk.
+[2020-08-18 20:13:29] jimevans: i mean, that kinda already is a risk
+[2020-08-18 20:13:35] jimevans: but still.
+[2020-08-18 20:14:40] titusfortner: What do you see as the biggest risk with it?
+[2020-08-18 20:15:19] titusfortner: If you have permission for the active session and have recorded the session id...
+[2020-08-18 20:16:04] titusfortner: The only state that I can think of off is the capabilities...
+[2020-08-18 20:17:17] jimevans: honestly, i’m ambivalent to the PR. on one hand i don’t know if attaching to an existing session is entirely bad. on the other hand, i think the problem the PR is attempting to solve is doing it in the wrong place (their code needs refactoring, in my opinion).
+[2020-08-18 20:17:51] jimevans: i know you believe otherwise, but i’m not in a position to enter an in depth discussion about it
+[2020-08-18 20:19:09] titusfortner: It's definitely not the standard testing use case. They seem to want to switch between multiple processes within a custom UI without losing browser state.
+[2020-08-18 20:21:37] titusfortner: Which, I don't really want to dictate correct usage, so I'm generally supportive except the state of the driver session won't be equivalent which does bother me
+[2020-08-18 22:56:39] jimevans: @simonstewart next time we’re online together, i need to understand CDP code generation in java as you’ve implemented it.

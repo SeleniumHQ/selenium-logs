@@ -1,0 +1,193 @@
+[2022-11-02 08:12:06] Puja Jagani: @diemol :wave:  I was thinking about the problem we were trying to solve yesterday and I thought what if we explicitly loaded the class for HttpClient factory. I understand it does not follow the ServiceProvider mechanism that is wired in, but that is useful if clients are using their own implementation for HttpClient and making it available on the classpath. But I am not sure if our clients are doing that. I have created a PR and tested it locally https://github.com/SeleniumHQ/selenium/pull/11206 and it works as expected. #11206 [java] Using Java 11 Http Client for Java versions  (https://github.com/SeleniumHQ/selenium/pull/11206)= 11>
+[2022-11-02 08:12:47] Puja Jagani: I appreciate your help in identifying if this is a good enough approach or is it lacking something. If it is not a good practise, we can scrap it. Thank you!
+    [2022-11-02 10:20:48] diemol: Thanks for the PR! Let me have a look in more detail, I am not 100% sure yet :slightly_smiling_face:
+    [2022-11-02 10:46:28] Puja Jagani: Sure appreciate it! Thank you!
+    [2022-11-02 12:25:27] diemol: I am not sure about the approach because we cannot really discard that someone is implementing their own client
+    [2022-11-02 12:26:18] diemol: that actually how the Java 11 HTTP implementation got started
+    [2022-11-02 12:49:05] Puja Jagani: That was my major concern too. Thank you for reviewing it. I will close the PR.
+    [2022-11-02 12:54:48] diemol: thank you
+[2022-11-02 12:29:07] diemol: @bonigarcia question about Selenium Manager
+    [2022-11-02 12:30:01] diemol: Is there a place where we filter the browsers? IIRC, this initial version only works for Edge, Chrome, and Firefox, right?
+    [2022-11-02 12:35:43] diemol: Found the code
+    [2022-11-02 12:36:27] diemol: do you mind if I change this to debug?
+      | https://github.com/SeleniumHQ/selenium/blob/eecdacae2d83b611cb9c089f7d3cb0220218b7[…]/java/src/org/openqa/selenium/remote/service/DriverService.java (https://github.com/SeleniumHQ/selenium/blob/eecdacae2d83b611cb9c089f7d3cb0220218b78e/java/src/org/openqa/selenium/remote/service/DriverService.java#L144) DriverService.java (https://github.com/SeleniumHQ/selenium/blob/eecdacae2d83b611cb9c089f7d3cb0220218b78e/java/src/org/openqa/selenium/remote/service/DriverService.java )
+    [2022-11-02 12:37:33] diemol: When the Grid starts, it tries to check which drivers are available. Which includes IEDriver, even in macOS and Linux.
+    [2022-11-02 12:37:50] diemol: Maybe I can do it in a different way
+    [2022-11-02 12:40:04] diemol: OK, never mind, I fixed it in a different way
+    [2022-11-02 13:00:22] diemol: Next question
+    [2022-11-02 13:02:08] diemol: I have ChromeDriver 104, and Chrome 107, using Grid
+    [2022-11-02 13:02:11] diemol: I get this:
+    [2022-11-02 13:02:13] diemol: ```14:01:16.157 INFO [LocalDistributor.newSession] - Session request received by the Distributor: 
+      |  [Capabilities {browserName: chrome}]
+      | Starting ChromeDriver 104.0.5112.29 (eff877e18f767c77fef0481a1cba402c8cbad404-refs/branch-heads/5112@{#422}) on port 28838
+      | Only local connections are allowed.
+      | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+      | ChromeDriver was started successfully.
+      | 14:01:21.397 WARN [DriverServiceSessionFactory.apply] - Error while creating session with the driver service. Stopping driver service: Could not start a new session. Response code 500. Message: session not created: This version of ChromeDriver only supports Chrome version 104
+      | Current browser version is 107.0.5304.87 with binary path /Applications/Google Chrome.app/Contents/MacOS/Google (http://Chrome.app/Contents/MacOS/Google) Chrome 
+      | Host info: host: 'SL-1966', ip: '2003:ec:33c2:300:859:16ae:9331:72b4%en0'
+      | Build info: version: '4.5.3', revision: 'Unknown'
+      | System info: os.name: 'Mac OS X', os.arch: 'aarch64', os.version: '12.6', java.version: '11.0.12'
+      | Driver info: driver.version: unknown```
+    [2022-11-02 13:03:29] diemol: The stacktrace repeats two times more and then it errors
+    [2022-11-02 13:03:39] diemol: Should this be handled by Selenium Manager
+    [2022-11-02 13:03:51] diemol: or just in the case where the driver is absent?
+    [2022-11-02 13:30:10] diemol: btw, the stacktrace repeats two times because Grid tries to create the session again
+    [2022-11-02 13:33:43] bonigarcia: Regarding the first question, sure, you can change that warning, if you still need it
+    [2022-11-02 13:34:07] bonigarcia: Regarding the second question, in which you have two Chrome, how do you call Selenium Manager?
+    [2022-11-02 13:34:19] diemol: I think the warning is fine, I fixed it by avoiding to check IEDriver in a platform different than Windows
+      + :+1: bonigarcia
+    [2022-11-02 13:34:40] diemol: I have Chrome 107, ChromeDriver 104
+    [2022-11-02 13:35:01] bonigarcia: ah, you have only one Chrome, but the driver is wrong
+    [2022-11-02 13:35:08] diemol: I generated the bindings locally and I get
+      | ```Starting ChromeDriver 104.0.5112.29 (eff877e18f767c77fef0481a1cba402c8cbad404-refs/branch-heads/5112@{#422}) on port 33549
+      | Only local connections are allowed.
+      | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+      | ChromeDriver was started successfully.
+      | Exception in thread "main" org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: This version of ChromeDriver only supports Chrome version 104
+      | Current browser version is 107.0.5304.87 with binary path /Applications/Google Chrome.app/Contents/MacOS/Google (http://Chrome.app/Contents/MacOS/Google) Chrome 
+      | Host info: host: 'SL-1966', ip: '2003:ec:33c2:300:859:16ae:9331:72b4%en0'
+      | Build info: version: '4.6.0-beta-1', revision: '4861218e901*'
+      | System info: os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '12.6', java.version: '11.0.14.1'
+      | Driver info: org.openqa.selenium.chrome.ChromeDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}], desiredCapabilities=Capabilities {browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}}]
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:146)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:101)
+      | 	at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:67)
+      | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:156)
+      | 	at org.openqa.selenium.remote.service.DriverCommandExecutor.invokeExecute(DriverCommandExecutor.java:167)
+      | 	at org.openqa.selenium.remote.service.DriverCommandExecutor.execute(DriverCommandExecutor.java:142)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:541)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:242)
+      | 	at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)
+      | 	at org.openqa.selenium.chromium.ChromiumDriver.<init>(ChromiumDriver.java:101)
+      | 	at org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:81)
+      | 	at org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:49)
+      | 	at org.example.Main.main(Main.java:8)```
+    [2022-11-02 13:35:34] diemol: So I wonder if Selenium Manager should do something in this case or if this is a case for a future milestone
+    [2022-11-02 13:36:15] bonigarcia: I think so
+    [2022-11-02 13:36:39] bonigarcia: but now, in which you have ChromeDriver 104... did you downloaded it manually?
+    [2022-11-02 13:37:23] diemol: Yes, I did download it manually
+      | when I upgraded to Chrome 104
+    [2022-11-02 13:37:48] diemol: so, yes, I have not updated my ChromeDriver in a while :smile:
+    [2022-11-02 13:37:54] bonigarcia: I think Selenium Manager can help with Selenium Grid as well
+    [2022-11-02 13:38:24] bonigarcia: we simply need to find the proper way to invoke it before starting the grid, maybe
+    [2022-11-02 13:38:44] diemol: I did initially try with Grid, but I am now doing it without the Grid
+      | A regular Selenium script in Java
+    [2022-11-02 13:39:04] bonigarcia: yes, for instance
+    [2022-11-02 13:39:36] bonigarcia: maybe we can reuse the Java logic present in the binding (currently, a singleton) to this
+    [2022-11-02 13:39:59] diemol: no no, let’s forget the Grid use case for a moment
+    [2022-11-02 13:40:11] diemol: this is a regular Selenium script
+    [2022-11-02 13:40:36] diemol: I am running
+      | ```    ChromeDriver driver = new ChromeDriver();
+      |     driver.get("https://www.google.com");
+      |     Thread.sleep(1000 * 10);
+      |     driver.quit();```
+    [2022-11-02 13:40:50] diemol: with bindings generated from `HEAD`
+    [2022-11-02 13:41:19] bonigarcia: do  you have ChromeDriver 104 in your PATH?
+    [2022-11-02 13:41:41] diemol: yes
+    [2022-11-02 13:42:14] bonigarcia: I think that's the problem. Selenium Manager only works as a fallback. If it is already in the PATH, the fallback does not execute
+    [2022-11-02 13:42:34] bonigarcia: I think if  your get out ChromeDriver 104 from the PATH, Selenium Manager should resolve ChromeDriver 107
+    [2022-11-02 13:42:39] diemol: ok, so it is a something for a future use case
+    [2022-11-02 13:42:41] diemol: all good
+    [2022-11-02 13:42:56] bonigarcia: :+1:
+    [2022-11-02 13:44:22] diemol: deleted ChromeDriver and now it works as expected
+    [2022-11-02 13:44:36] bonigarcia: cool
+    [2022-11-02 13:45:59] diemol: and it should also work for Grid out of the box because the path is the same one
+    [2022-11-02 13:46:33] diemol: where is the cache stored?
+    [2022-11-02 13:46:47] bonigarcia: `~/.cache/selenium`
+    [2022-11-02 13:47:09] diemol: ah ok
+    [2022-11-02 13:47:26] diemol: I was looking for `~/.selenium/cache`
+    [2022-11-02 13:48:08] diemol: and yes, it does work for Grid if the drivers are not in the path
+    [2022-11-02 13:48:18] diemol: this is great
+      + :tada: bonigarcia
+    [2022-11-02 13:48:56] diemol: but I think we need to add this https://github.com/SeleniumHQ/selenium/blob/405951912f041f14c79b1b241c10c4740ad5c9d4/java/src/org/openqa/selenium/manager/SeleniumManager.java#L147 SeleniumManager.java (https://github.com/SeleniumHQ/selenium/blob/405951912f041f14c79b1b241c10c4740ad5c9d4/java/src/org/openqa/selenium/manager/SeleniumManager.java )
+    [2022-11-02 13:49:17] diemol: here https://github.com/SeleniumHQ/selenium/blob/eecdacae2d83b611cb9c089f7d3cb0220218b7[…]/java/src/org/openqa/selenium/remote/service/DriverService.java (https://github.com/SeleniumHQ/selenium/blob/eecdacae2d83b611cb9c089f7d3cb0220218b78e/java/src/org/openqa/selenium/remote/service/DriverService.java#L139) DriverService.java (https://github.com/SeleniumHQ/selenium/blob/eecdacae2d83b611cb9c089f7d3cb0220218b78e/java/src/org/openqa/selenium/remote/service/DriverService.java )
+    [2022-11-02 13:51:02] bonigarcia: yes, we can do that
+    [2022-11-02 13:51:27] diemol: just because Grid will throw strange messages for IEDriver
+    [2022-11-02 13:51:48] diemol: or maybe let’s leave it like that and wait
+[2022-11-02 12:52:57] -> simonstewart replied in thread started 2022-11-01 10:38:33 (see 2022/11/01.txt)
+[2022-11-02 12:55:27] -> diemol replied in thread started 2022-11-01 10:38:33 (see 2022/11/01.txt)
+[2022-11-02 12:55:40] -> diemol replied in thread started 2022-11-01 10:38:33 (see 2022/11/01.txt)
+[2022-11-02 12:55:57] -> diemol replied in thread started 2022-11-01 10:38:33 (see 2022/11/01.txt)
+[2022-11-02 12:56:16] -> diemol replied in thread started 2022-11-01 10:38:33 (see 2022/11/01.txt)
+[2022-11-02 16:13:00] titusfortner: Here's my full write-up on why we need to turn off browser version caching by default, along with a reproduction of when it would cause a real-world error: https://github.com/SeleniumHQ/selenium/issues/11209 #11209 [:rocket: Feature]: Better Browser Version Caching (https://github.com/SeleniumHQ/selenium/issues/11209)
+[2022-11-02 16:13:21] titusfortner: We can discuss at next TLC meeting
+[2022-11-02 16:36:37] titusfortner: @MichaelMintz or any other Pythonistas, if I build a wheel, how would I use it in a project locally (without pypi)?
+[2022-11-02 16:38:01] diemol: maybe @AutomatedTester can help us as well?
+[2022-11-02 16:38:20] titusfortner: or if @symonk is around
+[2022-11-02 16:38:43] diemol: or if @lucast is around :slightly_smiling_face:
+  + :100: titusfortner
+[2022-11-02 16:39:22] titusfortner: @lukeis / @santi? :smile: :smile:
+[2022-11-02 16:39:49] MichaelMintz: https://stackoverflow.com/questions/28002897/wheel-file-installation Wheel file installation
+[2022-11-02 16:40:56] titusfortner: hmm, I guess I need to build it with a different version, too
+[2022-11-02 16:41:27] titusfortner: and python has like 10 places to update version, lol
+[2022-11-02 16:45:21] MichaelMintz: If you have a clone of a Python repo, you can change the setup.py file for it.
+[2022-11-02 16:45:57] MichaelMintz: Then `pip install -e .` in that folder.
+[2022-11-02 16:46:31] titusfortner: hmm, yeah this isn't working what I'm doing
+[2022-11-02 16:46:35] titusfortner: I did
+  | ```pip install bazel-bin/py/selenium-4.6.0_beta1-py3-none-any.whl```
+[2022-11-02 16:48:00] titusfortner: then I'm trying to reference it in my client project's `requirements.txt`
+  | ```selenium==4.6.0-beta1```
+[2022-11-02 16:49:09] MichaelMintz: That won't work, because the requirements file is looking for that version in https://pypi.org/project/selenium/#history
+[2022-11-02 16:49:33] titusfortner: So how do I tell my client repo to use the beta version?
+[2022-11-02 16:50:31] MichaelMintz: Install selenium from the local clone. Set the version in the setup file.
+[2022-11-02 16:50:31] titusfortner: can I put it directly in the venv somehow? :slightly_smiling_face:
+[2022-11-02 16:51:06] MichaelMintz: Yes, that's how I test everything before shipping it, for example....
+[2022-11-02 16:51:14] titusfortner: This is the project I want to use it with - https://github.com/SeleniumHQ/seleniumhq.github.io/tree/trunk/examples/python
+[2022-11-02 16:51:21] titusfortner: there is no setup file, just requirements
+[2022-11-02 16:51:25] titusfortner: do I need to create a setup?
+[2022-11-02 16:51:48] titusfortner: and I want to make sure the `whl` file itself has what I need
+[2022-11-02 16:51:50] MichaelMintz: One of these rows is not like the other:
+  | ```requests                   2.28.1
+  | requests-toolbelt          0.10.1
+  | rich                       12.6.0
+  | sbvirtualdisplay           1.1.0
+  | selenium                   4.5.0
+  | seleniumbase               4.7.0       /Users/michael/github/SeleniumBase
+  | setuptools                 65.5.0
+  | six                        1.16.0```
+[2022-11-02 16:52:11] titusfortner: Can I unzip the wheel?
+[2022-11-02 16:52:16] titusfortner: and use it like that?
+[2022-11-02 16:52:33] MichaelMintz: Is there a tar/gz file?
+[2022-11-02 16:53:22] MichaelMintz: one sec, work called...
+[2022-11-02 17:08:29] titusfortner: aha, got it
+[2022-11-02 17:08:42] titusfortner: python wheel just works, nice
+[2022-11-02 17:12:04] titusfortner: JS code merged
+  | Packaging of Selenium Manager verified in all bindings
+[2022-11-02 17:12:14] titusfortner: first beta of Selenium Manager is good to go
+  + :tada: bonigarcia, harsha509
+[2022-11-02 17:12:18] diemol: :tada::tada:
+[2022-11-02 17:12:46] diemol: I’ll work on the change logs and docs, so we can release tomorrow
+[2022-11-02 17:14:36] titusfortner: we also get to pull out all the driver / service code in the examples (except for IE Driver)
+[2022-11-02 17:14:48] titusfortner: Will make the Getting started examples look much nicer
+[2022-11-02 17:14:58] titusfortner: Want me to PR that?
+    [2022-11-02 17:28:12] diemol: Oh, I didn’t think about the code examples
+    [2022-11-02 17:28:48] diemol: Should we do that after the release? I imagine we need to change the code links into the examples
+    [2022-11-02 19:40:06] titusfortner: Yeah, I guess that part isn't necessary for release
+[2022-11-02 17:20:26] AutomatedTester: @titusfortner `pip install <file.whl>`
+[2022-11-02 17:26:16] vasanth kumar: Hey i was into contribute toward Selenium Manager ,
+  | after going through the code for sometime
+  | Seem there is no error handling do we have plan for that
+    [2022-11-02 17:27:48] diemol: Where exactly do you see that?
+    [2022-11-02 17:29:30] vasanth kumar: i just checkout the code from truck in upstream selenium
+    [2022-11-02 17:29:33] titusfortner: The current implementation is managing all errors in the client side. Any issue in the execution returns an empty string from STDOUT
+    [2022-11-02 17:30:20] titusfortner: and for this initial release all errors are caught so that the user doesn't know we're trying to use it.
+      + :ok: vasanth kumar
+    [2022-11-02 17:31:03] titusfortner: I think the error messages from Rust aren't complete
+    [2022-11-02 17:31:08] titusfortner: for where we're eventually going
+    [2022-11-02 17:32:17] titusfortner: and at some point we'll want to improve the messages the client code is reporting
+    [2022-11-02 17:32:29] titusfortner: not sure what that all looks like at this point. Any ideas welcomed
+    [2022-11-02 17:33:52] bonigarcia: Hi @vasanth kumar. Regarding the Rust side, I suppose you mean controlling better the uncontrolled errors caused by `unwrap()` , right? If so, yes, error handling in the Rust code can be also improved
+    [2022-11-02 17:34:22] bonigarcia: instead of failing for a panic, maybe a better descriptive error can be displayed (using an `ERROR` trace)
+    [2022-11-02 17:34:33] vasanth kumar: great will do some ground work and send you PR on that
+      + :tada: titusfortner
+    [2022-11-02 17:34:55] bonigarcia: great, thanks!
+[2022-11-02 17:28:24] titusfortner: Yeah, turns out you can't rename the wheel file and have it still work. :smile:
+[2022-11-02 17:43:07] titusfortner: @diemol what is outcome of https://github.com/SeleniumHQ/selenium/pull/11202 & https://github.com/SeleniumHQ/selenium/pull/11206 #11202 [java] Using new HTTP Client if Java 11 is available (https://github.com/SeleniumHQ/selenium/pull/11202) #11206 [java] Using Java 11 Http Client for Java versions  (https://github.com/SeleniumHQ/selenium/pull/11206)= 11>
+[2022-11-02 17:43:14] titusfortner: looks like they were closed without comment
+[2022-11-02 17:43:43] diemol: That we will wait until Selenium 5 to default to Java 11
+[2022-11-02 17:44:28] diemol: We were trying to find a way but it didn’t look so elegant and it would prevent users to implement their own client if they want to
+  + :+1: titusfortner
+[2022-11-02 17:52:56] titusfortner: Do we want to mark Selenium Manager classes as "beta" or "in progress?"
+[2022-11-02 17:53:11] titusfortner: Ruby sets `@api private` for these things, and I know Java has an `@beta`

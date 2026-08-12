@@ -1,0 +1,62 @@
+[2025-03-26 00:11:12] GitHub Workflows: Notification from action run `974`, which ran against commit `abb85b2cb654b43273b2af60faed6e3326e9616a` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2025-03-26 01:36:41] shbenzer: @p0deje @Augustin Gottlieb Pequeno @AutomatedTester
+  | 
+  | PR #14592 (https://github.com/SeleniumHQ/selenium/pull/14592) finally has add/remove_intercept() and add/remove_request_handler() working in the python bindings (I just scrapped it all and started fresh). The only things failing are continue_request and continue_with_auth. I suspect both issues stem from how I compose the Request object for callbacks, but I'm having trouble seeing the problem. Being sick certainly isn't helping, but it's the only reason I had time to rewrite this so :man-shrugging: Any help would be appreciated #14592 [py] BiDi Network implementation of Intercepts and Auth in Python
+    [2025-03-26 08:03:00] AutomatedTester: will review in an hour or so
+      + :+1: shbenzer
+[2025-03-26 05:36:23] titusfortner: @bonigarcia I think the Selenium Manager needs to be updated for this: https://firefox-source-docs.mozilla.org/testing/geckodriver/Support.html
+  | I was trying to use Firefox 125 to give some examples, but SM wants to install 0.36 which isn't working
+    [2025-03-26 09:49:32] bonigarcia: If geckodriver 0.36.0 is problematic, we can easily avoid Selenium Manager using that version and keep using 0.35.0. We don't even need to make a new release of SM. I can remove 0.36.0 from the JSON mapping file, which is the one used by SM to determine the geckodriver version:
+      | 
+      | https://raw.githubusercontent.com/SeleniumHQ/selenium/trunk/common/geckodriver/geckodriver-support.json
+      | 
+      | Do you want that?
+    [2025-03-26 09:53:43] whimboo: @bonigarcia: can you explain what exactly is problematic?
+    [2025-03-26 09:54:39] bonigarcia: I don't know yet, I need to confirm with Titus
+    [2025-03-26 09:55:46] whimboo: ok, please let me know if something isn't working as expected. thanks!
+    [2025-03-26 09:56:02] bonigarcia: yeah, thanks to you!
+    [2025-03-26 10:18:25] titusfortner: It could also be the grid fault, but it should be trying to use 128, which should pull 0.35 not 0.36
+    [2025-03-26 10:42:11] bonigarcia: I believe I found the problem. Our mapping (the previous JSON) was outdated. It said the minimum Firefox version was 115, but according to the Firefox doc (https://firefox-source-docs.mozilla.org/testing/geckodriver/Support.html), it should be 128. I have just updated the JSON
+    [2025-03-26 10:42:44] bonigarcia: ```C:\Users\boni\.cache\selenium\manager\0.4.30>selenium-manager.exe --debug --browser firefox --browser-version 125 --avoid-browser-download
+      | [2025-03-26T10:39:46.220Z DEBUG] geckodriver not found in PATH
+      | [2025-03-26T10:39:46.221Z DEBUG] firefox detected at C:\Program Files\Mozilla Firefox\firefox.exe
+      | [2025-03-26T10:39:46.221Z DEBUG] Running command: wmic datafile where name='C:\\Program Files\\Mozilla Firefox\\firefox.exe' get Version /value
+      | [2025-03-26T10:39:46.331Z DEBUG] Output: "\r\r\n\r\r\nVersion=136.0.3.575\r\r\n\r\r\n\r\r\n\r"
+      | [2025-03-26T10:39:46.333Z DEBUG] Detected browser: firefox 136.0.3.575
+      | [2025-03-26T10:39:46.333Z DEBUG] Discovered firefox version (136) different to specified browser version (125)
+      | [2025-03-26T10:39:46.425Z DEBUG] Valid geckodriver versions for firefox 125: ["0.35.0", "0.34.0"]
+      | [2025-03-26T10:39:46.426Z DEBUG] Required driver: geckodriver 0.35.0
+      | [2025-03-26T10:39:46.427Z DEBUG] Acquiring lock: C:\Users\boni\.cache\selenium\geckodriver\win64\0.35.0\sm.lock
+      | [2025-03-26T10:39:46.428Z DEBUG] Downloading geckodriver 0.35.0 from https://github.com/mozilla/geckodriver/releases/download/v0.35.0/geckodriver-v0.35.0-win64.zip
+      | [2025-03-26T10:39:47.410Z INFO ] Driver path: C:\Users\boni\.cache\selenium\geckodriver\win64\0.35.0\geckodriver.exe
+      | [2025-03-26T10:39:47.411Z INFO ] Browser path: C:\Program Files\Mozilla Firefox\firefox.exe```
+    [2025-03-26 10:44:28] bonigarcia: So @whimboo, nothing is wrong with geckodriver 0.36.0 :slightly_smiling_face:
+    [2025-03-26 10:44:50] whimboo: hurray good to know. Thanks for the fix on your side!
+      + :pray: bonigarcia
+[2025-03-26 05:36:39] titusfortner: don't have time to dig into the code for it right now :smile:
+[2025-03-26 07:40:53] whimboo: @bonigarcia: please note that I've also added a new command line argument for geckodriver (0.36.0) and Firefox (138) which is now required to allow users to switch to chrome scope for testing. See https://firefox-source-docs.mozilla.org/testing/geckodriver/Flags.html#allow-system-access
+    [2025-03-26 09:45:17] bonigarcia: Thanks a lot for the info. I'm not sure when it is required to switch to chrome scope for testing. Can you please explain that?
+    [2025-03-26 09:53:05] whimboo: @bonigarcia: it's needed when you want to test Firefox UI. That means when the command to switch the context to `chrome` scope is called
+    [2025-03-26 10:13:46] bonigarcia: I see, thanks for the explanation. This can be used for example when using web extensions in Firefox that calls `chrome`, is that right?
+    [2025-03-26 10:47:45] whimboo: see https://www.selenium.dev/documentation/webdriver/browsers/firefox/#context Firefox specific functionality
+    [2025-03-26 10:47:46] whimboo: @bonigarcia: its not related to the web extensions itself, but like say if you want to test the toolbar button or the sidebar that an extension could have, you would have to switch to chrome scope first
+    [2025-03-26 11:19:11] bonigarcia: Ok, thanks again. I created a PR in our doc to explain that this argument (`--allow-system-access`) is required to drive Firefox 138+
+    [2025-03-26 11:19:20] bonigarcia: https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2242 #2242 Include note about CHROME context in Firefox 138
+[2025-03-26 12:07:55] AutomatedTester: Hey, what's the reason for the Apple Account again?
+[2025-03-26 12:20:33] diemol: Sign the selenium manager and IDE electron binaries
+[2025-03-26 13:48:25] Sebastian Waldhauser: Hi, I learned about the possiblity to implement custom locators. Can someone please point me to some documentation or where I should start looking?
+    [2025-03-26 14:24:54] shbenzer: if you're referring to extending the functionality of findElement or findElements, using something similar to By (python):
+      | 
+      | `findElement(MY_NEW_LOCATOR_STRAT, "text")`
+      | 
+      | I would suggest extending webdriver class, or both webdriver and By classes
+[2025-03-26 14:14:19] simonstewart: @Sebastian Waldhauser, in Java, you can start by subclassing `By`
+  + :thankyou: Sebastian Waldhauser
+[2025-03-26 14:14:28] simonstewart: That should lead you in the right direction
+[2025-03-26 18:48:21] Augustin Gottlieb Pequeno: Hey guys, I hope you are having a great conference
+  | 
+  | Here is a small bug fix for the ruby bindings if someone can review
+  | 
+  | https://github.com/SeleniumHQ/selenium/pull/15519/ #15519 [rb] Allow symbols again to be passed on delete_cookie
+  + :+1: Pallavi
+[2025-03-26 19:20:44] -> Augustin Gottlieb Pequeno replied in thread started 2025-03-23 21:27:56 (see 2025/03/23.txt)

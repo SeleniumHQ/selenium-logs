@@ -1,0 +1,102 @@
+[2021-01-25 07:32:02] harsha509: hi @diemol, if time permits can you quickly review this once https://github.com/SeleniumHQ/seleniumhq.github.io/pull/619 #619 [fix]: Fixes #565
+[2021-01-25 08:32:10] diemol: :wave:
+  | Done!
+  + :+1: harsha509
+[2021-01-25 11:59:31] simonstewart: I'm prepping the bazel 4 bump, folks
+[2021-01-25 12:03:40] simonstewart: Landed.
+[2021-01-25 12:10:34] simonstewart: Next big change: I'm going to move `Require` and `Either`.
+[2021-01-25 12:11:29] simonstewart: Or maybe not. We do export `org.openqa.selenium.internal`
+[2021-01-25 12:28:44] barancev: let's move them anyway to a package with a name, say, `primitives` instead of `internal`
+[2021-01-25 12:29:21] barancev: exporting an internal package looks weird
+[2021-01-25 13:25:42] simonstewart: It is weird
+[2021-01-25 13:25:59] simonstewart: I'll finish up making sure that we have proper java modules before doing that
+[2021-01-25 13:30:44] AutomatedTester: bwaahahahahahahahahahahahahahah https://twitter.com/vkolgi/status/1353696211052580867?s=20 @AutomatedTester (https://twitter.com/AutomatedTester) Very well put ! Cypress claims the same but has added “retry” option complains about detached DOM etc.
+  + :ok_hand::skin-tone-4: manoj9788
+[2021-01-25 13:55:05] simonstewart: Bah! We have automatic modules in our module path.
+[2021-01-25 13:55:09] simonstewart: This complicates things somewhat
+[2021-01-25 14:37:07] simonstewart: Furrfu
+[2021-01-25 14:38:06] simonstewart: @barancev or @diemol if either of you know anything about the Java Module System, can you please take a look at what we have now?
+[2021-01-25 14:38:24] simonstewart: I _think_ it's probably okay, but my spider-sense is tingling a little
+[2021-01-25 14:57:55] barancev: @simonstewart how can I ask bazel to install maven artifacts to the local repo?
+[2021-01-25 14:59:15] simonstewart: Do a pull (since I've just made a change for this :slightly_smiling_face: )
+[2021-01-25 14:59:30] simonstewart: Make sure you have `gpg` on the command line and that you've already got a default key loaded
+[2021-01-25 14:59:35] simonstewart: Then run `./go maven-install`
+[2021-01-25 15:00:34] barancev: ok, will try later today, now my OS wants to restart to install updates
+[2021-01-25 15:00:59] simonstewart: Bloody operating systems
+[2021-01-25 15:01:36] diemol: I can have a look later in the week, I am deep down into react, moving at :turtle: pace
+[2021-01-25 15:05:43] simonstewart: No rush
+[2021-01-25 15:06:21] simonstewart: Now to figure out how to persuade maven that a multi-release jar can have modules
+[2021-01-25 15:09:21] simonstewart: Well, well, well. Something is removing the `Multi-Release: true` manifest entry from the jars we upload to maven
+[2021-01-25 15:31:34] AutomatedTester: @Salmon Mode I am going to close https://github.com/SeleniumHQ/selenium/pull/7042/. I want to remove that argument from the signature of classes "soon" in favour of people passing in a `Service` object
+  + :+1: Salmon Mode
+[2021-01-25 15:38:15] titusfortner: Isn't that a parameter for the `Service` object?
+[2021-01-25 15:39:39] AutomatedTester: yes but you need to pass in a `Service` object instead of passing in some other object that creates a `Service` unless there is a `Service` object already passed in
+[2021-01-25 15:39:48] AutomatedTester: The signature is ugly and needs cleaning
+[2021-01-25 15:52:20] titusfortner: :thumbsup:
+[2021-01-25 15:57:02] simonstewart: Almost there with the java module stuff
+[2021-01-25 15:57:21] simonstewart: Looks like we have two problems to deal with from our dependencies: `Required filename-based automodules detected: [commons-exec-1.3.jar, async-http-client-2.12.2.jar]. Please don't publish this project to a public artifact repository!`
+[2021-01-25 16:09:17] barancev: oh! bazelisk is downloading bazel 4
+[2021-01-25 16:14:12] barancev: okay... it's like the build is broken on windows again after update
+[2021-01-25 16:18:57] simonstewart: What's the problem on Windows?
+[2021-01-25 16:19:29] simonstewart: Also, *sigh*
+[2021-01-25 16:19:49] simonstewart: @barancev if the problem is non-obvious, we can roll the bazel update back
+[2021-01-25 16:20:05] simonstewart: Though I'd like to know what the issue is before that, as there may be a trivial fix
+[2021-01-25 16:20:33] barancev: ```  C:/msys64/usr/bin/bash.exe -c source external/bazel_tools/tools/genrule/genrule-setup.sh; cp external/com_github_spotbugs_spotbugs_4_2_0/file/downloaded bazel-out/x64_windows-fastbuild/bin/external/maven/v1/https/repo1.maven.org/maven2/com/github/spotbugs/spotbugs/4.2.0/spotbugs-4.2.0.jar
+  | Execution platform: @local_config_platform//:host
+  | /usr/bin/cp: missing file operand```
+[2021-01-25 16:21:19] simonstewart: Wat?
+[2021-01-25 16:21:30] barancev: would I know
+[2021-01-25 16:21:34] simonstewart: :slightly_smiling_face:
+[2021-01-25 16:22:21] simonstewart: The thing is correctly observing that the output needs to be copied _somewhere_.
+[2021-01-25 16:22:35] simonstewart: But that makes no sense whatsoever
+[2021-01-25 16:23:04] simonstewart: I guess you're either on the command prompt or powershell, right?
+[2021-01-25 16:23:17] barancev: it's `cmd`
+[2021-01-25 16:26:03] simonstewart: Furrfu. Nothing obvious there.
+[2021-01-25 16:26:12] simonstewart: Was the build working before the update?
+[2021-01-25 16:26:32] simonstewart: I also upgraded `rules_jvm_external` recently, and that error looks like it may be coming from there
+[2021-01-25 16:28:13] barancev: most probably. I did not build on windows for long time, working on macbook, now switching to laptop again
+[2021-01-25 16:28:44] AutomatedTester: right kids... current python PRs ===0
+[2021-01-25 16:28:54] simonstewart: FFS
+[2021-01-25 16:29:01] simonstewart: I really do wish this stuff was simple
+[2021-01-25 16:44:45] AutomatedTester: I've just been sharing our amazing observability code with with a PM at Honeycomb (he used to be my PM at Mozilla).
+[2021-01-25 16:45:21] simonstewart: Feedback welcome.
+[2021-01-25 16:45:34] AutomatedTester: I complained about the pain of upgrading OpenTelemetry but  then showed our site updates and code updates
+[2021-01-25 16:46:01] AutomatedTester: he doesn't have feedback for us but thanked me for our feedback
+[2021-01-25 16:46:25] AutomatedTester: It was positive on both sides.
+[2021-01-25 16:46:26] simonstewart: OT updates are joyless. They keep changing package names, and exposing the grpc context is fugly as heck
+  + :heavy_plus_sign: Puja Jagani
+[2021-01-25 16:46:39] simonstewart: But I am glad that there is a project like OT
+[2021-01-25 16:47:02] simonstewart: At some point, we might even hook into the metrics piece that they offer
+  + :slightly_smiling_face: Puja Jagani
+[2021-01-25 17:32:23] barancev: @simonstewart I’ve created a sample project and added this module description:
+  | ```module myPak {
+  |     requires org.junit.jupiter.api;
+  |     requires org.seleniumhq.selenium.chrome_driver;
+  |     opens my.pak to org.junit.platform.commons;
+  | }```
+  | it compiles well, but when I attempt to run a test it throws
+  | ```java.util.ServiceConfigurationError: org.openqa.selenium.remote.http.HttpClient$Factory: module org.seleniumhq.selenium.http does not declare `uses`
+  | 
+  | 	at java.base/java.util.ServiceLoader.fail(ServiceLoader.java:588)
+  | 	at java.base/java.util.ServiceLoader.checkCaller(ServiceLoader.java:574)
+  | 	at java.base/java.util.ServiceLoader.<init>(ServiceLoader.java:503)
+  | 	at java.base/java.util.ServiceLoader.load(ServiceLoader.java:1691)
+  | 	at org.seleniumhq.selenium.http/org.openqa.selenium.remote.http.HttpClient$Factory.create(HttpClient.java:51)
+  | 	at org.seleniumhq.selenium.http/org.openqa.selenium.remote.http.HttpClient$Factory.createDefault(HttpClient.java:73)
+  | 	at org.seleniumhq.selenium.remote_driver/org.openqa.selenium.remote.HttpCommandExecutor.<clinit>(HttpCommandExecutor.java:49)
+  | 	at org.seleniumhq.selenium.chrome_driver/org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:99)
+  | 	at org.seleniumhq.selenium.chrome_driver/org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:86)
+  | 	at org.seleniumhq.selenium.chrome_driver/org.openqa.selenium.chrome.ChromeDriver.<init>(ChromeDriver.java:41)
+  | 	at myPak/my.pak.MyTest.test1(MyTest.java:10)```
+[2021-01-25 18:05:30] AutomatedTester: lazy question, have other bindings removed checks whether it's interacting with a w3c driver or not?
+[2021-01-25 18:09:07] AutomatedTester: looks like ruby removed  it and I think JS did that a while back
+[2021-01-25 18:09:48] jimevans: .NET has removed for 4.0.
+[2021-01-25 18:10:56] AutomatedTester: ok cool
+[2021-01-25 18:14:45] titusfortner: yeah, we removed handshake code :)
+[2021-01-25 18:15:41] barancev: java binding supports both protocol versions
+[2021-01-25 18:54:05] AutomatedTester: @barancev is this still a thing? https://github.com/SeleniumHQ/selenium/issues/7660 #7660 W3CRemoteDriverTest.shouldPreferMarionette fails on Travis
+[2021-01-25 18:58:31] barancev: we don't use travis now, so I think we can close the issue
+[2021-01-25 19:02:16] AutomatedTester: closed
+[2021-01-25 21:05:24] simonstewart: @barancev I guess I should scan the code for serviceloader references. That’d fix many of those uses.
+[2021-01-25 21:07:36] simonstewart: Or someone should.
+[2021-01-25 21:07:40] simonstewart: :)

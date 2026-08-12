@@ -1,0 +1,114 @@
+[2023-09-10 00:57:47] -> Leandro Scherf replied in thread started 2023-09-08 20:16:28 (see 2023/09/08.txt)
+[2023-09-10 00:59:39] -> Leandro Scherf replied in thread started 2023-09-08 20:16:28 (see 2023/09/08.txt)
+[2023-09-10 09:23:30] Naomi Fleisher: hey! I think this https://github.com/SeleniumHQ/docker-selenium/issues/1903 is the issue that I'm having (sporadic java.util.concurrent.TimeoutException - in my case selenium 4.11 (grid), not docker, chrome 115, java 11) - I see that it was closed but not seeing what the conclusion was?
+    [2023-09-10 09:36:52] Naomi Fleisher: also related to this https://github.com/SeleniumHQ/selenium/issues/9528 but not sure jdk-http-client is relevant to try for someone not using java bindings? (using php bindings) #9528 java.util.concurrent.TimeoutException thrown at random netty read timeouts with RemoteWebDriver
+    [2023-09-10 09:59:47] Naomi Fleisher: this seems to be reporting it as well https://groups.google.com/g/selenium-users/c/zwqOREwM2Mg/m/FD4DZMFbAwAJ
+    [2023-09-11 06:18:00] Naomi Fleisher: @diemol I think you had maybe helped out with this issue - do you have thoughts on where it landed?
+    [2023-09-11 08:43:50] diemol: The issue was solved by moving to the Java 11 client https://www.selenium.dev/blog/2022/using-java11-httpclient/ Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond
+    [2023-09-11 10:30:17] Naomi Fleisher: ah ok thanks! I saw that but wasn't sure whether that was relevant for all language bindings or just for java bindings?
+    [2023-09-11 10:30:55] Naomi Fleisher: we for ex. are using php-webdriver. is it relevant?
+    [2023-09-11 11:10:55] diemol: But the Grid is Java, so you’d need to make sure the Java 11 client is being used.
+    [2023-09-11 11:25:06] Naomi Fleisher: yes I'm using java 11 with selenium grid with php-webdriver - still makes sense to try the above httpclient solution?
+    [2023-09-11 11:38:01] diemol: Also the Java 11 client?
+    [2023-09-11 11:40:28] Naomi Fleisher: not that I'm aware of but I might just be getting confused with the semantics at this point. I'm currently using whatever is used as the client by default. I recently updated our java version on the linux servers running the tests to java 11.
+    [2023-09-11 11:41:45] Naomi Fleisher: from the blog it looked like I should do something like this:
+      | $options->toCapabilities()->setCapability("webdriver.http.factory", "jdk-http-client"); when setting the properties/capabilities to use the java http client
+      | and something like this when starting the grid (this is the node, not sure if it's needed on the hub as well or if I'm fully on the wrong track.)
+      | ```java -Dwebdriver.chrome.driver=${CHROMEDRIVER} -jar ${SELENIUM_JAR} -—ext selenium-http-jdk-client-4.11.0.jar node --port $i &```
+      | does any of this sound like it would make sense to try?
+    [2023-09-11 11:48:58] diemol: If you are using PHP, in theory, nothing is needed on the client side
+      + :+1: Naomi Fleisher
+    [2023-09-11 11:49:12] diemol: However, you need to start the Grid in the way the blog shows
+    [2023-09-11 11:51:05] Naomi Fleisher: the blog shows an example using the standalone server and without chromedriver like this:
+      | ```java -Dwebdriver.http.factory=jdk-http-client -jar selenium-server-4.5.0.jar -—ext selenium-http-jdk-client-4.5.0.jar standalone```
+      | is what I wrote above the correct way to start it when using the grid + chromedriver or do I need to work in -Dwebdriver.http.factory=jdk-http-client somewhere as well?
+    [2023-09-11 11:52:51] Naomi Fleisher: also is it expecting the that jdk jar file and extension be passed to the hub as well or just the node?
+    [2023-09-11 11:53:30] diemol: The command above with ChromeDriver looks correct
+    [2023-09-11 11:53:39] diemol: And you need this for both Hub and Node
+      + :+1: Naomi Fleisher
+    [2023-09-11 11:57:42] Naomi Fleisher: Thank you so much for your help @diemol! I'll give it a whirl and see if it helps.
+    [2023-09-11 12:03:09] diemol: :+1:
+    [2023-09-11 15:09:38] Naomi Fleisher: @diemol updating that it's not working for me so far (could be I did it incorrectly) but passing the http-java client into the hub and node with version 4.11.0 of the http java jar file installed on the server, I'm getting the following 4 errors:
+      | ```1. Could not start a new session. java.util.concurrent.TimeoutException
+      | Build info: version: '4.11.0', revision: '040bc5406b'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '3.10.0-1160.81.1.el7.x86_64', java.version: '11.0.19'
+      | Driver info: driver.version: unknown```
+      | ```2. Could not start a new session. Could not start a new session. Error while creating session with the driver service. Stopping driver service: Could not start a new session. Response code 500. Message: unknown error: DevToolsActivePort file doesn't exist```
+      | ```3. Unable to find handler for (GET) /session/300460a45aa8c9d6b63ed213529f0979/screenshot (and similar)```
+      | ```4.invalid session id	```
+      | without the new java client I am getting errors 1 and 3 a bunch but not so much of 2 or 4. anything else I should try for the above or is the java client not for me?
+    [2023-09-11 15:16:33] diemol: Seems there are different things happening. Let’s start with the number 1. How do you get this error when using the Java 11 client? Can you share more details?
+    [2023-09-11 15:25:37] Naomi Fleisher: It seems to be timing out just waiting for the page to open. it does a 'get' request from from RemoteWebDriver and which throws an exception from HTtpCommandExecutor once timed out. To be fair many of these exceptions are being thrown by tests that are checking ads running on our sites so we haven't yet ruled out that the issues are coming from behavior of a 3rd party but it was definitely worse and more session errors on the run where I tried the java client.
+    [2023-09-11 15:25:43] Naomi Fleisher: ```00:12 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Exception/WebDriverException.php:136
+      | 18:00:12 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/HttpCommandExecutor.php:359
+      | 18:00:12 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/RemoteWebDriver.php:605
+      | 18:00:12 /home/jenkins/ht-selenium/lexus/vendor/php-webdriver/webdriver/lib/Remote/RemoteWebDriver.php:264
+      | 18:00:12 /home/jenkins/ht-selenium/lexus/app/Classes/Drivers/Selenium.php:119
+      | 18:00:12 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Page.php:182
+      | 18:00:12 /home/jenkins/ht-selenium/lexus/app/Classes/WebComponents/WebPages/Activities/ActivityPage.php:38```
+    [2023-09-11 15:26:42] diemol: I want to avoid mixing the errors.
+    [2023-09-11 15:27:00] Naomi Fleisher: fair
+    [2023-09-11 15:27:43] diemol: I am interested in the Grid stack trace when `Could not start a new session. java.util.concurrent.TimeoutException` happens. Also in the context you can provide. How many sessions are running at that moment? What is the max capacity of the Grid? Things around those lines.
+    [2023-09-11 15:34:29] Naomi Fleisher: It doesn't seem to happen locally so I'm not 100% sure how to expose that- is the best way to run the hub with the log level turned up, pipe it to a file and copy it off the server before it shuts down? we're running 96 browsers in parallel across 20 nodes, 5 browsers each (max sessions 5). each node has 4 virtual cpus and 15 gb of memory but I dont think that's what you asked me- how can I get you that context?
+    [2023-09-11 15:36:38] diemol: When a timeout happens while creating a session, most of the time, the issue is that no capacity is available. So, is there a chance your Grid is fully used and the test session request just times out?
+    [2023-09-11 15:39:02] Naomi Fleisher: do you mean that they're queuing for too long? when I look at the status of the run on port 4444 I generally don't see a backed up queue and we're not frequently at 100% capacity but I have definitely seen node uris with session ids that look like they're hanging for 25+ minutes when I can't reconcile that with the timeouts even when there is plenty more node availability.
+    [2023-09-11 15:42:36] Naomi Fleisher: going by that theory though- should something like adding --session-retry-interval help me or that wouldn't be related?
+    [2023-09-11 16:18:48] diemol: Seeing a stacktrace in the Grid when there is a timeout would be helpful.
+      | What do you see on the test side when the timeout happens?
+    [2023-09-11 16:32:26] Naomi Fleisher: Since everything is being run remote in gcp I don't have the logs from the grid but I can try to figure out how to output them to somewhere and get them to you but there's no telling exactly where the relevant piece is where they fail (there are upwards of 2000 tests running in the run). as for the test side - again I don't actually see it happening because they run headlessly and remote but when it doesn't die before the screenshot is taken I'm sometimes seeing this: [file: file]
+    [2023-09-11 16:41:02] Naomi Fleisher: also as I mentioned though towards the end of the run there is tons of extra capacity we tend to get session hangs on node uris for 17+ minutes even though session timeout is set for 150 and the other timeouts I know of are set for less as well:
+      |     $session = static::create($url, static::getBrowserCapabilities(), 30000, 300000); (connection and request timeout in ms)
+      |         $session->manage()->timeouts()->pageLoadTimeout(180); (in seconds) [file: file]
+    [2023-09-11 16:41:24] Naomi Fleisher: not trying to mix problems again- this is just the info I have access to in case any of this is relevant.
+    [2023-09-11 17:05:22] Naomi Fleisher: will be disconnected until tomorrow so no rush but definitely let me know if you think of anything else to try. many thanks for your assistance and patience!! :pray:
+    [2023-09-11 19:31:54] diemol: If you can take a screenshot, it means the session was started, so it is not error 1 in this case. However, a timeout and that screenshot means that the page you are testing did not reply on time.
+    [2023-09-11 19:33:48] diemol: Hanging tests usually means either there is some code doing something on the browser in a loop or requests to the system under test are taking too long to process, or a combination both.
+      | Try setting a capability `se:name` with the test name so you can identify which test is hanging and then review that code.
+    [2023-09-12 07:31:42] Naomi Fleisher: for most of the failures there is no screenshot and we actually get the failure on the screenshot Unable to find handler for (GET) /session/d9056fbe094f5e699c5927cf81e40fce/screenshot. if we put the screenshot in a try catch so it can't fail for that it fails on whattever http request happened prior - usuually a DELETE.
+    [2023-09-12 07:33:00] Naomi Fleisher: looking into your suggestion with the metadata - have to see how we can grab the test name to see if that gives us more insight into which test is affected but we do know more or less which type of test is most effected (the ads tests). since they all pass fine locally it's difficult to pin point why it's different on the full run.
+    [2023-09-12 10:27:32] Naomi Fleisher: I did manage to get the metadata to replace the session id but as suspected the ads test sessions taking awhile at the time of the session crashes seem to be ads tests in general and not one in particular. I do want to update that though using the jdk client gave me a worse run - I haven't been able to confirm that I'm running correctly. even locally I don't see anything about it in the hub or node server output - is there anything I can do to verify that I'm using selenium-http-jdk-client correctly? [file: file]
+    [2023-09-12 10:31:11] Naomi Fleisher: I'm running like this:
+      | 
+      | on the server running the tests I have installed: selenium-http-jdk-client-4.11.0.jar
+      | hub is running:
+      | ```java -jar ${SELENIUM_JAR} --ext selenium-http-jdk-client-4.11.0.jar hub --healthcheck-interval 300 &```
+      | node is running:
+      | ```java -Dwebdriver.chrome.driver=${CHROMEDRIVER} -jar ${SELENIUM_JAR} --ext selenium-http-jdk-client-4.11.0.jar node --host `hostname` --port $port_num --override-max-sessions true --max-sessions 5 --session-timeout 150 --hub ${HUB_REGISTER_URL}  &```
+      | get browser capabilities function:
+      | ``` public static function getBrowserCapabilities()
+      |     {
+      | 
+      |         $capabilities = DesiredCapabilities::chrome();
+      |         $capabilities->setCapability(ChromeOptions::CAPABILITY, self::getOptions());
+      |         $capabilities->setCapability("webdriver.http.factor", "jdk-http=client");
+      |         $capabilities->setCapability("se:name",\DataHelpers\Run::getClassName()."::".\DataHelpers\Run::getTestName());
+      |         return $capabilities;
+      |     }```
+      | chrome options:
+      | ```  private static function getOptions()
+      |     {
+      |         $options = new ChromeOptions();
+      | 
+      |         $window_size = static::$config['window_size'];
+      |         $options->addArguments(['--disable-infobars', '--disable-extensions', '--no-sandbox', '--window-size='.$window_size['width'] .'x'. $window_size['height']]);
+      |         $options->toCapabilities()->setCapability("webdriver.http.factor", "jdk-http=client");
+      |         $options->toCapabilities()->setCapability("se:name", 'test_name');
+      |         if (\DataHelpers\Run::isHeadless()) {
+      |             $options->addArguments(['--headless=new', '--disable-gpu']);
+      |         }
+      |         if (static::$config['user_agent']) {
+      |             $options->addArguments(['user-agent=' . static::$config['user_agent']]);
+      |         }
+      | 
+      |         $options->setExperimentalOption('prefs', ['download.default_directory' => '/tmp']);
+      |         return $options;
+      |     }```
+    [2023-09-12 10:32:39] Naomi Fleisher: getBrowserCapabilities is called when we start the session:
+      | ```   protected static function startSession()
+      |     {
+      |         $url = SELENIUM_HUB_URL . ':' . SELENIUM_HUB_PORT;
+      |         $session = static::create($url, static::getBrowserCapabilities(), 30000, 300000);
+      |         $session->manage()->timeouts()->pageLoadTimeout(180);
+      |         $session->manage()->window()->setSize(new WebDriverDimension(static::$config['window_size']['width'], static::$config['window_size']['height']));
+      |         return $session;
+      |     }```

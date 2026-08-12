@@ -1,0 +1,155 @@
+[2021-12-16 00:32:13] nthcmp2u: Hi everyone. I have a trouble using selenium with FireFox. I would like to run Firefox and geckodriver seperately, but it seems that selenium didn't export an interface for running a geckodriver which preprares for connect to an exisiting FireFox instance.
+[2021-12-16 00:32:13] nthcmp2u: For chromium, I can use the following code to finish this task:
+[2021-12-16 00:32:14] nthcmp2u: ```
+[2021-12-16 00:32:14] nthcmp2u: chromium = subprocess.Popen(
+[2021-12-16 00:32:14] nthcmp2u: [self.chromium_path, "--headless", "--no-sandbox",
+[2021-12-16 00:32:15] nthcmp2u: "--remote-debugging-port=" + port])
+[2021-12-16 00:32:15] nthcmp2u: ops = selenium.webdriver.ChromeOptions()
+[2021-12-16 00:32:16] nthcmp2u: ops.debugger_address = "127.0.0.1:" + port
+[2021-12-16 00:32:17] nthcmp2u: browser = selenium.webdriver.Chrome(self.chrome_driver_path, options=ops)
+[2021-12-16 00:32:17] nthcmp2u: ```
+[2021-12-16 00:32:18] nthcmp2u: How do I run FireFox in this way?
+[2021-12-16 05:01:47] Nagam Naidu: @Diego , Can you check this issue. https://github.com/SeleniumHQ/docker-selenium/issues/1439.
+  | For 30 nodes , hub is getting crashed with below error.
+  | ```| 18:17:01.472 INFO [LocalSessionMap.lambda$new$0] - Deleted session from local session map, Id: 5244b021d05b636b1b7577388380aef9 | OpenJDK 64-Bit Server VM warning: INFO: os::commit_memory(0x000000074cb00000, 378535936, 0) failed; error='Not enough space' (errno=12) | # | # There is insufficient memory for the Java Runtime Environment to continue. | # Native memory allocation (mmap) failed to map 378535936 bytes for committing reserved memory. | # An error report file with more information is saved as: | # /tmp/hs_err_pid12.log | 2021-12-14 18:18:05,985 INFO exited: selenium-grid-hub (exit status 1; not expected) | Trapped SIGTERM/SIGINT/x so shutting down supervisord... | 2021-12-14 19:52:24,025 WARN received SIGTERM indicating exit request | Shutdown complete``` #1439 [:bug: Bug]: Grid 4 - Selenium hub crashes after a while (https://github.com/SeleniumHQ/docker-selenium/issues/1439)
+    [2021-12-16 05:02:57] jimevans: I'm gonna tag @diemol, who is the “Diego” I think you were trying to get the attention of.
+      + :+1: diemol, Nagam Naidu
+[2021-12-16 06:45:12] diemol: @Nagam Naidu can you describe the setup of your Grid? And some tests I can use to put that load on the Grid?
+    [2021-12-16 06:49:09] Nagam Naidu: Setup is in docker swarm mode. Below is the docker-compose.yaml.
+      | Total chrome nodes are 35 and we are running total of 30 cases in parallel.
+      | ```version: "3"
+      | 
+      | networks:
+      |   main:
+      |     driver: overlay
+      | services:
+      |   hub:
+      |     #image: selenium/hub:latest
+      |     image: selenium/hub:latest
+      |     ports:
+      |       - "4442:4442"
+      |       - "4443:4443"
+      |       - "4444:4444"
+      |     restart: always
+      |     networks:
+      |       - main
+      |     deploy:
+      |       mode: replicated
+      |       replicas: 1
+      |       labels:
+      |         selenium.grid.type: "hub"
+      |         selenium.grid.hub: "true"
+      |       restart_policy:
+      |         condition: none
+      |       placement:
+      |         constraints: [node.role == worker]
+      |   chrome:
+      |     #image: selenium/node-chrome:91.0
+      |     image: selenium/node-chrome:latest
+      |     #image: selenium/node-chrome:3.141.59-20210713
+      |     shm_size: 2gb
+      |     entrypoint: >
+      |       bash -c '
+      |         export IP_ADDRESS=$$(ip addr show eth0 | grep "inet\b" | awk '"'"'{print $$2}'"'"' | awk -F/ '"'"'{print $$1}'"'"' | head -1) &&
+      |         SE_OPTS="--host $$IP_ADDRESS" /opt/bin/entry_point.sh'
+      |     volumes:
+      |       - /dev/urandom:/dev/random
+      |       - /dev/shm:/dev/shm
+      |       - /tmp/:/home/seluser/Downloads
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       - HUB_PORT_4444_TCP_ADDR=hub
+      |       - HUB_PORT_4444_TCP_PORT=4444
+      |       - NODE_MAX_SESSION=1
+      |       - SCREEN_WIDTH=1920
+      |       - SCREEN_HEIGHT=1024
+      |     restart: always
+      |     networks:
+      |       - main
+      |     deploy:
+      |       mode: replicated
+      |       replicas: 1
+      |       labels:
+      |         selenium.grid.type: "node"
+      |         selenium.grid.node: "true"
+      |         selenium.grid.node.type: "chrome"
+      |       restart_policy:
+      |         condition: none
+      |       placement:
+      |         constraints: [node.role == worker]
+      |   chrome:
+      |     #iimage: selenium/node-chrome:91.0
+      |     #image: selenium/node-chrome:latest
+      |     image: selenium/node-chrome:latest
+      |     shm_size: 2gb
+      |     entrypoint: >
+      |       bash -c '
+      |         export IP_ADDRESS=$$HOSTNAME &&
+      |         SE_OPTS="--host $$IP_ADDRESS" /opt/bin/entry_point.sh'
+      |     volumes:
+      |       - /dev/shm:/dev/shm
+      |       - /dev/urandom:/dev/random
+      |       - /tmp/:/home/seluser/Downloads
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       - HUB_PORT_4444_TCP_ADDR=hub
+      |       - HUB_PORT_4444_TCP_PORT=4444
+      |       - NODE_MAX_SESSION=1
+      |       - SCREEN_WIDTH=1920
+      |       - SCREEN_HEIGHT=1024
+      |     restart: always
+      |     networks:
+      |       - main
+      |     depends_on:
+      |       - hub
+      |     deploy:
+      |       mode: replicated
+      |       replicas: 1
+      |       labels:
+      |         selenium.grid.type: "node"
+      |         selenium.grid.node: "true"
+      |         selenium.grid.node.type: "chrome"
+      |       restart_policy:
+      |         condition: none
+      |       placement:
+      |         constraints: [node.role == worker]```
+    [2021-12-16 07:11:01] diemol: Can you share that in the issue? Also what tests can I run to generate that load?
+    [2021-12-16 07:11:16] diemol: What are the hardware characteristics of the VMs?
+    [2021-12-16 08:19:38] Nagam Naidu: I am running UI tests.
+      | 
+      | Below are the VM configurations.
+      | VM instance config:
+      | slave 1,2 : r5.large 	16.0 GiB 	2 vCPUs
+    [2021-12-16 08:22:20] Nagam Naidu: Updated the same on *ticket (https://github.com/SeleniumHQ/docker-selenium/issues/1439)* #1439 [:bug: Bug]: Grid 4 - Selenium hub crashes after a while (https://github.com/SeleniumHQ/docker-selenium/issues/1439)
+    [2021-12-16 08:43:59] diemol: Did you add some tests I can use?
+[2021-12-16 10:41:13] Lory1210: Hey guys!
+[2021-12-16 10:41:26] Lory1210: I have a question about Selenium
+[2021-12-16 10:42:16] Lory1210: Is there a way to execute a POST request url with Selenium?
+[2021-12-16 10:43:48] Lory1210: I mean, i have this code: driver.Navigate.GoToUrl("www.test.com (http://www.test.com)"), but the url requires a POST request, how can i simulate it?
+[2021-12-16 14:09:24] Joe Carran: Hi, I have another question, I would like to use google chrome instead of chromium by default (that is used in my SO Linux by default), I've updated my maven dependencies to the version 4.1.0
+  | ```<groupId>org.seleniumhq.selenium</groupId>
+  | <artifactId>selenium-chrome-driver</artifactId>
+  | <version>4.1.0</version>```
+  | And when I set the ChromeOptions : `options.setBinary( "/home/symlinks/googlechrome/google-chrome");`  
+  | I got the error `This version of ChromeDriver only supports Chrome version 94`
+  | `Current browser version is 96.0.4664.110 with binary path /home/symlinks/googlechrome/google-chrome` 
+  | Is there any support to the current google-chrome version?
+    [2021-12-16 14:47:27] Dimitris Metaxakis: Hello, you can download any Version of Chromedriver you want here.
+      | https://chromedriver.chromium.org/downloads
+      | 
+      | I hope this will help you. ChromeDriver - WebDriver for Chrome - Downloads
+    [2021-12-17 11:37:18] Joe Carran: Thank you @Dimitris Metaxakis that works!
+      + :heart: Dimitris Metaxakis
+[2021-12-16 17:25:47] wwang: The latest selenium IDE id base on selemium 4?
+    [2021-12-16 17:40:30] Todd Tarsi: :sob: I'm sorry, I haven't updated the export formats for selenium 4. I need to learn the api changes much better.
+    [2022-01-05 15:45:35] Todd Tarsi: Just as an update here, I have been working on IDE v4 lately. I'm going to prioritize v4 support as part of the IDE v4. Feel free to make a PR with any v4 export formats if you write them and I'll add them to v3, but that's how I gotta slice my time.
+[2021-12-16 18:18:00] wwang: Thanks
+[2021-12-16 18:24:25] mr_michael: Hi, would an ECS grid deployment with video recording capability be feasible? Seen any examples?
+[2021-12-16 22:57:51] Tim Mitchell: Has anyone used the docker-selenium support to run Edge on a linux based docker container? Is this possible? Doesn't seem like it would work unless you went headless maybe.
+    [2021-12-16 23:07:39] Tim Mitchell: I see a request was made but not sure if it was implemented. https://github.com/SeleniumHQ/docker-selenium/issues/1134 #1134 Standalone container for MS Edge Chromium (https://github.com/SeleniumHQ/docker-selenium/issues/1134)
+    [2021-12-16 23:49:25] diemol: It is already there. If you check the readme you’ll see how to use Edge
+    [2021-12-16 23:51:27] Tim Mitchell: Thank you!

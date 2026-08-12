@@ -1,0 +1,45 @@
+[2025-05-25 00:28:44] -> shbenzer replied in thread started 2025-05-24 16:03:11 (see 2025/05/24.txt)
+[2025-05-25 02:40:26] -> MichaelMintz replied in thread started 2025-05-24 23:19:16 (see 2025/05/24.txt)
+[2025-05-25 02:49:22] -> Corey Goldberg replied in thread started 2025-05-24 16:03:11 (see 2025/05/24.txt)
+[2025-05-25 02:51:47] -> Corey Goldberg replied in thread started 2025-05-24 23:19:16 (see 2025/05/24.txt)
+[2025-05-25 02:54:13] -> Corey Goldberg replied in thread started 2025-05-24 23:19:16 (see 2025/05/24.txt)
+[2025-05-25 03:04:05] -> MichaelMintz replied in thread started 2025-05-24 23:19:16 (see 2025/05/24.txt)
+[2025-05-25 03:54:06] -> Corey Goldberg replied in thread started 2025-05-24 16:03:11 (see 2025/05/24.txt)
+[2025-05-25 03:57:40] -> Corey Goldberg replied in thread started 2025-05-24 23:19:16 (see 2025/05/24.txt)
+[2025-05-25 04:20:11] -> Corey Goldberg replied in thread started 2025-05-24 16:03:11 (see 2025/05/24.txt)
+[2025-05-25 15:39:31] -> Swastik Baranwal replied in thread started 2025-05-24 23:19:16 (see 2025/05/24.txt)
+[2025-05-25 18:23:14] Corey Goldberg: Ouch.. Google removed support for loading unpacked extensions in Chrome 137 and somehow broke loading all extensions:
+  | 
+  | https://github.com/SeleniumHQ/selenium/issues/15788
+  | 
+  | I don't fully understand what happened because this was only supposed to affect unpacked extensions and extensions still work work when adding them through the browser UI.
+  | 
+  | AFAICT, this affects all bindings.
+  | 
+  | I'm not sure how we should handle this. The methods for adding extensions in chrome/edge options are no longer working with "branded" Chrome, but we can't remove them because they still work for Chromium and Chrome-for-Testing.
+    [2025-05-25 18:25:03] Swastik Baranwal: Is there a way to detect those? If so we can make it work with that else error out or use BiDi
+    [2025-05-25 18:35:15] Corey Goldberg: I'm not sure.. I know `chrome --version`tells you if you are on Chrome-for-Testing... but I think that sort of detection would have to be built in to Selenium Manager. I don't think that exists right now.
+    [2025-05-25 19:15:29] Nikolay Borisenko: remote end issue, not related to Selenium
+    [2025-05-25 23:27:52] Corey Goldberg: If we offer a method named `add_extension` with documentation about how to use it to add an extension... but it can't actually add an extension, that's an issue. At the very least we need to update documentation and possibly provide a better error when it fails.
+    [2025-05-26 03:53:23] shbenzer: I feel like the best we can do is add a warning on functions like add_extension, then add a note to in the docs at selenium.dev
+    [2025-05-26 07:24:52] oliverdunk: Hi folks, Googler here. Sorry for the churn - I had tried to reach out including in this channel but unfortunately I wasn’t able to reach anyone :confused:
+    [2025-05-26 07:29:31] oliverdunk: As I think you’ve seen, there’s a new BiDi method which works as a fallback here. That is based on CDP so there is actually a CDP command as well but some of the restrictions on when it can be called might make it tricky for you.
+    [2025-05-26 07:54:31] oliverdunk: I was hoping that if you set the `--enable-unsafe-extension-debugging` and `--remote-debugging-pipe` flags, you might be able to use `/goog/cdp/execute` in chromedriver. However it looks like that always sends commands to a specific target and doesn't have a way to message the browser target.
+    [2025-05-26 11:53:13] diemol: Hey Oliver, you can always write on #selenium-tlc and we will be happy to help.
+    [2025-05-26 11:53:44] diemol: Does that mean the traditional way of loading extensions won’t work anymore and users need to do it through BiDi?
+    [2025-05-26 13:24:27] Corey Goldberg: @diemol that's correct, but only for "branded" Chrome... the traditional way still works for Chromium and Chrome-for-Testing (at least that's what my testing shows)
+    [2025-05-26 13:28:23] Corey Goldberg: I just looked into this a little more. Unfortunately, no error is returned from chromedriver when you try to pass the  `--load-extension` flag, so there's no way we can raise an error... it just silently fails to load the extension.
+      + :upside_down_face: shbenzer
+    [2025-05-26 16:36:15] Navin Chandra: Even `add_extension` doesn't returns an error and fails silently
+    [2025-05-26 16:43:25] oliverdunk: Yes, Corey is correct. You can still load unpacked extensions in the UI but we’re removing ways of doing that from the command line. Unfortunately it was being used for a lot of abuse.
+    [2025-05-26 16:48:26] MichaelMintz: Perhaps Google can add that back specifically for automated testing?
+    [2025-05-26 16:53:30] Corey Goldberg: They sorta did... That's why it's available in CfT.
+    [2025-05-26 16:58:53] oliverdunk: Yeah. The problem is anything we add available in normal builds can also be abused.
+    [2025-05-26 17:01:16] MichaelMintz: Couldn’t users patch the Chrome binary with the code from non-branded Chromium to get around the extension limitation?
+    [2025-05-26 17:02:21] oliverdunk: In theory, I guess. The code signature would be broken of course.
+    [2025-05-26 17:03:51] Navin Chandra: I think their main concern here is execution of malicious scripts in user's chrome browser by someone else hence removed in 'branded chrome'.
+    [2025-05-26 17:05:03] diemol: Oliver, do you folks have a blog post or something like that we could amplify? I assume users will be affected.
+      + :plus1: Navin Chandra, Swastik Baranwal
+    [2025-05-26 17:06:22] oliverdunk: This was the main announcement we did: https://groups.google.com/a/chromium.org/g/chromium-extensions/c/1-g8EFx2BBY/m/S0ET5wPjCAAJ
+    [2025-05-28 01:23:20] Corey Goldberg: So there is a flag you can pass to Chrome that will fix the extension loading issue: https://github.com/SeleniumHQ/selenium/issues/15788#issuecomment-2914594905
+      | Should we add this is a default arg for Chrome options? It will fix loading extensions on Chrome 137 and will just be ignored on older versions.

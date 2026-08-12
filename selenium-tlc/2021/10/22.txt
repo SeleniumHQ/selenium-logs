@@ -1,0 +1,51 @@
+[2021-10-22 00:15:49] jimevans: quick question: for dot-releases of language-binding-only changes (e.g., `4.0.1`), where should we put downloadable artifacts for those languages that like to support them (like java and .NET)?
+    [2021-10-22 14:52:16] Troy Walsh: Agree with @titusfortner that release is the way to go.
+      | That being said, long term I think we really do want source link (https://docs.microsoft.com/en-us/dotnet/standard/library-guidance/sourcelink).
+      | *Just need to figure out how the heck to do that with Bazel. Source Link and .NET libraries
+    [2021-10-22 15:06:05] jimevans: Yes, we need to update the bazel rule (hopefully upstreaming the change to the rule repo). I’d have to look at the rule to see if the package reference parts of a reference in the bazel rule can have the equivalent of the `PrivateAssets` attribute in the .csproj.
+      + :+1: Troy Walsh
+    [2021-10-22 15:31:51] jimevans: looks like we could possibly create a rule that generates a sourcelink JSON file, and update the existing rule to pass the `-sourcelink` commandline option to the compiler. that’s a little easier said than done, but it’s probably doable.
+[2021-10-22 00:18:37] titusfortner: you can add (or remove) assets to the release whenever you want, if you want to just put them in https://github.com/SeleniumHQ/selenium/releases/tag/selenium-4.0.0
+[2021-10-22 00:23:56] jimevans: that’s kinda what i thought i might do but i wanted opinions before i just did it.
+[2021-10-22 01:02:10] titusfortner: Yeah, I don't see a downside to doing it that way
+[2021-10-22 06:46:04] -> simonstewart replied in thread started 2021-10-21 23:15:54 (see 2021/10/21.txt)
+[2021-10-22 06:58:34] Mykola Mokhnach: https://github.com/SeleniumHQ/selenium/blob/bfce42bc108d0c5cf8a8650981c808763db3a2[…]c/org/openqa/selenium/remote/codec/w3c/W3CHttpCommandCodec.java (https://github.com/SeleniumHQ/selenium/blob/bfce42bc108d0c5cf8a8650981c808763db3a2ab/java/src/org/openqa/selenium/remote/codec/w3c/W3CHttpCommandCodec.java#L189) W3CHttpCommandCodec.java (https://github.com/SeleniumHQ/selenium/blob/bfce42bc108d0c5cf8a8650981c808763db3a2ab/java/src/org/openqa/selenium/remote/codec/w3c/W3CHttpCommandCodec.java )
+[2021-10-22 06:59:12] Mykola Mokhnach: this is something we need to hack a lot in Appium
+[2021-10-22 07:00:17] Mykola Mokhnach: for example no tricks with changing locators classes or anything like that cannot help to workaround https://github.com/SeleniumHQ/selenium/blob/bfce42bc108d0c5cf8a8650981c808763db3a2[…]c/org/openqa/selenium/remote/codec/w3c/W3CHttpCommandCodec.java (https://github.com/SeleniumHQ/selenium/blob/bfce42bc108d0c5cf8a8650981c808763db3a2ab/java/src/org/openqa/selenium/remote/codec/w3c/W3CHttpCommandCodec.java#L221) W3CHttpCommandCodec.java (https://github.com/SeleniumHQ/selenium/blob/bfce42bc108d0c5cf8a8650981c808763db3a2ab/java/src/org/openqa/selenium/remote/codec/w3c/W3CHttpCommandCodec.java )
+[2021-10-22 07:00:32] Mykola Mokhnach: only replacing that codec completely
+[2021-10-22 07:02:26] Mykola Mokhnach: basically the client assumption that javascript execution would work anywhere is probably something that needs to be reviewed
+[2021-10-22 08:14:45] simonstewart: If we want patch releases to sit with the minor releases they're associated with, we should probably name the GitHub releases with “major.minor” so people can find binaries easily.
+[2021-10-22 10:03:27] AutomatedTester: is that purely for server reasons?
+[2021-10-22 10:08:22] simonstewart: Changing locator classes is easy enough to do
+[2021-10-22 10:08:58] simonstewart: But I don’t think you need to do that much. `By.Remotable` interface is the key
+[2021-10-22 10:09:45] simonstewart: The Selenium server then just needs a matching `CustomLocator` implementation made available
+[2021-10-22 10:10:17] simonstewart: Which can understand the serialised form that `By.Remotable` returns
+[2021-10-22 10:11:29] simonstewart: Take a look at `RelativeLocator` and `RelativeLocatorServerSide` , `By.ById` and `ById`, and `By.ByName` and `ByName` for examples
+[2021-10-22 10:12:12] simonstewart: The java bindings will try the nicely serialised form first before executing a fallback, and they’ll remember which thing worked for each session
+[2021-10-22 10:13:34] AutomatedTester: my question was regarding patch releases
+[2021-10-22 10:50:45] simonstewart: The reason for naming the GitHub releases “major.minor” would be to allow us to store patch release artifacts under them so people can find them. It’s nowt to do with servers, and everything to do with people being able to find things.
+[2021-10-22 10:51:09] simonstewart: Though I do suspect that if we had a release that didn’t have every language in there, someone writing automation code would get upset with us.
+[2021-10-22 11:01:28] AutomatedTester: Why can't we "Major.Minor.Patch"?
+[2021-10-22 11:02:41] Luis Correia: _we used to have "Major.Minor.Patch.Hammer", in which hammer was a letter_
+[2021-10-22 11:03:10] AutomatedTester: if we do "Major.Minor" we might hurt people get annoyed that their automation when calling for latest from github might not work as expected
+[2021-10-22 11:03:46] AutomatedTester: if they are after server releases for that, which I think is most cases, then doing "Major.Minor" will be fine
+[2021-10-22 11:28:33] simonstewart: I think most people will look at the latest release and wonder why there's only the IEDriverServer (for example)
+[2021-10-22 11:28:53] simonstewart: The GitHub UI doesn't make it easy to have multiple active “latest” releases.
+[2021-10-22 16:46:03] AutomatedTester: those who use k8s https://github.com/kubernetes/ingress-nginx/issues/7837 #7837 CVE-2021-25742: Ingress-nginx custom snippets allows retrieval of ingress-nginx serviceaccount token and secrets across all namespaces (https://github.com/kubernetes/ingress-nginx/issues/7837)
+[2021-10-22 16:57:27] MichaelMintz: https://chromedriver.storage.googleapis.com/LATEST_RELEASE
+[2021-10-22 16:57:39] MichaelMintz: Says 94 is the latest, but there's a 95
+[2021-10-22 16:58:23] MichaelMintz: Browser caching issue, or did they forget to update it?
+[2021-10-22 16:59:50] AutomatedTester: use incognito/private mode to check?
+[2021-10-22 17:00:16] MichaelMintz: Still says 94 for me
+[2021-10-22 17:00:29] AutomatedTester: then they haven't updated
+[2021-10-22 17:16:29] titusfortner: Now that it's tied to browser version, it's better to just
+  | https://chromedriver.storage.googleapis.com/LATEST_RELEASE_95 (https://chromedriver.storage.googleapis.com/LATEST_RELEASE_95)
+[2021-10-22 17:25:51] diemol: one example where we have more than one server binary in a single GitHub release is https://github.com/SeleniumHQ/selenium/releases/tag/selenium-3.150.0
+[2021-10-22 17:26:53] diemol: Maybe the idea of just doing “Major.Minor” is not that bad, but it would definitely mess with automated scripts used to download “LATEST”
+[2021-10-22 17:27:30] diemol: Perhaps we need to add a text file in each latest release, where we point to the url where the “LATEST” binary is
+[2021-10-22 17:28:00] titusfortner: It shouldn't be that hard to parse the latest version in that list? Or just link to the releases page?
+[2021-10-22 17:28:56] diemol: for example, we can add a “IE_DRIVER_LATEST_WIN32” in `https://github.com/SeleniumHQ/selenium/releases/tag/selenium-4.0.0`, and the content of that file would be this url `https://github.com/SeleniumHQ/selenium/releases/download/selenium-3.150.0/IEDriverServer_Win32_3.150.2.zip`
+[2021-10-22 17:29:33] diemol: with that, users would fetch the latest tag in GitHub releases and then get the url from the `IE_DRIVER_LATEST_WIN32`
+[2021-10-22 17:52:57] diemol: How annoying it is when a user wants to spend more effort in commenting a GitHub issue instead of providing a repro script
+[2021-10-22 18:17:37] AutomatedTester: is it the backtrace one?
+[2021-10-22 18:20:20] diemol: yeah

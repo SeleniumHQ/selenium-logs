@@ -1,0 +1,109 @@
+[2026-05-15 08:38:25] AutomatedTester: I want to do a point release for the python code, gonna try @titusfortner’s docs
+[2026-05-15 08:50:46] GitHub Workflows: Trunk branch has been restricted for release preparation (selenium-4.44.1-python).
+  | To unlock due to release issues, run the "Unlock Trunk" workflow:
+  | https://github.com/SeleniumHQ/selenium/actions/workflows/unlock-trunk.yml
+[2026-05-15 08:51:21] GitHub Workflows: Trunk has been unlocked.
+[2026-05-15 08:56:05] AutomatedTester: um... where is the PR for the `Merge PR Step`?
+[2026-05-15 08:58:57] AutomatedTester: ok... I will wait for @titusfortner the processes don't do what the docs suggest or I am too stupid to understand what to do next
+[2026-05-15 12:25:42] titusfortner: oof, all the important jobs got skipped :disappointed:
+[2026-05-15 12:25:51] titusfortner: trying to figure out why, the logic looks right to me...
+[2026-05-15 12:26:50] titusfortner: bump versions should have run since `needs: [parse-tag, restrict-trunk, cleanup-rust-branch]` jobs passed https://github.com/SeleniumHQ/selenium/actions/runs/25909041461/job/76149299868
+[2026-05-15 12:27:58] titusfortner: Ah
+  | > Even though cleanup-rust-branch's conclusion is success, GitHub Actions still propagates the skipped status of
+  | >   upstream needs through an always() job into downstream jobs that use the implicit success() check. This is the well-known footgun: always() only overrides the current job's skip —  it doesn't reset the chain for downstream consumers.
+[2026-05-15 12:35:51] titusfortner: @AutomatedTester give it a go now. Thanks for reading my documentation. I had a moment yesterday when I was questioning why I was spending time updating it. :slightly_smiling_face:
+[2026-05-15 12:36:58] titusfortner: @Corey Goldberg https://github.com/SeleniumHQ/selenium/pull/17461 look like what you wanted?
+[2026-05-15 12:40:23] Corey Goldberg: yea.. that looks great (assuming the docs build). thanks!  Once you merge that, I'll upgrade rules_python
+    [2026-05-15 13:44:44] titusfortner: merged, give it a go
+[2026-05-15 13:56:28] titusfortner: Ok, finally figured out why dependency management is different between the languages, this should resolve the confusion: https://github.com/SeleniumHQ/selenium/pull/17463
+  | But we will need to put renovate back in a (very) limited way to keep things better up to date
+[2026-05-15 15:49:20] titusfortner: @Corey Goldberg qodo complained on that PR that the script isn't windows compatible, so I changed the approach to avoid venv, can you verify it looks right
+[2026-05-15 15:52:34] Nikolay Borisenko: (are we considering to move from bazel to native tooling per binding? Honestly.)
+[2026-05-15 15:55:12] diemol: you know the answer, @Nikolay Borisenko
+[2026-05-15 15:55:30] Corey Goldberg: @titusfortner if it works, that's probably a better approach. The temp venv was kind of hacky
+[2026-05-15 15:57:19] Nikolay Borisenko: (I know, I should be silent about bazel) - but! what if I say bazel cannot do work, that users expect? This is real issue, I can post it in GitHub.
+[2026-05-15 15:58:22] diemol: I am just saying that as a project we are not moving away from bazel
+[2026-05-15 15:58:43] diemol: some things are not ideal, but over time, support for some things have improved
+[2026-05-15 16:00:58] titusfortner: @Nikolay Borisenko we know it can sometimes be a pain, especially for .NET
+  | If there are actual blockers beyond annoyances, please let us know so we can get them addressed
+[2026-05-15 16:02:08] Nikolay Borisenko: (SourceLink) - impossible
+[2026-05-15 16:02:31] titusfortner: I'm not familiar with what that is or what it means
+[2026-05-15 16:02:47] Nikolay Borisenko: because of bazel )
+[2026-05-15 16:03:51] Nikolay Borisenko: it is about when user in IDE clicks on any Selenium definition, he sees *actual* our source code he uses
+[2026-05-15 16:04:16] Nikolay Borisenko: and debug it!
+[2026-05-15 16:04:54] titusfortner: fyi - I'm kicking off a renovate job that will generate a new dashboard Issue; shouldn't auto-create any PRs, and I'll use it to tweak the filters and such
+[2026-05-15 16:14:33] AutomatedTester: @Nikolay Borisenko Have you got issues where you can show us that a person has asked for this feature?
+[2026-05-15 16:15:20] AutomatedTester: I can't say I've seen people complain they cant use sourcelink which is why I am asking
+[2026-05-15 16:15:23] titusfortner: it's for devs working with Selenium and addressing issues, it's a legit nice feature from what I see
+[2026-05-15 16:17:15] Nikolay Borisenko: me?
+[2026-05-15 16:18:03] Nikolay Borisenko: we push `snupkg` improperly. How to fix?.. no way
+[2026-05-15 16:19:12] Nikolay Borisenko: couple of years ago users complained about docs (somebody deleted the comment) - this is because of bazel
+[2026-05-15 16:20:00] Nikolay Borisenko: my message is simple: I want to improve, but bazel doesn't allow me*.*
+[2026-05-15 16:22:36] Nikolay Borisenko: look again, we are discussing technical internal stuff. In my dreams we should discuss new features for users.
+[2026-05-15 16:23:06] AutomatedTester: We are not have build artifacts in our tree, that's a non starter because it will bloat the git repo and is a bad practise
+[2026-05-15 16:24:04] Nikolay Borisenko: absolutely fair. Any other options we can consider?
+[2026-05-15 16:24:31] AutomatedTester: I will burn tokens to see what I can do to fix this
+  + :laughing: Nikolay Borisenko
+[2026-05-15 16:24:56] Nikolay Borisenko: I can, give me a prompt
+[2026-05-15 16:25:27] Nikolay Borisenko: (solution is simple: build and share)
+[2026-05-15 16:26:29] AutomatedTester: I have a session running right now to build a plan
+[2026-05-15 16:27:16] Nikolay Borisenko: to build shared artifacts? and consume by all bindings?
+[2026-05-15 16:28:08] simonstewart: We build shared artifacts using bazel, and we consume them via bazel
+[2026-05-15 16:30:45] AutomatedTester: To fix snupkg first and then build out other parts. Let's fix the system because as we move to code gen for CDDL files Bazel is going to save us time... a lot of time
+    [2026-05-15 16:33:39] Nikolay Borisenko: I am dreaming it can be generated from CDDL. Honestly, it is hard
+[2026-05-15 16:32:07] Nikolay Borisenko: then please build everything in bazel, don't download from github releases! Why bazel downloads artifacts, it should build it from sources.
+[2026-05-15 16:33:04] diemol: Can you give an example?
+[2026-05-15 16:34:49] Nikolay Borisenko: any example in CI when it fails with error like "github is unavailable, bad gateway"
+[2026-05-15 16:36:20] diemol: So, when dependencies from other projects are downloaded?
+[2026-05-15 16:37:10] Nikolay Borisenko: git clone, cd dotnet, dotnet build
+[2026-05-15 16:38:14] diemol: What do you mean? Can you be more specific? Instead of ranting can you give concrete examples that don’t force me to guess?
+[2026-05-15 16:38:34] AutomatedTester: I got claude to generate this and looking at it and the code I think it's the right direction. Perhaps @simonstewart can also review [file: snupkg-plan.md]
+    [2026-05-15 16:41:16] AutomatedTester: @jimevans I need your .NET brain here too and who was the lovely guy from Iceland working on the .NET bazel stuff?
+    [2026-05-15 16:44:12] jimevans: I'm sorry, Dave, I don't recall.
+    [2026-05-15 16:45:19] AutomatedTester: @jimevans can you review the plan before I burn tokens on it
+    [2026-05-15 16:45:28] jimevans: Yeah, let me take a look.
+    [2026-05-15 16:46:59] jimevans: That plan is probably right.
+    [2026-05-15 16:47:35] AutomatedTester: @Nikolay Borisenko Lemme build this and you can finish it off
+    [2026-05-15 16:55:47] Nikolay Borisenko: Incorrect. Ask it about SourceLink especially, pdb should have correct links to github sources per commit
+    [2026-05-15 17:00:59] AutomatedTester: ahh so I see the problem with sourcelink. The way soucelink does things goes against the idea of hermetic builds (why does MS hate developers ????)
+    [2026-05-15 17:01:31] AutomatedTester: using `dotnet build` isn't hermetic
+    [2026-05-15 17:02:24] AutomatedTester: I've started with https://github.com/SeleniumHQ/selenium/pull/17467 which gives you `snupkg` files
+    [2026-05-15 17:37:37] titusfortner: @Daníel P. Purkhús was who worked with us
+    [2026-05-15 18:01:01] AutomatedTester: @Nikolay Borisenko https://github.com/SeleniumHQ/selenium/pull/17467 has `snupkg` and `sourcelink` support for you. I don't have those locally but from what I can see from docs etc this should work. I need your help testing/finishing this off
+    [2026-05-17 19:41:24] Nikolay Borisenko: Thank you so much, look good at first glance. I have to built it locally and reverse engineer it to understand whether it does expected things.
+    [2026-05-18 08:23:35] simonstewart: I'll take a peek at the PR. The plan seemed reasonable
+    [2026-05-18 08:24:03] simonstewart: I'll burn some tokens to see if we can use `nuget` for package management (though we may need a lock file we generate)
+    [2026-05-18 08:45:40] AutomatedTester: @Nikolay Borisenko gonna merge my PR then, let me know what needs doing or if you need guidance then I can help you get it solved
+    [2026-05-18 08:49:03] simonstewart: @AutomatedTester did you see my comment?
+    [2026-05-18 08:49:31] AutomatedTester: I did and I replied... tl;dr; `dotnet push` implicitly picks up the snupkg files
+    [2026-05-18 08:49:57] AutomatedTester: so the skip was intentional
+    [2026-05-18 08:50:15] simonstewart: kk
+    [2026-05-18 08:52:34] AutomatedTester: `dotnet` does a lot of implicit work which I am not keen on
+    [2026-05-18 09:05:55] simonstewart: Yeah. It likes to take advantage of undeclared inputs, it seems
+    [2026-05-18 12:01:52] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/17495 - small fix (full commit hash), please review
+    [2026-05-18 12:03:00] AutomatedTester: LGTM... ship it
+    [2026-05-18 12:24:55] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/17497 - one more observation for missing feature in `rules_dotnet` , please review
+    [2026-05-18 12:42:20] AutomatedTester: Looks good to me
+[2026-05-15 16:38:43] Nikolay Borisenko: my dear friends, I should not be so "aggressive", please understand me in the right way. I just want to make Selenium "modern". And bazel is a core point where I acannot do it.
+[2026-05-15 16:39:02] diemol: But just statements and ranting does not help
+[2026-05-15 16:39:45] diemol: And it does sound aggressive because the tone is harsh
+  + :cry: Nikolay Borisenko
+[2026-05-15 17:31:06] titusfortner: @simonstewart does this make sense: https://github.com/bazel-contrib/rules_jvm_external/pull/1573
+    [2026-05-15 19:45:21] titusfortner: Also, should we PR this change? https://github.com/SeleniumHQ/selenium/commit/3c0acf29b77a365ee5a48f8e56580125a4f70eaa#diff-0aa51da2e2c87b02d212cc94[…]42222a5668eab88230af995561370 (https://github.com/SeleniumHQ/selenium/commit/3c0acf29b77a365ee5a48f8e56580125a4f70eaa#diff-0aa51da2e2c87b02d212cc94cc4e080da6b42222a5668eab88230af995561370)
+    [2026-05-18 08:25:23] simonstewart: That first change looks good.
+    [2026-05-18 08:26:23] simonstewart: @diemol, that second PR looks like yours. Why are we not uploading the signing metadata?
+    [2026-05-18 08:28:07] diemol: we are not if the artifact is empty
+    [2026-05-18 08:28:21] diemol: as it was being rejected by sonatype
+    [2026-05-18 08:43:13] simonstewart: What was the missing artifact? I may have to fix a bug....
+    [2026-05-18 08:45:25] diemol: I cannot remember. This was part of a series of fixes I had to do across the release process a couple of months ago because we had not done a release in a while.
+    [2026-05-18 08:48:30] simonstewart: kk. I'll have a dig
+      + :thankyou: diemol
+[2026-05-15 18:01:38] AutomatedTester: and if there are other .NET folks that can help I would appreciate it
+[2026-05-15 18:02:43] AutomatedTester: and if @simonstewart could help review in case I went too far off the reservation
+[2026-05-15 18:03:36] AutomatedTester: And I am off kids... have an amazing weekend. Love to the family!
+[2026-05-15 20:57:29] AutomatedTester: @titusfortner did you not see any of the above before doing https://github.com/SeleniumHQ/selenium/pull/17471 (https://github.com/SeleniumHQ/selenium/pull/17471) ?
+    [2026-05-15 21:55:25] titusfortner: This change is independent of the SourceLink feature. 17471 doesn't work as intended right now, maybe we'll get it sorted, but in the meantime...
+    [2026-05-15 21:56:13] titusfortner: actually, might just need ctx.info (http://ctx.info)_file change, but still
+    [2026-05-15 22:10:10] AutomatedTester: The source link stuff needs the snupkg stuff which is why both are in my PR… hence my question :wink:
+    [2026-05-15 22:11:30] titusfortner: ah, you had the same changes already, no, I missed that piece
+    [2026-05-15 22:11:59] titusfortner: but it's independent of the SourceLink changes

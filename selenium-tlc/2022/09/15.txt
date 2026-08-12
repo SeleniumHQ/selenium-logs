@@ -1,0 +1,181 @@
+[2022-09-15 11:42:38] AutomatedTester: anyone aware of a cross domain issue with iframes using safaridriver and iOS?
+    [2022-09-15 14:35:08] titusfortner: I think Appium uses its own driver still, not the Apple one.
+[2022-09-15 11:43:19] AutomatedTester: Someone was asking in the Nightwatch Discord
+[2022-09-15 12:40:10] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 12:40:25] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 13:06:07] Puja Jagani: Quick update: I was able to fix bugs to ensure Java 11 client works in creating webdriver sessions. However, there is problem with the websocket implementation, hence CDP session is not being created. I am trying to triage it but seems to be tricky. 4.5 outstanding blockers:
+  | • fix Java 11 client install (@Puja Jagani)
+  | • finish JS Select List implementation (@Tamsil Amani)
+  | • finish new example code for SelectList & Firefox Addon updates (@titusfortner)
+  + :+1: titusfortner
+    [2022-09-15 14:34:00] titusfortner: So where does that put us? Do we need to hold off on the release until we sort it or do we need to temporarily remove it? Would this cause problems with people using Java 11+?
+    [2022-09-15 14:34:25] titusfortner: I guess either way I'll need someone to write up what this *does so we can include it in the blog post.
+    [2022-09-15 15:29:50] Puja Jagani: Okay so code wise we are good to go. I have fixed the bugs and tested them locally for webdriver and CDP and it looks good.
+      + :tada: titusfortner
+    [2022-09-15 15:30:02] Puja Jagani: Just pushed the fix
+    [2022-09-15 15:30:42] Puja Jagani: I can help write it up tomorrow. It will include what it does and how to use it.
+    [2022-09-15 15:30:50] Puja Jagani: That should get us ready for the release
+    [2022-09-15 15:31:06] titusfortner: I'm guessing there's no "example" we can show. It "just works" if you use Java 11?
+    [2022-09-15 15:31:59] Puja Jagani: We can show an example in the documentation after the release, since we need the artifact to be imported. I tried writing tests in Selenium repo but somehow webdriver instance kept crashing (assuming some threading mess).
+    [2022-09-15 15:32:27] Puja Jagani: step 1: Import the artifact s
+    [2022-09-15 15:32:35] Puja Jagani: step 2: add a system property
+    [2022-09-15 15:32:38] Puja Jagani: ``` System.setProperty("webdriver.http.factory", "jdk-http-client");
+      |     
+      |     FirefoxOptions options = new FirefoxOptions();
+      | 
+      |     WebDriver remoteWebDriver = new RemoteWebDriver(new URL("http://localhost:4444"), options);```
+    [2022-09-15 15:32:41] Puja Jagani: that does it
+    [2022-09-15 15:32:49] Puja Jagani: and user needs to be on Java 11 +
+    [2022-09-15 15:32:51] titusfortner: is it automatically pulled in if you use Java 11, or need to be added to pom?
+    [2022-09-15 15:33:01] Puja Jagani: Needs to be added to pom
+    [2022-09-15 15:33:04] titusfortner: and if you don't pull it in, it still works with the old method?
+    [2022-09-15 15:33:07] titusfortner: old jar
+    [2022-09-15 15:33:08] Puja Jagani: Yess
+    [2022-09-15 15:33:14] titusfortner: perfect
+    [2022-09-15 15:33:46] Puja Jagani: I will ping you once I have the writeup ready tomorrow. Have a nice rest of your day!
+    [2022-09-15 15:34:18] titusfortner: and we have a place for it in the docs, soon — https://deploy-preview-1166--jovial-austin-42fe02.netlify.app/documentation/webdriver/drivers/executors/ Command executors
+      + :smile: Puja Jagani
+    [2022-09-15 15:34:21] titusfortner: :slightly_smiling_face:
+    [2022-09-15 15:35:03] titusfortner: Sigh. So much documentation to write, so little time
+      + :heavy_plus_sign: Puja Jagani
+    [2022-09-15 15:35:12] titusfortner: thanks for getting the code for this figured out
+      + :smiley: Puja Jagani
+[2022-09-15 13:11:43] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 14:38:03] MichaelMintz: Any outstanding blockers on the Python side?
+[2022-09-15 14:41:24] titusfortner: No, lots of outstanding work, but nothing that will prevent the release
+[2022-09-15 14:41:58] titusfortner: @MichaelMintz ooc, what is your take on completely revamping the Python bindings to use asyc/await for everything?
+[2022-09-15 14:43:49] MichaelMintz: That sounds unnecessary, and would break a lot of things, especially for those who aren't using async/await. Is there some special advantage that async/await provides that can't be done the other way?
+[2022-09-15 14:59:05] titusfortner: yeah, all the network intercept stuff that doesn't currently work
+[2022-09-15 14:59:53] titusfortner: as Selenium moves from webdriver-classic to webdriver-bidi there is going to be more asynchronous requirements that Python can't manage without the entire bindings getting executed async/await
+[2022-09-15 15:00:17] titusfortner: It *can be done the way Java & Ruby are doing it (combination of lambdas and threads), but that isn't idiomatic Python
+[2022-09-15 15:01:05] titusfortner: It's definitely not idiomatic .NET which is why Jim has talked about redoing that code with async patterns
+[2022-09-15 15:01:55] titusfortner: @AutomatedTester / @symonk am I characterizing the issues correctly here, or do I have something incorrect? ^^
+[2022-09-15 15:02:35] MichaelMintz: Will that change break everyone's tests if they aren't using async/await?
+[2022-09-15 15:02:39] titusfortner: yes
+[2022-09-15 15:03:10] AutomatedTester: close enough... lambda's aren't the problem at all, it's a core level to the language that is blocking it
+[2022-09-15 15:03:14] titusfortner: it would be a "Selenium5" or "Selenium6" thing, or both would be available in parallel for a version, or _something_
+  + :+1: MichaelMintz
+[2022-09-15 15:03:45] titusfortner: but Ruby isn't *that different from Python in this regard
+[2022-09-15 15:03:46] AutomatedTester: we're closer to the problem .NET has rather than "just use threads and lambda"
+[2022-09-15 15:04:24] titusfortner: But I guess we have access to libraries that are using the lambda/thread and the Python libraries do the more idiomatic async pattern by default
+[2022-09-15 15:05:09] AutomatedTester: what is "we" in the above? Ruby?
+[2022-09-15 15:05:18] titusfortner: Yes :smile:
+[2022-09-15 15:05:31] AutomatedTester: I thought so but just wanted to be clear.
+[2022-09-15 15:05:36] titusfortner: I default to being possessive of Ruby when it comes up
+[2022-09-15 15:05:40] AutomatedTester: :smile:
+[2022-09-15 15:05:45] titusfortner: old habits and such
+[2022-09-15 15:18:05] AutomatedTester: I wrote most of the python bindings on planes years ago or in hotel rooms when I had jetlag... I don't have those opportunities currently
+[2022-09-15 15:19:58] titusfortner: of course, you are running a team now. :slightly_smiling_face:
+  | I'm just curious if we could hack a "non-idiomatic" solution in Python without needing to rewrite Python bindings in the "near" term
+[2022-09-15 15:20:29] titusfortner: and by "we" I mean @symonk lol :smile: :smile:
+[2022-09-15 15:30:13] -> titusfortner replied in thread started 2022-09-14 20:19:26 (see 2022/09/14.txt)
+[2022-09-15 15:36:03] simonstewart: Why can’t we revamp in a different package name (`webdriver2`?) and layer the existing APIs on top of that?
+  + :raised_hands: MichaelMintz
+  + :dart: MichaelMintz
+  + :white_check_mark: MichaelMintz
+  + :suspension_railway: MichaelMintz
+[2022-09-15 15:37:12] MichaelMintz: I like that idea a lot, @simonstewart! Then people can continue using the non async/await version, and those that want it can use webdriver2
+[2022-09-15 15:37:57] MichaelMintz: ```from selenium import webdriver
+  | from selenium import webdriver2```
+[2022-09-15 15:39:03] simonstewart: The main idea is to preserve the value of people’s existing tests
+[2022-09-15 15:40:08] MichaelMintz: That way would do it. And that would prevent the Stack Overflow apocalypse where all existing Selenium solutions go obsolete overnight.
+[2022-09-15 15:41:49] jimevans: See, I've totally resisted that approach for .NET, because, as I've repeatedly said, it doubles the API surface.
+[2022-09-15 15:42:37] jimevans: (where "that approach" == "create a parallel async/await API along with the existing synchronous API"
+[2022-09-15 15:42:40] jimevans: )
+[2022-09-15 15:45:06] simonstewart: I hear you, but the RC bindings in the Java tree show that it’s an approach that can work
+[2022-09-15 15:47:33] MichaelMintz: Given then we recent halved the API surface when we removed methods such as `driver.find_element_by_css_selector`, `driver.find_element_by_xpath`, `driver.find_element_by_name`, `driver.find_element_by_id`, and `driver.find_element_by_class_name` into just `driver.find_element()` , now we can double the API method count and be back to the old count.
+[2022-09-15 15:48:28] MichaelMintz: If that was your concern, Jim.
+[2022-09-15 15:50:27] MichaelMintz: And technically, it'll be a different webdriver, so it won't pollute the existing method count of webdriver.
+[2022-09-15 15:50:44] jimevans: @MichaelMintz My comment was strictly related to .NET. I've no opinion how the Python bindings manage that API.
+  + :+1: MichaelMintz
+[2022-09-15 16:46:32] titusfortner: @simonstewart I share Jim's concerns on this one; that's an "unlimited dev resources" approach which I don't think we can properly keep up with. ¯\_(ツ)_/¯
+[2022-09-15 16:48:28] titusfortner: As I understand it, we can't reuse existing APIs in async code base
+[2022-09-15 16:48:37] titusfortner: without duplication
+[2022-09-15 16:49:07] titusfortner: I'm definitely not the expert here, but I want us to figure out what the maintainable approach is for our roadmap
+[2022-09-15 16:57:54] MichaelMintz: Some duplication is worse than the alternative: People migrating off of Selenium because they're tired of having things break when there's an update.
+[2022-09-15 17:01:26] titusfortner: if "some" == "double" I don't think it's sustainable with our expected resources
+[2022-09-15 17:03:01] MichaelMintz: Do a webdriver2 and stop making changes to webdriver (1) if you're concerned. Don't break everyone's tests.
+[2022-09-15 17:07:54] MichaelMintz: This is a case where we do the work so that we don't force the rest of the world to do the work.
+[2022-09-15 17:08:02] titusfortner: that's essentially what we're saying?
+[2022-09-15 17:08:24] titusfortner: "stop making changes to webdriver 1" means don't update to Selenium 6 or whatever and keep using Selenium 5
+[2022-09-15 17:08:33] titusfortner: and don't get the advantages of the latest bidi functionality
+[2022-09-15 17:08:56] titusfortner: it's all version management again
+[2022-09-15 17:09:29] MichaelMintz: Would be better to allow non async/await functionality in the latest selenium.
+[2022-09-15 17:10:00] titusfortner: why if we don't change it?
+[2022-09-15 17:10:08] titusfortner: zero reason to keep it if we aren't going to change it
+[2022-09-15 17:12:48] MichaelMintz: because you'll break everyone's tests
+[2022-09-15 17:13:30] symonk: There certainly is alot to figure out, 100x when the massive amount of existing sync user code of course :smiley:, the bar to entry will be a fair bit higher too so we will get probably alot of issues raised as a result (not that that's a deterrent in any form) it's very necessary for the future.  It is maybe possible using like a background greenlet thread to have a sync API  doing the work and switching etc but we'd probably like a fully async API too for those that want it. There's 1 million things to think about, be good to get some docs together or start chatting about options
+[2022-09-15 17:13:34] titusfortner: Not if they don't upgrade
+[2022-09-15 17:14:27] MichaelMintz: Many don't pin dependencies as they should
+[2022-09-15 17:15:37] MichaelMintz: I already know framework maintainers that refuse to upgrade to even selenium 4 - https://github.com/mherrmann/selenium-python-helium
+[2022-09-15 17:17:52] MichaelMintz: That's one of the reasons why selenium 3 is still more popular [file: file]
+[2022-09-15 17:17:53] titusfortner: >  Many don't pin dependencies as they should
+  | That's software dev 101
+[2022-09-15 17:19:18] titusfortner: and a 1-line fix if there's a problem
+[2022-09-15 17:19:56] titusfortner: >  There's 1 million things to think about, be good to get some docs together or start chatting about options
+  | Yeah literally why I'm bringing it up
+[2022-09-15 17:20:02] MichaelMintz: The async/await would force all users to change all their lines of code using driver commands.
+[2022-09-15 17:20:17] titusfortner: if the future of Selenium is bidi and bidi requires async and current code can't do async, at *some point it gets abandoned
+[2022-09-15 17:21:15] titusfortner: either we don't re-implement with bidi, or we figure out the thread/lambda solution or we maintain 2 separate Python bindings, or we drop support for webdriver-classic
+[2022-09-15 17:21:33] titusfortner: some of those are much more time intensive than others, especially when maintenance costs are considered
+[2022-09-15 17:22:27] MichaelMintz: We should probably figure out a way to make things work without async/await calls in tests. And still use bidi.
+[2022-09-15 17:26:22] titusfortner: I think that's theoretically possible and would be my preference, but I also don't think that's the most typical Python approach
+[2022-09-15 17:27:37] titusfortner: @MichaelMintz has Helium mentioned why they don't want to upgrade to Selenium 4? We went pretty far out of our way to make sure that Se4 and 3.141 didn't require changes if already using w3c, especially true in Python
+[2022-09-15 17:30:12] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 17:30:32] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 17:30:58] MichaelMintz: Based on comments I read, there were errors when upgrading, and the maintainer doesn't have the time to deal with the changes needed.
+[2022-09-15 17:34:33] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 17:42:02] MichaelMintz: And then the maintainer got into a shouting match with other users who wanted to see the upgrade to selenium 4 - https://github.com/mherrmann/selenium-python-helium/issues/73
+[2022-09-15 17:49:09] titusfortner: nah, that user was way out of line
+[2022-09-15 18:01:23] maaretp: That PR seems to be very close to complete, a small help to answer the why + (1, 1) could move it forward. Or maybe I am an optimist on this.
+[2022-09-15 18:15:35] titusfortner: I replied and offered for them to join us on here if they want help. Also went off on that entitled user. :slightly_smiling_face:
+[2022-09-15 18:29:27] MichaelMintz: The two of us have the most starred Python Selenium repos on GitHub. Mine being https://github.com/seleniumbase/SeleniumBase seleniumbase/SeleniumBase
+[2022-09-15 18:34:44] MichaelMintz: Some friendly competition, similar to WebDriverIO competing with NightWatchJS.
+[2022-09-15 18:36:53] maaretp: Add the third to the friendly competition: https://github.com/robotframework/robotframework robotframework/robotframework
+[2022-09-15 18:38:49] MichaelMintz: Interesting, does that use Selenium, @maaretp?
+[2022-09-15 18:51:23] maaretp: Yes, most of the use is still with selenium library.
+  + :+1: MichaelMintz
+[2022-09-15 18:51:28] titusfortner: Yeah, Robot has been around forever :slightly_smiling_face:
+[2022-09-15 18:51:39] titusfortner: Selenium 1 days
+[2022-09-15 18:52:14] titusfortner: Keyword Driven Testing
+[2022-09-15 18:52:50] maaretp: The huff and puff in the community is moving towards replacing selenium library with what. they call browser library, with playwright. Some talks say they might move selenium inside it, but it does not look like they would.
+[2022-09-15 18:58:08] titusfortner: playwright is the new hotness and it supports Python. If the functionality is good enough already, (which I'm assuming it is), would make sense to support it. But might not end up being too different in the medium term if Selenium moves to being more BiDi just in a browser vendor supported way
+[2022-09-15 18:58:29] titusfortner: Some of the value of playwright goes away when you wrap it in another framework
+[2022-09-15 19:33:01] titusfortner: @Puja Jagani these sometimes get lost in notifications, but someone made 2 comments on your commit if you didn't see it - https://github.com/SeleniumHQ/selenium/commit/4671831a088129d82f78ac7f45097d08b213f9d4
+    [2022-09-16 05:09:15] Puja Jagani: Just saw the notification in my email. Will address the comments. Thank you for bringing to my notice!
+[2022-09-15 19:56:10] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 19:56:12] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 19:57:21] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 19:58:52] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 19:59:11] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 19:59:25] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:06:25] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:06:36] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:06:53] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:07:38] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:08:07] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:08:38] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:10:30] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:12:26] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:13:24] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:15:10] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:15:22] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:16:03] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:19:04] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:19:14] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:29:47] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:43:36] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:43:51] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:44:08] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:44:38] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:44:56] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:46:12] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:46:46] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:50:33] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:53:10] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 20:53:19] -> titusfortner replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 21:53:31] -> whimboo replied in thread started 2022-09-14 14:04:00 (see 2022/09/14.txt)
+[2022-09-15 23:50:13] AutomatedTester: It "supports" python... in the same way it "supports" .NET
+[2022-09-15 23:50:42] AutomatedTester: I mean... it just listens to `stdout` and `stderr` and sends messages back.
+[2022-09-15 23:51:02] AutomatedTester: I... *sigh*
+[2022-09-15 23:56:07] AutomatedTester: TPAC Day 1 Minutes https://www.w3.org/2022/09/15-webdriver-minutes.html

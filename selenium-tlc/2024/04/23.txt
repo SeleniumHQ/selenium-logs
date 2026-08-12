@@ -1,0 +1,140 @@
+[2024-04-23 04:03:11] -> Scott Babcock replied in thread started 2024-04-20 22:32:56 (see 2024/04/20.txt)
+[2024-04-23 05:29:42] -> simonstewart replied in thread started 2024-04-20 22:32:56 (see 2024/04/20.txt)
+[2024-04-23 09:55:13] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-23 10:08:00] diemol: @simonstewart do you know how I can force an update on the `maven-metadata.xml` for snapshot releases?
+    [2024-04-23 10:08:05] diemol: https://github.com/SeleniumHQ/selenium/issues/13106 #13106 [:bug: Bug]: `maven-metadata.xml` is not up-to-date in Maven Staging repo
+    [2024-04-23 10:08:45] diemol: I read a bit the code in the rules jvm external, and I thought it should work. Maybe I missed something.
+      | https://github.com/bazelbuild/rules_jvm_external/blob/master/private/tools/java/com/github/bazelbuild/rules_jvm_external/maven/Outdated.java Outdated.java (https://github.com/bazelbuild/rules_jvm_external/blob/master/private/tools/java/com/github/bazelbuild/rules_jvm_external/maven/Outdated.java )
+    [2024-04-23 10:34:20] simonstewart: The maven metadata should be handled by whatever repo we’re uploading it to
+    [2024-04-23 10:34:39] simonstewart: That `Outdated` program just uses the metadata to suggest updates to our own dependencies.
+    [2024-04-23 10:35:02] simonstewart: eg `bazel run @maven//:outdated` will provide some interesting information
+    [2024-04-23 10:46:21] diemol: Really? I thought it was handled by the tool that uploaded the artifact https://support.sonatype.com/hc/en-us/articles/213464638-Why-are-the-latest-and-release[…]n-metadata-xml-not-being-updated-after-deploying-artifacts (https://support.sonatype.com/hc/en-us/articles/213464638-Why-are-the-latest-and-release-tags-in-maven-metadata-xml-not-being-updated-after-deploying-artifacts)
+    [2024-04-23 10:48:16] simonstewart: We have no code in `rules_jvm_external` that does the update.
+    [2024-04-23 10:48:59] diemol: Then you are right, because the metadata in the releases repo looks correct https://oss.sonatype.org/service/local/repositories/releases/content/org/seleniumhq/selenium/selenium-java/maven-metadata.xml
+    [2024-04-23 10:49:16] diemol: so it just seems that they do not update the metadata when you push snapshots
+    [2024-04-23 10:49:41] simonstewart: “yay”
+      + :sweat_smile: diemol
+[2024-04-23 12:41:18] -> AutomatedTester replied in thread started 2024-04-19 13:42:21 (see 2024/04/19.txt)
+[2024-04-23 13:25:24] diemol: I will start the 4.20 release in a few minutes.
+  + :+1: Andrei Solntsev, harsha509, Puja Jagani
+[2024-04-23 13:27:03] diemol: I know there are a few PRs that could be merged but I do not want to delay a new release anymore. I added them to the 4.21 milestone.
+  + :+1: titusfortner, harsha509
+[2024-04-23 13:38:55] diemol: Somehow all runners are being used by Ruby jobs https://github.com/organizations/SeleniumHQ/settings/actions/hosted-runners
+[2024-04-23 13:39:17] diemol: I think it is the Windows ones that seem to get stuck
+    [2024-04-23 13:42:43] diemol: Something is making a test timeout https://github.com/SeleniumHQ/selenium/actions/runs/8797550628/job/24143220547
+    [2024-04-23 13:42:56] diemol: They get stuck for 30 minutes before timing out
+    [2024-04-23 13:47:24] Oscar Devora: Could try to set a limit on an action https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#jobsjob_idtimeout-minutes (https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#jobsjob_idtimeout-minutes)
+    [2024-04-23 16:08:32] p0deje: https://seleniumhq.slack.com/archives/CBH302726/p1713678177911839 Something is wrong with Edge tests on Windows - it keeps hanging. I suspect it’s related to bzlmod migration, though I had it passing on the PR. I can reproduce it on my Windows VM, will dig into it tomorrow.
+      | https://github.com/SeleniumHQ/selenium/actions/runs/8764882170/job/24055520439
+    [2024-04-23 16:08:49] p0deje: I’ll disable these tests
+    [2024-04-23 16:08:56] diemol: Thank you
+    [2024-04-23 16:09:21] p0deje: Oh wow, this is on Chrome as well now
+    [2024-04-23 16:09:26] p0deje: It used to be only Edge
+    [2024-04-23 16:09:36] diemol: Ah right, I forgot to mention that
+    [2024-04-23 16:09:54] p0deje: Firefox is fine though
+[2024-04-23 15:29:27] diemol: Did the command to update Java deps change?
+  | ``` bazel run @unpinned_maven//:pin --action_env=RULES_JVM_EXTERNAL_REPIN=1
+  | Starting local Bazel server and connecting to it...
+  | WARNING: Target pattern parsing failed.
+  | ERROR: Skipping '@unpinned_maven//:pin': No repository visible as '@unpinned_maven' from main repository
+  | ERROR: No repository visible as '@unpinned_maven' from main repository
+  | INFO: Elapsed time: 11.101s
+  | INFO: 0 processes.
+  | ERROR: Build did NOT complete successfully
+  | ERROR: Build failed. Not running target```
+    [2024-04-23 22:39:18] simonstewart: With recent rules_jvm_external you can use `bazel run @maven//:pin` instead.
+[2024-04-23 15:41:15] diemol: I am confused, I see maven deps in `MODULE.bazel`, are we not using `maven_deps.bzl`?
+[2024-04-23 15:42:13] titusfortner: Did this change with the bazel module updates? @p0deje?
+[2024-04-23 15:53:57] diemol: I don’t find anything obvious after googling a bit
+[2024-04-23 15:54:21] diemol: This says (https://github.com/bazelbuild/rules_jvm_external/blob/master/docs/bzlmod.md) it should work :smile: bzlmod.md (https://github.com/bazelbuild/rules_jvm_external/blob/master/docs/bzlmod.md )
+[2024-04-23 16:11:49] p0deje: @diemol Can you try `bazel run @maven//:pin`?
+[2024-04-23 16:19:23] diemol: Let me try and see if it does what it is supposed to do
+[2024-04-23 16:23:32] diemol: Seems like it is working, thank you
+[2024-04-23 16:23:45] diemol: Just trying to understand the rationale
+[2024-04-23 16:28:54] diemol: Running the Release Preparation workflow again
+[2024-04-23 19:03:43] p0deje: I am not sure exactly how maven dependencies are working too
+[2024-04-23 19:07:29] p0deje: Actually
+[2024-04-23 19:08:27] p0deje: This should make unpinned_maven work again
+    [2024-04-23 22:40:14] simonstewart: We need to add `unpinned_maven` to the right `use_repo` declaration in the module file.
+    [2024-04-23 22:45:26] p0deje: Yes, I fixed it in trunk
+[2024-04-23 19:17:24] p0deje: https://github.com/SeleniumHQ/selenium/commit/753dec82c372010dcba6186dabbfd08a0516d513
+    [2024-04-23 21:37:36] diemol: This is what I see now when I run that command:
+      | ```RULES_JVM_EXTERNAL_REPIN=1 bazel run @unpinned_maven//:pin
+      | DEBUG: /private/var/tmp/_bazel_diegomolina/ae15f1782fc85d342a512e89362d4d56/external/rules_jvm_external~/private/extensions/maven.bzl:152:14: The maven repository 'maven' is used in two different bazel modules, originally in 'selenium' and now in 'protobuf'
+      | DEBUG: /private/var/tmp/_bazel_diegomolina/ae15f1782fc85d342a512e89362d4d56/external/rules_jvm_external~/private/extensions/maven.bzl:152:14: The maven repository 'maven' is used in two different bazel modules, originally in 'selenium' and now in 'protobuf'
+      | DEBUG: /private/var/tmp/_bazel_diegomolina/ae15f1782fc85d342a512e89362d4d56/external/rules_jvm_external~/coursier.bzl:754:18: Found duplicate artifact versions```
+    [2024-04-23 21:37:46] diemol: But it works at the end
+    [2024-04-23 21:37:59] p0deje: :+1:
+    [2024-04-23 21:38:18] p0deje: I’d ask Simon to check it, he knows this part
+    [2024-04-23 21:39:19] diemol: Well, if I revert the commit and run `❯ RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin`, I still see those messages
+[2024-04-23 21:10:15] diemol: @p0deje the linter is failing because in the release PR the rubocop version was bumped
+  | > Offenses:
+  | > 
+  | > rb/lib/selenium/webdriver/common/driver_extensions/full_page_screenshot.rb:31:11: W: Lint/Debugger: Remove debugger entry point save_screenshot(path, full_page: true).
+  | >           save_screenshot(path, full_page: true)
+  | Do you know where I need to add the configuration to allow `save_screenshot` ?
+  | Is it the `.rubocop.yml`?
+[2024-04-23 21:11:45] diemol: This? https://docs.rubocop.org/rubocop/1.63/cops_lint.html#lintdebugger
+[2024-04-23 21:30:28] diemol: I don’t fully understand how this works https://github.com/rubocop/rubocop/commit/5e7499181cb530b385ae6c0955fac593db172ec0
+  | So using `save_screenshot` is now an offense for the linter?
+[2024-04-23 21:30:32] p0deje: Hm, I cannot reproduce,
+[2024-04-23 21:30:49] diemol: This is not on `trunk`
+[2024-04-23 21:30:57] p0deje: Ah, then where?
+[2024-04-23 21:31:12] p0deje: You don’t need to update RuboCop, do you?
+[2024-04-23 21:31:18] diemol: https://github.com/SeleniumHQ/selenium/pull/13862 #13862 [build] Prepare for release of Selenium 4.20.0
+[2024-04-23 21:31:38] diemol: I don’t, it is just that the automated release script updates all dependencies. I think it is a good idea to do that.
+[2024-04-23 21:32:10] p0deje: Most of the changes in https://github.com/SeleniumHQ/selenium/pull/13862/files#diff-88cb762ba6a47355914b73004aaef00cd8d56e07d2bc8e0a0674530c3d0e9098 are not needed, how are they generated?
+[2024-04-23 21:32:10] diemol: Anyway, if I do this:
+  | ```Lint/Debugger:
+  |   Enabled: true
+  |   DebuggerMethods:
+  |     Capybara:
+  |       - save_screenshot: ~```
+  | in `.rubocop.yml` , the linter is happy
+  + :+1: titusfortner
+[2024-04-23 21:32:50] diemol: https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium#run-workflow
+  | https://github.com/SeleniumHQ/selenium/actions/workflows/pre-release.yml
+[2024-04-23 21:33:11] diemol: Titus did a bunch of good work automating dependency update and preparing the repo for a release
+[2024-04-23 21:33:40] diemol: I guess every now and then we deal with things like this one, but it is part of the improvement.
+[2024-04-23 21:34:13] diemol: It is just that I don’t use rubocop, so it takes time for me to understand what to do
+[2024-04-23 21:34:15] titusfortner: Maybe Rubocop is conflating selenium and capybara methods
+[2024-04-23 21:34:35] titusfortner: Adding that to the yml is fine
+[2024-04-23 21:34:49] diemol: That is what I did
+  + :+1: titusfortner
+[2024-04-23 21:35:07] diemol: So Capybara is collaborating with rubocop?
+[2024-04-23 21:35:32] titusfortner: Ruby is mostly a vehicle for rails
+    [2024-04-23 23:35:22] dude-x: Is that really true today? As a language it’s pretty neat and I think Rails conventions are kind of weird.
+    [2024-04-23 23:51:14] titusfortner: I agree. It's just more likely that tools like a linter end up including a bunch of rails specific things
+    [2024-04-23 23:54:31] dude-x: That makes sense.
+    [2024-04-23 23:56:52] titusfortner: I'm not sure why the Rubocop RSpec gem is requiring rails things
+    [2024-04-23 23:57:11] titusfortner: I haven't been at my computer all day to look
+[2024-04-23 21:35:39] p0deje: I think it’s extending RuboCop configs
+[2024-04-23 21:35:41] titusfortner: Which gets capybara by default
+[2024-04-23 21:37:39] p0deje: @titusfortner Do we really want to update all the dependencies in Gemfile.lock on every release?
+[2024-04-23 21:39:21] p0deje: It is not required for release (Gemfile.lock is not part of the gem), but it gets out of sync with MODULE.bazel
+[2024-04-23 21:39:47] titusfortner: My goal was to take all the things we want to do periodically and automate doing them
+[2024-04-23 21:40:22] titusfortner: If it's part of the release then it happens roughly every month which seems reasonable
+[2024-04-23 21:40:56] diemol: Oh yes, `MODULE.bazel` and `maven_deps.bzl` have different values.
+[2024-04-23 21:41:26] diemol: When Titus did the automation it was all working fine because we only had `maven_deps.bzl`
+    [2024-04-23 22:41:30] simonstewart: If we’ve moved to using bzlmod, then you can delete this file and only use the module file.
+    [2024-04-23 22:41:38] simonstewart: I’ll do it today when I get a chance.
+[2024-04-23 21:41:45] diemol: But I guess we need an extra thing to keep them in sync?
+[2024-04-23 21:42:11] p0deje: Yeah, I guess we do
+[2024-04-23 21:43:05] p0deje: I guess it’s topic for the summit )
+[2024-04-23 21:43:59] diemol: Is there a way to keep them in sync now?
+[2024-04-23 21:44:20] diemol: Updating maven deps is important because vulnerabilities get often reported
+[2024-04-23 21:45:59] p0deje: you have to update `artifacts` in MODULE.bazel still
+[2024-04-23 21:47:05] diemol: also the ruby stuff is now out of sync
+[2024-04-23 21:47:16] diemol: but then how do you update deps?
+[2024-04-23 21:48:00] diemol: do you do something on `MODULE.bazel` and then somehow it gets propagated to `maven_deps.bzl` and `Gemfile.lock` ?
+[2024-04-23 21:48:55] diemol: Or do we need to update both by hand?
+[2024-04-23 21:59:08] diemol: Seems that the file what matters is `MODULE.bazel`, `maven_install.json` did not get updated in the release PR
+[2024-04-23 21:59:19] diemol: I think I need to start over tomorrow
+[2024-04-23 22:03:40] diemol: @p0deje How can I keep `MODULE.bazel` and the `Gemfile.lock` in sync? Any ideas?
+[2024-04-23 22:10:02] p0deje: It should still work
+[2024-04-23 22:10:17] p0deje: It would complain about checksums though
+[2024-04-23 22:10:29] p0deje: I’ll need to think what’s the best way to do so
+[2024-04-23 22:14:54] diemol: What I see with the maven dependencies is that updating MODULE.bazel will update maven_install.json
+[2024-04-23 22:15:13] diemol: Maybe there is a way to do that for the Gemfile.lock
+[2024-04-23 22:16:01] diemol: Ah, we are using your ruby bazel rules. Now I understand your comment.
+[2024-04-23 22:42:15] simonstewart: I’ll help clean up the Java bits now we’ve jumped to bzlmod today.

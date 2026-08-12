@@ -1,0 +1,74 @@
+[2021-06-29 02:05:37] titusfortner: sigh, then I spend the last hour trying to set up a minimum reproducible strictFileUpload issue, and I find that wpt says it isn't implemented anywhere anyway: https://wpt.fyi/results/webdriver/tests/element_send_keys/file_upload.py
+[2021-06-29 02:06:53] titusfortner: or else that's a different issue? it says "setup error" now
+[2021-06-29 06:16:29] simonstewart: File upload is a Selenium thing. It never made it into the spec.
+[2021-06-29 10:14:14] simonstewart: Just a reminder folks: the classes in `org.openqa.selenium.grid.data` are meant to be immutable --- shared state in distributed systems is already a hard problem. Shared mutable state is :scream:
+[2021-06-29 10:24:58] simonstewart: This is going to be a bit more involved than I thought it would be.
+[2021-06-29 12:33:51] titusfortner: Sorry, I mean `strictFileInteractability` the capability
+[2021-06-29 12:34:22] titusfortner: which doesn't seem to do anything
+[2021-06-29 12:34:31] titusfortner: when I toggle it on
+[2021-06-29 12:36:00] AutomatedTester: that face when you're supposed to be giving a talk tomorrow and you did the slides for the future talk first...
+[2021-06-29 12:36:19] AutomatedTester: I'm not panicking... you're panicking
+[2021-06-29 12:36:46] titusfortner: well, my talk is in a few hours and I'm still not happy with what I have, so... :slightly_smiling_face:
+[2021-06-29 12:37:25] titusfortner: Part of my problem is creating a new codebase each time and I'm still trying to figure out selenium 3 vs selenium 4 since somethings don't work in each right now
+[2021-06-29 12:37:46] titusfortner: "none of this is easy"
+[2021-06-29 12:38:30] AutomatedTester: if things aren't working between 3 vs 4 then I hope you're raising bugs...
+[2021-06-29 12:38:37] AutomatedTester: also... you're working today?
+[2021-06-29 12:38:46] AutomatedTester: doesn't Sauce give you today off?
+[2021-06-29 12:40:31] titusfortner: you gotta give the talks when they ask you to give the talks :slightly_smiling_face:
+[2021-06-29 12:40:38] titusfortner: and I've been filing a lot of bugs
+[2021-06-29 12:41:05] titusfortner: and trying to figure out if things aren't working because I can't figure them out or if they are indeed bugs
+[2021-06-29 12:41:59] titusfortner: The 3 vs 4 thing is mostly an issue based on libraries I want to use that require one or the other
+[2021-06-29 14:27:59] simonstewart: Depend on 4, then let's ship this damn thing :slightly_smiling_face:
+[2021-06-29 14:31:07] simonstewart: Digging into the `GridModel`. That thing was meant to be sharable, so I'm going to dig into how it ended up as an interface.
+[2021-06-29 14:33:13] simonstewart: Hmph! `git log --follow` doesn't in this case.
+[2021-06-29 14:33:16] simonstewart: Follow, that is
+[2021-06-29 14:54:54] AutomatedTester: mutters about mvn and intellij
+[2021-06-29 14:55:05] AutomatedTester: btw... Javadocs are broken again
+[2021-06-29 14:55:10] simonstewart: Jeepers. Not Maven!
+[2021-06-29 14:55:21] simonstewart: At least pick Gradle. That's the lesser of two evils
+[2021-06-29 14:55:24] simonstewart: Our javadocs?
+[2021-06-29 14:55:32] AutomatedTester: yea
+[2021-06-29 14:55:41] AutomatedTester: I will get to them "soon"
+[2021-06-29 14:56:00] simonstewart: What's the problem?
+[2021-06-29 14:56:06] simonstewart: The rule to generate them runs....
+[2021-06-29 14:56:15] simonstewart: `./go javadocs`
+[2021-06-29 14:56:36] AutomatedTester: if you go to the site and search "HasLogEvents" and then click on the result you get a 404
+[2021-06-29 14:57:15] simonstewart: *sigh*
+[2021-06-29 14:57:43] AutomatedTester: mentioning in case someone has bandwidth to look now
+[2021-06-29 14:57:50] AutomatedTester: if not I will "soon"
+[2021-06-29 14:57:57] simonstewart: Unpacking the `all-javadocs.jar` has working search
+[2021-06-29 14:58:14] simonstewart: No bandwidth right now, but it may be enough to just unpack that jar and be done with it
+[2021-06-29 15:00:52] diemol: do you have a link, @AutomatedTester?
+[2021-06-29 15:01:10] AutomatedTester: https://www.selenium.dev/selenium/docs/api/java/overview-summary.html
+[2021-06-29 15:01:18] AutomatedTester: then search for "HasLogEvents"
+[2021-06-29 15:01:21] AutomatedTester: click it
+[2021-06-29 15:01:24] AutomatedTester: cry
+[2021-06-29 15:02:00] diemol: there is an `undefined` as part of the url
+[2021-06-29 15:02:08] diemol: `https://www.selenium.dev/selenium/docs/api/java/undefined/org/openqa/selenium/logging/HasLogEvents.html`
+[2021-06-29 15:02:26] AutomatedTester: I got to it from Google
+[2021-06-29 15:02:40] diemol: so, probably search has been broken for a while
+[2021-06-29 15:03:10] diemol: if the `undefined` is removed, then it works
+  | `https://www.selenium.dev/selenium/docs/api/java/org/openqa/selenium/logging/HasLogEvents.html`
+[2021-06-29 15:03:16] diemol: so that needs to be checked
+[2021-06-29 15:03:42] AutomatedTester: ok
+[2021-06-29 15:04:08] simonstewart: Ah! Interesting!
+[2021-06-29 15:04:20] simonstewart: `GridModel` adds nodes in the `DOWN` state by default.
+[2021-06-29 15:04:45] simonstewart: I bet there's a race somewhere in there, which sometimes marks a node as being down when we're just refreshing the model.
+[2021-06-29 15:41:52] AutomatedTester: in intellij, how do I make the `External Libraries` stuff match my pom.xml?
+[2021-06-29 15:54:22] titusfortner: right click pom file -> Maven -> reload project?
+[2021-06-29 15:54:24] AutomatedTester: moving to gradle solved it
+[2021-06-29 15:54:57] AutomatedTester: Java is amazing... they said... it's so easy... they said
+[2021-06-29 15:55:06] titusfortner: all code is easy
+[2021-06-29 15:58:09] B020524M7EC: @AutomatedTester: /gifs capt america elevator fight
+  + :rolling_on_the_floor_laughing: Todd Tarsi, harsha509
+[2021-06-29 16:01:13] simonstewart: I get that reference!
+  + :rolling_on_the_floor_laughing: Todd Tarsi
+[2021-06-29 16:10:04] titusfortner: So, this is in 2 hours if anyone is interested in telling me what I missed :slightly_smiling_face:
+  | https://twitter.com/titusfortner/status/1409905546875047944 #selenium capabilities are hard. I'm doing a deep dive  today (with lots of code) into different capabilities for @w3c (https://twitter.com/w3c), browser vendors & @saucelabs (https://twitter.com/saucelabs) and what all they can do for your tests: https://www.bigmarker.com/techwell-corporation/Top-Tips-for-Managing-Browser-Behavior-in-Your-Selenium-Tests?utm_bmcr_source=TWcommsites
+[2021-06-29 16:40:17] simonstewart: Hope it's being recorded --- I'll be away from a keyboard with the family when you're speaking
+[2021-06-29 16:40:24] simonstewart: Also, break a leg!
+[2021-06-29 16:40:46] diemol: will you get a cake during the presentation, @titusfortner?
+[2021-06-29 16:41:11] titusfortner: Yes, an imaginary virtual cake is being provided
+[2021-06-29 16:42:33] simonstewart: Hadanza!
+[2021-06-29 16:42:45] simonstewart: Everyone loves virtual cake!
+[2021-06-29 16:43:31] simonstewart: I do love some effective test caching.

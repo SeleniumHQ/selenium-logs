@@ -1,0 +1,179 @@
+[2020-06-24 07:11:44] rajendra: @simonstewart I am thinking to do https://github.com/SeleniumHQ/selenium/pull/8403#discussion_r443696367 and https://github.com/SeleniumHQ/selenium/pull/8403#discussion_r443694842 in a follow-up PR.
+  | For the latter, I will be giving a PR to pull out the node selection algo in a separate component.
+  | WDYT?
+    [2020-06-25 12:46:45] rajendra: @simonstewart just wanted to bring this to your notice again :smile:
+    [2020-06-30 07:22:32] rajendra: @simonstewart :grimacing:
+    [2020-06-30 12:17:12] simonstewart: What do you need from me? My next proper Selenium day is next week, so I’ve not got a vast amount of bandwidth to spare.
+    [2020-06-30 12:26:27] rajendra: Landing #8403 and then will make a followup for 2 tasks
+      | 1. Node selection logic to be pulled out
+      | 2. Redis options pulled out as common package
+    [2020-06-30 12:27:29] rajendra: Then 3rd PR using both above points and fixing Redis Distributor completely.
+[2020-06-24 09:25:30] rajendra: I have addressed  the other comments :point_up_2:
+[2020-06-24 09:43:38] AutomatedTester: My laptop is not happy with the heat today
+[2020-06-24 09:47:02] AutomatedTester: @mmerrell hey, are you able to get to your comments on your PR today?
+[2020-06-24 10:48:07] -> rajendra replied in thread started 2020-06-23 09:46:50 (see 2020/06/23.txt)
+[2020-06-24 10:49:27] -> rajendra replied in thread started 2020-06-23 09:46:50 (see 2020/06/23.txt)
+[2020-06-24 11:18:27] -> rajendra replied in thread started 2020-06-23 09:46:50 (see 2020/06/23.txt)
+[2020-06-24 12:44:08] mmerrell: @AutomatedTester I have some time late this afternoon to work on the comments, but there might be one or two questions that prevent me from completing everything
+[2020-06-24 12:50:40] rajendra: @AutomatedTester Now I wanted to sort of understand the next steps in js cdp, now that I have added the generated files, how do I use them?
+  | I took a look at py cdp PR of yours, and it has files like
+  | 1. `py/selenium/webdriver/chromium/webdriver.py`
+  | 2. `py/selenium/webdriver/support/cdp.py`
+  | Do I need to add something on similar lines in js?
+[2020-06-24 12:51:37] AutomatedTester: @rajendra yes, but don't base it off my code because python's not great with async code (due to it's threading model)
+[2020-06-24 12:51:50] rajendra: Okay
+[2020-06-24 12:52:21] rajendra: I am also trying to connect dots around why do we need to add those files…
+[2020-06-24 12:52:28] AutomatedTester: we need to have a mechanism to connect to the endpoint that's returned in the capabilities and then send messages to that endpoint, using the generated code
+[2020-06-24 12:52:50] rajendra: So it is as a bridge between the two
+[2020-06-24 12:52:59] rajendra: generated code and endpoint
+[2020-06-24 12:53:32] AutomatedTester: yes, e.g https://github.com/SeleniumHQ/selenium/pull/8411/files#diff-28a1931e025ee039c4a3ea7f89a19fcdR216
+[2020-06-24 12:53:37] AutomatedTester: that gets the ws url
+[2020-06-24 12:54:32] rajendra: Okay. And below it we make a connection to cdp.
+[2020-06-24 12:57:25] AutomatedTester: yea, the connection code in python is fugly
+[2020-06-24 12:59:36] rajendra: Okay, let me add it in js.
+[2020-06-24 13:04:36] AutomatedTester: @rajendra I think we will want something like `browser.connectToBidi(wsUrl).then(connection => connection.execute(aGeneratedApi.method).then(response => doSOmething())` as an API
+    [2020-06-25 07:01:56] rajendra: @AutomatedTester where should I start looking to add this? Since its specifically cdp, I believe it has to be in chrome-driver directory in java script?
+    [2020-06-25 08:09:32] AutomatedTester: yea, let me get the code up for you
+    [2020-06-25 08:14:27] AutomatedTester: you will need to add your API in https://github.com/SeleniumHQ/selenium/blob/master/javascript/node/selenium-webdriver/chromium.js#L563-L754 that does the connection and returns a Promise that gives you access to the CDP executor javascript/node/selenium-webdriver/chromium.js:563-754
+    [2020-06-25 08:29:12] rajendra: Cool. Taking a look at it
+    [2020-06-25 13:17:23] rajendra: @AutomatedTester while diving in this, I stumbled upon https://github.com/cyrus-and/chrome-remote-interface
+      | 
+      | Would it be a good idea to use this node package somehow? :thinking_face: cyrus-and/chrome-remote-interface
+    [2020-06-25 13:17:44] rajendra: I believe this is what we are trying to build and integrate with webdriver right?
+    [2020-06-25 13:18:41] AutomatedTester: kinda, but we need to be able to swap things out
+    [2020-06-25 13:18:55] AutomatedTester: while preserving the API that people use
+    [2020-06-25 13:19:39] rajendra: Sorry, did understand, can you please elaborate?
+    [2020-06-25 13:19:52] rajendra: > able to swap things out
+      | Meaning?
+    [2020-06-25 13:20:28] AutomatedTester: We don't want to be using CDP long term
+    [2020-06-25 13:20:51] AutomatedTester: we want to maintain our APIs for backwards compat and remove CDP when we are ready
+    [2020-06-25 13:36:05] rajendra: > We don’t want to be using CDP long term
+      | Does this mean we will not be supporting CDP in selenium-webdriver node lib? :thinking_face:
+    [2020-06-25 13:36:22] AutomatedTester: we will to start
+    [2020-06-25 13:36:32] AutomatedTester: but we will move to webdriver bidi
+    [2020-06-25 13:36:54] AutomatedTester: https://w3c.github.io/webdriver-bidi/
+    [2020-06-25 13:37:44] rajendra: Okay. Now I think I am getting it.
+      | 1. webdriver bidi is something that can do similar stuff as CDP,
+    [2020-06-25 13:38:01] rajendra: 2. And we would want to keep the same function names as before while moving from cdp to bidi
+    [2020-06-25 13:38:02] AutomatedTester: yes! it will be better
+    [2020-06-25 13:38:30] AutomatedTester: yes, we are going to have APIs, which are still tbd, which overlay CDP commands
+    [2020-06-25 13:38:37] AutomatedTester: kind of how puppeteer does it
+    [2020-06-25 13:38:43] rajendra: So that our users would not need to change function name although the underlying implentation to interact with debugger has changed from cdp to bidi
+    [2020-06-25 13:38:56] AutomatedTester: exactly
+    [2020-06-25 13:39:11] rajendra: Cool. yeah. makes sense to me
+    [2020-06-25 13:39:18] AutomatedTester: once an API is public it's nearly impossible to change it
+    [2020-06-25 13:40:18] AutomatedTester: A beautiful API can have an ugly implementation but you can update the implementation over time making it better and people will never be aware
+    [2020-06-25 13:40:41] rajendra: Yep
+    [2020-06-25 13:43:57] rajendra: Just to confirm my understanding. Taking an example here
+      | So `await Page.loadEventFired();` is what is offered from the below snippet from the CDP client package (https://github.com/cyrus-and/chrome-remote-interface)
+      | ```// connect to endpoint
+      | client = await CDP();
+      | // extract domains
+      | const {Network, Page} = client;```
+      | so what we intend in future, when using bidi, is we should keep the `await Page.loadEventFired()` in the user’s script as it is, but the implementation of `loadEventFired()`  will be bidi rather than CDP.
+    [2020-06-25 13:50:18] AutomatedTester: we don't want people using the exact APIs from CDP
+    [2020-06-25 13:50:41] AutomatedTester: see https://github.com/SeleniumHQ/selenium/issues/8168 #8168 Define on a shared user facing API for BiDi and CDP
+    [2020-06-25 14:00:08] rajendra: Understood
+    [2020-06-25 14:00:38] rajendra: Maybe we can wrap CDP APIs using ours, so that CDP can be easily swapped with bidi
+    [2020-06-25 14:01:12] rajendra: That way, the APIs used by users would be same, but the handlers would be of bidi.
+    [2020-06-25 14:01:20] rajendra: WDYT of this @AutomatedTester?
+    [2020-06-25 14:02:23] AutomatedTester: sounds good
+    [2020-06-25 14:04:22] rajendra: Cool. Thanks!.
+      | Let me try and integrate the node package then - https://github.com/cyrus-and/chrome-remote-interface
+    [2020-06-25 14:04:44] AutomatedTester: can we give cyrus our json files to build off of?
+    [2020-06-25 14:05:00] rajendra: It builds off the same json files as ours
+    [2020-06-25 14:05:25] rajendra: See this - https://github.com/cyrus-and/chrome-remote-interface/blob/master/scripts/update-protocol.sh scripts/update-protocol.sh
+    [2020-06-25 14:08:56] rajendra: If I could integrate cyrus, we won’t need to gencode ourselves.
+    [2020-06-25 14:09:56] AutomatedTester: as long as it uses our version of the JSON files
+    [2020-06-25 14:18:05] rajendra: Okay. Let me check the checksum of the latest generated files using their method and the ones they already have in the repo
+    [2020-06-25 14:24:45] rajendra: But, thanks for this discussion @AutomatedTester able to think how the changes would look like now :smile:
+    [2020-06-25 14:24:57] AutomatedTester: you're welcome
+    [2020-06-26 07:28:23] rajendra: > as long as it uses our version of the JSON files
+      | I created the latest json files from google’s repo using cyrus’s method, it has a diff, meaning json files with cyrus are not latest. I am checking if I could use the newly generated ones in cyrus’s library
+    [2020-06-26 07:55:56] AutomatedTester: The reason for using ours is that we can keep all the libraries in step together as much as possible
+    [2020-06-26 08:41:00] rajendra: Yes
+    [2020-06-26 09:16:35] rajendra: I am getting in touch with Harsha, to get more context around the codebase for js cdp issue.
+    [2020-06-26 09:17:59] rajendra: Also one quick question @AutomatedTester
+      | The changes in `py/selenium/webdriver/support/cdp.py` for PY cdp, were these motivated from https://github.com/hyperiongray/python-chrome-devtools-protocol? HyperionGray/python-chrome-devtools-protocol
+    [2020-06-26 09:32:41] AutomatedTester: yes
+    [2020-06-26 09:37:58] rajendra: Okay
+    [2020-06-29 08:49:56] rajendra: @AutomatedTester I somehow missed this earlier - https://github.com/SeleniumHQ/selenium/blob/master/javascript/node/selenium-webdriver/chromium.js#L661-L665
+      | 
+      | But can see few devtools been supported in js binding? :thinking_face:
+      | it is done in similar way as in java javascript/node/selenium-webdriver/chromium.js:661-665
+    [2020-06-29 08:52:01] rajendra: Looking at the code after a weekend break helped to look things closely :sweat_smile:
+    [2020-06-29 09:06:28] AutomatedTester: That's a different set of calls and works with Seleniums "synch" style. It doesnt allow you to register for events
+    [2020-06-29 09:08:45] rajendra: Umm. Okay. So basically you fire a devtools command and wait for the result?
+    [2020-06-29 09:11:05] rajendra: So the issue is about adding an async support for devtools commands?
+    [2020-06-29 09:11:37] AutomatedTester: yes, the new stuff is allowing 2 way comms
+    [2020-06-29 09:12:00] AutomatedTester: currently we command response protocol
+    [2020-06-29 09:12:28] AutomatedTester: we need to allow the driver to send messages back without the command or allow responses to commands to come back out of order
+    [2020-06-29 09:20:23] rajendra: Okay. Events based responses, in any order… not in order of the commands that were sent, whichever command finishes first, returns first…
+    [2020-06-29 09:21:42] rajendra: All along, I was thinking along lines that devtools is entirely not supported in js cdp and the issue talks about adding it :sweat_smile:
+    [2020-06-29 09:42:12] rajendra: I think then, I can take some motivation from https://github.com/cyrus-and/chrome-remote-interface
+      | It has async, promise based approach. Not using the lib directly, but implementation to fit our needs. cyrus-and/chrome-remote-interface
+    [2020-06-29 09:50:35] rajendra: Then, @AutomatedTester if I am not wrong, and to be specific, does it all boils down to making the existing function async and work with callbacks?
+    [2020-06-29 09:51:22] rajendra: Function `sendDevToolsCommand`
+    [2020-06-29 10:05:09] AutomatedTester: We can't change APIs, as that would be a breaking change and not something we want to do. We want to have the ability for people to set up systems to call CDP, that allows us to swap it out later as well, without breaking people's tests
+    [2020-06-29 10:06:59] rajendra: Okay
+    [2020-06-29 10:07:15] rajendra: Let me come up with a draft now, we can iterate from there…
+      + :+1: AutomatedTester
+    [2020-06-29 13:43:28] rajendra: After trying to make sense to myself about the code changes, managed to add function to create a ws connection :sweat_smile:
+      | https://github.com/SeleniumHQ/selenium/pull/8440/commits/0f938f1611b51e04ecdcfa3af05b0f66857c7939
+    [2020-06-30 09:01:41] rajendra: @AutomatedTester
+      | Now I have a web socket connection made to the url. Something like below can be done by the user
+      | ```driver.createCDPConnection(browser_ws_url)
+      |     .then(function(connection) {
+      |         
+      |     });```
+      | Now I believe I would need to reform this/add new code, so that user can send the request to execute something and not wait for its response, rather we call the callbacks they pass. Am I heading in right direction?
+    [2020-06-30 09:02:50] AutomatedTester: I think so
+    [2020-06-30 09:03:21] rajendra: Okay
+    [2020-07-01 08:45:08] rajendra: Added a cdp connection class, and an execute method. @AutomatedTester Do you mind taking a look - https://github.com/SeleniumHQ/selenium/pull/8440/files
+    [2020-07-01 08:46:23] AutomatedTester: yep, that's what I was thinking
+    [2020-07-01 08:50:50] rajendra: :tada:
+    [2020-07-01 08:51:57] rajendra: Now even I got the part where you told me, changes in js would be fine, but python has async issues. So your PR looks big since we got to handle async too :smile:
+      | BTW, just a nit on your PR while was going through - https://github.com/SeleniumHQ/selenium/pull/8411#discussion_r448213481
+    [2020-07-01 08:57:03] AutomatedTester: well spotted
+      + :+1: rajendra
+    [2020-07-01 08:59:39] rajendra: Now just a couple of questions for which I need to make myself understand -
+      | 1. Still unsure about how are we planning to use the generated files.
+      | 2. The websocket url in your PR is retrieved in code itself, do I need to add  similar stuff in js or the user will be passing it when he calls the function to create a cdp connection? :thinking_face:
+    [2020-07-01 09:02:56] rajendra: from what I understood while reading code of https://github.com/cyrus-and/chrome-remote-interface is the json files represent protocol supported by the browser. And ideally we should ask the browser for its supported protocol as mentioned here (https://chromedevtools.github.io/devtools-protocol/), by calling the `/json/protocol`  and use it. The local files can be used as default
+    [2020-07-01 09:03:53] rajendra: But again since we have a common method to execute cdp commands and if I have understood things correctly, we would not need the protocol files at all? :thinking_face:
+    [2020-07-01 09:04:05] AutomatedTester: https://github.com/SeleniumHQ/selenium/blob/c949ec63de3254fc060f590e94e283ab3dcf7428/java/client/test/org/openqa/selenium/devtools/ChromeDevToolsPerformanceTest.java is the java tests java/client/test/org/openqa/selenium/devtools/ChromeDevToolsPerformanceTest.java
+    [2020-07-01 09:04:52] AutomatedTester: that's our first attempt however, as mentioned, it relies on the cdp methods which we don't want people to use directly (but getting this far is a good first step)
+    [2020-07-01 09:05:45] AutomatedTester: 2) Yes, the port may change between sessions so we need to get it from the capabilities that are returned from the session
+    [2020-07-01 09:10:13] rajendra: > 2) Yes, the port may change between sessions so we need to get it from the capabilities that are returned from the session
+      | Alright. Let me add retrieve the url in code itself.. :+1:
+    [2020-07-01 09:10:26] AutomatedTester: following https://chromedevtools.github.io/devtools-protocol/ means we are going to be introducing an unstable API potentially as things may change. The CDP API has changed things before and broken things in chromedriver/puppeteer. We don't want that, it's better to error sooner and we can point at the browser being the only change Chrome DevTools Protocol
+    [2020-07-01 09:11:18] rajendra: Right, so basically what you suggest, we read browser’s protocol to work with?
+    [2020-07-01 09:11:43] AutomatedTester: we use the JSON files and generate our version, not ask the browser
+    [2020-07-01 09:12:45] rajendra: Oh okay, so we need to somehow validate the `execute` method params and check if it supported by our version of protocol?
+    [2020-07-01 09:13:14] AutomatedTester: we need to fire it at the browser and see what the browser says
+    [2020-07-01 09:14:38] rajendra: And return the browser’s response as it is to the user?
+    [2020-07-01 09:15:10] AutomatedTester: yes. we either `resolve` with a good response or `reject` with the bad response
+    [2020-07-01 09:16:09] rajendra: Okay, the `execute` method that i added, takes a callback, which is forwarded to the websocket’s `send` method, so I think the resolve and reject can be handled automatically…
+    [2020-07-01 11:18:01] rajendra: @AutomatedTester
+      | Can you elaborate a bit on this please?
+      | > that’s our first attempt however, as mentioned, it relies on the cdp methods which we don’t want people to use directly (but getting this far is a good first step)
+    [2020-07-01 11:18:20] rajendra: So we need the generated files to write tests?
+[2020-06-24 13:04:57] AutomatedTester: as an overall API
+[2020-06-24 13:06:00] rajendra: Umm.. Cool. Yes this is helpful, trying to visualize. Thanks David.
+[2020-06-24 13:07:11] AutomatedTester: browser should be the webdriver JS object
+[2020-06-24 13:13:10] simonstewart: Does @harsha509 have any ideas?
+[2020-06-24 13:13:27] simonstewart: One thing to note is that the CDP can also fire events.
+[2020-06-24 13:13:37] simonstewart: Presumably you also want to be able to register handlers for thos?
+[2020-06-24 13:13:58] AutomatedTester: yes, we will
+[2020-06-24 16:37:40] AutomatedTester: @simonstewart I moved that python bazel issue to use `py_binary` and then `genrule` and I get the same issue
+[2020-06-24 16:43:58] simonstewart: Well, I guess that’s some kind of progress.
+[2020-06-24 16:44:10] simonstewart: If I ever figure out how to checkout the branch, I’ll dig in and see if I can help
+[2020-06-24 16:44:55] AutomatedTester: I am going to ask on slack.bazel.build
+[2020-06-24 16:55:53] AutomatedTester: @simonstewart I had a brainwave, my ordering of the graph was wrong, I switched it round and may have hit a `rules_python` issue
+[2020-06-24 16:56:09] simonstewart: Well, I guess that’s better?
+[2020-06-24 16:56:12] AutomatedTester: `ERROR: /Users/davidburns/development/selenium/py/BUILD.bazel:30:11: in deps attribute of py_library rule //py:selenium: '//py:create-cdp-srcs' does not have mandatory providers: 'py' or 'PyInfo'. Since this rule was created by the macro 'py_library', the error might have been caused by the macro implementation`
+[2020-06-24 16:57:46] simonstewart: `create-cdp-srcs` is a `genrule`, right?
+[2020-06-24 16:57:56] AutomatedTester: yes
+[2020-06-24 16:58:04] simonstewart: You might want to make a new `py_library` with the `srcs` pointing to `:create-cdp-srcs`
+[2020-06-24 16:58:24] simonstewart: And by “might” I mean “probably will”
+[2020-06-24 17:51:39] AutomatedTester: and probably will means you definitely hitting bugs

@@ -1,0 +1,69 @@
+[2020-08-11 14:52:24] simonstewart: G’day, folks.
+[2020-08-11 14:53:13] simonstewart: Given that the CDP stuff changes so frequently, I’m going to do some hacking in the java tree to try and cope with that frequency of changes.
+[2020-08-11 14:53:48] simonstewart: Essentially keeping multiple versions of the sources in `common/devtools` and then generating multiple bindings (with their own maven coordinates)
+[2020-08-11 14:54:05] simonstewart: Which implies I’ll need to boil the protocol down to its essence for the bits that we actually use
+[2020-08-11 14:54:26] simonstewart: (Which is what we did with Docker --- `DockerProtocol` if you’re following along at home)
+[2020-08-11 14:58:01] simonstewart: *sigh* Anyone know how to find out which version of the CDP is available in each chrome version?
+[2020-08-11 15:36:36] luke: sadly not.
+  | 
+  | But what you're proposing is to have something like
+  | 
+  | `Chrome::DevTools::V1.new` and `Chrome::DevTools::V2.new` right. Like in regular API development?
+[2020-08-11 16:04:01] simonstewart: Right
+[2020-08-11 16:04:21] simonstewart: Probably using the chromium release number as a human-readable base
+[2020-08-11 16:06:52] luke: ah cool, so the first one would be like v84 then
+[2020-08-11 16:09:04] simonstewart: Indeed.
+[2020-08-11 16:11:11] simonstewart: Of course the command used by chromium to convert its `pdl` files to `json` is py2 only
+[2020-08-11 16:12:01] AutomatedTester: whaaaaat
+[2020-08-11 16:12:09] AutomatedTester: jesus wept...
+[2020-08-11 16:13:27] simonstewart: `bazel build //common/devtools/chromium/v84:browser_protocol`
+[2020-08-11 16:13:43] simonstewart: ```Traceback (most recent call last):
+  |   File "/private/var/tmp/_bazel_shs/09ba660507357d587e0591446623c8aa/sandbox/darwin-sandbox/3/execroot/selenium/bazel-out/host/bin/common/devtools/pdl_to_json.runfiles/selenium/common/devtools/convert_protocol_to_json.py", line 35, in <module>
+  |     sys.exit(main(sys.argv[1:]))
+  |   File "/private/var/tmp/_bazel_shs/09ba660507357d587e0591446623c8aa/sandbox/darwin-sandbox/3/execroot/selenium/bazel-out/host/bin/common/devtools/pdl_to_json.runfiles/selenium/common/devtools/convert_protocol_to_json.py", line 30, in main
+  |     json.dump(protocol, output_file, indent=4, separators=(',', ': '))
+  |   File "/Library/Frameworks/Python.framework/Versions/3.8/lib/python3.8/json/__init__.py", line 180, in dump
+  |     fp.write(chunk)
+  | TypeError: a bytes-like object is required, not 'str'```
+[2020-08-11 16:23:21] AutomatedTester: yay
+[2020-08-11 16:30:59] simonstewart: Now fixed
+[2020-08-11 16:31:02] simonstewart: On to the next problem
+[2020-08-11 17:14:24] simonstewart: Furrfu. Now to untangle how to allow someone to do `new ChromeDriver()` and also have devtools work
+[2020-08-11 17:14:57] simonstewart: There’s going to have to be some very fancy footwork to make this happen
+[2020-08-11 17:15:15] jimevans: @simonstewart what’s the blocker there?
+[2020-08-11 17:16:05] simonstewart: In order to avoid a release of Selenium that’s tied to a particular CDP version, we need to have the CDP implementation be a standalone library
+[2020-08-11 17:16:20] simonstewart: But we do want `new ChromeDriver()` to work
+[2020-08-11 17:16:28] simonstewart: And that implements `HasDevTools`
+[2020-08-11 17:16:54] simonstewart: We _could_ ask users to do something like `new ChromeDriver(new v84DevTools))`
+[2020-08-11 17:16:58] simonstewart: But that’s heinous
+[2020-08-11 17:17:32] simonstewart: And gosh-alone knows how we’ll make this work with Edge
+[2020-08-11 17:17:59] simonstewart: We can isolate ourselves a little bit by writing our own APIs for the bits of CDP that we offer support classes for
+[2020-08-11 17:18:07] simonstewart: (eg. `NetworkInterceptor`
+[2020-08-11 17:18:08] simonstewart: )
+[2020-08-11 17:19:00] simonstewart: So “all” we need to do is:
+  | 1. Find out which version of chrome we’re using
+  | 2. Ask every version of CDP we can find whether they support that version
+  | 3. Use the highest version of the CDP protocol we can find
+[2020-08-11 17:20:14] jimevans: support for CDP is a major PITA.
+[2020-08-11 17:20:40] simonstewart: Yes. Yes it is
+[2020-08-11 17:20:56] simonstewart: Do we know if the Edge version number is based off the Chromium version number?
+[2020-08-11 17:21:10] jimevans: i believe it is.
+[2020-08-11 17:21:37] jimevans: (the word “believe” is doing a lot of heavy lifting in that sentence)
+[2020-08-11 17:21:48] simonstewart: “yay”
+[2020-08-11 17:22:13] simonstewart: Oh!
+[2020-08-11 17:22:19] simonstewart: The Chrome version is in the UA string
+[2020-08-11 17:23:41] simonstewart: That seems unwise to rely on
+[2020-08-11 17:31:30] jimevans: indeed.
+[2020-08-11 17:31:52] jimevans: does chrome send back a proper version number in its returned capabilities?
+[2020-08-11 17:34:00] simonstewart: Good question. Lemme check
+[2020-08-11 17:36:42] simonstewart: Chrome sends the browser version.
+[2020-08-11 17:36:44] simonstewart: Checking Edge
+[2020-08-11 17:38:17] simonstewart: Edge sends the browser version too
+[2020-08-11 17:38:32] simonstewart: Furrfu
+[2020-08-11 17:38:54] simonstewart: I’m just going to have to assume that the version of Edge and Chrome matches the Chromium version
+[2020-08-11 18:02:15] simonstewart: I’ve just pushed the first part of this work for the Java tree
+[2020-08-11 18:02:34] simonstewart: It’s not done yet, so don’t feel like you need to track this. Yet.
+[2020-08-11 18:07:17] jimevans: i need to refactor the .NET cdp support to use the stuff in the tree.
+[2020-08-11 18:10:09] jimevans: and have the CDP C# code generated by the build instead of an external process.
+[2020-08-11 19:05:08] simonstewart: I’m still trying to figure out how the pieces will fit together.
+[2020-08-11 23:14:12] simonstewart: Currently have some of the pieces for an idealised version of CDP working on my machine. Events are proving taxing to get right, but once those are done it’s possible to switch CDP versions

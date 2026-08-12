@@ -1,0 +1,86 @@
+[2023-04-18 14:18:41] titusfortner: Is there a way for Bazel to pull an artifact with Github API (Actions not Releases)?
+[2023-04-18 14:31:15] p0deje: @titusfortner Likely, but what are you trying to do?
+[2023-04-18 14:32:51] titusfortner: instead of having SM binaries committed to repo, have it pull latest from this action to use in tests/build: https://github.com/SeleniumHQ/selenium/actions/runs/4588075402#artifacts
+[2023-04-18 14:33:03] titusfortner: would help us make sure that we are testing against the latest
+[2023-04-18 14:33:15] titusfortner: without constantly checking in binaries :smile:
+[2023-04-18 14:33:19] titusfortner: or doing weird workarounds
+[2023-04-18 15:08:51] p0deje: oh, we shall be able to load them in WORKSPACE using https://bazel.build/rules/lib/repo/http
+[2023-04-18 15:15:31] titusfortner: that would be perfect; Diego mentioned it might not be ideal for our entire suite to fail if we break Selenium Manager
+[2023-04-18 15:15:59] titusfortner: but I'm not sure it makes sense to run Selenium Manager tests in a different run for each language ¯\_(ツ)_/¯
+[2023-04-18 15:16:08] titusfortner: but I can see the advantages both ways
+[2023-04-18 15:20:37] p0deje: hmm, why don’t we just build selenium-manager for tests?
+[2023-04-18 15:20:50] p0deje: and download for releases?
+[2023-04-18 15:33:51] titusfortner: that works, too!
+[2023-04-18 15:34:24] titusfortner: I don't bazel enough to be able to help with any of it, so... :smile:
+[2023-04-18 15:34:38] titusfortner: just throwing out things that I think would make our dev easier
+[2023-04-18 16:30:07] simonstewart: You’ll need to update the workspace with the sha256 of the binaries too.
+[2023-04-18 17:45:07] AutomatedTester: Do we have any docs about script pinning anywhere?
+[2023-04-18 17:45:21] AutomatedTester: @jimevans and @simonstewart might know?
+[2023-04-18 17:46:05] titusfortner: @p0deje implemented this in Ruby
+[2023-04-18 17:46:44] AutomatedTester: It's more the use cases :slightly_smiling_face:
+[2023-04-18 17:47:24] titusfortner: yeah, but I think he implemented it based on /something/ just not sure what
+[2023-04-18 17:48:01] p0deje: @AutomatedTester there are some examples in https://www.selenium.dev/selenium/docs/api/rb/Selenium/WebDriver/DriverExtensions/HasPinnedScripts.html
+[2023-04-18 18:03:10] AutomatedTester: I think I might write some blog posts about these new features and the rational behind them... thoughts?
+[2023-04-18 18:03:27] AutomatedTester: I just been asked about it from a BStack prodman
+[2023-04-18 18:04:06] p0deje: The use case for script pinning is to avoid loading the script every time a new page loads
+[2023-04-18 18:04:24] p0deje: Especially if it’s too big
+[2023-04-18 18:04:47] p0deje: You can load it once so it is persisted in the browser and call it any time via `execute_script`
+[2023-04-18 18:06:11] AutomatedTester: yea, I know that :slightly_smiling_face:
+[2023-04-18 18:06:42] AutomatedTester: but I was wondering if it's documented for people (not API docs but a user guide)
+[2023-04-18 18:07:02] AutomatedTester: same with mutation observer and all the other APIs
+[2023-04-18 18:10:46] AutomatedTester: we have 1 liners in https://www.selenium.dev/documentation/webdriver/bidirectional/bidi_api/ BiDirectional API (CDP implementation)
+[2023-04-18 18:30:23] AutomatedTester: https://twitter.com/AutomatedTester/status/1648393491125346304 Hey friends
+  | 
+  | Would you like it if I took the time to write a series of posts about the rationale behind some of the new APIs in @SeleniumHQ (https://twitter.com/SeleniumHQ) especially those in BiDi... with all the use cases?
+  | 
+  | I'm writing them already for internal teams wondering if making it more public
+[2023-04-18 18:43:06] titusfortner: well, these pages are still a bit confusing to me, so I'd love to figure out how to disambiguate them :confused:
+  | https://www.selenium.dev/documentation/webdriver/bidirectional/ BiDirectional functionality
+[2023-04-18 18:43:52] AutomatedTester: well vote on my poll
+[2023-04-18 18:43:56] AutomatedTester: :wink:
+[2023-04-18 19:05:56] titusfortner: Right now we have:
+  | 1. raw `executeCdpCommand()` type methods that go to `goog/cdp/execute`  endpoints
+  | 2. `devTools.createSession()` type methods that use sockets
+  | 3. In Java we have some idealized domain implementations that are composed like `new NetworkInterceptor(driver, route)` (and I'm not sure these are actually future-compatible implementations based on namespacing)
+  | 4.  The actual BiDi spec implementation with `new LogInspector(driver)`
+    [2023-04-19 06:25:52] simonstewart: The 4th is the one that people should use. The third is an implementation detail to enable the fourth. The second is an escape hatch, and the first is legacy.
+      + :+1: titusfortner
+    [2023-04-19 06:26:08] simonstewart: Well, that’s how I think about it.
+    [2023-04-19 12:46:32] titusfortner: Won't we still need to change the package name on the 3rd since it is different from the 4th? (once implemented)
+    [2023-04-19 12:49:41] simonstewart: We could change it now if you want
+    [2023-04-19 12:50:22] simonstewart: Just have the one in the `devtools` package be an empty subclass of where we move the existing one, mark it as `deprecated` and call it a day
+    [2023-04-19 13:01:14] titusfortner: @diemol should decide. I'm just trying to keep track of the progression so the examples make sense
+    [2023-04-19 13:02:21] diemol: let me release 4.9 and then check the BiDi board
+      + :+1: titusfortner
+[2023-04-18 19:06:08] titusfortner: and not all languages implement all 4 of those things
+[2023-04-18 19:06:31] titusfortner: and the documentation doesn't do a very good of distinguishing things between this
+[2023-04-18 19:23:11] Ed Manlove: Titus, how I think about those pages as an outside observer with some technical knowledge is that you have
+  | 
+  | > the current state of a BiDi API [1]. As the Bidi Protocol(? maybe that should be "Bidi specification") is being written and ratified, this current implementation is using a common  but temporary(?)  API via/through the CDP. As some features(? code?) is implemented already in the browsers for the future w3c spec we provide that functionality with the Official(? maybe future) Bidi API [2].
+  | > 
+  | > Oh and by the way if you either want to do ?????? or write your own commands directly to/with the Chrome DevTools Protocol instead of the API[1] you can do that (although we really don't recommend that) directly communicate using the Chrome DevTools Protocol [3].
+  | > 
+  | > [1] "BiDi API (CDP implementation)"  and "RemoteWebDriver BiDi API (CDP implementation)"
+  | > [2] BiDi API (W3C compliant)
+  | > [3] Chrome DevTools Protocol
+  | At a high level this seems to get to what this section is describing: the current bridge to bidi and the future spec compliant way along with a second lowlevel way to talk to the browser
+[2023-04-18 19:27:37] Ed Manlove: I am not sure one needs to call too strongly beyond the current example language tagging of examples(Java|Python|CSharp|Ruby|JavaScript|Kotlin). So saying these have python or not comes already from the language choice. It would be good to call if there are various large gaps in a language (as I did the other day about Python). But to me that difference of languages does out already.
+[2023-04-18 19:28:53] titusfortner: the "protocol" is being codified in a "specification"
+  + :+1: Ed Manlove
+[2023-04-18 19:29:29] Ed Manlove: [Re looking at your breakdown of the four points and reconciling that with both how I see these sections and what I may /should be looking at from your breakdown]
+[2023-04-18 19:30:06] Ed Manlove: [and will do that later on as I need to head out to run an errand :slightly_smiling_face: ]
+[2023-04-18 19:55:08] titusfortner: Yeah, I don't think all of them translate to python is part of it
+[2023-04-18 19:55:44] titusfortner: I think 3 is java only, which gets confusing when trying to compare things
+[2023-04-18 19:56:07] titusfortner: And having a separate page for remote can't be right
+[2023-04-18 19:56:26] titusfortner: Augmenter should be able to just work
+[2023-04-18 20:57:19] AutomatedTester: https://twitter.com/AutomatedTester/status/1648426881153388544 :heart: If you ever wanted proof that @SeleniumHQ (https://twitter.com/SeleniumHQ) is all about collaboration! @webdriverio (https://twitter.com/webdriverio) with @bromann (https://twitter.com/bromann) and me from @nightwatchjs (https://twitter.com/nightwatchjs) catching up at @seleniumconf (https://twitter.com/seleniumconf) #StopCollaborateAndListen
+  + :hearts: christian-bromann, titusfortner, Todd Tarsi, harsha509, Tamsil Amani, diemol
+  + :heart: Pallavi, Tamsil Amani, diemol
+    [2023-04-18 20:57:32] christian-bromann: great picture!
+    [2023-04-18 20:58:18] AutomatedTester: I found it in the Conference photos
+[2023-04-18 20:57:35] AutomatedTester: Stop, Collaborate, and Listen
+    [2023-04-18 20:58:27] christian-bromann: from the tweet I was reading it as “Stop collaborate, and listen” but english is not my first language so :shrug:
+    [2023-04-18 20:59:11] AutomatedTester: It was from what @simonstewart said in the Committers Panel at the end
+    [2023-04-19 07:59:55] simonstewart: Vanilla Ice said it first.
+    [2023-04-19 08:26:23] diemol: lol, I read it the same way as @christian-bromann
+[2023-04-18 21:32:48] titusfortner: https://i.imgflip.com/355prk.gif 360x270px image

@@ -1,0 +1,94 @@
+[2023-02-08 08:45:45] Tamsil Amani: @diemol @Puja Jagani
+  | How do we add handler to logger in JAVA? Something like this (in python):
+  | 
+  | ```    selenium_logger = logging.getLogger("selenium")
+  |     selenium_logger.setLevel(logging.DEBUG)
+  |     handler = logging.StreamHandler(sys.stdout)
+  |     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s Selenium %(message)s", 
+  |                                            "%Y-%m-%d %H:%M:%S"))
+  |     selenium_logger.addHandler(handler)```
+    [2023-02-08 08:50:35] Tamsil Amani: The code is:
+      | 
+      | ```ChromeOptions chromeOptions = new ChromeOptions();
+      | LoggingPreferences logPrefs = new LoggingPreferences();
+      | logPrefs.enable(LogType.DRIVER, Level.INFO (http://Level.INFO));
+      | chromeOptions.setCapability(ChromeOptions.LOGGING_PREFS, logPrefs);
+      | 
+      | WebDriver driver = new ChromeDriver(chromeOptions);
+      | 
+      | driver.get("http://www.google.com");
+      | 
+      | LogEntries logEntries = driver.manage().logs().get(LogType.DRIVER);
+      | 
+      | for (LogEntry entry : logEntries) {
+      |     System.out.println(entry.toString());
+      | }```
+    [2023-02-08 09:26:43] Luis Correia: Simon said one time that Selenium follows java.util.logging (or java.logging.util) and if you provide an implementation, it will attach
+      | 
+      | However, I've not yet delve into that in order to provide you with a clear reply
+    [2023-02-08 09:33:01] Tamsil Amani: Thank you Luis. The same approach is followed by python too where it uses _logging_ module to get a logger. But, in above code, we see JAVA provides a way to capture _logs_ via `LoggingPreference` class. We aren’t explicitly using any logger via this method.
+      | 
+      | I know we can use _java.util.logging_ to create our own logger and maybe add handler to it. But I want to know w.r.t to the former approach if I can somehow add handler to this:
+      | ```driver.manage().logs().get(LogType.DRIVER);```
+    [2023-02-08 09:35:49] Luis Correia: My plan is to use a global logger facility and redirect all logging to logback (if at all possible)
+      | so that everything flows into a central server, graylog or similar
+    [2023-02-08 10:28:28] Puja Jagani: I have not dived into for the client side code. I know how things happen on the Grid side. I am looking into it now. Do you want to modify the Selenium codebase or you are thinking about allowing to add a handler from user perspective?
+    [2023-02-08 10:39:28] Puja Jagani: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/logging/LoggingHandler.java. is used in the RemoteWebDriver to display logs https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L199. The Handler extends the `java.util.logging`'s `Handler`. So if you are looking to add another handler within the codebase, that might be the place. LoggingHandler.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/logging/LoggingHandler.java ) RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java )
+    [2023-02-08 10:54:45] Puja Jagani: What is suggested above will help modify logs displayed from the RemoteWebDriver class, but same handler is used for remote logs as well https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java#L210. These are the ones returned on `driver.manage().logs().get`  call. RemoteWebDriver.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriver.java )
+    [2023-02-08 19:15:40] titusfortner: We don't want to have to rely on Options for Java logging. There should be a way to set a properties file to get logging output
+    [2023-02-08 19:16:08] titusfortner: 1. I'm pretty sure I did this once
+      | 2. I can't for the life of me figure out how I did it
+    [2023-02-08 21:09:18] symonk: are you making logging changes on the python side @Tamsil Amani as part of #10944?
+    [2023-02-08 21:10:38] titusfortner: no changes yet
+    [2023-02-08 21:10:44] titusfortner: still exploring differences
+    [2023-02-08 21:11:18] titusfortner: I want to make sure that whatever we are doing it is both:
+      | 1. Idiomatic to the language
+      | 2. Easy to set
+    [2023-02-08 21:11:32] symonk: I think all the python needs is more messages omitted, we definitely don't want to go adding handlers or anything
+    [2023-02-08 21:12:08] symonk: *emitted >.<
+    [2023-02-09 13:21:51] titusfortner: @symonk I'm not following what you mean here.
+[2023-02-08 08:57:39] -> Tamsil Amani replied in thread started 2023-02-02 13:05:43 (see 2023/02/02.txt)
+[2023-02-08 09:01:51] -> whimboo replied in thread started 2023-02-06 23:54:32 (see 2023/02/06.txt)
+[2023-02-08 09:02:14] -> whimboo replied in thread started 2023-02-06 23:54:32 (see 2023/02/06.txt)
+[2023-02-08 10:29:15] -> AutomatedTester replied in thread started 2023-02-02 13:05:43 (see 2023/02/02.txt)
+[2023-02-08 20:00:16] titusfortner: why is logging in java so hard...
+  | slf4j with logback except jul-to-slf4j and whatever properties and xml file combination to get things working...
+[2023-02-08 20:02:16] Luis Correia: you'll need logback.xml with magic inside :slightly_smiling_face:
+[2023-02-08 20:02:30] titusfortner: but what about my logging.properties file?
+[2023-02-08 20:02:42] Luis Correia: who reads that file?
+[2023-02-08 20:03:04] titusfortner: presumably java.util.logging
+[2023-02-08 20:03:15] Luis Correia: hummmwell, actually
+[2023-02-08 20:03:48] titusfortner: ooh, I finally got something working
+[2023-02-08 20:03:53] titusfortner: I'm not sure it's what I want, but I got it working
+[2023-02-08 20:04:00] Luis Correia: our setup is also confusing to me BUT we route everything to logback and then process it there
+[2023-02-08 20:04:17] titusfortner: yeah, I *think that's what i want
+[2023-02-08 20:04:39] titusfortner: though, if I don't care about WebDriverManager, then I probably don't need to care about slf4j at all
+[2023-02-08 20:05:48] titusfortner: oh, except maybe if a project is using slf4j then it clobbers my jul?
+[2023-02-08 20:06:19] Luis Correia: that why routing everything through logback is a better choice (at least for us)
+[2023-02-08 20:10:30] titusfortner: it really really shouldn't need to be this difficult...
+[2023-02-08 20:15:35] Luis Correia: I got schooled last year over that, it really whooshed over my poor head
+  | 
+  | maybe I should revisit that subject (feeling ashamed)
+[2023-02-08 20:55:59] titusfortner: aha!
+[2023-02-08 20:56:11] titusfortner: ```        Logger root = Logger.getLogger("");
+  |         root.setLevel(Level.FINE);
+  |         for (Handler handler : root.getHandlers()) {
+  |             handler.setLevel(Level.FINE);
+  |         }```
+[2023-02-08 20:56:31] titusfortner: that at least gets me the output
+[2023-02-08 20:58:05] titusfortner: but it doesn't seem to be grabbing the properties I'm setting
+[2023-02-08 21:00:00] MichaelMintz: `prefs["download.default_directory"]` is no longer respected for (old) headless mode in Chrome 110.
+[2023-02-08 21:04:13] MichaelMintz: Click-initiated downloads ended up in the directory where tests were being run.
+[2023-02-08 21:12:38] symonk: an env var seems sensible
+[2023-02-08 21:12:58] titusfortner: env for which?
+[2023-02-08 21:13:20] symonk: just catching up, but a 'don't try download using the driver manager' env var
+[2023-02-08 21:14:32] titusfortner: :+1:
+[2023-02-08 21:14:34] titusfortner: agreed
+[2023-02-08 21:16:53] symonk: we tend to use a grid in work for 100% use cases (even local with docker)
+[2023-02-08 21:21:24] symonk: got any more context on https://github.com/SeleniumHQ/selenium/issues/11351 @titusfortner? will take a look here
+[2023-02-08 21:23:11] titusfortner: yeah, it'll be something like this: https://github.com/SeleniumHQ/selenium/pull/11523/files#diff-09418c53c432e9827177f67e7fe211062c38ce1b044f88bb1f816f2ed79a41caR45
+  + :+1: symonk
+[2023-02-08 21:23:40] titusfortner: Firefox, Chrome & Edge all allow setting a "binary" key inside their vendor-namespaced options that represents the path to the browser
+[2023-02-08 21:23:52] titusfortner: the idea is to pull it out if it is there and tell selenium manager that's the one to use
+[2023-02-08 21:25:01] titusfortner: I think we'll need an interface to implement it in Java so we can check if the driver implements it
+[2023-02-08 21:25:11] titusfortner: but should be straightforward in Python

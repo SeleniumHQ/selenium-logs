@@ -1,0 +1,548 @@
+[2018-01-10 00:51:18] sahazel: so Sauce Labs has just rolled out our first step toward supporting the w3c protocol
+[2018-01-10 00:51:23] sahazel: I'm leading that project
+[2018-01-10 00:51:59] sahazel: for now, when clients send both desiredCapabilities and capabilities, we default to the jwp/oss protocol
+[2018-01-10 00:53:12] sahazel: to get Sauce to speak the new protocol, you can either send just capabilities without desiredCapabilities, or specify an undocumented capability to force use of w3c
+[2018-01-10 00:53:46] sahazel: as of now, it looks like Microsoft Edge with Selenium 3.5.0 can successfully operate with the w3c protocol
+[2018-01-10 00:54:05] sahazel: my attempts to get Chrome and Firefox working with the new protocol have so far been unsuccessful
+[2018-01-10 00:54:21] sahazel: I think because I'm not getting the system to use sufficiently new versions of the drivers
+[2018-01-10 00:54:53] sahazel: anybody know what versions of Selenium and browser drivers landed support for w3c with Chrome and Firefox?
+[2018-01-10 00:56:24] sahazel: similarly with Safari. Is it possible to speak w3c with Safari in some version of Selenium at this point?
+[2018-01-10 00:58:06] sahazel: another possibility would be that a lot of the drivers speak w3c now, but can't handle a request that doesn't contain desiredCapabilities at all — our code always strips it when speaking w3c
+[2018-01-10 01:03:28] dude-x: i think at least 3.7 probably has the best support for w3c for firefox.
+[2018-01-10 01:44:46] lucast: sahazel: the selenium bindings currently all send both desiredCapabilities and capabilities
+[2018-01-10 01:45:02] sahazel: right, I'm aware
+[2018-01-10 01:45:02] lucast: so if you are selecting OSS in that case, that'd be why firefox isnt working
+[2018-01-10 01:45:26] sahazel: I've tried sending requests without desiredCapabilities using curl
+[2018-01-10 01:45:42] sahazel: and also forced w3c using our undocumented sauce: capability
+[2018-01-10 01:46:00] lucast: and what problem are you seeing?
+[2018-01-10 01:46:48] sahazel: looks like even with 3.7.0, I'm getting a traceback from Selenium when I try to run Firefox with a w3c-only new session request
+[2018-01-10 01:47:32] lucast: can you explain what you mean when you say that? what is 3.7.0?
+[2018-01-10 01:47:47] lucast: and what traceback are you getting
+[2018-01-10 01:49:19] sahazel: so, some details
+[2018-01-10 01:49:49] sahazel: Selenium server version: "INFO - Selenium build info: version: '3.7.0', revision: '2321c73'"
+[2018-01-10 01:49:50] selbot2: `shs96c` 2 months ago - *Mark a test that is passing as passing* | https://github.com/SeleniumHQ/selenium/commit/2321c73
+[2018-01-10 01:50:06] lucast: ok selenium server
+[2018-01-10 01:51:18] sahazel: request: POST /session {"capabilities":{"alwaysMatch":{"browserName":"firefox","platformName":"Windows 10","moz:firefoxOptions": {"profile":"..."},"firstMatch":[{}]}}
+[2018-01-10 01:51:18] selbot2: https://wiki.mozilla.org/Releases | Every version of Firefox can be found here http://ftp.mozilla.org/pub/mozilla.org/firefox/releases/
+[2018-01-10 01:51:57] sahazel: (I've elided the big base64 string for profile there)
+[2018-01-10 01:52:11] lucast: thank you for that :)
+[2018-01-10 01:52:22] sahazel: response: {"value":{"stacktrace":"org.openqa.selenium.SessionNotCreatedException: Unable to find a matching set of capabilities\n...
+[2018-01-10 01:52:32] sahazel: followed by a whole lot of java stack trace
+[2018-01-10 01:53:25] lucast: and you're sending along your own custom capability in there too? or is that all you're sending
+[2018-01-10 01:53:35] sahazel: that's all Selenium is getting
+[2018-01-10 01:53:46] lucast: ok, what happens if you use "windows 10" or "win10"
+[2018-01-10 01:54:01] sahazel: not sure I can easily make that happen, let me see...
+[2018-01-10 01:54:35] lucast: let me fire up my windows machine...
+[2018-01-10 01:54:58] sahazel: I could also try this on Linux or whatever else
+[2018-01-10 01:55:32] sahazel: "windows 10" gets the same response
+[2018-01-10 01:57:14] sahazel: as does "win10" — shocked that one both got Sauce to cough up a Windows 10 VM and got passed down to Selenium verbatim, but it did!
+[2018-01-10 01:58:14] lucast: what does the console of your grid show for nodes?
+[2018-01-10 01:58:21] sahazel: we don't use grid
+[2018-01-10 01:58:54] sahazel: our systems successfully routed these new session requests to Windows 10 VMs running Selenium 3.7.0
+[2018-01-10 02:01:01] lucast: ok so let me get the setup in my head...
+[2018-01-10 02:01:20] sahazel: on Linux I get a slightly different error in the response: {"stacktrace":"org.openqa.selenium.SessionNotCreatedException: Cannot establish new session\n...
+[2018-01-10 02:01:20] lucast: request -> sauce -> windows 10 VM with standalone running in standalone mode?
+[2018-01-10 02:01:36] sahazel: correct
+[2018-01-10 02:03:11] lucast: ok, just need to modify to not send desired...
+[2018-01-10 02:03:19] sahazel: I'm showing you the request exactly as it is sent to standalone Selenium (Sauce has already done some processing on it by that point and it's not the same as what our servers originally received)
+[2018-01-10 02:05:31] lucast: yep, just trying to get setup so i can try the same
+[2018-01-10 02:15:05] lucast: welp unfortunately my windows machine is not cooperating right now
+[2018-01-10 02:19:30] sahazel: I was able to get a similar error on Linux
+[2018-01-10 02:19:37] sahazel: can try macOS as well...
+[2018-01-10 02:23:14] sahazel: @lucast exact same error on macOS as Windows, if that helps: {"stacktrace":"org.openqa.selenium.SessionNotCreatedException: Unable to find a matching set of capabilities\n...
+[2018-01-10 02:23:48] sahazel: request used "platformName":"macOS 10.13" and was otherwise the same
+[2018-01-10 02:24:27] sahazel: lol look at me using @ on IRC like it's Slack
+[2018-01-10 02:24:43] sahazel: what have I become?
+[2018-01-10 02:29:01] lucast: well, that's my name on the slack channel that's mirrored, so i got pinged in both places heh
+[2018-01-10 02:29:18] lucast: i got the same as you when i tried
+[2018-01-10 02:32:53] sahazel: I wonder if that's due to some missing capability that is needed, or if in practice desiredCapabilities is still required by something in there for Firefox
+[2018-01-10 02:33:32] sahazel: thanks for confirming you can reproduce!
+[2018-01-10 02:33:35] lucast: from what little i see in the server debug, it's translating alwaysMatch into an errant firstMatch
+[2018-01-10 02:34:27] sahazel: hm, I could try sending firstMatch instead
+[2018-01-10 02:34:47] sahazel: that will take a while to get set up in a testing rig though
+[2018-01-10 02:38:09] lucast: actually
+[2018-01-10 02:38:17] lucast: where is firefox installed?
+[2018-01-10 02:40:35] sahazel: uhh that’s beyond my knowledge of how our VMs are set up these days
+[2018-01-10 02:43:13] lucast: heh... just realized I dont have firefox installed... i'd been using portable
+[2018-01-10 02:43:18] lucast: installing now...
+[2018-01-10 02:44:25] sahazel: ha
+[2018-01-10 02:44:53] sahazel: looks like we set up the PATH so that Firefox is in it
+[2018-01-10 02:45:33] lucast: yep, that was my problem, working now
+[2018-01-10 02:45:55] sahazel: interesting!
+[2018-01-10 02:46:06] sahazel: do you have an example request/response?
+[2018-01-10 02:46:17] sahazel: I could try to repro success locally and go from there
+[2018-01-10 02:46:48] sahazel: we're also running Selenium with -Dwebdriver.gecko.driver=... to get a specific geckodriver, so I wonder if there's an issue with our geckodriver version
+[2018-01-10 02:47:57] lucast: that may be... what version is it?
+[2018-01-10 02:49:38] lucast: actaully i need to try yours again, i was trying the normal caps to make sure my system was working first..
+[2018-01-10 02:51:43] sahazel: looks like it’s using geckodriver 0.19.1
+[2018-01-10 02:53:21] errant_rider: steve: anything I can help with your debugging?
+[2018-01-10 02:56:53] sahazel: any ideas would be welcome, but I think we’ve got a couple promising leads to follow here
+[2018-01-10 02:58:06] errant_rider: ping me on slack if you need me...i'm always around
+[2018-01-10 02:59:18] lucast: seems it still doesn't like the platformName capability
+[2018-01-10 03:00:13] sahazel: did your working request not include platformName? We could strip it...
+[2018-01-10 03:01:25] lucast: correct
+[2018-01-10 03:01:32] lucast: if i change it to JUST 'windows' it seems to work
+[2018-01-10 03:01:49] sahazel: makes sense, that’s one of the old official values
+[2018-01-10 03:02:00] sahazel: not specific enough for our needs
+[2018-01-10 03:02:12] lucast: could be that current windows 10 is not coming up as what we expect
+[2018-01-10 03:02:37] sahazel: but by the time this gets to standalone Selenium we don’t really need to specify anything, it’s all already correct
+[2018-01-10 03:03:17] lucast: yeah, i think in your scenario it's pretty safe to just use 'windows'
+[2018-01-10 03:04:00] sahazel: cool, this gives me a potential fix and some ideas for how to track things like this down in general
+[2018-01-10 03:04:33] sahazel: will report back as I get more w3c support working
+[2018-01-10 03:04:38] sahazel: thanks for your help!
+[2018-01-10 03:04:42] lucast: interestingly... server is telling me that the platformName is 'windows_nt' when the session is successful
+[2018-01-10 03:04:52] lucast: but i cannot then use 'windows_nt' in the request heh
+[2018-01-10 03:05:00] lucast: sure np
+[2018-01-10 03:05:21] lucast: are you aware of how to use chromedriver in w3c mode?
+[2018-01-10 03:05:32] sahazel: nope!
+[2018-01-10 03:06:00] sahazel: would be nice if Selenium server errors gave a clue about which cap caused it to reject the request
+[2018-01-10 03:06:33] lucast: indeed it would
+[2018-01-10 03:07:09] lucast: for w3c, you need to send {"goog:chromeOptions": {"w3c": "true"}} inside "capabilities"
+[2018-01-10 03:07:10] selbot2: Wiki: https://github.com/SeleniumHQ/selenium/wiki/ChromeDriver | Info: https://goo.gl/D2sZsH | Download: https://goo.gl/gQyZy4
+[2018-01-10 03:07:16] lucast: but keep in mind, it's still a work in progress
+[2018-01-10 03:07:57] lucast: https://chromium.googlesource.com/chromium/src/+/master/docs/chromedriver_status.md
+[2018-01-10 03:16:32] sahazel: good to know, thanks!
+[2018-01-10 04:42:08] sahazel: I've confirmed that stripping platformName gets firefox working with w3c on Sauce!
+[2018-01-10 04:44:01] sahazel: and yeah, it returns "platformName": "windows_nt", which is probably not great
+[2018-01-10 05:00:28] sahazel: and chrome works with {"goog:chromeOptions": {"w3c": "true"}}
+[2018-01-10 05:00:28] selbot2: Wiki: https://github.com/SeleniumHQ/selenium/wiki/ChromeDriver | Info: https://goo.gl/D2sZsH | Download: https://goo.gl/gQyZy4
+[2018-01-10 05:01:46] sahazel: firefox is the only platform that is picky about platformName like this
+[2018-01-10 05:02:13] sahazel: edge, IE, chrome, and safari are all now ignoring it and working fine
+[2018-01-10 06:08:56] Harman: help
+[2018-01-10 06:09:34] Harman: i wanted to download selenium web driver for firefox how can i do that ?
+[2018-01-10 06:11:34] Harman: hello, i want to download selenium web driver for firefox. How can i do that ?
+[2018-01-10 06:21:48] mary_mule: Hello. Would anyone happen to know if there are code snippets available for selenium webdriver (latest version) for VS Community?
+[2018-01-10 08:55:57] rok: setExperimentalOption("androidPackage", "com.android.chrome");
+[2018-01-10 08:56:09] rok: i need for ios
+[2018-01-10 08:56:19] rok: can you help
+[2018-01-10 08:58:49] rok: what is command for ios using ChromeOption as setExperimentalOption("androidPackage", "com.android.chrome");
+[2018-01-10 09:00:42] luke: Curious Edge case I've started seeing at work. We're going to path around it. Would be interested to see any regular committers / Front Enders Points of View.
+[2018-01-10 09:01:10] luke: Qu) If Selenium's Page Loading Strategy has determined the page has loaded. If I query the DOM, at the very least. I should 100% of the time get returned the `/html` xpath. Correct?
+[2018-01-10 09:01:21] luke: as a bare minimum.
+[2018-01-10 09:05:02] NewbAutoScripter: hello Need help with conditioning of 2 webelements in a modal.  these 2 webelements are in different modals.  is it possible to create a condition wherein if the 1st webelement not found it will check the 2nd webelement(2nd modal)?
+[2018-01-10 10:07:44] UnderS0n_Br: does anybody use selenium with c#?
+[2018-01-10 10:13:23] WhereIsMySpoon: @UnderS0n_Br: yes, some people do
+[2018-01-10 10:14:44] UnderS0n_Br: I'm doing a test for a job interview and I'm stuck
+[2018-01-10 10:15:39] UnderS0n_Br: automate some simple actions into a facebook page like create an event, get the error if doesn't have a name....
+[2018-01-10 10:16:16] UnderS0n_Br: I wrote all the code but it doesn't find some elements to fill the form
+[2018-01-10 10:19:18] WhereIsMySpoon: im pretty sure facebook has automation defenses against stuff like selenium
+[2018-01-10 10:20:45] UnderS0n_Br: yeah, id and class keep changing...
+[2018-01-10 10:21:02] UnderS0n_Br: it's probably some trick test....
+[2018-01-10 10:28:56] UnderS0n_Br: another thing, I think its taking time on my test...
+[2018-01-10 10:29:42] UnderS0n_Br: in my project I have 3 features files and 3 steps files
+[2018-01-10 10:30:20] UnderS0n_Br: every time I run 1 scenario it opens 3 browsers....
+[2018-01-10 10:30:37] UnderS0n_Br: one from each step file....
+[2018-01-10 10:31:10] UnderS0n_Br: it has [BeforeScenario] & [AfterScenario] in each one
+[2018-01-10 10:32:06] UnderS0n_Br: how can I fix it?
+[2018-01-10 10:38:23] hazmeister: so you start the browser for each feature
+[2018-01-10 10:38:29] hazmeister: and close at the end of each feature?
+[2018-01-10 10:41:39] UnderS0n_Br: it supposed to be in each scenario...
+[2018-01-10 10:41:57] UnderS0n_Br: i have this in the beggining of my code
+[2018-01-10 10:47:02] barancev: please tell them that they force you to break terms: https://www.facebook.com/legal/terms -- "Safety" section -- "You will not collect users' content or information, or otherwise access Facebook, using automated means (such as harvesting bots, robots, spiders, or scrapers) without our prior permission."
+[2018-01-10 10:47:26] barancev: unless they have got permission, of course
+[2018-01-10 10:51:12] luke: If you do the above, they should give you the job. Because you've shown an aptitude.
+[2018-01-10 10:52:04] UnderS0n_Br: I'm not collecting users information, I connect with my account....
+[2018-01-10 10:52:18] UnderS0n_Br: try to post something on my feed
+[2018-01-10 10:52:51] UnderS0n_Br: create an event with and whiteout a name... this thing...
+[2018-01-10 10:53:49] UnderS0n_Br: supposed to be simple stuff, but at the lat element selenium can't find it.... :confused:
+[2018-01-10 10:54:37] UnderS0n_Br: on the last 25 hours I slept 3...
+[2018-01-10 10:55:58] UnderS0n_Br: I'll loose my facebook account, 3 logins in each scenario, I made 6..... and none of them pass.... :joy:
+[2018-01-10 10:57:25] UnderS0n_Br: but I'll use it in my answer.... please tell them that they force you to break terms: https://www.facebook.com/legal/terms -- "Safety" section -- "You will not collect users' content or information, or otherwise access Facebook, using automated means (such as harvesting bots, robots, spiders, or scrapers) without our prior permission."
+[2018-01-10 11:25:43] luke: It's still against terms. "Or otherwise access" using "Automated means"
+[2018-01-10 11:25:55] luke: if the company you're at doesn't understand that, you shouldn't join them.
+[2018-01-10 11:30:43] WhereIsMySpoon: @UnderS0n_Br: “or otherwise access Facebook, using automated means “
+[2018-01-10 11:30:47] WhereIsMySpoon: its right there in the text
+[2018-01-10 11:30:49] WhereIsMySpoon: it isnt allowed
+[2018-01-10 11:40:31] UnderS0n_Br: Yeah... One of best companies... We have here in Rio de Janeiro... :confused:
+[2018-01-10 11:40:45] UnderS0n_Br: sad but true
+[2018-01-10 11:41:30] UnderS0n_Br: I quit on testing this... I'll make the requirements documentations e test plan...
+[2018-01-10 11:43:13] barancev: just tell them you want an exercise against some other site, to not break terms. e.g. install a demo of some web application to a local webserver and do whatever you want
+[2018-01-10 11:43:41] luke: hit something like `the-internet` or any of the other sample sites out there, that are actually designed to be automated against.
+[2018-01-10 11:44:39] UnderS0n_Br: yeah, I'll try that... I have 10 years of facebook account, I dont wanna loose it
+[2018-01-10 11:47:29] eyalz: Hey, has there any progress in finding out the source for this type of errors?:
+  | ```
+  | Session [73c1fd7af5ed3b9dee1d1d76b88a92b7] not available and is not among the last 1000 terminated sessions.\nActive sessions are[ext. key b69615007a23d56e589421e240c73683, ext. key 7cfca1608f203e5ebf3f08bb4b671e95, ext. key bfa15bc788f9f8751e418f94f546ce73, ext. key 54b259ae7e63719ec03b472aadb9bbc1]
+  | ```
+[2018-01-10 12:04:00] raggedpants: is it possible to check network requests through selenium?
+[2018-01-10 12:04:30] raggedpants: i'm talking about the requests that show in the netework tab in chrome or firefox developer tools
+[2018-01-10 12:24:26] hazmeister: @raggedpants, I do so using a proxy server
+[2018-01-10 12:24:36] hazmeister: .online raggedpants
+[2018-01-10 12:24:36] se-irc: 'raggedpants' matched the following users: raggedpants
+[2018-01-10 12:24:43] hazmeister: check out browsermobproxy
+[2018-01-10 12:34:46] raggedpants: thanks. does it work fine with grid?
+[2018-01-10 12:35:18] raggedpants: also, i understand that phantomjs can do do it too, so another option would be to use the phantomjs webdriver, correct?
+[2018-01-10 12:59:09] WhereIsMySpoon: raggedpants: no
+[2018-01-10 12:59:15] WhereIsMySpoon: you’d need to attach a proxy to it for that
+[2018-01-10 13:04:31] hazmeister: @raggedpants :phantomjs is no longer supported, so I wouldn’t recommend that
+[2018-01-10 13:04:32] selbot2: PhantomJS support is deprecated. If you're looking for a headless solution for Selenium, use Chrome or Firefox in headless mode.
+[2018-01-10 13:05:10] hazmeister: you can use a proxy with grid, it’s slightly more complicated to set up, but very possible
+[2018-01-10 13:12:51] kavin: How can i validate the edit option and view icon in selenium webdriver?
+[2018-01-10 13:35:48] simonstewart: Right. What have I missed? :logs
+[2018-01-10 13:35:48] selbot2: https://botbot.me/freenode/selenium
+[2018-01-10 13:36:42] luke: at 9am I asked an interesting question simonstewart, would be good to get your POV.
+[2018-01-10 13:36:58] simonstewart: What was the question?
+[2018-01-10 13:37:20] luke: ```
+  | Qu) If Selenium's Page Loading Strategy has determined the page has loaded. If I query the DOM, at the very least. I should 100% of the time get returned the `/html` xpath. Correct?
+  | ```
+[2018-01-10 13:37:38] simonstewart: sahazel: Ohhhh! W3C :) Nice.
+[2018-01-10 13:38:23] simonstewart: @luke: nope
+[2018-01-10 13:38:30] simonstewart: There's always a race
+[2018-01-10 13:38:47] luke: crapola.
+[2018-01-10 13:39:15] simonstewart: First race: the algorithm to determine whether a page load is needed may have said there's no need, but a page load happened anyway (eg: JS on a link tag)
+[2018-01-10 13:39:21] luke: It's happening probably about 1-2% of the time I'd say, mainly on a couple of specific pages
+[2018-01-10 13:39:31] simonstewart: Second race: The page loaded, and then "something" causes a redirect
+[2018-01-10 13:40:02] simonstewart: It's a real mess to figure out when to return control to the user
+[2018-01-10 13:40:06] luke: so would tracking pixels cause issues with Race 1 (Our Final Stage Page is the confirmation page, and has a bunch of these)
+[2018-01-10 13:40:42] simonstewart: They shouldn't, but they might prevent a page from completing its load
+[2018-01-10 13:42:11] luke: essentially in pseudo code our previous "sync" initialize method was
+  | ```
+  | Write a log
+  | Wait until the page has title I want
+  | Wait until a css element is there (optional on some pages)
+  | Write a log
+  | ```
+[2018-01-10 13:42:16] luke: now we've added a new line 2.
+[2018-01-10 13:42:25] luke: `Immediately test the page isn't 404/500`
+[2018-01-10 13:42:30] luke: By checking the pages text.
+[2018-01-10 13:42:50] luke: And we get this error (I'm aware it's Capybara) `Unable to find visible xpath "/html" (Capybara::ElementNotFound)`
+[2018-01-10 13:43:14] simonstewart: @luke: check out the "SlowLoadableCompent.isError()" method
+[2018-01-10 13:43:22] simonstewart: IT's designed for the use case you're talking about
+[2018-01-10 13:43:44] luke: Will this be available even though I'm using a framework over the top?
+[2018-01-10 13:43:46] simonstewart: driver.getPageSource()? That should always work
+[2018-01-10 13:43:57] simonstewart: @luke: I dunno
+[2018-01-10 13:44:09] simonstewart: If you can get the WebDriver instance, you're golden
+[2018-01-10 13:44:27] luke: I'll look into it. I can add a rescue true into the code, I just assumed that if the page was determined to have loaded, the worst would be "some elements" are missing. Not the entire DOM.
+[2018-01-10 13:44:35] luke: I think I can get the raw selenium instance.
+[2018-01-10 13:48:53] luke: But yeh thanks for the explanation, assumption is the mother .... _insert expletive_
+[2018-01-10 13:57:57] Arantes: Hi guys, Can I download a .pdf file in memory with webdriver? a stream?
+[2018-01-10 14:06:36] errant_rider: @Arantes: http://ardesco.lazerycode.com/testing/webdriver/2012/07/25/how-to-download-files-with-selenium-and-why-you-shouldnt.html
+[2018-01-10 14:10:52] shawn.knight: question: has anyone else experienced an issue with chaining locators together with Safari 10 or 11 with any version 3.4 => 3.8.1.; happens locally & at SauceLabs. the locators are correct and the combination works in FF, Chrome & IE. example: {By.chained({By.cssSelector: a_locator, By.cssSelector: b_locator}
+[2018-01-10 14:11:58] dude-x: did you verify that the DOM is the same in Safari
+[2018-01-10 14:12:03] shawn.knight: yes
+[2018-01-10 14:22:18] errant_rider: can you explain what you mean by chaining?
+[2018-01-10 14:22:24] errant_rider: is a sibling of b?
+[2018-01-10 14:23:20] errant_rider: do you mean (a_locator ~ b_locator)?
+[2018-01-10 14:24:03] errant_rider: or do you mean findElement(By.cssSelector("a_locator")).findElement(By.cssSelector("b_locator)) ?
+[2018-01-10 14:30:35] shawn.knight: new ByChained(a_locator, b_locator);
+[2018-01-10 14:34:08] Arantes: I'm totally lost. Are we in the middle of robots? Who are people in this workspace? lol
+    [2018-01-10 14:38:09] hazmeister: The Selenium IRC is linked here too.  Anyone on IRC with have a weird face and will be labelled as “APP” because they are coming through the bridge
+    [2018-01-10 14:43:52] Arantes: @hazmeister thanks.
+[2018-01-10 14:34:40] luke: In here you have a variety of people, from various areas / walks of life. Across many timezones?
+[2018-01-10 14:34:47] luke: I'm curious why you would think it's anything other than that.
+[2018-01-10 14:36:35] shawn.knight: to add, errant_rider has provided an excellent resource
+[2018-01-10 14:38:09] Arantes: @luke I'm new with slack, I tried to respond to errant_rider and I could not, so dude-x is also a robot.
+[2018-01-10 14:38:39] dude-x: 01011110011101010
+[2018-01-10 14:38:42] dude-x: _explodes_
+[2018-01-10 14:39:21] luke: lol! Yeh I'm pretty sure he's about as Skynet as I am.
+[2018-01-10 14:39:36] luke: The only "bot" aspect is his connection to Slack. It's still a real humna.
+[2018-01-10 14:40:08] luke: Yeh harry has replied telling you about the Slack IRC Integration setup in here.
+[2018-01-10 14:40:28] luke: If you check the 2nd pinned item from titusfortner. It explains how this room works.
+[2018-01-10 14:42:50] Arantes: @luke Okay, thanks, I'll read how this room works.
+[2018-01-10 14:43:30] Arantes: @luke How do I thank a robot for your help?
+[2018-01-10 14:43:46] luke: :bow:
+[2018-01-10 14:44:35] hazmeister: Depends if it has wheels or not
+[2018-01-10 14:45:00] hazmeister: Bender was always fond of zuban cigars
+[2018-01-10 14:48:01] jesanmar: Hi guys! Can I set cookie before get(url)?
+[2018-01-10 14:48:01] selbot2: http://seleniumhq.org/docs/03_webdriver.html#cookies
+[2018-01-10 14:48:32] hazmeister: you can’t set a cookie if you’re not on the domain
+[2018-01-10 14:48:47] jesanmar: i know
+[2018-01-10 14:48:58] jesanmar: but i want 4 example…preload the cookie
+[2018-01-10 14:49:02] hazmeister: you can open the domain, clear all cookies, add you cookie and refresh
+[2018-01-10 14:49:39] jesanmar: because a JS  is executing after onReady event
+[2018-01-10 14:53:42] jesanmar: ```----------------------------------------------------------------------
+  | Ran 1 test in 30.203s
+  | 
+  | OK
+  | ```
+[2018-01-10 14:53:48] jesanmar: :kissing_heart:
+[2018-01-10 14:58:39] errant_rider: @Arantes  none of us are robots except selbot2
+[2018-01-10 14:58:44] errant_rider: we are all people behind the screen
+[2018-01-10 15:08:22] lucast: poor slackbot
+[2018-01-10 15:08:30] mitmf: Can a website detect when i m using selenium with chromedriver?
+[2018-01-10 15:15:16] hazmeister: yes
+[2018-01-10 15:15:17] errant_rider: not really
+[2018-01-10 15:15:23] errant_rider: well it depends if you set the ser agent
+[2018-01-10 15:15:46] hazmeister: https://stackoverflow.com/questions/33225947/can-a-website-detect-when-you-are-using-selenium-with-chromedriver Can a website detect when you are using selenium with chromedriver?
+[2018-01-10 15:23:51] simonstewart: There should be a "webdriver" property on "navigator" if you're using webdriver these days
+[2018-01-10 15:40:57] mitmf: i don’t know why i can’t write into html input?
+[2018-01-10 15:41:15] mitmf: i don’t know why i can’t write text into html input?
+[2018-01-10 15:43:39] errant_rider: mitmf: whats your code?  please provide a :gist
+[2018-01-10 15:43:40] selbot2: Please paste >3 lines of code or text to https://gist.github.com and share the resulting URL
+[2018-01-10 15:44:05] mitmf: errant_rider: there is my id and password
+[2018-01-10 15:44:06] mitmf: :(
+[2018-01-10 15:44:19] errant_rider: so edit it and just replace those values with ID and Password...we don't care what those are...
+[2018-01-10 15:44:41] mitmf: ok
+[2018-01-10 15:50:56] mitmf: errant_rider: but i care to show someone link
+[2018-01-10 15:50:57] mitmf: :(
+[2018-01-10 15:51:19] simonstewart: Delete the gist and do another, then
+[2018-01-10 15:51:32] mitmf: oh
+[2018-01-10 15:51:33] mitmf: ok
+[2018-01-10 15:51:38] errant_rider: we dont' need to see your page...just the code around it
+[2018-01-10 15:53:06] simonstewart: :)
+[2018-01-10 15:53:35] mitmf: https://gist.github.com/anonymous/e4367bf81b12ecd2ffaed4dc72d19572
+[2018-01-10 15:53:37] mitmf: errant_rider:
+[2018-01-10 15:53:39] mitmf: i did it
+[2018-01-10 15:53:47] errant_rider: and which line is important?
+[2018-01-10 15:54:19] errant_rider: where are you having issues sending date across?
+[2018-01-10 15:54:52] mitmf: it excute it till 21 line.
+[2018-01-10 15:55:05] mitmf: execute
+[2018-01-10 15:55:08] errant_rider: so does it click successfully at line 20?
+[2018-01-10 15:55:21] mitmf: of course
+[2018-01-10 15:55:25] errant_rider: ok cool.
+[2018-01-10 15:55:32] errant_rider: and does it succesfully navigate to the URL at line 21?  and then stops?
+[2018-01-10 15:55:56] mitmf: yes it don’t print “1” on 22 line
+[2018-01-10 15:56:22] errant_rider: you may have some code that doesn't load succesfully from your page that you navigate to at line 21
+[2018-01-10 15:57:08] errant_rider: ou might need to put a Expliciit wait before line 23: http://docs.seleniumhq.org/docs/04_webdriver_advanced.jsp#explicit-and-implicit-waits
+[2018-01-10 15:58:03] mitmf: ok i will try it thanks :)
+[2018-01-10 15:59:37] mitmf: anyway it is python code instead of java
+[2018-01-10 16:01:09] WhereIsMySpoon: there is python code egs there too
+[2018-01-10 16:02:46] mitmf: oh
+[2018-01-10 16:02:52] mitmf: ok i will try it
+[2018-01-10 16:02:53] mitmf: :)
+[2018-01-10 16:07:28] mitmf: 23        try:
+[2018-01-10 16:07:29] mitmf: 24             element = WebDriverWait(driver, 10).until(
+[2018-01-10 16:07:30] mitmf: 25                 EC.presence_of_element_located((By.ID, "title"))
+[2018-01-10 16:07:31] mitmf: 26             )
+[2018-01-10 16:07:33] mitmf: 27         finally:
+[2018-01-10 16:07:35] mitmf: 28             driver.quit()
+[2018-01-10 16:07:44] simonstewart: :GIST!
+[2018-01-10 16:07:48] simonstewart: :gist, even
+[2018-01-10 16:07:48] selbot2: Please paste >3 lines of code or text to https://gist.github.com and share the resulting URL
+[2018-01-10 16:07:49] simonstewart: :)
+[2018-01-10 16:07:49] mitmf: i add this code, but result is same, it don’t quit browser
+[2018-01-10 16:07:51] mitmf: ok
+[2018-01-10 16:10:53] mitmf: https://gist.github.com/anonymous/c0b72d99fdb68e1503b642fb283e1a76
+[2018-01-10 16:11:37] mitmf: but it don’t excute finally statement of driver.quit()
+[2018-01-10 16:13:41] mitmf: simonstewart: what’s wrong?
+[2018-01-10 16:14:33] dude-x: mitmf use driver.quit() not close()
+[2018-01-10 16:14:33] simonstewart: Pasting lumps of code into the channel makes it super noisy for those of us on IRC. For a horrible second, I thought there was going to be oodles of code appearing :)
+[2018-01-10 16:14:54] dude-x: the only time to use close is to close a 2nd browser window.
+[2018-01-10 16:15:53] mitmf: dude-x: i use quit already :(
+[2018-01-10 16:16:20] dude-x: not in the gist you show me
+[2018-01-10 16:17:46] mitmf: why there is a problem?
+[2018-01-10 16:17:59] dude-x: i didn't folllow the earlier conversation
+[2018-01-10 16:18:06] dude-x: are you having trouble typing into a field?
+[2018-01-10 16:18:13] mitmf: yes
+[2018-01-10 16:18:16] mitmf: correct
+[2018-01-10 16:19:33] mitmf: what’s wrong? simonstewart ?
+[2018-01-10 16:19:58] simonstewart: With your code? I'm not looking --- trying to fix a bug in my own code right now
+[2018-01-10 16:21:56] simonstewart: Does the browser ever finish loading at line 22?
+[2018-01-10 16:22:36] simonstewart: And line 28 will cause the browser to quit, so it should shut down, so I'd never expect "1" to be printed
+[2018-01-10 16:24:12] mitmf: NoSuchWindowException: Message: Unable to locate window
+[2018-01-10 16:24:15] mitmf: simonstewart:
+[2018-01-10 16:24:52] simonstewart: With the latest selenium version?
+[2018-01-10 16:25:06] mitmf: i think so
+[2018-01-10 16:25:15] mitmf: pip3 install selenium
+[2018-01-10 16:26:06] dude-x: mitmf can you paste a traceback
+[2018-01-10 16:26:08] mitmf: simonstewart: and it don’t shut donw.
+[2018-01-10 16:26:10] simonstewart: What happens if you replace "close" with "quit" in the teardown?
+[2018-01-10 16:26:19] mitmf: same
+[2018-01-10 16:26:26] dude-x: i suspect the browser closed because it encountered an error much earlier.
+[2018-01-10 16:26:58] mitmf: it don’t shut down, it stop all day long
+[2018-01-10 16:27:22] mitmf: at 22 line
+[2018-01-10 16:28:00] simonstewart: There's something on that page that isn't allowing the load to finish
+[2018-01-10 16:28:31] mitmf: :(
+[2018-01-10 16:28:46] simonstewart: Is that the actual URL?
+[2018-01-10 16:28:47] mitmf: page win selenium? :(
+[2018-01-10 16:28:57] mitmf: no it is not actual url
+[2018-01-10 16:29:34] mitmf: i think that page know that it is bot like selenium?
+[2018-01-10 16:31:50] dude-x: well... a website that knows about selenium would just return it can't find any elements
+[2018-01-10 16:32:49] simonstewart: If you look at the browser, does it indicate that it's still loading?
+[2018-01-10 16:33:13] simonstewart: If it does, you might just need to change the page load strategy to something else
+[2018-01-10 16:33:35] mitmf: Transferring data from ……com....
+[2018-01-10 16:34:50] mitmf: in url : you have not granted this site any special permission
+[2018-01-10 16:39:35] mitmf: it can’t catch cookie?
+[2018-01-10 16:41:25] simonstewart: mitmf: ok. The driver is hanging waiting for the site to load. The load never finishes, and so "get" never returns
+[2018-01-10 16:41:40] mitmf: :(
+[2018-01-10 16:41:47] mitmf: it is impossible?
+[2018-01-10 16:42:29] simonstewart: It's possible. You just need to pick a different page loading strategy
+[2018-01-10 16:42:51] simonstewart: https://w3c.github.io/webdriver/webdriver-spec.html#the-page-load-strategy
+[2018-01-10 16:43:07] simonstewart: Which is one of the capabilities you can send when setting up the sesssion
+[2018-01-10 16:43:19] simonstewart: https://w3c.github.io/webdriver/webdriver-spec.html#dfn-table-of-page-load-strategies
+[2018-01-10 16:43:31] simonstewart: You probably want to use "eager" instead of "normal"
+[2018-01-10 16:45:07] mitmf: eager?
+[2018-01-10 16:45:13] mitmf: how can i change my code?
+[2018-01-10 16:46:21] simonstewart: You need to set the page loading strategy capability when setting up your driver instance
+[2018-01-10 16:46:46] mitmf: yeah, how?
+[2018-01-10 16:48:37] mitmf: i have no idea
+[2018-01-10 16:48:38] mitmf: :(
+[2018-01-10 16:50:55] simonstewart: http://selenium-python.readthedocs.io/api.html
+[2018-01-10 16:51:12] tayzer: Here's a question. I'm trying to work with some new react components our company is switching to, and I was testing out js executor against them, only to find triggering event against react components via javascript isn't really working. Is this expected with how React works? And is there any known way of triggering events not through actions or selenium? I like having the js last resort when writing tests.
+[2018-01-10 16:51:15] simonstewart: Section 7.6
+[2018-01-10 16:51:52] simonstewart: @tayzer: using the normal "WEbElement.click" and other methods should cause events to fire correcrtly
+[2018-01-10 16:51:59] simonstewart: As should using the Actions API
+[2018-01-10 16:52:10] simonstewart: Firing events via JS is kludgy at best
+[2018-01-10 16:52:22] tayzer: Yeah, this is more of a due diligence thing. I know clicks and actions work. I just know from experience that eventually I'll find a scenario where I want to execute JS
+[2018-01-10 16:52:50] tayzer: Definitely an edge case, I was more just curious if anyone has ran into this/found an answer.
+[2018-01-10 16:53:08] dude-x: @tayzer for Angular websites, Angular provides a JS framework called 'protractor'; you can copy some of the methods in protractor so that it knows how to deal with some of the wonky aspects of it. If React has a similar testing framework, i would do the same
+[2018-01-10 16:54:22] tayzer: I went that route and tried to implement the React testing tools, but the problem seems to be that when they are rendered to the actual DOM they are no longer React components, so the React "simulate" events don't seem to work at that point. It seems like its more an issue with the design of how react works than anything. But I'll keep digging into it.
+[2018-01-10 16:55:04] mitmf: :|  thanks simonstewart and dude-x
+[2018-01-10 16:55:08] mitmf: bye
+[2018-01-10 16:55:15] tayzer: https://reactjs.org/docs/test-utils.html#simulate
+[2018-01-10 16:55:32] dude-x: even though React does more magic in JS , it still creates DOM objects that webdriver can interact with.
+[2018-01-10 16:56:32] tayzer: Yeah - what I was finding was that executing JS on the DOM isn't registering the evnet on the react components on the virtual DOM though
+[2018-01-10 16:56:45] tayzer: so while the UI may recognize it, it's not actually happening. If that makes sense.
+[2018-01-10 16:56:54] tayzer: This could be user error, but I've been playing with it quite a bit.
+[2018-01-10 16:57:13] dude-x: regular javascript?
+[2018-01-10 16:57:50] dude-x: it seems like you will have to use react code in that instance
+[2018-01-10 16:58:13] tayzer: yeah something like `driver.executeScript("arguments[0].click();"`
+[2018-01-10 16:58:37] tayzer: Yeah, that's what I was afraid of. Was hoping you guys had a quick easy answer for me :stuck_out_tongue:
+[2018-01-10 17:00:11] dude-x: in theory something like element.click() should work but the event handlers for that object may actually be on a different object
+[2018-01-10 17:00:55] tayzer: Yeah - I'm not familiar enough with React to know exactly what's causing it to fail. I can just say for certain that it's not working, and working with our UI devs it seems to make sense with how React works.
+[2018-01-10 17:01:07] hazmeister: OK, here’s a weird chromedriver issue
+[2018-01-10 17:01:19] hazmeister: colleague just got a new corporate laptop
+[2018-01-10 17:01:32] hazmeister: when starting chromedriver, it’s using her local profile
+[2018-01-10 17:01:40] tayzer: anyways, thanks @dude-x
+[2018-01-10 17:01:47] hazmeister: but only if i add a proxy config
+[2018-01-10 17:02:05] hazmeister: if I start without adding a proxy, it starts with the proper profile
+[2018-01-10 17:02:15] hazmeister: her old laptop with the same builds work fine
+[2018-01-10 17:02:42] hazmeister: I’m assuming its an issue with someone corporate config
+[2018-01-10 17:03:58] hazmeister: anyone seen anything like it
+[2018-01-10 17:36:43] errant_rider: @hazmeister we've encountered stuff like this at Sauce with proxying issues between diffferent employees machines due to proxy configs/corp images
+[2018-01-10 17:54:46] hazmeister: @errant_rider, any idea if there are any counter measures?
+[2018-01-10 17:54:59] errant_rider: get with your IT team to figure it out is usually the answer
+[2018-01-10 18:07:32] E_: JOIN
+[2018-01-10 18:07:38] E_: \JOIN
+[2018-01-10 19:03:54] Selenium-Github: [`selenium`] `shs96c` pushed *1* new commit to `master`: `https://git.io/vNYx2`
+[2018-01-10 19:03:54] Selenium-Github: `selenium`/`master` `2339f8a` `Simon Stewart`: Use `Capabilities` rather than `ImmutableCapabilities` in mutators
+[2018-01-10 19:05:19] Selenium-Github: [`selenium`] `shs96c` `force-pushed` `scheduler` from `dfb0424` to `abdff3c`: `https://git.io/vNYxy`
+[2018-01-10 19:05:19] Selenium-Github: `selenium`/`scheduler` `f89506b` `Simon Stewart`: cp: host is not thread-safe
+[2018-01-10 19:05:19] Selenium-Github: `selenium`/`scheduler` `6bba637` `Simon Stewart`: cp: Starting to add session factory info
+[2018-01-10 19:05:19] Selenium-Github: `selenium`/`scheduler` `40227a4` `Simon Stewart`: Implement a basic scheduler for grid jobs...
+[2018-01-10 19:06:04] Selenium-Github: [`selenium`] `shs96c` pushed *1* new commit to `scheduler`: `https://git.io/vNYxF`
+[2018-01-10 19:06:04] Selenium-Github: `selenium`/`scheduler` `9249a96` `Simon Stewart`: cp: fix build
+[2018-01-10 19:14:52] schottky: Hi, Basically I am facing issues where in the overlays, and wait for text and controls are not handled correctly, I am not able to debug as when it hits the debugger, controls are loaded correctly. Same happens where there are minor animations like on click of button , a div with checkbox slides in on the DOM. I want to check one of the boxes, but it gives me the issue of Element is not clickable at location... What should be my
+[2018-01-10 19:15:07] schottky: with condition being the element to be visible
+[2018-01-10 19:47:54] dude-x: does the application use jquery?
+[2018-01-10 20:01:38] Prasanna: hello
+[2018-01-10 20:02:09] Prasanna: I have created some UI automation tests using selenium and python
+[2018-01-10 20:02:33] Prasanna: Everything seems to be working on my local when I run those
+[2018-01-10 20:02:55] Prasanna: I want to run these tests using docker container, can someone help?
+[2018-01-10 20:04:17] Prasanna: @here
+[2018-01-10 20:04:27] Prasanna: @all
+[2018-01-10 20:05:40] diemol: what have you tried so far? are you getting an error?
+  | (it is not necessary to @ all or so, people will get eventually to the question if you just :ask :slightly_smiling_face: )
+[2018-01-10 20:05:41] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2018-01-10 20:17:25] Prasanna: here is the dockerfile I have created
+[2018-01-10 20:17:29] Prasanna: FROM python:3
+  | 
+  | RUN mkdir -p /opt/sapphire-ui-automation
+  | 
+  | WORKDIR /opt/sapphire-ui-automation
+  | 
+  | COPY requirements.txt ./
+  | RUN pip install --no-cache-dir -r requirements.txt
+  | 
+  | COPY . /opt/sapphire-ui-automation
+  | 
+  | CMD [ "python", "./sapphire.py" ]
+[2018-01-10 20:18:03] Prasanna: Error I am getting
+[2018-01-10 20:18:03] Prasanna: File "/usr/local/lib/python3.6/site-packages/selenium/webdriver/common/service.py", line 74, in start
+  |     stdout=self.log_file, stderr=self.log_file)
+  |   File "/usr/local/lib/python3.6/subprocess.py", line 709, in __init__
+  |     restore_signals, start_new_session)
+  |   File "/usr/local/lib/python3.6/subprocess.py", line 1344, in _execute_child
+  |     raise child_exception_type(errno_num, err_msg, err_filename)
+  | FileNotFoundError: [Errno 2] No such file or directory: 'geckodriver': 'geckodriver'
+[2018-01-10 20:18:17] Prasanna: how to install geckodriver within container?
+[2018-01-10 20:19:07] diemol: so the tests are inside the container, where did you install Firefox and GeckoDriver?
+[2018-01-10 20:19:27] diemol: are they in your laptop?
+[2018-01-10 20:20:48] Prasanna: yes
+[2018-01-10 20:20:50] Prasanna: in my local
+[2018-01-10 20:22:13] Prasanna: I am not sure what code to use within dockerfile to install Firefox and GeckoDriver
+[2018-01-10 20:25:30] diemol: maybe you can reuse the docker selenium images, they have a grid already working there... but before that, maybe you can tell us what you want to achieve?
+[2018-01-10 20:27:13] Prasanna: I want do UI automation test for our application (I am using python + selenium to create tests)
+[2018-01-10 20:27:52] Prasanna: when I run my python file, application opens in firefox and do the testing
+[2018-01-10 20:41:52] diemol: ah ok, I don't know of a ready image with FF and GeckoDriver
+  | so perhaps an alternative could be to use the image you just built for your tests, and then use the standalone docker image (which already has Selenium Grid, FF and GeckoDriver installed)
+[2018-01-10 20:42:19] diemol: you would need to change the way the driver is instantiated, but that should be it
+[2018-01-10 20:48:55] Prasanna: I am looking at https://github.com/SeleniumHQ/docker-selenium/blob/master/StandaloneFirefoxDebug/Dockerfile SeleniumHQ/docker-selenium
+[2018-01-10 20:49:18] Prasanna: where can I find the entry_point.sh?
+[2018-01-10 20:50:05] diemol: https://github.com/SeleniumHQ/docker-selenium/blob/master/StandaloneDebug/entry_point.sh SeleniumHQ/docker-selenium
+[2018-01-10 20:56:15] Prasanna: using this dockerfile and entry_point.sh, I built a image on docker
+[2018-01-10 20:56:24] Prasanna: how to I run and open browser?
+[2018-01-10 20:57:12] Prasanna: I copied dockerfile and .sh file
+[2018-01-10 20:57:24] Prasanna: then ran docker build -t firefox .
+[2018-01-10 20:59:22] Prasanna: now I see 2 docker images 1. firefox, 2. selenium/node-firefox-debug
+[2018-01-10 21:01:56] diemol: what I meant is that you could run the docker image as it is, not really build it from scratch, it is not really needed
+[2018-01-10 21:02:06] diemol: for example `docker run -d -p 4444:4444 -v /dev/shm:/dev/shm selenium/standalone-firefox:3.8.1-dubnium`
+[2018-01-10 21:02:41] diemol: and then, change your python test to create the WebDriver pointing to http://localhost:4444/wd/hub
+[2018-01-10 21:05:59] diemol: creating it like this I mean, https://github.com/SeleniumHQ/docker-selenium/wiki/Getting-Started-with-Hub-and-Nodes#python SeleniumHQ/docker-selenium
+[2018-01-10 21:07:28] Prasanna: is there possibility I can point my localhost as url?
+[2018-01-10 21:14:22] Prasanna: I think I am almost there
+[2018-01-10 21:14:45] diemol: what is your OS?
+[2018-01-10 21:14:51] Prasanna: mac
+[2018-01-10 21:15:10] Prasanna: so I made that change in my python file too
+[2018-01-10 21:15:47] Prasanna: so, how do I run this python file now?
+[2018-01-10 21:16:10] diemol: if you run the test from your laptop, you can use localhost
+[2018-01-10 21:17:10] diemol: if you run the test from inside the docker container you built, you need to use 192.168.65.1 instead of localhost
+  | 192.168.65.1 is a "bridge" IP docker uses to allow the container access the host, because docker is not 100% native in mac
+[2018-01-10 21:18:04] Prasanna: so it automatically link b/w container?
+[2018-01-10 21:18:31] diemol: kind of, yes
+[2018-01-10 21:18:40] Prasanna: # create a new Firefox session
+  |         self.browser = webdriver.Remote(command_executor='http://localhost:4444/wd/hub', desired_capabilities=DesiredCapabilities.FIREFOX)
+  |         self.browser.implicitly_wait(2)
+  |         self.browser.maximize_window()
+  | 
+  |         # URLs
+  |         login_page_url = 'http://192.168.65.1:3000/login'
+  | 
+  |         # navigate to the application login page
+  |         self.browser.get(login_page_url)
+[2018-01-10 21:19:28] diemol: I meant instead of this http://localhost:4444/wd/hub, this http://192.168.65.1:4444/wd/hub'
+[2018-01-10 21:19:38] Prasanna: oh.. ok
+[2018-01-10 21:19:55] diemol: and the app on port 3000 is running on your laptor?
+[2018-01-10 21:19:58] diemol: laptop*
+[2018-01-10 21:20:22] Prasanna: yes for now
+[2018-01-10 21:20:55] diemol: ok, then that IP should also work
+[2018-01-10 21:21:12] stove: hey I have a question
+[2018-01-10 21:21:17] Prasanna: how do I set same port to my contianer?
+[2018-01-10 21:21:38] stove: is there a way to download Selenium IDE so I can use it on an offline computer?
+[2018-01-10 21:21:47] diemol: what do you mean by "set same port to my container"?
+[2018-01-10 21:22:10] Prasanna: port 3000
+[2018-01-10 21:28:40] diemol: well, looks like you are doing it already with that login url...
+[2018-01-10 21:31:30] Prasanna: seems nothing is happening
+[2018-01-10 21:32:05] Prasanna: steps i am following:
+[2018-01-10 21:32:17] Prasanna: build image using my dockerfile
+[2018-01-10 21:32:34] Prasanna: docker build -t sapphire-ui-test .
+[2018-01-10 21:32:47] Prasanna: now, I am running docker run sapphire-ui-test
+[2018-01-10 21:35:48] Prasanna: this is the error I am getting
+[2018-01-10 21:37:23] diemol: if you run the test from your laptop, using localhost instead of 192.168.65.1, does it work?
+[2018-01-10 21:38:50] travis-ci: *SeleniumHQ/selenium#3198 (scheduler - 9249a96 : Simon Stewart): The build is still failing.*
+[2018-01-10 21:38:51] travis-ci: *Change view : https://github.com/SeleniumHQ/selenium/compare/abdff3c9c51a...9249a9697726*
+[2018-01-10 21:38:51] travis-ci: *Build details : https://travis-ci.org/SeleniumHQ/selenium/builds/327366885*
+[2018-01-10 21:46:05] Prasanna: to test, I just used same python given on the website
+[2018-01-10 21:46:07] Prasanna: from selenium import webdriver
+  | from selenium.webdriver.common.desired_capabilities import DesiredCapabilities
+  | 
+  | 
+  | class Sapphire():
+  | 
+  |     def set_browser(self):
+  |         self.chrome = webdriver.Remote(command_executor='http://192.168.65.1:4444/wd/hub', desired_capabilities=DesiredCapabilities.CHROME)
+  |         self.firefox = webdriver.Remote(command_executor='http://192.168.65.1:4444/wd/hub', desired_capabilities=DesiredCapabilities.FIREFOX)
+  | 
+  |         self.chrome.get('https://www.google.com')
+  |         print(self.chrome.title)
+  | 
+  |         self.firefox.get('https://www.google.com')
+  |         print(self.firefox.title)
+  | 
+  |         self.chrome.quit()
+  |         self.firefox.quit()
+  | 
+  | sapphire = Sapphire()
+  | sapphire.set_browser() Google
+[2018-01-10 21:46:16] Prasanna: but i still get below error
+[2018-01-10 21:51:19] Prasanna: when I use ip, i get Errno 99, when I use ip i get Errno 110
+[2018-01-10 21:52:19] Prasanna: also using ip, i am unable to access 'http://localhost:4444/wd/hub/static/resource/hub.html'
+[2018-01-10 21:56:52] diemol: strange
+[2018-01-10 21:57:10] diemol: could you push that as a repo in github? maybe I could check it there better
+[2018-01-10 21:59:29] Prasanna: ok
+[2018-01-10 22:03:01] Prasanna: I do not have public github
+[2018-01-10 22:03:09] Prasanna: do you have one where I can push?
+[2018-01-10 22:41:31] diemol: oh sorry @Prasanna, I was in the middle of something else... you can also post a :gist with your docker file and python test, I could have a look
+[2018-01-10 22:41:32] selbot2: Please paste >3 lines of code or text to https://gist.github.com and share the resulting URL
+[2018-01-10 23:28:31] smccarthy: nice, didn't see chromedriver 2.35 was out !
+[2018-01-10 23:29:34] hazmeister: that was quick!
+[2018-01-10 23:38:30] Prasanna: https://gist.github.com/anonymous/89de9d6aac835935d697cc80eff51965

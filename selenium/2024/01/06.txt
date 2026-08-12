@@ -1,0 +1,34 @@
+[2024-01-06 23:18:56] Itseore Aleogena: does anyone have a programmatic solution for killing orphaned sessions after a test suite runs? i'd ideally like to integrate it into my CI pipeline...
+  | I currently have a grid deployed in Azure kubernetes using my own manifests file. I will move to a helm chart if needed
+    [2024-01-06 23:21:41] Itseore Aleogena: i am interested in either destroying and recreating the nodes before and after each test suite/pipeline runs OR reliably draining all sessions (even hung ones)
+    [2024-01-08 05:44:34] VietND96: Hi, I would like to know some reproduce scenarios to have "orphaned sessions"?
+      | Is it something like session is left over by test suite not call driver.quit()?
+      + :+1: Itseore Aleogena
+    [2024-01-08 07:44:11] Benjamin Bischoff: There shouldn't be orphaned sessions at all. How is this happening?
+    [2024-01-08 17:17:20] Itseore Aleogena: yes, the session gets left over by the test suite. I believe driver.quit(?) is not called. as we're testing the implementation, I believe there are instances where too many sessions get stuck in the queue and not quite enough nodes to handle them...
+      | 
+      | the queue eventually clears but by the end of a 3 hour test (about 600 cases), i sometimes see one or two running for days
+      | 
+      | what kind of debugging would be useful?
+    [2024-01-08 17:19:17] Itseore Aleogena: @Benjamin Bischoff i am not certain of the cause yet
+    [2024-01-08 17:19:32] Itseore Aleogena: 4.16.1
+    [2024-01-08 17:20:44] Benjamin Bischoff: The driver should always be shut down after a test execution. Otherwise the node is not freed immediately and thus not available to a following test.
+    [2024-01-08 17:21:35] Itseore Aleogena: is this something that would need to be implemented in the webdriveio config or the grid?
+    [2024-01-08 17:24:33] VietND96: in your deployment is configured something like SE_NODE_SESSION_TIMEOUT ?
+      | default session timeout of 300 seconds, where the session can be in a stale state until it is killed
+    [2024-01-08 17:24:50] Benjamin Bischoff: This is something that comes from the framework. Webdriverio probably does that already. The session timeout comes from the grid.
+      + :+1: Itseore Aleogena
+    [2024-01-08 17:25:43] Itseore Aleogena: i didnt explicitly set the session time out env variable since i saw the default was already 300 seconds
+    [2024-01-08 17:27:20] Itseore Aleogena: i was concerned that the framework wasnt doing it correctly.. i know it tends to happen if there was a resource issue during testing... or if the session queue piles up for any period of time
+    [2024-01-08 17:31:43] VietND96: I guess need to do with both fwk and resource...e.g shut down the session in test suite teardown for other queue serve immediately, otherwise need 300s for the stale session to be killed.
+      | Reduce the number of parallel match with available resources, avoid many queue and then timed out itself
+    [2024-01-08 17:40:20] Itseore Aleogena: okay. this autoscaling helm chart for kubernetes should help then
+      | 
+      | since we are still kind of benchmarking, in a lab environment i created a batch script that will curl for the status of all nodes then kill any sessions that have been running for too long (15 mins for now).
+      | 
+      | it runs in the pipeline and uses azure cli to delete the corresponding pod in kubernetes.. since I am using autoscaling a new pod wil automatically take its place. seems like this is the way to go for now. thanks for your thoughts [file: delete_hung_pods.txt]
+    [2024-01-08 17:44:38] VietND96: thanks for your sharing, instead of pipeline, I think in Kubernetes we can use component CronJob to schedule a task run itself based on cron we set...
+      | If you have time, you can raise a PR to current chart :slightly_smiling_face:
+    [2024-01-08 17:46:23] Itseore Aleogena: i will look into this and get back to you, thank you!
+    [2024-01-08 17:52:37] VietND96: I just thought, let me add to chart template for CronJob, that execute from a shell script, then everyone can simplify inserting their custom scripts for different tasks there
+    [2024-01-08 18:10:02] Itseore Aleogena: that sounds great, thank you. looking forward to this

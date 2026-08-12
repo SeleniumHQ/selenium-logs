@@ -1,0 +1,225 @@
+[2025-10-24 01:45:08] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 01:47:52] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 04:04:51] -> Pramod replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 06:07:13] Karanjeet Ahluwalia: Hi team, i need some help with cdp network logs time calculation. When i'm using `Network.loadingFinished()` to calculate time, it is getting the accurate time as i can see the same time in chrome in chrome network tab for the xhr. But it is not logging all xhrs and i'm not able to understand why.
+  | ```public void extractNetworkCalls(TestSuites ts) {
+  |     ts.getDevTools().clearListeners();
+  |     ts.getDevTools().send(Network.enable(Optional.empty(), Optional.empty(),
+  |             Optional.empty(), Optional.empty(), Optional.empty()));
+  | 
+  |     Map<String, Long> requestStartTimes = Collections.synchronizedMap(new LinkedHashMap<>());
+  |     
+  |     Map<String, Pair<String, Integer>> requestDetails = Collections.synchronizedMap(new LinkedHashMap<>()); 
+  | 
+  |     List<String> partialUrls = List.of("x/resources/", "/filtersNodeApi", "/nodeapi");
+  |     List<String> excludeUrls = List.of("/nodeapi/log/logClientMessage", "/nodeapi/firebase/firebase-config");
+  | 
+  |     ts.getDevTools().addListener(Network.requestWillBeSent(), request -> {
+  |         String url = request.getRequest().getUrl();
+  |         if (partialUrls.stream().anyMatch(url::contains) &&
+  |                 excludeUrls.stream().noneMatch(url::contains)) {
+  |             
+  |             // Correct MonotonicTime access: toJson() -> doubleValue() -> * 1000
+  |             long startTimeMs = (long) (request.getTimestamp().toJson().doubleValue() * 1000); 
+  |             requestStartTimes.put(request.getRequestId().toString(), startTimeMs);
+  |         }
+  |     });
+  | 
+  |     
+  |     ts.getDevTools().addListener(Network.responseReceived(), response -> {
+  |         String requestId = response.getRequestId().toString();
+  |         Response res = response.getResponse();
+  |         String url = res.getUrl();
+  |         int status = res.getStatus();
+  | 
+  |         if (partialUrls.stream().anyMatch(url::contains) &&
+  |                 excludeUrls.stream().noneMatch(url::contains)) {
+  |             
+  |             // Store the status and URL, but DON'T calculate the final time yet.
+  |             requestDetails.put(requestId, Pair.of(url, status));
+  |             
+  |         }
+  |     });
+  | 
+  |     ts.getDevTools().addListener(Network.loadingFinished(), finished -> {
+  |         String requestId = finished.getRequestId().toString();
+  |         
+  |         if (requestStartTimes.containsKey(requestId) && requestDetails.containsKey(requestId)) {
+  |             
+  |             Long startMs = requestStartTimes.remove(requestId);
+  |             Pair<String, Integer> details = requestDetails.remove(requestId);
+  |             
+  |             String url = details.getLeft();
+  |             int status = details.getRight();
+  |             long duration = 0L;
+  |             
+  |             if (startMs != null) {
+  |                 long endTimeMs = (long) (finished.getTimestamp().toJson().doubleValue() * 1000); 
+  |                 duration = endTimeMs - startMs; 
+  |             }
+  |             
+  |             System.out.printf("Network Call URL: %s -> status=%d | time=%d ms%n", url, status, duration);
+  |             ts.getNetworkCallTimings().put(url, Pair.of(status, duration));
+  |         }
+  |     });
+  | }```
+  | However when i'm using `Network.responseReceived()` to calculate time, it captures all xhrs but time calculation isn't accurate. A minor difference would've be acceptable but there is a huge difference. For example - in chrome network tab it should 200 ms and calculation from cdp shows 286 ms. In all the cases it is a greater value than what is present in the network tab.
+  | ```public void extractNetworkCalls(TestSuites ts) {
+  |         ts.getDevTools().clearListeners();
+  |         ts.getDevTools().send(Network.enable(Optional.empty(), Optional.empty(),
+  |                 Optional.empty(), Optional.empty(), Optional.empty()));
+  | 
+  |         Map<String, Long> requestStartTimes = Collections.synchronizedMap(new LinkedHashMap<>());
+  | 
+  |         List<String> partialUrls = List.of("x/resources/", "/filtersNodeApi", "/nodeapi");
+  |         List<String> excludeUrls = List.of("/nodeapi/log/logClientMessage", "/nodeapi/firebase/firebase-config");
+  | 
+  |         ts.getDevTools().addListener(Network.requestWillBeSent(), request -> {
+  |             String url = request.getRequest().getUrl();
+  |             if (partialUrls.stream().anyMatch(url::contains) &&
+  |                     excludeUrls.stream().noneMatch(url::contains)) {
+  |                 requestStartTimes.put(request.getRequestId().toString(), System.currentTimeMillis());
+  |             }
+  |         });
+  | 
+  |         ts.getDevTools().addListener(Network.responseReceived(), response -> {
+  |             String requestId = response.getRequestId().toString();
+  |             String url = response.getResponse().getUrl();
+  | 
+  |             if (partialUrls.stream().anyMatch(url::contains) &&
+  |                     excludeUrls.stream().noneMatch(url::contains)) {
+  |                 Long start = requestStartTimes.remove(requestId);
+  |                 long duration = (start != null) ? System.currentTimeMillis() - start : 0L;
+  |                 int status = response.getResponse().getStatus();
+  | 
+  |                 System.out.printf("Network Call URL: %s -> status=%d | time=%d ms%n", url, status, duration);
+  |                 ts.getNetworkCallTimings().put(url, Pair.of(status, duration));
+  |             }
+  |         });
+  |     }```
+  | Has anyone else encountered such scenario?
+    [2025-10-24 13:20:21] Corey Goldberg: I don't know why you are not getting all xhr's or why network tab shows different timings, but those 2 events represent different things. `Network.responseReceived` event means the header of the response is available. `Network.loadingFinished` includes all the chunks that make up the entire response body.
+    [2025-10-24 14:04:20] Karanjeet Ahluwalia: thank you for the response @Corey Goldberg I was able to resolve it by using
+      | ```            Optional<ResourceTiming> timingOpt = response.getResponse().getTiming();```
+      | This gives accurate timings - compared it with what is present in chrome's network tab
+[2025-10-24 06:08:00] -> Pallavi replied in thread started 2025-10-23 14:30:49 (see 2025/10/23.txt)
+[2025-10-24 07:27:16] -> Andrei Solntsev replied in thread started 2025-10-23 14:03:33 (see 2025/10/23.txt)
+[2025-10-24 08:49:13] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:23:29] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:23:36] -> luke replied in thread started 2025-10-23 14:20:21 (see 2025/10/23.txt)
+[2025-10-24 13:25:57] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:26:41] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:27:26] -> titusfortner replied in thread started 2025-10-23 14:20:21 (see 2025/10/23.txt)
+[2025-10-24 13:28:05] -> luke replied in thread started 2025-10-23 14:20:21 (see 2025/10/23.txt)
+[2025-10-24 13:28:09] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:28:33] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:28:44] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:28:48] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:29:31] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:30:55] -> Philip Becker replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:30:57] -> MichaelMintz replied in thread started 2025-10-23 14:20:21 (see 2025/10/23.txt)
+[2025-10-24 13:33:46] -> MichaelMintz replied in thread started 2025-10-23 14:20:21 (see 2025/10/23.txt)
+[2025-10-24 13:34:56] -> Corey Goldberg replied in thread started 2025-10-23 14:20:21 (see 2025/10/23.txt)
+[2025-10-24 13:55:44] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:56:30] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 13:56:43] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-10-24 14:57:38] Deepak: hello, cucumber with testng Java- how do you set the scenario name for the session name in the selenium grid
+[2025-10-24 15:19:36] baflQA: ```"se:name"```
+  | capability
+    [2025-10-25 09:54:26] Deepak: Thank you , let me try this
+[2025-10-24 15:44:54] Corey Goldberg: on the topic of new browsers... I think this one is much more interesting than the AI browsers:
+  | https://ladybird.org/
+  | 
+  | It's an extremely ambitious goal, and who knows if they will succeed... but look for an alpha release next year
+[2025-10-24 15:45:48] titusfortner: Are they going to create a driver for it? :smile: Or implement webdriver-bidi?
+    [2025-10-24 15:52:27] jimevans: When I was speaking to Michael Smith™ at TPAC last year, it was on their radar, for both implementations, but they were leaning toward BiDi once more of their implementation was in place.
+      + :+1: titusfortner
+    [2025-10-24 15:53:44] titusfortner: Very cool
+[2025-10-24 15:45:52] Andrei Solntsev: Did you notice that enabling BiDi breaks modal dialogs?
+  | 
+  | ```    ChromeOptions options = new ChromeOptions();
+  |     //options.enableBiDi(); // uncomment this line to reproduce the error
+  |     ChromeDriver driver = new ChromeDriver(options);
+  |     driver.get("https://the-internet.herokuapp.com/javascript_alerts");
+  |     driver.findElement(By.cssSelector("[onclick='jsAlert()']")).click();
+  | 
+  |     // throws "NoAlertPresentException: no such alert" if BiDi is enabled:
+  |     Alert alert = driver.switchTo().alert();
+  |     assertThat(alert.getText()).isEqualTo("I am a JS Alert");
+  |     alert.accept();```
+  + :eyes: titusfortner
+    [2025-10-24 16:24:27] titusfortner: can confirm
+    [2025-10-24 16:24:31] titusfortner: that's... suboptimal
+    [2025-10-24 16:26:54] titusfortner: I guess we should prioritize fixing that. Thanks for flagging
+    [2025-10-24 16:31:34] titusfortner: actually looks really simple to hook up
+    [2025-10-24 16:44:07] Andrei Solntsev: I found an issue: https://github.com/SeleniumHQ/selenium/issues/14468
+      | 
+      | As usually, it was automatically closed - though it was not fixed… :disappointed:
+      | What a strange flow… :disappointed:
+    [2025-10-24 16:44:26] Andrei Solntsev: @titusfortner And how can we fix it? Do you have some idea?
+    [2025-10-24 16:45:34] titusfortner: I think we just:
+      | • After creating socket connection
+      | • pull user prompt behavior from capabilities
+      | • create equivalent browsingContext.HandleUserPromptParameters 
+      | • send browsingContext.HandleUserPrompt with those parameters
+    [2025-10-24 17:09:58] titusfortner: nope, not that easy
+    [2025-10-24 17:18:46] titusfortner: oh wait, there's a `session.CapabilitiesRequest`? I guess I thought since we were managing our own timeouts that wasn't a thing, but apparently you can set an alert behavior with that
+    [2025-10-24 17:27:53] titusfortner: so, first thing we do after creating the socket connection is to parse capabilities to create a `session.CapabilitiesRequest` and send that with a `session.New` command
+      | I think if a user wants to manage alerts themselves then they have to subscribe to the event? That we'll have to figure out. The short term fix is to keep it from crashing the session
+    [2025-10-24 17:28:37] titusfortner: @Andrei Solntsev reading that ticket, Puja said it can be managed in Java already, is that not the case?
+    [2025-10-24 17:30:10] titusfortner: weird, the default behavior for webdriver spec was never "ignore" that was chrome's JWP implementation
+    [2025-10-24 17:38:24] titusfortner: yeah, I don't see how what she's done does what needs to be done?
+    [2025-10-24 17:53:53] Andrei Solntsev: Yes, I also don’t understand. Why setting it to “IGNORE” solves the problem? Seems like a very strange hack…
+    [2025-10-24 18:07:16] titusfortner: nope, capabilities request does not work
+    [2025-10-24 18:07:20] titusfortner: hmm, let me try in firefox
+    [2025-10-24 18:34:36] titusfortner: aha
+    [2025-10-24 18:34:39] titusfortner: I see what is happening
+    [2025-10-24 18:34:43] titusfortner: This is a chrome bug
+    [2025-10-24 18:35:19] titusfortner: It is supposed to be "unhandled prompt behavior" but it appears to be doing it as "prompt behavior"
+    [2025-10-24 18:35:44] titusfortner: If you set it to "ignore" then "prompt behavior" is as expected (it doesn't auto close)
+    [2025-10-24 18:36:08] titusfortner: if you set it to accept/dismiss (which must be the default) it auto closes prompts before you can do something with them
+    [2025-10-24 18:36:23] titusfortner: Firefox does the expected thing and everything is correct
+    [2025-10-24 18:40:09] titusfortner: So for chrome you have to explicitly pass in unhandledPromptBehavior: "ignore" like Puja showed :joy:
+      + :+1: Andrei Solntsev
+    [2025-10-24 19:08:26] Andrei Solntsev: Ok, so it’s Chrome bug?..
+      | Ok, then we almost can do nothing about it…
+    [2025-10-24 19:10:54] titusfortner: you can unhandledPromptBehavior to "ignore" by default
+    [2025-10-24 19:12:03] titusfortner: it won't close the alert on unhandled exceptions, but at least it won't completely break
+    [2025-10-24 19:23:52] titusfortner: https://github.com/GoogleChromeLabs/chromium-bidi/issues/3873 #3873 Incorrect UnhandledPromptBehavior
+    [2025-10-24 19:33:54] Nikolay Borisenko: known "issue" - https://github.com/SeleniumHQ/selenium/issues/16102
+    [2025-10-24 19:38:39] titusfortner: @Nikolay Borisenko we aren't setting a prompt handler, though, as best I can tell that's currently being set by the driver on our behalf
+    [2025-10-24 19:40:11] titusfortner: If we were creating our own session we would have more flexibility
+    [2025-10-24 19:40:54] titusfortner: so long as we're starting with the driver, we need to do webdriver-classic syntax and the driver is converting that for us on our behalf
+    [2025-10-24 19:42:53] titusfortner: it looks to me that UnhandledPromptBehavior.Ignore is a string, though?
+    [2025-10-24 19:43:59] titusfortner: oh, they're saying it needs a dictionary?
+    [2025-10-24 19:44:08] titusfortner: It really doesn't
+    [2025-10-24 19:48:06] titusfortner: Ah, perhaps they mean for:
+      | ```browser.CreateUserContextParameters```
+    [2025-10-24 20:09:59] Nikolay Borisenko: It might be Dictionary, reopened the issue
+    [2025-10-24 20:12:57] titusfortner: it can't be
+    [2025-10-24 20:13:03] titusfortner: the spec says "string" for capabilities
+    [2025-10-24 20:13:08] titusfortner: doesn't matter how it deserializes
+    [2025-10-24 20:21:04] titusfortner: Do you have a reproduction of the issue in Chrome with latest browser (that String doesn't work)?
+    [2025-10-24 20:21:36] titusfortner: I know the underlying protocol is working based on ruby logs, so either Chrome fixed something or .NET isn't sending it the same way
+    [2025-10-24 22:06:54] Nikolay Borisenko: It might be string or map, that’s it.
+    [2025-10-24 22:07:49] titusfortner: The question is whether string is broken
+    [2025-10-24 22:09:56] Nikolay Borisenko: Probably, I vote for a possibility to put Dictionary as spec defines.
+    [2025-10-24 22:11:29] Nikolay Borisenko: How.. it is interesting. @jimevans already proposed to break and change type to Dictionary instead of String
+    [2025-10-24 22:12:29] titusfortner: I think the whole point of what we're doing is to stay backwards compatible with classic api as much as possible
+    [2025-10-24 22:13:02] Nikolay Borisenko: Classic api has been changed.
+    [2025-10-24 22:16:26] Nikolay Borisenko: We can. But it requires conflicts resolution. All we know it is not a good direction. I prepared a PR to resolve it, in short-term.
+    [2025-10-24 22:18:41] Nikolay Borisenko: But again, why in Java it is possible
+    [2025-10-24 22:19:30] titusfortner: Anything is possible with mutable capabilities. Adding that could make sense.
+    [2025-10-24 22:19:45] titusfortner: Classic api has not changed what is allowed in capabilities
+    [2025-10-24 22:20:01] titusfortner: Which is what we're talking about
+    [2025-10-24 22:21:40] Nikolay Borisenko: I am from .net world, I don’t know what is mutable capabilities
+    [2025-10-24 22:27:41] Nikolay Borisenko: > Classic api has not changed what is allowed in capabilities
+      | OK. (please double check)
+    [2025-10-24 23:15:39] titusfortner: It's essentially a fancy dictionary with some special methods that allows any types without and validation
+[2025-10-24 15:59:55] simonstewart: Ladybird is already implementing W3C WebDriver
+  + :fire: titusfortner, MichaelMintz, Corey Goldberg
+[2025-10-24 16:00:27] titusfortner: Classic or BiDi? :slightly_smiling_face:
+[2025-10-24 16:33:17] simonstewart: Looking at it, likely classic. https://github.com/LadybirdBrowser/ladybird/tree/master/Libraries/LibWeb/WebDriver
+[2025-10-24 16:34:15] simonstewart: Maybe I'm wrong: https://github.com/LadybirdBrowser/ladybird/blob/6c7196042575a8a31e88afa0b1cb9b9e6baaf0e8/Libraries/LibWeb/DOM/Document.cpp#L4245
+[2025-10-24 16:44:19] jimevans: @simonstewart You're not wrong. They're implementing fetch, which has hooks into WebDriver BiDi. So I'm not surprised to see the reference in the source code. Looks like you're right though, Classic is where they've concentrated efforts thus far. I probably either misunderstood Michael, or the information we were discussing was speculative. Disappointing, but not surprising.
+[2025-10-24 16:46:05] simonstewart: But it does support webdriver, and that's nice :slightly_smiling_face:

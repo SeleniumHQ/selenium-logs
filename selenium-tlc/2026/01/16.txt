@@ -1,0 +1,174 @@
+[2026-01-16 01:51:03] Corey Goldberg: bazel is killing me.. I basically can't use it anymore locally besides doing an initial build. Every time I run tests, i get `ERROR: One of the output paths 'bazel-out/k8-fastbuild/bin/py/selenium/webdriver/common/devtools/v143' (belonging to //py:create-cdp-srcs-v143) and 'bazel-out/k8-fastbuild/bin/py/selenium/webdriver/common/devtools/v143/__pycache__/input_.cpython-310.pyc' (belonging to //py:selenium) is a prefix of the other. These actions cannot be simultaneously present; please rename one of the output files or build just one of them"`  I just had a 3 hour AI session reconfiguring bazel and I can't get it to work :woozy_face:
+  + :the_horns: Andrei Solntsev
+    [2026-01-16 04:49:23] Navin Chandra: Recently, I also started getting that error, so I just exclude the devtools part when I am working with bazel, its bad but it helps run bazel tests:
+      | ```exclude = [
+      |             "generate.py",
+      |             "selenium/webdriver/common/devtools/**/*.py",
+      |         ]```
+      | added this in `py/BUILD.bazel`
+    [2026-01-16 08:32:20] simonstewart: That's a warning you can safely ignore, @Corey Goldberg
+    [2026-01-16 08:32:40] simonstewart: But I'll have a look and will sort it out
+    [2026-01-16 13:32:48] Corey Goldberg: it's not just a warning.. it stops everything :slightly_smiling_face:   but see my last message in the channel with a solution
+    [2026-01-16 13:36:24] simonstewart: Oh. That's new to me. I've never had a problem running the builds. Which OS are you on?
+    [2026-01-16 13:36:54] Corey Goldberg: Linux (Debian)
+    [2026-01-16 13:39:06] simonstewart: Interesting. That's useful to know. I'll do the work in a VM
+    [2026-01-16 13:40:08] Navin Chandra: I am seeing this on macOS too
+    [2026-01-16 13:41:56] simonstewart: I see the warning on macOS, but it doesn't stop things from working
+[2026-01-16 01:51:45] Corey Goldberg: this has plagued me for about a year on every Linux system i have tried it on
+[2026-01-16 01:54:54] Corey Goldberg: It's something to do with the `selenium` `py_library`calling `:create-cdp-srcs` and then there are overlapping targets and something is writing bytecode to a directory bazel owns.. but I'm about to dropkick my computer at this point
+[2026-01-16 01:56:53] Corey Goldberg: If OpenAI reads my ChatGPT session, they are probably going to call the cops :slightly_smiling_face:
+  + :rolling_on_the_floor_laughing: titusfortner
+[2026-01-16 01:58:38] titusfortner: you're not going to like how I got rid of that error....
+[2026-01-16 01:59:12] titusfortner: https://github.com/SeleniumHQ/selenium/pull/16764
+[2026-01-16 01:59:45] Corey Goldberg: haha.. I was against that
+[2026-01-16 02:00:01] titusfortner: I think it has to do with how we have `./go py:local_dev`
+[2026-01-16 02:00:14] titusfortner: unless you've started from scratch with bazel?
+[2026-01-16 02:00:24] titusfortner: but that looks like the error I got that made me write that PR
+[2026-01-16 02:00:30] Corey Goldberg: it definitely does.. that's where I run into it
+  | after i run that, I'm hosed
+[2026-01-16 02:01:05] Corey Goldberg: I think the symlink thing I mentioned in the PR might work.  local_dev doesn't really do much
+[2026-01-16 02:01:32] titusfortner: just enough to really upset bazel...
+[2026-01-16 02:01:32] Corey Goldberg: I think it just copies a few javascript files and selenium manager
+[2026-01-16 02:01:46] titusfortner: and all the cdp things
+[2026-01-16 02:02:40] Corey Goldberg: ```ln -s bazel-bin/py/selenium/webdriver/devtools py/selenium/webdriver/devtools
+  | ln -s bazel-bin/py/selenium/webdriver/linux py/selenium/webdriver/linux
+  | ln -s bazel-bin/py/selenium/webdriver/macos py/selenium/webdriver/macos
+  | ln -s bazel-bin/py/selenium/webdriver/windows py/selenium/webdriver/windows```
+[2026-01-16 02:03:03] titusfortner: but that won't work on windows :wink:
+[2026-01-16 02:03:13] Corey Goldberg: oh crap
+[2026-01-16 02:03:43] Corey Goldberg: is there some ruby way to do it in the rakefile that will work?
+[2026-01-16 02:03:45] titusfortner: but you're right it probably is a better solution than deleting and copying :smile:
+[2026-01-16 02:04:28] titusfortner: actually. yes
+[2026-01-16 02:04:43] titusfortner: ```File.symlink("target_file_or_dir", "dest_name")```
+  | should work for either
+[2026-01-16 02:05:00] Corey Goldberg: I'll try that
+[2026-01-16 02:05:12] titusfortner: for all the windows users trying to run local python
+[2026-01-16 03:25:14] Corey Goldberg: The symlink things works just as good as copying the files... but it doesn't fix that error
+[2026-01-16 03:39:59] titusfortner: I wonder if you could modify that PR to support the external use case you had
+[2026-01-16 03:56:05] Corey Goldberg: What I want to be able to do is:
+  | 
+  | 1. be able to build and run tests with bazel
+  | 2. be able run tests and do local development with pytest after building
+  | 3. be able to import the selenium package locally from the source tree after building
+[2026-01-16 03:56:20] Corey Goldberg: That PR solves 1 and 2, but breaks 3
+[2026-01-16 03:56:42] Corey Goldberg: right now 2 and 3 work, but not 1
+[2026-01-16 03:59:14] Corey Goldberg: well, 1 works until you attempt 2 or 3
+[2026-01-16 04:34:54] titusfortner: Can't you just pip install the wheel?
+[2026-01-16 04:35:34] titusfortner: ```bazel build //py:selenium-wheel
+  | pip install bazel-bin/py/selenium-*.whl```
+[2026-01-16 04:35:34] Navin Chandra: No, that gives error
+[2026-01-16 04:35:56] titusfortner: shouldn't it work, though?
+[2026-01-16 04:36:45] Navin Chandra: it should work intuitively, but it doesn't :melting_face:
+[2026-01-16 04:37:10] dude-x: Shouldn't you pip install -e?
+[2026-01-16 04:38:34] Navin Chandra: lemme try, I mostly use bazel
+[2026-01-16 04:51:14] Navin Chandra: Well,
+  | ```pip install bazel-bin/py/selenium-*.whl```
+  | just worked fine!
+[2026-01-16 04:52:45] Corey Goldberg: Hmm but that's now installed in site-packages and changes you make in your source tree won't be picked up until you build/install again
+[2026-01-16 04:53:34] Corey Goldberg: You might be able to pip install the sdist in editable mode `pip install -e`
+[2026-01-16 04:54:38] Navin Chandra: does `bazel build //py:selenium-wheel` generates the sdist?
+[2026-01-16 04:55:04] Corey Goldberg: no, but there is a similar one that does
+[2026-01-16 04:55:34] Navin Chandra: seems like this one - `bazel build //py:selenium-sdist` let me see what is outputs
+[2026-01-16 04:56:45] Corey Goldberg: the sadist doesn't have selenium manager exe in it... so when you pip install, it will try to build it
+[2026-01-16 04:57:06] Corey Goldberg: It should work if you have rust toolchain installed
+[2026-01-16 05:00:45] Corey Goldberg: Actually, I've been down this road before: https://github.com/SeleniumHQ/selenium/issues/16686 (https://github.com/SeleniumHQ/selenium/issues/16686)
+  + :smiling_face_with_tear: Navin Chandra
+[2026-01-16 05:01:26] Corey Goldberg: :zany_face:
+[2026-01-16 08:33:37] simonstewart: I'll come up with a nice fix.
+  + :thankyou: Navin Chandra
+[2026-01-16 10:07:27] AutomatedTester: I can help too today @simonstewart
+[2026-01-16 10:08:22] AutomatedTester: What's changed @Navin Chandra and @Corey Goldberg that started causing this error because it's not happening on CI and not happening on my machine so we need to work out what is wrong
+    [2026-01-16 11:16:51] Navin Chandra: I think it happens after a release when you have a previous CDP version, although not sure.
+      | Even `bazel clean` won't resolve it
+    [2026-01-16 11:17:22] AutomatedTester: ahh ok, let me have a look
+[2026-01-16 11:14:43] AutomatedTester: whimboo are you aware of anything like this? https://github.com/SeleniumHQ/selenium/issues/16915
+[2026-01-16 13:31:03] Corey Goldberg: @titusfortner @Navin Chandra
+  | I figured out the problem. When you invoke bazel through a rake task and build python, it creates bytecode files in some of the output directories when running the `generate.py` script to generate CDP files, and bazel doesn't like running after that.
+  | 
+  | So my workaround is:
+  | 
+  | - never build python with the rake tasks
+  | - update the `local_dev` rake task so it just symlinks the needed files into your source tree
+  | 
+  | so now the workflow for local development is:
+  | 
+  | ```bazel build //py/...
+  | ./go py:local_dev```
+  | ... then you are good to go, and you can run bazel tests or do local development!
+  | 
+  | just NEVER build using rake tasks (`go` wrapper)... only build using bazel directly.
+  | 
+  | I'll create a PR with the new `local_dev` task. Unless someone has a better idea?
+[2026-01-16 13:34:34] Corey Goldberg: I tried some other workarounds with setting environment variables so it won't write the `.pyc` files.. but the easiest thing is to just not use the `go` wrapper for calling bazel
+[2026-01-16 13:41:43] Corey Goldberg: This is the new Rake task that works: https://github.com/SeleniumHQ/selenium/pull/16917
+[2026-01-16 13:44:48] Corey Goldberg: you just need to build with bazel before you run it or it won't work right
+[2026-01-16 14:07:34] titusfortner: but the local_dev is just a wrapper for that call, why is it different when ruby executes it?
+[2026-01-16 14:09:45] titusfortner: (this was the whole point in the rake tasks I created — an easy way to wrap multiple calls)
+[2026-01-16 14:12:46] Corey Goldberg: I have no idea why it does that
+[2026-01-16 14:18:48] Corey Goldberg: maybe there is something in the environment that doesn't get passed through to the process that runs bazel that way?
+[2026-01-16 14:20:38] titusfortner: magic
+[2026-01-16 14:21:00] Corey Goldberg: is there a way to pass the current shell environment to `Bazel.execute()`?
+[2026-01-16 14:21:34] Corey Goldberg: one of these is causing it:
+  | ```Bazel.execute('build', [], '//py:selenium')
+  | Rake::Task['grid'].invoke```
+[2026-01-16 14:25:20] Corey Goldberg: maybe calling `bazel build //py:selenium` in a child process instead of `Bazel.execute()` works? I don't know what that does
+[2026-01-16 14:54:43] titusfortner: actually, it is the copy step that's the problem
+[2026-01-16 14:55:04] titusfortner: it's copying everything including `__pycache__` just be more selective about the copy and it should work
+[2026-01-16 14:55:31] titusfortner: bazel sees them as source inputs
+[2026-01-16 14:55:38] titusfortner: when it tries to run
+[2026-01-16 14:58:06] Corey Goldberg: hmm.. I don't think those get generated when you don't run with rake
+[2026-01-16 14:58:52] Corey Goldberg: I can just delete all the _pycache after the build in `local_dev`_
+[2026-01-16 14:59:23] Corey Goldberg: then leave my symlink change.. I'll try that
+[2026-01-16 15:09:08] Corey Goldberg: actually.. if I symlink, the files will show up if you build again using a rake task... I'm gonna revert it to copying, but skip the _pychache_  .. I think I know what to do now
+[2026-01-16 15:23:25] titusfortner: the symlink is probably better than copying, anyway? You just have to be explicit about it instead of force copying everything.
+  | I still think the `selenium.__path__.append` approach is best, though :stuck_out_tongue:
+  | Do you use Pycharm or an IDE to develop?
+[2026-01-16 15:24:04] titusfortner: when I was doing selenium ruby dev via a dependency or project, I would edit in the external cache and copy/paste (not ideal, but easier than generating gems constantly)
+[2026-01-16 15:26:09] Corey Goldberg: the problem with symlink is that if you build again with rake, the _pycache_ directories will be in the directory we symlinked
+[2026-01-16 15:27:04] Corey Goldberg: I just use Sublime Text and a terminal
+[2026-01-16 15:37:12] simonstewart: @Corey Goldberg, does the problem occur if you're just using Bazel for everything? Or are you doing something hybrid where you run bazel, then try and use python locally in the tree, and then use bazel again? What do I need to do to reproduce this?
+[2026-01-16 15:39:04] Corey Goldberg: to reproduce, run `./go py:local_dev` then try to run something like `bazel test //py:test-chrome-bidi`
+[2026-01-16 15:48:13] AutomatedTester: I never use rake, is there there a reason why you're using it?
+[2026-01-16 16:02:01] Corey Goldberg: I only use the `local_dev` task to copy the generated files into my source tree... if you don't do that, you have to run everything through bazel, and you can't just call pytest or import the local package to use it
+[2026-01-16 16:02:16] titusfortner: the rake commands are for executing multiple things in a particular sequence. Our CI makes heavy use of them
+[2026-01-16 16:03:09] Corey Goldberg: @titusfortner I updated the rake task to skip copying `__pycache__` and I still get the error :disappointed:
+[2026-01-16 16:04:03] Corey Goldberg: so those files aren't in my tree at all.. they are under bazel-out or bazel-bin or wherever it builds them
+[2026-01-16 16:05:37] Corey Goldberg: so for now.. my cleanest solution is back to symlink and don't build locally with rake
+[2026-01-16 16:08:41] titusfortner: If you change the rake task from:
+  | ```Bazel.execute('build', [], '//py:selenium')```
+  | to
+  | ```sh 'bazel build //py:selenium'```
+  | does it work?
+[2026-01-16 16:09:07] titusfortner: is it the wrapping or something `Bazel` class is doing
+[2026-01-16 16:09:13] Corey Goldberg: I'll try.. 1 sec
+[2026-01-16 16:10:45] simonstewart: Almost done
+[2026-01-16 16:14:42] simonstewart: @Corey Goldberg try patching this in https://github.com/SeleniumHQ/selenium/pull/16923
+[2026-01-16 16:16:12] Corey Goldberg: @titusfortner `sh 'bazel build //py:selenium'` does the same.. I'm trying Simon's fix now
+[2026-01-16 16:19:40] titusfortner: ah, `write_source_files` that makes sense
+[2026-01-16 16:21:54] AutomatedTester: I kinda feel like I do python in a weird way with Bazel
+[2026-01-16 16:22:20] Corey Goldberg: yup.. Simon's fix works with the existing rake task :tada:
+[2026-01-16 16:22:24] AutomatedTester: I use debugpy to do remote debugging into bazel and never have to use the python libraries directly
+[2026-01-16 16:22:26] simonstewart: Hadanza!
+[2026-01-16 16:22:40] Corey Goldberg: If that passes CI, please merge that!
+[2026-01-16 16:23:34] Corey Goldberg: @AutomatedTester I use the local package all the time.. so I can just use pytest or import it in a REPL.. it saves me a ton of time
+[2026-01-16 16:23:39] titusfortner: It's all about ease of IDE usage
+[2026-01-16 16:24:05] AutomatedTester: I use vscode and everything "Just Works:tm:"
+[2026-01-16 16:24:13] AutomatedTester: anywho... glad it's sorted
+[2026-01-16 16:24:51] titusfortner: I set it to look like what I used to do in Ruby, don't have as much experience with Python
+[2026-01-16 16:24:58] titusfortner: dev environments
+[2026-01-16 16:25:00] Corey Goldberg: also, I was developing on a Raspberry Pi and a Chromebook until a few days ago.. and using bazel was just painful
+  + :joy: titusfortner
+[2026-01-16 16:25:22] AutomatedTester: I bet in those scenarios @Corey Goldberg painful is an understatement
+[2026-01-16 16:25:47] Corey Goldberg: I now have a super fast MiniPC running Debian... life is good
+[2026-01-16 16:27:36] simonstewart: Ha! Those devtools files are git ignored. That makes the PR smaller
+[2026-01-16 16:27:37] AutomatedTester: My dev process is to use bazel commands directly in a command prompt. WHen I need to step through something I have a snippet that setups up debugpy and then I run the debugger in vs code that then waits for the remote port to become available and connects
+[2026-01-16 16:40:08] simonstewart: @p0deje is there any chance we can get the prebuilt-Ruby versions hooked up into the project? I keep ending up on machines that can't compile Ruby locally....
+    [2026-01-16 21:25:29] p0deje: I’ll try adding it, not sure how hard it’s going to be
+    [2026-01-20 14:49:59] p0deje: I have a working implementation, but I am now in a rabbit hole of trying to making Selenium work for all other Rubies we use (Jruby, TruffleRuby)
+    [2026-01-20 15:29:30] simonstewart: May the Force be with you
+    [2026-02-21 15:06:09] p0deje: Things should mostly be working in https://github.com/SeleniumHQ/selenium/pull/16936, I just need to get `rules_ruby` changes merged and released
+      + :tada: simonstewart
+[2026-01-16 16:40:36] simonstewart: @Corey Goldberg my python PR has landed. Happy hacking!
+  + :heart: titusfortner
+[2026-01-16 16:41:02] Corey Goldberg: sweet!  thanks for that
+[2026-01-16 17:30:05] simonstewart: NP. Happy to help.

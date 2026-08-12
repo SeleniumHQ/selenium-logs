@@ -1,0 +1,177 @@
+[2021-04-29 06:22:28] harsha509: :ask
+[2021-04-29 06:22:33] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2021-04-29 09:36:34] Luis Correia: Hi, how can I find a compreensive list of all possible Options for all webdrivers?
+  | I'm stuggling to find the correct "accept all SSL certificates" as our development servers have certificates from internal CA
+  | (and it isn't really feasable to recreate all webdrivers' docker images having our CA builtin)
+[2021-04-29 10:52:59] elgatov: hi guys, quick question, what's a good way to find a sibling element from a webelement we already have?
+[2021-04-29 10:53:30] luke: you should be able to chain and scope them accordingly.
+[2021-04-29 10:53:40] luke: so in ruby something like this would work (I believe it also does in java/python).
+[2021-04-29 10:54:26] luke: ```main = driver.find_element("body > main")
+  | section = main.find_element("#section")
+  | element = section.find_element(".element")```
+[2021-04-29 10:55:34] elgatov: that would work for child elements only, or am i mistaken?
+[2021-04-29 10:58:05] luke: correct. Oh so when you say sibling, you mean like a sister element./
+[2021-04-29 10:58:09] luke: so in a DOM of this
+[2021-04-29 10:58:15] luke: ```<span>
+  | <div>```
+[2021-04-29 10:58:20] luke: you want to go from span to div?
+[2021-04-29 10:58:30] elgatov: exactly
+[2021-04-29 10:58:41] luke: from span directly, it's impossible without xpath and I would strongly advise against it
+[2021-04-29 10:58:48] luke: from a raw locator, there is a sister selector `+`
+[2021-04-29 10:58:53] luke: so in this dom
+[2021-04-29 10:59:15] luke: ```<span>
+  |   <div>1</div>
+  |   <span>span</span>
+  | </span>```
+[2021-04-29 10:59:29] luke: so you'd go. `span > div + span`
+[2021-04-29 11:00:49] elgatov: the thing is, the page is mostly dynamic and the only anchor i have is an element with ID
+[2021-04-29 11:00:56] luke: oki. So I have done this, but it's not pretty.
+[2021-04-29 11:00:58] luke: Want the code?
+[2021-04-29 11:01:05] elgatov: yes, sure, please
+[2021-04-29 11:01:51] luke: oki let me dig it out
+[2021-04-29 11:03:24] luke: ```elements :links, :xpath, "./following-sibling::ul[1]/li/a"```
+[2021-04-29 11:03:29] luke: it's not nice though
+[2021-04-29 11:03:37] luke: so what this does is (Let me find my github pr.
+[2021-04-29 11:04:51] luke: so from the scoping this had. Which was a topic.
+[2021-04-29 11:04:57] luke: ```sections :topics, ".searchable-content h2" do```
+[2021-04-29 11:05:11] luke: so it would find the `h2` and then inside that h2 it would find "itself"
+[2021-04-29 11:05:26] luke: then it would find the very next ul
+[2021-04-29 11:05:34] luke: irrespective of structure (to an extent).
+[2021-04-29 11:05:43] luke: then from underneath that, locate an li then an a
+[2021-04-29 11:05:50] luke: so as a dom structure it was something like
+[2021-04-29 11:06:39] luke: ```wrapper
+  |   h2
+  |     div
+  |     span
+  |   ul
+  |   h2
+  |     div
+  |     span
+  |   ul
+  | close```
+[2021-04-29 11:06:53] luke: you need the `[1]` to make it stop at the first ul it hits.
+[2021-04-29 11:07:36] luke: so here the overall locator (Without dsl), would be
+[2021-04-29 11:08:01] luke: `driver.find_element(:css, "h2").find_elements(:xpath, "./following-sibling::ul[1]/li/a")`
+[2021-04-29 11:08:03] selbot2: CSS Selector Tutorial https://saucelabs.com/resources/articles/selenium-tips-css-selectors
+[2021-04-29 11:08:20] elgatov: wow
+[2021-04-29 11:08:26] elgatov: that is hard, i will check it out
+[2021-04-29 11:08:31] luke: but it's shitty. And I documented it heavily.
+[2021-04-29 11:08:43] luke: and about 3/4 weeks later, we got the team to insert some ids on the page instead.
+[2021-04-29 11:09:38] luke: which meant instead of scanning all h2s, we scanned an item one level above the h2s.
+[2021-04-29 11:09:47] luke: so then the h2 / ul being on the same level wasn't a problem
+[2021-04-29 11:10:08] luke: ``` sections :topics, ".text-list" do
+  |       element :title, "h2"
+  |       elements :links, "[data-testid='foo'] li > a"
+  |     end```
+[2021-04-29 11:11:03] luke: so TL;DR - locating sideways *from* an element is possible, but you have to use xpath and it's not pretty.
+[2021-04-29 11:11:17] luke: chain locating sideways from an element, is easy and can be done in css using `+`
+[2021-04-29 11:14:23] elgatov: maybe selenium 4 will fix it with the find near strategy
+[2021-04-29 11:14:38] elgatov: or css should evolve for this kind of things, i dunno
+[2021-04-29 11:15:07] elgatov: most of our page is done with kendo and jquery and they do a lot of shady things to create elements that are very difficult to track down
+[2021-04-29 11:17:39] simonstewart: You can use xpath to find a sibling
+[2021-04-29 11:20:57] elgatov: that's what i will probably end up doing, i did not want to, though
+[2021-04-29 11:20:59] elgatov: thanks
+[2021-04-29 11:23:20] simonstewart: Sometimes it's the right tool for the job
+[2021-04-29 11:24:28] elgatov: how can i evaluate the xpath expression in the browser before inserting it in code? i tried with `document.evaluate("following-sibling::input", $0, null, XPathResult.ANY_TYPE)`
+[2021-04-29 11:25:12] elgatov: but it is not returning an element, but an XPathResult
+[2021-04-29 11:29:20] simonstewart: Try using `XPathResult.ORDERED_NODE_SNAPSHOT_TYPE`
+[2021-04-29 11:33:55] elgatov: "7"
+[2021-04-29 12:22:22] Luis Correia: _now playing "DDD" keynote_
+[2021-04-29 12:26:20] Luis Correia: @simonstewart watching your talk right now ans I already have a question:
+  | "how can you convince people to automate when they're all convinced manual testing is best"?
+[2021-04-29 12:59:27] simonstewart: That's a good question :slightly_smiling_face:
+[2021-04-29 12:59:37] simonstewart: I tend to use an appeal to self-interest.
+[2021-04-29 13:00:09] simonstewart: If we know that an automated test can prevent regressions, that means that we have the opportunity to spend the available time for testing doing new stuff, rather than re-treading old ground
+[2021-04-29 13:00:32] simonstewart: The problem comes when the testers aren't comfortable writing code
+[2021-04-29 13:00:47] simonstewart: That's not a technical problem. That's a social and educational one.
+[2021-04-29 13:01:06] simonstewart: Hopefully companies put in place training or support to help people "on ramp" into writing automated tests
+[2021-04-29 13:01:13] simonstewart: "Automation is a force multiplier"
+[2021-04-29 13:02:09] simonstewart: If people find they're spending too much time maintaining tests, it's a great opportunity to dig into the  _why_ of that. Is the app changing too often? Are the tests brittle? Is the app flaky? Are we attempting to use end-to-end tests to validate unhappy paths?
+[2021-04-29 13:02:41] simonstewart: An inquisitive mind is so helpful here
+[2021-04-29 13:02:53] simonstewart: And, fortunately, testers do tend toward being inquisitive
+[2021-04-29 13:03:04] simonstewart: ("What happens if I do this...?")
+[2021-04-29 13:05:25] Luis Correia: well, yeah
+  | I could have a nice chat explaining my point of view over the last 4 years leading a test automation framework team
+  | alas, I'm afraid I would possibly be revealing sont organizational issues in the process
+[2021-04-29 13:06:18] Luis Correia: the testing area is still way too focused on doing manual testing because "writing automation code is hard"
+[2021-04-29 13:06:34] simonstewart: >  That's not a technical problem. That's a social and educational one.
+[2021-04-29 13:06:58] simonstewart: If there was scope to train people to be able to code, it'd be good to take that
+[2021-04-29 13:12:08] simonstewart: But I'm a grumpy old soul, so I'd normally be looking to leave a company that was determined to hurt itself.
+    [2021-04-29 13:42:17] Luis Correia: well, I've been there for 21 years, doing a lot of different stuff along the way
+      | 
+      | helping moving tests to automation is my current goal
+[2021-04-29 13:13:10] AutomatedTester: Hey! About to start my twitch stream! Today I am going to be improving mobile browser support in Selenium! Come hang out, chat, Q&A! https://twitch.tv/automatedtester automatedtester - Twitch
+[2021-04-29 13:13:47] automatedtester[: whimboo_: ^
+[2021-04-29 13:16:23] whimboo_: automatedtester[: lovely!
+[2021-04-29 13:29:13] whimboo_: automatedtester[: for geckodriver all the capability handlnig can be found at https://searchfox.org/mozilla-central/source/testing/geckodriver/src/capabilities.rs#609-674
+[2021-04-29 13:34:18] Martin Phillips: Hi all.  We currently use the selenium/node-chrome-debug docker images for developing our automated tests against (being able to VNC in to see what's going on is very useful), but from what I can see, that has a very old version of chrome in it (v 73.0.3683.86), where current chrome is 90.xxx (http://90.xxx)   Does anyone have suggestions on how we can get the debyg version updated with a new chrome, or info on how to vnc/remote desktop into the 'node-chrome' docker containers so we can see what is going on when we need to?
+[2021-04-29 13:47:14] Shraddha Bhalsing: Can anyone please guide in selenium using javascript/java how to click on button inside pop up window ?
+[2021-04-29 13:47:28] Shraddha Bhalsing: [file: file]
+[2021-04-29 13:52:34] luke: use a css selector of `[aria-label='Jetzt registrieren']`
+[2021-04-29 13:52:54] luke: I think in java its `findElementByCss("[aria-label='Jetzt registrieren']")`
+[2021-04-29 13:54:23] Shraddha Bhalsing: Oh okay let me try
+[2021-04-29 13:58:44] simonstewart: @Luis Correia then hanging around makes sense :slightly_smiling_face:
+[2021-04-29 14:00:20] Shraddha Bhalsing: @luke: Its not working as its inside form
+[2021-04-29 14:01:19] Luis Correia: @simonstewart I bet I'm as as old and grumpy as you are :slightly_smiling_face:
+[2021-04-29 14:01:31] simonstewart: Entirely possible :slightly_smiling_face:
+[2021-04-29 14:02:45] Luis Correia: most of my colleagues just shrug and carry on, I keep fighting
+[2021-04-29 14:09:14] luke: that doesn't matter @Shraddha Bhalsing
+[2021-04-29 14:09:42] Shraddha Bhalsing: Oh isnt that should be handled using javascript
+[2021-04-29 14:29:31] Luis Correia: I've got progress on maintaining my grids
+  | Both grid 3 and 4 are available
+  | 4.0.0-beta-3-prerelease-20210422
+  | and
+  | 3.141.59-20210422
+  | 
+  | I'm a happy camper :slightly_smiling_face:
+[2021-04-29 14:36:02] Salmon Mode: @Luis Correia I recommend looking at how Kanban (i.e. the Toyota Production System) works (or at least how it _is intended_ to work). It can provide some insight into where/how dysfunction arises, and in doing so, can be a powerful tool for convincing teams/management IME.
+  | 
+  | In Kanban, each "work-center" has a WIP limit, and each center only gets a single column on the board. Work done by a work-center cannot be considered done until it's been verified to not have/introduce defects. This means no "code review" or "qa" columns can exist.
+  | 
+  | It's worth noting that the _direction_, but not necessarily the starting point, is to have a WIP limit of 1. A work-center doesn't have to start with that limit, but if the work-center doesn't have any obvious waste, or has obvious waste that's not getting dealt with, reducing that limit would be the next step to help expose waste or force someone's hand in dealing with it.
+  | 
+  | Whatever the work-center's WIP limit is, the workers in that work center (i.e. the developers) cannot start working on anything new until this is done (assuming they've already met their WIP limit with work either waiting to be taken by the next work-center or WIP). When the testers are the ones doing this, it inherently means they're also part of that work-center, which means that even when a dev sends some work to the testers to verify it doesn't have/introduce defects, this wouldn't be reflected on the board (because there's only one column for each work-center) and the devs don't get to start working on something new because it's still part of their "WIP".
+  | 
+  | It would be wasteful to have the devs sitting there doing nothing after they send some changes to the testers for verification, and so they would need have an incentive to be involved with this verification in order to reduce that waste. A really good way to reduce that waste, is to automate those tests, meaning they'll be incentivized to help automate as well.
+  | 
+  | It's perfectly fine (although wasteful) to have the devs passing things off to testers for such verification, provided the devs don't start working on something new once they do (assuming they're already at their WIP limit). Otherwise, it's a risk that rarely, if ever, pays off.
+[2021-04-29 14:40:41] Luis Correia: oh yes, we do know about Kanban, Agile and all other work combinations therof
+  | it's just the whole organization is doing waterfalls for the last 18 years and think that is the solution
+  | 
+  | it is really a mindset change they're not willing to accept.
+  | 
+  | my team does small sprints and focused work on whatever task we're doing at the moment, although our work is to create test middleware, we have managed to provide good examples vary quickly
+  | 
+  | then we usually wait months for proper feedback, most times when this feedback returns we've already deprecated that function :slightly_smiling_face:
+  + :+1: J.D.
+[2021-04-29 14:40:49] Luis Correia: it's a messy business
+[2021-04-29 17:23:55] regedit: hello
+[2021-04-29 17:24:06] regedit: is there a library/framework that facilitates some more structure and tools for automated testing? perhaps features like detailed logging of the state of the page upon load, and when errors happen, detecting page HTML structure changes from what expected, show debug stats on the page as to where in the load/navigate cycle it's holding, javascript logs & maybe state of local variables or other helpful stuff
+[2021-04-29 17:24:15] regedit: OO classes to inherit and customize specific parts of automation,
+[2021-04-29 17:24:41] regedit: i've heard of page object model, which is a nice start
+[2021-04-29 17:26:11] regedit: wish there was more tools and facilities log everything and help with tracking down issues and compartmentalizing different concerns & aspects, so that as a developer i can more easily "build" my desired sequence of automations and be able to change/add them as needed, always getting clear output full picture of what happened and where/why something broke
+[2021-04-29 17:27:27] regedit: as of now it's a very "broken telephone" kind of situation... often to get a firm grasp on what happened and why is a very remote unreachable mystery..
+[2021-04-29 17:28:19] regedit: as of yet, coding selnium/webdriver automations is like sending a rover to mars with insufficient logging and tooling and reporting back as to what exactly is going on there and why :smile:
+[2021-04-29 18:18:38] Shraddha Bhalsing: Could you please guide how to handle pop up in selenium which appears only for 20 sec and then automatically disappears?
+[2021-04-29 18:19:55] Luis Correia: do you need to interact with this popup?
+[2021-04-29 18:20:34] Shraddha Bhalsing: No but my script fails as it only appears for few seconds..
+[2021-04-29 18:20:47] Shraddha Bhalsing: as it ovelap another element
+[2021-04-29 18:21:39] Shraddha Bhalsing: Sorry I misunderstood seems .Yes I need to handle it because it overlap another element
+[2021-04-29 18:23:31] Shraddha Bhalsing: Below highlighted is the pop up which I need to handle
+[2021-04-29 18:23:35] Shraddha Bhalsing: [file: file]
+[2021-04-29 18:24:37] Shraddha Bhalsing: If I try to inspect it , somehow it  disappears. so how can I handle it?
+[2021-04-29 18:27:43] Luis Correia: look at page source, that is probably a modal
+  | or talk to developers and ask for how to dismiss it
+[2021-04-29 18:31:35] Shraddha Bhalsing: Sure will do but is there any way selenium can handle it
+[2021-04-29 18:33:11] Luis Correia: if this popup appears at a consistent rate, just wait for it and dismiss it
+  | OR, create a javascript event listener inside the DOM to do it
+[2021-04-29 18:35:30] Shraddha Bhalsing: Okay thanks
+[2021-04-29 18:39:48] elgatov: @Luis Correia i have never seen a good tutorial on how to create an event listener with selenium, is there any page which explains it?
+[2021-04-29 18:40:13] Luis Correia: just google it, it's what I did
+[2021-04-29 18:40:34] Luis Correia: there are tons of ways of dealing with this kind of dynamic pages
+[2021-04-29 19:50:32] Peak: @Shraddha Bhalsing  It's not pretty but it work for my page that has a popup.  I don't know why it works :joy: because when I'm on the page, I can still access main page behind the popup. [file: Untitled]
+[2021-04-29 19:52:18] Shraddha Bhalsing: Oh thats cool.. but in my case pop up which appears is not a frame
+[2021-04-29 20:14:57] Shraddha Bhalsing: Can anyone please guide when to use thread. sleep and when to use explicit wait in Selenium?
+[2021-04-29 20:56:17] dude-x: use sleep for debugging. use explicit wait otherwise
+[2021-04-29 20:56:40] dude-x: sometimes you have to really study what's happening in the dom to write a good explicit wait
+[2021-04-29 21:16:14] Shraddha Bhalsing: Oh okay thanks

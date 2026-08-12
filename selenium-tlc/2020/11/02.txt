@@ -1,0 +1,120 @@
+[2020-11-02 10:15:46] AutomatedTester: @barancev if you have a moment could you give a first pass look on https://github.com/SeleniumHQ/selenium/pull/8815/
+[2020-11-02 10:15:57] AutomatedTester: I am expecting it will need changes :slightly_smiling_face:
+[2020-11-02 10:21:35] barancev: I'm not familiar with the netty implementation yet, @simonstewart is the best person to review this PR atm. I believe I'll be able to do this later when I dive deeper into the new netty-based http client implementation
+[2020-11-02 10:27:17] diemol: Our first official post about Selenium 4 is live
+  | https://twitter.com/SeleniumHQ/status/1323209738012651520 [Blog Alert :rotating_light:]
+  | @shs96c (https://twitter.com/shs96c) starts a new blog series all about the upcoming release of Selenium 4. Check the first post, 
+  | What’s Coming in Selenium 4: How Can I Contribute?, at  https://selenium.dev/blog/2020/what-is-coming-in-selenium-4-how-can-i-contribute/
+  | 
+  | #selenium #webdriver #automation #w3c https://pbs.twimg.com/media/Elgj2c4WkAEgZqt.jpg
+[2020-11-02 10:53:39] diemol: @barancev do you know if it is possible to see why a travis job times out?
+[2020-11-02 10:54:14] diemol: I re-run a couple after they timed out, but there is one that looks like it will timeout again
+[2020-11-02 10:57:20] AutomatedTester: I think some might be running out of memory
+[2020-11-02 10:57:36] AutomatedTester: I think that's what the 147 (iirc the code) error means
+[2020-11-02 10:58:35] diemol: where can you see that?
+  | this is the one that timed out again https://travis-ci.com/github/SeleniumHQ/selenium/jobs/423810037 Travis CI - Test and Deploy with Confidence
+[2020-11-02 10:58:42] luke: Also travis has just done a bucketload of updates as well. Which might then be the usual new stuff = issue.
+[2020-11-02 11:02:44] barancev: @diemol travis has a "hard timeout" = 50 min
+[2020-11-02 11:03:06] barancev: I'm investigating why our jobs are so long and trying to gen them back to < 30 min
+[2020-11-02 11:03:20] barancev: *get
+[2020-11-02 11:03:21] diemol: Yeah, I wanted to see where it is getting stuck and try to fix it
+[2020-11-02 11:03:47] barancev: it's not easy to see with bazel :slightly_smiling_face:
+[2020-11-02 11:04:17] barancev: I've identified two problem areas:
+[2020-11-02 11:05:41] barancev: 1) we build javadoc even if we don't need it, javadoc generation is slow and I'm afraid bazel does not cache the results so we have to generate it again and again
+[2020-11-02 11:06:03] barancev: 2) the same for the Grid UI
+[2020-11-02 11:06:11] simonstewart: If the build runs out of memory, it might hang forever.
+[2020-11-02 11:06:30] barancev: no, it's just very long
+[2020-11-02 11:06:39] simonstewart: The javadoc generation will be cached provided none of the input files have changed.
+[2020-11-02 11:07:17] diemol: I thought javadocs has its own travis job, and it see it takes less than 5 minutes
+[2020-11-02 11:07:19] simonstewart: It’s half term, I’m not really here.
+[2020-11-02 11:07:44] simonstewart: When you do a wild card build “//...” you’ll build everything.
+[2020-11-02 11:07:56] simonstewart: And we do wildcard builds.
+[2020-11-02 11:08:30] simonstewart: We could reduce that by identifying tests using Bazel query, and then using xargs to run just those.
+[2020-11-02 11:08:35] diemol: ah ok, so we build them for every build
+[2020-11-02 11:09:32] simonstewart: My next selenium day is the 9th. Until then, I’ll comment when I can, but it’s half term and I’m with the family.
+[2020-11-02 11:10:21] diemol: no worries, enjoy the time with your family :slightly_smiling_face:
+[2020-11-02 11:11:01] barancev: @diemol yes, there is a special job for javadocs, but we generate it in other jobbs too (even if we just want to run small tests)
+[2020-11-02 11:11:50] diemol: I understand, not ideal :slightly_smiling_face:
+[2020-11-02 11:11:54] barancev: the same for the grid ui
+[2020-11-02 11:13:30] barancev: @simonstewart I've checked all the targets that correspond to small tests, but could not find any that depends on the grid ui
+[2020-11-02 11:14:34] barancev: bazel query --noimplicit_deps ‘//java/server/test/org/openqa/selenium/netty/server:RequestConverterTest intersect allpaths(//java/server/test/org/openqa/selenium/netty/server:RequestConverterTest, //javascript/grid-ui:react_jar)’
+[2020-11-02 11:15:20] barancev: this is how I tried to find a dependency. all requests for small test targets return empty result
+[2020-11-02 11:15:38] barancev: but it builds the grid ui anyway when we run small tests
+[2020-11-02 11:17:04] simonstewart: How do we run the tests?
+[2020-11-02 11:17:29] diemol: @barancev, what is your thought about moving to GitHub actions to run the build?
+  | not that this would fix the build, but we could profit from the 20 jobs in parallel
+[2020-11-02 11:17:30] barancev: `bazel test --test_size_filters=small --test_tag_filters=-lint //java/...`
+[2020-11-02 11:18:01] simonstewart: That command line says “build everything, and then just run the small tests that aren’t tagged with `lint`
+[2020-11-02 11:18:03] simonstewart: "
+[2020-11-02 11:18:16] barancev: @diemol I personally don't like github actions, I'm more comfortable with travis
+    [2020-11-02 11:19:53] diemol: @barancev you don’t like the syntax or is it something else?
+    [2020-11-02 11:20:54] barancev: everything. syntax. job management. reporting. third-party tools integration
+    [2020-11-02 11:22:45] diemol: I think travis has nicer keywords, like `retry` and `[skip ci]`, but aside from that, I have had good experiences with it
+      | 
+      | Reporting I think is kind of the same
+      | 
+      | But what do you mean with job management and 3rd party tools integration?
+    [2020-11-02 11:26:36] barancev: let's run a "pilot project", migrate several jobs to github actions and see how it works
+    [2020-11-02 11:27:22] diemol: yeah, that was going to be my proposal
+      | not a hard switch, but run the build there (and in travis at the same time)
+    [2020-11-02 11:27:33] diemol: and evaluate after that
+    [2020-11-02 11:27:53] diemol: I can work on that, but I will ping you every now and then if I have questions
+    [2020-11-02 11:28:14] diemol: I hope that’s ok
+    [2020-11-02 11:29:57] barancev: sure
+    [2020-11-02 11:31:02] diemol: :thumbsup:
+[2020-11-02 11:18:35] barancev: @simonstewart argh...
+[2020-11-02 11:18:47] simonstewart: You want `bazel query `kind(.*_test, //java/…) | xargs bazel test --test_size_filters=small --test_tag_filters=-lint_`
+[2020-11-02 11:19:05] simonstewart: That’s why I said you’d want to use `xargs` earlier
+[2020-11-02 11:19:05] barancev: ok, I'll try
+[2020-11-02 11:19:47] barancev: this change would require reworking the build scripts
+[2020-11-02 11:20:18] simonstewart: `bazel query kind(.*test, //java/…) | xargs bazel test --test_size_filters=small --test_tag_filters=-lint`
+[2020-11-02 13:46:31] AutomatedTester: This person keeps posting this question but never following what the bugbot writes... https://github.com/SeleniumHQ/selenium/issues/8831 #8831 The parameters "--publish-events" and "--subscribe-events" are not supported for 'hub' in selenium-4 alpha 6
+[2020-11-02 13:50:42] diemol: That has been already fixed in `trunk` a while ago
+[2020-11-02 14:06:30] jimevans: g’day everyone!
+[2020-11-02 14:18:18] AutomatedTester: hey hey
+[2020-11-02 14:30:34] jimevans: so i know @simonstewart is out until 9 november, but where did we land on pushing out an alpha this week (with someone else turning the key for the java bits)?
+[2020-11-02 14:33:03] AutomatedTester: I asked for the keys to do it
+[2020-11-02 17:17:53] simonstewart: If we’re going to tag alpha7 before I get back, can someone please update the java changelog and make sure we’re on the latest version of our dependencies? I know our htmlunit-driver and opentelemetry versions need a bump.
+[2020-11-02 17:46:32] jimevans: let me fix up my bazel rules for .NET, then i’m fully ready to tag whenever.
+[2020-11-02 17:48:32] AutomatedTester: @simonstewart will do, is there a handy command for it or is it just updating the bazel file
+[2020-11-02 18:15:24] simonstewart: Currently, you go through the `maven_deps.json` file and check each one manually
+[2020-11-02 18:15:39] simonstewart: There’s a patch in `rules_jvm_external` which helps automate that
+[2020-11-02 18:27:07] jimevans: does the version of bazel we’re using understand `--flag_alias` in `.bazelrc`?
+[2020-11-02 18:27:28] AutomatedTester: we're on quite a recent version
+[2020-11-02 18:28:51] jimevans: i’m trying to add a flag alias, to the .bazelrc file, but bazel isn’t recognizing the flag when i try to use it.
+[2020-11-02 18:28:52] AutomatedTester: so... _maybe_
+[2020-11-02 18:29:09] AutomatedTester: hmm.... maybe @barancev can help there...
+[2020-11-02 18:29:25] AutomatedTester: he has been playing around with the `.bazelrc` file and found... issues
+[2020-11-02 18:29:59] jimevans: i mean, i don’t _need_ the alias, it would just make my command line a little cleaner.
+[2020-11-02 18:34:36] barancev: I know nothing about this flag and what bazel versions support it
+[2020-11-02 18:34:56] barancev: but I know that we use bazel 3.5.0
+[2020-11-02 18:35:20] AutomatedTester: I was meaning you found `.bazelrc` didn't work as expected with Bash
+[2020-11-02 18:35:38] barancev: ah, np, I've fixed it already
+[2020-11-02 18:35:57] barancev: it was a bash issue, not a .bazelrc one
+[2020-11-02 18:38:00] AutomatedTester: Why does `@com_google_protobuf//:protoc_lib;` take so many threads to compile?
+[2020-11-02 18:41:00] barancev: why not? parallel compilation is a good thing
+[2020-11-02 18:42:34] barancev: oops, IDEA just crashed with OOM error
+[2020-11-02 18:44:14] barancev: can it be that bazel plugin leaks memory?
+[2020-11-02 18:44:53] barancev: I've never seen this exception before on selenium source tree
+[2020-11-02 18:46:51] barancev: great! small java tests are done in 14 min instead of ~40
+  + :tada: diemol
+[2020-11-02 18:47:21] barancev: @simonstewart thank you for the bazel lesson :slightly_smiling_face:
+[2020-11-02 19:30:29] barancev: even better! java small tests job is done in 2.5 min because there were no changes and cache is actual
+[2020-11-02 19:31:43] barancev: unfortunately I have no idea yet how to improve performance of  `build //java/...`
+[2020-11-02 20:09:36] barancev: server tests are running on travis now (and they are not green)
+[2020-11-02 20:09:58] barancev: https://travis-ci.com/github/SeleniumHQ/selenium/jobs/424767367 Travis CI - Test and Deploy with Confidence
+[2020-11-02 20:53:33] diemol: ah ok, one test failure is because it wants to run the new Edge in the build, and it is not available yet for Linux
+[2020-11-02 20:54:36] diemol: but the same test is failing for Chrome :thinking_face:
+[2020-11-02 20:57:05] diemol: the job seems to be configured only for Firefox, it makes sense some tests failed
+[2020-11-02 21:23:19] barancev: I see, I’ll add chrome to the environment
+[2020-11-02 21:24:04] barancev: for IE it would be better to implement a guard in the test
+[2020-11-02 21:24:24] barancev: s/IE/Edge/
+[2020-11-02 21:40:15] diemol: The other failing test passed locally for me
+[2020-11-02 22:00:41] AutomatedTester: So I have updated `maven_deps.bzl`
+[2020-11-02 22:00:53] AutomatedTester: and run the tests
+[2020-11-02 22:01:02] AutomatedTester: is that all that needs doing?
+    [2020-11-03 08:40:05] simonstewart: No. You need to run the script to repin the deps
+    [2020-11-03 08:40:25] simonstewart: `bazel run @unpinned_maven//:pin`
+    [2020-11-03 08:40:34] simonstewart: That’ll regenerate the lock file.
+    [2020-11-03 08:40:39] simonstewart: Then run the tests :)
+    [2020-11-03 09:06:35] AutomatedTester: Danke

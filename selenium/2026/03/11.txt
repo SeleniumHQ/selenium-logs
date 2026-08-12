@@ -1,0 +1,45 @@
+[2026-03-11 11:46:33] luke: Heya. Only seen sporadically recently. Very weird selenium exit code (error), I've never seen before.
+  | 
+  | Using latest selenium with ruby bindings. Pasted below is the expert. I googled it but found very little info. I think it's resource based
+  | 
+  | ```-32001: Session with given id not found.:  (Selenium::WebDriver::Error::WebDriverError)```
+[2026-03-11 11:46:42] luke: Running locally on GHA
+[2026-03-11 12:07:23] luke: typo - export*
+[2026-03-11 12:37:23] luke: It's reliably reproduceable for me now. Investigating if it's exhaustion.
+  | 
+  | Problematic ruby code is adding headers to an interceptor @Augustin Gottlieb Pequeno I know you'd done some stuff here recently
+  | ```    def add_headers_for_cloudflare_interceptor_bypass
+  |       page.driver.browser.intercept do |request, &continue|
+  |         request.headers['CF-Access-Client-Id'] = ENV.fetch('CF_ACCESS_CLIENT_ID')
+  |         request.headers['CF-Access-Client-Secret'] = ENV.fetch('CF_ACCESS_CLIENT_SECRET')
+  |         continue.call(request)
+  |       end
+  |     end```
+[2026-03-11 13:07:05] luke: I think there might be an issue with my devtools version. I looked on rubygems and 0.143.0 exists, but I think 0.145.0 should be released?
+[2026-03-11 13:26:54] luke: I think there may be something wrong with a patch I applied to capybara that kills the "primary" window in one of my tests.
+[2026-03-11 13:27:08] luke: But I can't explain why the session id suddenly stops "being found"
+[2026-03-11 13:28:14] luke: Basically I run a series of tests, and the first test I run that "kills the primary window" seems to be the problematic one when I then run subsequent tests.
+[2026-03-11 13:30:04] luke: Yep. Just confirmed it.
+  | 
+  | So when I kill the primary window in a test, it breaks the network interceptor. Which is frustrating because I have a test / set of tests that open 3/4 windows up, and it becomes problematic navigating through them
+[2026-03-11 13:36:59] Nikolay Borisenko: I guess selenium "captures" session/target for DevTools
+[2026-03-11 14:13:12] Corey Goldberg: @luke something is wrong with our release process... the latest `selenium-devtools` on rubygems is `0.143.0` from Dec. 6, but we have done 2 releases since then
+[2026-03-11 14:13:50] Corey Goldberg: @titusfortner @diemol any idea what's going on there? ^^
+[2026-03-11 14:22:22] diemol: I guess we didn't push the release? I can have a look tomorrow
+[2026-03-11 14:42:37] Corey Goldberg: thanks
+[2026-03-11 14:44:42] Amar Deep Singh: I have read the exciting blog post that has tons of improvements . If I have to test "Dynamic Grid, Now Native on Kubernetes" where can i find the instructions to achieve this via helm chart ? Our kubernetes cluster only allows deployments via helm charts and access via Ingress only. Is this possible via helm chart version 0.52.0 ? Selenium Grid 4.41.0: What's New and Why It Matters | Selenium (https://www.selenium.dev/blog/2026/selenium-grid-4-41-deep-dive/)
+    [2026-03-11 16:40:06] VietND96: The current chart seems too complicated to add more...
+      | I think will separate another chart like dynamic-grid and start over there
+      | What do you think
+    [2026-03-12 05:32:04] Amar Deep Singh: I have similar thoughts.  Fitting it into existing chart will make it more complex.
+    [2026-03-27 09:41:34] Deepak: Are we going to have net new chart for the dynamic grid . the old one leveraging keda will remain same ?
+    [2026-03-27 09:41:52] Deepak: if we want to upgrade now to dynamic grid , what is the best path
+    [2026-03-27 10:15:16] Deepak: in the chart 0.52 , should we disable keda , as the browser pod scaling is done intrinsically ?
+[2026-03-11 14:59:16] luke: @Nikolay Borisenko the issue isn't capturing session id. It captures it fine. Its that the API request fails because something I'm doing is killing it on the driver executable I think.
+[2026-03-11 14:59:45] luke: This is where I need a lot of help both here with internal people and maybe someone at chrome too. Because maybe there's a rule / reason why you cannot kill the first window ever manually.
+[2026-03-11 15:02:07] luke: Thanks for spotting @Corey Goldberg I looked at the codebase, and I think something in the codebase permits 1/2 versions "behind" of the devtools version compared to chrome version. So currently chrome 145 permits devtools 143
+[2026-03-11 15:02:37] luke: I'm 99% sure I know "what" causes the prob. the issue I guess now is "why". Because I kind of "have to" close down the first window.
+[2026-03-11 15:41:52] luke: Yep. I was right. Removing my logic now removes the bug. But I'd be curious to "why" this happens. Is there someone at chrome who's a good source of truth who I could have a chinwag with?>
+[2026-03-11 15:42:22] luke: TL;DR - Don't ever delete window-index-0 mid test execution. It causes problems with network interception in subsequent tests. `-32001` error
+  + :heart: Augustin Gottlieb Pequeno
+  + :+1: Augustin Gottlieb Pequeno

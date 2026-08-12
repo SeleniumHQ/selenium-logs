@@ -1,0 +1,214 @@
+[2021-02-16 06:56:05] barancev: it' vanilla server, no changes
+[2021-02-16 06:57:13] barancev: and here is the server serving multiple sessions (serial): https://www.screencast.com/t/C7yZlhHa 02.16.2021-09.56.49
+[2021-02-16 06:57:59] barancev: memory consumption is much worse. that implies we have a leak in new session requests processing
+[2021-02-16 09:36:38] diemol: Someone from the Bazel slack helped me to fix something on the `BUILD.bazel` file, now I am getting an error about tests not being found, but that is good news
+[2021-02-16 10:07:00] simonstewart: Progress!
+[2021-02-16 10:11:30] simonstewart: @barancev is the leak in the Distributor or the Node?
+[2021-02-16 10:13:14] simonstewart: Or, potentially, somewhere in the Session Queue
+[2021-02-16 10:14:32] diemol: probably it is easier to see where the leak happens if the Grid is in distributed mode
+[2021-02-16 10:15:00] simonstewart: That's kind of what I was hinting at :slightly_smiling_face:
+[2021-02-16 10:15:20] simonstewart: Pretty sure that @barancev has already thought of it
+[2021-02-16 10:17:26] barancev: I don't know yet. trying to localize the issue, short of time today
+[2021-02-16 10:17:34] simonstewart: There's no rush.
+[2021-02-16 10:18:15] simonstewart: Any of the rest of us can hook up `jvisualvm` and have a poke too
+[2021-02-16 10:22:16] barancev: I suppose it’s a standalone specific issue. when I run “hub + node” configuration the memory consumption is much better
+[2021-02-16 10:22:54] diemol: yeah, I want to wrap the `jest` tests and also enable a couple of WebDriver tests for the UI, then move to that
+[2021-02-16 10:22:58] simonstewart: Interesting. They should be the same
+[2021-02-16 10:24:17] barancev: I have no explanation yet. but standalone eats 1G, whereas hub+node eat 200M together
+[2021-02-16 10:24:32] simonstewart: The message queue, maybe?
+[2021-02-16 10:24:45] barancev: in-memory implementation?
+[2021-02-16 10:24:48] simonstewart: Standalone uses the guava event bus, and the hub and node uses zmq
+[2021-02-16 10:24:58] barancev: maybe
+[2021-02-16 10:26:32] barancev: but.. the leak is related to netty, GC roots point to the netty pool
+[2021-02-16 10:26:54] simonstewart: Oh. That's interesting
+[2021-02-16 10:28:44] barancev: can it be that we put new session requests to the bus (as a part of a message) and guava forgot to release the memory when they are out of the queue?
+[2021-02-16 10:31:52] diemol: I don’t think Standalone is using the Guava event bus, is it?
+[2021-02-16 10:36:19] simonstewart: Standalone is using guava
+[2021-02-16 10:37:54] simonstewart: The simple test would be to replace the event bus with the zmq one in the standalone server and see if that makes any difference
+[2021-02-16 10:45:46] diemol: right, I completely missed that, I checked `DefaultStandaloneConfig` and you are right :slightly_smiling_face:
+[2021-02-16 11:19:58] simonstewart: You know, it'd be really handy to be able to have `--hub myhub.com (http://myhub.com)` expand to `--publish-events <tcp://myhub.com:4443> --subscribe-events <tcp://myhub.com:4442>`
+[2021-02-16 11:20:54] simonstewart: Maybe we just add `hub` as an option for `Node` but only when run from the `NodeServer`?
+[2021-02-16 13:27:05] diemol: Could be handful but confusing also when running fully distributed…
+[2021-02-16 13:27:47] diemol: somehow we need to explain better how the new grid connects its components
+[2021-02-16 13:42:20] titusfortner: https://seleniumhq.slack.com/archives/CBH302726/p1613237465156000
+  | Oof, this kind of messes with the way Watir automatically handles frames for users. we expect `StaleElementReferenceException` in the test, but according to the specification there should be `NoSuchWindowException`
+[2021-02-16 13:44:21] titusfortner: @barancev where is this explained in the spec? ^^ and did you mean `NoSuchElementError`?
+[2021-02-16 13:44:55] barancev: yes, I've clarified in the next message, `NoSuchElementError`
+[2021-02-16 13:45:05] barancev: wait a moment...
+[2021-02-16 13:45:17] titusfortner: hah, you sure did
+[2021-02-16 13:45:40] barancev: https://bugzilla.mozilla.org/show_bug.cgi?id=1689949#c2 1689949 - Improve wdspec tests for "no such element" and "stale element reference" for Switch to (Parent) frame
+[2021-02-16 13:48:47] titusfortner: That approach does indeed make sense if you want to merge stale and not found errors :)
+[2021-02-16 13:49:22] barancev: the element is not stale, it's a valid element and you can use it if you switch to the proper frame
+[2021-02-16 13:49:34] titusfortner: Watir tries to help users who have navigated to a page work within that page to find the elements they want
+[2021-02-16 13:50:13] titusfortner: if an element is stale than we can consider that we might not be in the right browsing context. If it is not found, then we nil it out and relocate it
+[2021-02-16 13:51:01] barancev: it's not what the spec says
+[2021-02-16 13:51:42] titusfortner: yeah, but it's how Selenium has worked for 10 years :)
+[2021-02-16 13:51:50] barancev: I know :slightly_smiling_face:
+[2021-02-16 13:51:54] titusfortner: so even if the spec is right, it's annoying :)
+[2021-02-16 13:52:26] barancev: the test passed in all the browsers until Mozilla implemented the logic that conforms the spec
+[2021-02-16 13:52:53] titusfortner: all the things they could fix, and that had to be the one they worked on? :-D
+[2021-02-16 13:54:18] barancev: they tried to fix a more annoying "dead object" JS exception related to frame switching, and made this change coincidently
+[2021-02-16 13:54:40] barancev: and broke a test that used to work for 10 years, yes :slightly_smiling_face:
+[2021-02-16 13:56:32] titusfortner: ah, ok, they didn't set out to annoy me :)
+[2021-02-16 14:01:53] barancev: I think that the spec is correct here. `NoSuchElement` is a sort of 404 response. if you use a "find element" command this response means "no element found by this locator". if you use "clik" or "sendKeys" this response means "no element found by this element id"
+[2021-02-16 14:04:11] barancev: `StaleElement` have a different meaning -- "the element by this id does not exist anymore"
+[2021-02-16 14:04:30] barancev: it's possible that we need a new response code
+[2021-02-16 14:04:49] barancev: "the element by this id belonds to another context"
+[2021-02-16 14:04:54] titusfortner: Looks like he'd rather all stale element errors be no such element errors :)
+[2021-02-16 14:05:19] titusfortner: which is a good point. What is the use of a stale element exception now?
+[2021-02-16 14:06:02] barancev: it indicated that the element has gone, please call findElement again
+[2021-02-16 14:06:02] titusfortner: this used to be how I would handle frame switching; I don't know of any other behavior in my code that toggles off of stale error differently than no such element
+[2021-02-16 14:06:46] titusfortner: no such element from any call other than findElement would also tell you the element is gone and to call findElement again
+[2021-02-16 14:07:05] titusfortner: this is like the one place where a separate error is useful :)
+[2021-02-16 14:08:07] barancev: we don't (usually) throw `NoSuchElement` from commands other than findElement[s]
+[2021-02-16 14:08:33] titusfortner: right, I'm just saying there is no practical difference between how you would respond to the two errors
+[2021-02-16 14:08:48] titusfortner: but in the end it's just a performance improvement; we can always just relocate
+[2021-02-16 14:09:11] titusfortner: but in the meantime I'm going to have to figure out how to support both behaviors in my code to be backward compatible
+[2021-02-16 14:10:55] barancev: in this frame-related case `StaleElement` means you should call `findElement` , and `NoSuchElement` means you should switch to another frame
+[2021-02-16 14:11:25] titusfortner: hmm, good point
+[2021-02-16 14:11:26] barancev: but from end user PoV, I think, the difference is minor
+[2021-02-16 14:12:21] titusfortner: I'm just now finally looking at Watir code, and stuff I put on hold 2 years ago when Selenium started working on v4
+[2021-02-16 14:13:13] titusfortner: now that we've got a beta out... need to get a new version of code. At this point it's mostly going to be an exercise of look at what all can be done, so I can try to implement some of these features in Java :)
+[2021-02-16 14:16:04] barancev: WatiJ resurrection? :slightly_smiling_face:
+[2021-02-16 14:23:42] titusfortner: Essentially? Except that was never WebDriver based. Some former Watir devs created a mineraloil-selenium project that has some good ideas.
+[2021-02-16 14:23:58] titusfortner: but really the most value to the end user is actually making it easier to work with data and page abstractions
+[2021-02-16 14:24:03] titusfortner: which watir doesn't even do
+[2021-02-16 14:25:12] titusfortner: But I'm slowly adding things to this: https://github.com/saucelabs/salsa_verde
+  | It's not in a happy place (my Java skills are still rough, and I keep re-re-thinking the right way to implement things) saucelabs/salsa_verde
+[2021-02-16 14:25:25] jimevans: i did a WatiN spike at one time that used webdriver…
+  + :100: titusfortner
+[2021-02-16 14:27:33] titusfortner: I find the Watir/Selenium/WebDriver history kind of fascinating. Watir's superior approach was definitely borne out by being very similar to the WebDriver approach, but the Selenium brand was superior to Watir
+[2021-02-16 14:28:40] titusfortner: Plus it seems like the Selenium devs worked together better than the Watir devs at that time?
+[2021-02-16 14:28:44] titusfortner: ¯\_(ツ)_/¯
+[2021-02-16 14:37:08] barancev: oh! I see @anonymous_hans in the list of salsa_verde commiters
+[2021-02-16 14:38:09] anonymous_hans: didn’t contributed anything functional, just cleaned up the repo state :wink:
+[2021-02-16 14:38:11] titusfortner: well, he's on Sauce open source team, so he makes sure our stuff doesn't look dumb
+[2021-02-16 14:39:42] barancev: together you can can create a java tool that combines benefits of watir and webdriver.io (http://webdriver.io)
+[2021-02-16 14:40:51] titusfortner: I've been saying for years we should have a gathering of all the various selenium based testing tool owners to discuss features and strategies. But I've never figured out how to organize it. :)
+[2021-02-16 16:19:35] diemol: why can’t `jest` find the test files `bazel` copies? it’s like all the path configs seem to be fine but tests are not found
+[2021-02-16 16:19:55] diemol: and I just realised I had to put `no-sandbox` but still tests are not found
+[2021-02-16 16:19:56] diemol: :confused:
+[2021-02-16 16:39:19] jimevans: oh, joy! building the jar for testing fails on windows in bazel… because genrules use bash. sigh,.
+[2021-02-16 16:40:44] diemol: today, I very much share that joy related to bazel
+[2021-02-16 16:46:34] simonstewart: Which bit of bash do they use, @jimevans?
+[2021-02-16 16:46:44] simonstewart: We might be able to rewrite things
+[2021-02-16 16:47:19] jimevans: it might be a config issue. i’m looking at it now. but simple things like `mkdir` weren’t happening.
+[2021-02-16 16:50:42] simonstewart: That's weird.
+[2021-02-16 16:50:58] simonstewart: I could wire in busybox to give us a stable shell toolchain
+[2021-02-16 16:51:02] simonstewart: That'd be easy enough to do
+[2021-02-16 17:08:07] barancev: interesting... why .git folder in docker-selenium project is this big? ~270M @diemol
+[2021-02-16 17:11:52] diemol: https://github.com/SeleniumHQ/docker-selenium/tree/beta-jars
+[2021-02-16 17:12:07] diemol: because I have been putting the prerelease jars there
+[2021-02-16 17:12:28] diemol: a completely independent branch that will be deleted once we release 4.0
+[2021-02-16 17:12:47] barancev: ah, I see
+[2021-02-16 17:13:41] diemol: my dream would be to do frequent releases for all bindings and Grid, but we are a bit far away from that, so that is my “workaround” for now
+[2021-02-16 17:22:37] simonstewart: I'd love to build the docker images with bazel in the main repo at some point
+[2021-02-16 17:30:32] diemol: We’ll get there
+  | First, I hope to figure out how to run jest tests with bazel
+[2021-02-16 17:31:57] simonstewart: Hahaha!
+[2021-02-16 17:32:01] simonstewart: JS is a mystery
+[2021-02-16 17:32:10] simonstewart: Did you check in the current WIP?
+[2021-02-16 17:40:34] diemol: just pushed it https://github.com/SeleniumHQ/selenium/tree/grid-ui-jest-tests/javascript
+[2021-02-16 17:40:54] diemol: I get this
+  | ```INFO: Analyzed target //javascript/grid-ui:test (1 packages loaded, 66 targets configured).
+  | INFO: Found 1 test target...
+  | No tests found, exiting with code 1
+  | Run with `--passWithNoTests` to exit with code 0
+  | No files found in /private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/execroot/selenium/bazel-out/darwin-fastbuild/bin/javascript/grid-ui/test.sh.runfiles/selenium/javascript/grid-ui.
+  | Make sure Jest's configuration does not exclude this directory.
+  | To set up Jest, make sure a package.json file exists.
+  | Jest Documentation: facebook.github.io/jest/docs/configuration.html (http://facebook.github.io/jest/docs/configuration.html)
+  | Pattern:  - 0 matches
+  | FAIL: //javascript/grid-ui:test (see /private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/execroot/selenium/bazel-out/darwin-fastbuild/testlogs/javascript/grid-ui/test/test.log)
+  | Target //javascript/grid-ui:test up-to-date:
+  |   bazel-bin/javascript/grid-ui/test.sh
+  |   bazel-bin/javascript/grid-ui/test_loader.js
+  |   bazel-bin/javascript/grid-ui/test_require_patch.js
+  | INFO: Elapsed time: 2.942s, Critical Path: 1.85s
+  | INFO: 2 processes: 2 local.
+  | INFO: Build completed, 1 test FAILED, 2 total actions
+  | //javascript/grid-ui:test                                                FAILED in 1.0s
+  |   /private/var/tmp/_bazel_diegomolina/47c9baaa72bb08dbbb605a7671ebb48c/execroot/selenium/bazel-out/darwin-fastbuild/testlogs/javascript/grid-ui/test/test.log```
+[2021-02-16 17:41:42] diemol: so I comment out this line https://github.com/SeleniumHQ/selenium/blob/68f8235f3b9322f45936f8023e25c9dbc5eb59a3/javascript/grid-ui/BUILD.bazel#L89
+  | to see what `jest` config looks like, and the paths seem all correct javascript/grid-ui/BUILD.bazel:89
+[2021-02-16 17:44:20] diemol: I know tests pass and work because I do `npm test` on the `grid-ui` directory and it’s all good
+[2021-02-16 18:02:28] barancev: @diemol how to properly expose fully distributed grid deployed to k8s? what ports to forward? what else to tune?
+[2021-02-16 18:03:48] barancev: it seems like port 4444 is not enough
+[2021-02-16 18:04:00] barancev: getting these warnings:
+  | ```WARNING: connection timed out: /10.1.0.11:5555
+  | java.net.ConnectException: connection timed out: /10.1.0.11:5555```
+[2021-02-16 18:06:24] simonstewart: @diemol these are jest tests, right?
+[2021-02-16 18:07:48] diemol: @barancev there is a deploy yml file that should work, didn’t it work?
+[2021-02-16 18:08:46] diemol: @simonstewart to be precise, jest is the runner, but yeah, that is the idea
+[2021-02-16 18:09:20] diemol: npm test is using react-scripts to hide the complexity
+[2021-02-16 18:10:22] barancev: @diemol I mean the service: `kubectl expose deployment selenium-router-deployment`
+[2021-02-16 18:12:16] diemol: I’d need to check that tomorrow 
+  | I’ve only tried the deployment yml so far
+[2021-02-16 18:13:28] barancev: I've deployed the grid, but it should be accessible from outside. so there should be a service exposed and port forwarding configured, right?
+[2021-02-16 18:16:16] barancev: that's what I did: https://gist.github.com/barancev/b198ec4e9d6f7665077553bdc91fb37a
+[2021-02-16 18:18:22] simonstewart: @diemol does jest need a config file of some sort?
+[2021-02-16 18:18:31] barancev: then, I exposed the service
+  | ```kubectl expose deployment selenium-router-deployment --type=NodePort --port=4444```
+[2021-02-16 18:18:53] barancev: but the chrome driver wants to connect to the port 5555 too
+[2021-02-16 18:20:05] diemol: @simonstewart you could have a separate configuration file, but you could put it inside package.json too
+[2021-02-16 18:20:21] simonstewart: Ah. OK. So it's in that
+[2021-02-16 18:54:32] simonstewart: You'd imagine it'd be easy to make a `ts_library` depend upon a `js_library`. If you imagined this, you would be wrong
+[2021-02-16 19:10:20] jimevans: i wanna scrap the .NET bindings and start over…
+    [2021-02-16 20:47:19] AutomatedTester: I am trying to do that with deprecations now... That spell where I wasn't watching the PRs well enough things grew in a way I don't agree with. I have a plan to sort it
+[2021-02-16 19:11:01] jimevans: maybe in selenium 5
+[2021-02-16 20:13:03] simonstewart: There's a lot of cruft we've built up, and a lot of lessons learned
+[2021-02-16 20:17:16] barancev: @simonstewart am I right that `RemoteWebDriverBuilder` starts a local driver if the server address is not explicitly set? is it by design?
+    [2021-02-16 22:25:57] simonstewart: That’s correct and it’s by design.
+    [2021-02-16 22:26:17] simonstewart: The idea being “give me a WebDriver”
+    [2021-02-17 06:15:51] barancev: why do we call it `*Remote*WebDriverBuilder` then? let's rename to `WebDriverBuilder`
+    [2021-02-17 08:24:22] simonstewart: We can rename it, though it'd be weird to have that be in the `remote` package
+    [2021-02-17 08:24:41] simonstewart: I don't want to put it in the main `selenium` package, since it depends on a lot of stuff
+    [2021-02-17 08:52:55] barancev: it's not in line with `RemoteWebDriver` initialization that uses `http://localhost:4444/` as the default addess if it is not specified explicitly
+    [2021-02-17 08:54:54] simonstewart: I know
+    [2021-02-17 08:55:18] simonstewart: But I want there to be a single, easy way to get hold of the drivers.
+    [2021-02-17 08:55:31] simonstewart: No need to think about what it is you're trying to do
+    [2021-02-17 08:58:21] barancev: on the other hand, we can't use `RemoteWebDriverBuilder` to instantiate non-remote drivers like httpunit driver
+    [2021-02-17 08:58:37] barancev: at least it should be reworked to support httpunit
+    [2021-02-17 08:59:20] simonstewart: If httpunit had a `WebDriverInfo` it should work
+    [2021-02-17 09:00:03] simonstewart: That's handled by `getLocalDriver`: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java#L293
+    [2021-02-17 09:00:36] barancev: ah, I see
+    [2021-02-17 09:01:01] barancev: so I suggest to move it to the main package and rename to `WebDriverBuilder`
+    [2021-02-17 09:01:28] simonstewart: We can't do that without making the core api depend on remote
+    [2021-02-17 09:02:03] barancev: okay.. what about support package?
+    [2021-02-17 09:02:13] simonstewart: I suggest moving it to `selenium.builder` and having it be part of the remote maven artifact
+    [2021-02-17 09:02:34] barancev: but it's *not* remote :slightly_smiling_face:
+    [2021-02-17 09:02:44] barancev: it's universal
+    [2021-02-17 09:02:54] simonstewart: But it depends on remote, and I don't want people needing to pull in all of support to get it
+    [2021-02-17 09:04:25] barancev: why not. we have classes like `Color` in support package that are small and independent too. pulling a library does not affect performance
+    [2021-02-17 09:05:18] barancev: or `Select` that is incredibly popular
+    [2021-02-17 09:05:57] barancev: if you don't like page objects -- let's move it out of support packahe and deploy as a separate artifact
+    [2021-02-17 09:06:37] simonstewart: I note that the conversation has moved from "where do we put `RemoteWebDriver`
+    [2021-02-17 09:06:40] simonstewart: ?"
+    [2021-02-17 09:07:28] barancev: `RemoteWebDriverBuilder` , that is not remote only
+    [2021-02-17 09:08:03] simonstewart: It was called that because it's accessible from `RemoteWebDriver.builder` which was in Se3
+    [2021-02-17 09:08:27] simonstewart: I'm totally down with `WebDriverBuilder` being somewhere easy to get
+    [2021-02-17 09:12:32] barancev: ok, I'm ok with a new package that is included in selenium-remove jar file, it sounds reasonable
+    [2021-02-17 09:13:13] simonstewart: Let's do that, then.
+    [2021-02-17 09:13:24] simonstewart: We can rename the class to `WebDriverBuilder` if we need to
+    [2021-02-17 09:13:37] barancev: of course
+    [2021-02-17 09:13:40] simonstewart: And it probably needs a no-arg constructor in that case
+    [2021-02-17 09:13:55] simonstewart: That's public. Or a plain builder method
+    [2021-02-17 09:17:32] barancev: lunch time, bbl
+[2021-02-16 20:22:07] jimevans: @simonstewart not only that, but there have been serious advancements in the .NET space (the `async/await` pattern) which requires either (1) doubling the API surface, or (2) introducing a total breaking change in the API. neither option is particularly appealing.
+[2021-02-16 20:22:48] barancev: if we could use Java 11 it would make life much easier too
+[2021-02-16 20:23:57] barancev: e.g. we could use the http client shipped with Java 11
+[2021-02-16 20:29:42] diemol: ah, seems that `jest` does not follow symlinks :man-facepalming:
+[2021-02-16 20:30:11] diemol: which is why it does not find the configuration file to run test, _because it is a symlink_
+[2021-02-16 20:54:51] diemol: the `rules_nodejs` example works because they have a patch that makes `jest` follow symlinks
+[2021-02-16 20:55:02] diemol: which is, of course, not documented anywhere
+[2021-02-16 21:01:38] AutomatedTester: that might explain the "awkwardness" that we had with the bazel support for IDE
+[2021-02-16 21:02:20] diemol: and there is a PR adding support for symlinks in `jest`, which has taken over a year to get merged, and still not merged
+[2021-02-16 21:02:34] diemol: which is why people are patching stuff around
+[2021-02-16 21:07:47] AutomatedTester: whats the PR?
+[2021-02-16 21:13:38] diemol: https://github.com/facebook/jest/pull/9351 #9351 feat(jest-haste-map): Enable crawling for symlink test files
+[2021-02-16 22:28:00] simonstewart: @barancev come September, I think we should just make the move to java 11
+[2021-02-16 22:31:29] simonstewart: There’s a pretty strong case for making the jump now TBH.
+[2021-02-16 22:31:55] simonstewart: Though I’d rather ship 4.0 and stabilise it before also bumping the java version.
+[2021-02-16 23:25:14] AutomatedTester: I know of a few places working to upgrade from Java 8
+[2021-02-16 23:25:49] AutomatedTester: it would be tres awesome to not be bad guys here
+[2021-02-16 23:26:12] AutomatedTester: and I think we should blog our intention ahead of time (I am happy to draft that up)

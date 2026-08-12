@@ -1,0 +1,137 @@
+[2020-06-12 04:58:44] manoj9788: Yes,
+[2020-06-12 05:00:26] rajendra: Umm. I don’t :confused:
+[2020-06-12 06:45:44] -> rajendra replied in thread started 2020-06-11 13:49:22 (see 2020/06/11.txt)
+[2020-06-12 06:46:46] rajendra: Also, how do we synchronize in between `EventBusOptions` objects. Everywhere we do a `new EventBusOptions(config).getEventBus();` :thinking_face:
+[2020-06-12 07:01:05] rajendra: @simonstewart -
+  | For this https://github.com/SeleniumHQ/selenium/pull/8403/files#r438702382
+  | Should we use from the `SessionMapOptions` then? :thinking_face:
+  | I was thinking to keep it separate.
+[2020-06-12 08:06:30] simonstewart: @rajendra that field is per instance, rather than per jvm. Every new `EventBusOptions` has it’s own implmentation
+[2020-06-12 08:07:23] rajendra: Yes, so will changing the port to random port while starting eventBus help?
+[2020-06-12 08:07:43] rajendra: So that there is no clash and we wont get `Address already in use` errors/
+[2020-06-12 08:08:25] simonstewart: If you do that, then messages won’t move between the component parts of the grid properly
+[2020-06-12 08:08:40] simonstewart: @AutomatedTester and @diemol know the architecture too
+[2020-06-12 08:08:55] rajendra: Okay. So the idea is to use single bus for message passing.
+[2020-06-12 08:09:00] rajendra: Cool
+[2020-06-12 08:09:01] -> simonstewart replied in thread started 2020-06-11 13:49:22 (see 2020/06/11.txt)
+[2020-06-12 08:10:18] rajendra: How do you suggest I can try getting out of this problem?
+  | Sorry, not worked extensively with Java before :sweat_smile:
+[2020-06-12 08:11:51] simonstewart: The awful way of doing it would be to use `static`s everywhere. Which is awful, and we shouldn’t do that
+[2020-06-12 08:12:14] simonstewart: The smarter way to do that would be to memoize the `Config` and store all values pulled from it.
+[2020-06-12 08:12:27] simonstewart: Are you familiar with the Memoize design pattern?
+[2020-06-12 08:13:06] simonstewart: https://subscription.packtpub.com/book/application_development/9781789809770/8/ch08lvl1sec95/understanding-the-memoization-design-pattern seems to be a reasonable summary Understanding the memoization design pattern - Hands-On Design Patterns with Java
+[2020-06-12 08:13:20] simonstewart: You’ll need to memoize the raw config, and not just the `Options`
+[2020-06-12 08:13:31] simonstewart: Since the `Config` is the only thing that’s actually passed around.
+[2020-06-12 08:14:14] simonstewart: You should also add the `getClass(String section, String option)` method to `Config` that I talked about yesterday
+[2020-06-12 08:14:43] simonstewart: Your hook point for adding memoization is here: https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/grid/TemplateGridCommand.java#L84 java/server/src/org/openqa/selenium/grid/TemplateGridCommand.java:84
+    [2020-06-12 10:50:56] rajendra: @simonstewart the `configCache` should be defined in `CompoundConfig` class which can be then used in each of the `*Options` class right?
+    [2020-06-12 10:51:00] rajendra: :thinking_face:
+    [2020-06-12 10:52:05] simonstewart: No
+    [2020-06-12 10:52:26] simonstewart: Create a new `MemoizingConfig` and have that delegate down to another `Config`
+    [2020-06-12 10:52:43] simonstewart: The constructor will look like `MemoizingConfig(Config)`
+    [2020-06-12 11:03:01] rajendra: Okay, `MemoizingConfig` will implement config. But the new stuff that `MemoizingConfig` will be doing is memoize the config values.
+    [2020-06-12 11:03:06] rajendra: Is that correct?
+    [2020-06-12 11:22:32] simonstewart: Exactly. The class is named after the role it fulfils in the system.
+    [2020-06-12 11:38:57] rajendra: Cool
+    [2020-06-12 12:13:01] rajendra: I am still not clear how this would be used in `*Options` classes, like `EventBusOptions` :thinking_face:
+    [2020-06-12 12:17:04] rajendra: I am trying to visualize how this would be solving the `EventBus` issue,
+      | Whether it would be storing the bus object and wherever I do `new EventBusOptions(config).getEventBus()` it would be returning the already created bus object from previous calls.
+    [2020-06-12 13:52:21] simonstewart: OK.
+    [2020-06-12 13:52:35] simonstewart: So, the `*Options` classes are all built on the same `Config` instance
+    [2020-06-12 13:52:44] simonstewart: Which tends to be instantiated on the line that I pointed to
+    [2020-06-12 13:53:09] simonstewart: If they all use the same underlying source of data, and that source of data is memoizing results, then everything will work as you expect
+    [2020-06-12 13:53:31] simonstewart: Provided you also follow the advice to add a `getClass(String, String)` method which we’ve also discussed
+    [2020-06-12 13:54:12] rajendra: Yes, I am adding that too.
+    [2020-06-12 13:54:24] rajendra: Let me share the commit where I added the Config Class.
+    [2020-06-12 13:55:38] rajendra: https://github.com/SeleniumHQ/selenium/pull/8403/commits/5e79877c7a71730a3a7387d2b505abcc9ab27963
+      | 
+      | Hope I am moving in right direction.
+      | But how do we add those values in the concurrenthashMap? When the calls are made to the methods?
+[2020-06-12 08:15:11] simonstewart: It’s safe to do this since the `Config` is immutable
+[2020-06-12 08:15:53] simonstewart: Does all that make sense? There might be some new ideas in there for you to take in
+[2020-06-12 08:16:07] simonstewart: And I’m happy to explain if there’s stuff that’s not clear
+[2020-06-12 08:16:24] rajendra: Yes, I am going through. Had read about Memoize design pattern, never used. Let me try it out.
+[2020-06-12 08:16:37] simonstewart: OK. I’m happy to review
+[2020-06-12 08:16:56] rajendra: > And I’m happy to explain if there’s stuff that’s not clear
+  | Sure, thanks much Simon :bow:
+  | Let me try :slightly_smiling_face:
+[2020-06-12 08:17:05] simonstewart: Good luck! :slightly_smiling_face:
+[2020-06-12 08:20:20] simonstewart: Well! Finally!
+    [2020-06-12 08:20:27] simonstewart: ```shs@Simon-Stewart-MacBook-Pro ~/d/s/g/s/selenium> bazel run deploys/k8s:grid.apply                                                                                      k8s-3?
+      | INFO: Invocation ID: 2dd60af8-e3b9-4c90-a5fb-35c5dfccb713
+      | INFO: Analyzed target //deploys/k8s:grid.apply (0 packages loaded, 0 targets configured).
+      | INFO: Found 1 target...
+      | Target //deploys/k8s:grid.apply up-to-date:
+      |   bazel-bin/deploys/k8s/grid.apply
+      | INFO: Elapsed time: 0.426s, Critical Path: 0.11s
+      | INFO: 0 processes.
+      | INFO: Build completed successfully, 1 total action
+      | INFO: Build completed successfully, 1 total action
+      | $ /usr/local/bin/kubectl --kubeconfig= --cluster=docker-desktop --context= --user= --namespace=selenium apply -f -
+      | deployment.apps/message-bus created
+      | service/message-bus created
+      | shs@Simon-Stewart-MacBook-Pro ~/d/s/g/s/selenium> kubectl -n selenium get all                                                                                           k8s-3?
+      | NAME                             READY   STATUS    RESTARTS   AGE
+      | pod/message-bus-787bf986-2c9ck   1/1     Running   0          15s
+      | 
+      | NAME                  TYPE       CLUSTER-IP      EXTERNAL-IP   PORT(S)                         AGE
+      | service/message-bus   NodePort   10.109.34.205   <none>        4442:31733/TCP,4443:32291/TCP   14s
+      | 
+      | NAME                          READY   UP-TO-DATE   AVAILABLE   AGE
+      | deployment.apps/message-bus   1/1     1            1           15s
+      | 
+      | NAME                                   DESIRED   CURRENT   READY   AGE
+      | replicaset.apps/message-bus-787bf986   1         1         1       15s```
+    [2020-06-12 08:20:51] simonstewart: A full build and deploy of the distributed Grid entirely through Bazel
+    [2020-06-12 08:20:59] simonstewart: I’ve been chewing on how to get this right
+    [2020-06-12 08:21:02] simonstewart: And now it works :slightly_smiling_face:
+    [2020-06-12 08:24:43] rajendra: :tada:
+    [2020-06-12 08:26:26] simonstewart: Fortunately, you don’t need to touch this if you don’t want to :slightly_smiling_face:
+    [2020-06-12 08:27:47] rajendra: Haha, I wont :stuck_out_tongue:
+      + :grinning: simonstewart
+[2020-06-12 09:23:56] rajendra: So, memoize pattern says, we should store the config key value pairs so that they are used in wherever required.
+[2020-06-12 09:24:01] rajendra: Is that right?
+[2020-06-12 09:43:27] simonstewart: You store them the first time that they’re accessed
+[2020-06-12 09:43:44] simonstewart: You’ll probably end up with a `ConcurrentHashMap` or `Cache` per return type
+[2020-06-12 09:46:44] rajendra: Yes
+[2020-06-12 09:46:56] rajendra: Found examples using HashMap or Cache.
+[2020-06-12 09:47:25] rajendra: > You store them the first time that they’re accessed
+  | And from next time on if accessed, we return it from the store.
+[2020-06-12 09:48:38] AutomatedTester: @rajendra memoization is a very good pattern to learn
+[2020-06-12 09:50:13] rajendra: Yes :the_horns:
+[2020-06-12 10:27:37] AutomatedTester: FYI all https://github.com/w3c/webdriver-bidi/issues/25 #25 What happens if a socket prematurely dies?
+[2020-06-12 10:31:59] simonstewart: I’ll comment on that later
+[2020-06-12 11:27:11] Dharin: Hi All, having some issues with Netty on Mac OS X Sierra and below
+  | https://github.com/netty/netty/blob/4.1/transport-native-unix-common/src/main/c/netty_unix_util.h
+  | ^this has `#if defined(__MACH__) && !defined(CLOCK_REALTIME)`
+  | which then defined `NETTY_USE_MACH_INSTEAD_OF_CLOCK` transport-native-unix-common/src/main/c/netty_unix_util.h
+[2020-06-12 11:27:40] Dharin: and it fails on Mac Sierra
+  | https://github.com/netty/netty/blob/4dc6764d7b6cee4bd788b35c1a8ef36e7e3be05f/transport-native-unix-common/src/main/c/netty_unix_util.c#L153 transport-native-unix-common/src/main/c/netty_unix_util.c:153
+[2020-06-12 11:27:57] Dharin: ```dyld: lazy symbol binding failed: Symbol not found: _clock_gettime
+  |   Referenced from: /private/var/folders/3y/zz_w6_s56sl__vcrf3r5bhzr0000hr/T/libnetty_transport_native_kqueue_x86_642722655603092490706.dylib
+  |   Expected in: /usr/lib/libSystem.B.dylib
+  | 
+  | dyld: Symbol not found: _clock_gettime
+  |   Referenced from: /private/var/folders/3y/zz_w6_s56sl__vcrf3r5bhzr0000hr/T/libnetty_transport_native_kqueue_x86_642722655603092490706.dylib
+  |   Expected in: /usr/lib/libSystem.B.dylib```
+  | Error ^
+[2020-06-12 11:28:29] Dharin: Because Mac Sierra has this CLOCK_REALTIME macro defined
+[2020-06-12 11:28:45] Dharin: The ^^ above error is from trying to run selenium on sierra
+[2020-06-12 11:38:50] AutomatedTester: *sigh*
+[2020-06-12 12:03:47] AutomatedTester: @Dharin could you raise a bug with Netty?
+[2020-06-12 12:46:52] Dharin: ```TLDR - transport-native-kqueue should compile against 10.11 but the artifacts we publish are built on 10.12 and we do not support linking to older macOS versions. So if you need to use transport-native-kqueue with older macOS versions you are free to build your own artifacts.```
+  | https://github.com/netty/netty/issues/6837
+[2020-06-12 12:47:36] Dharin: ^found this, already reported. They are suggesting to create our own build :sweat:
+[2020-06-12 13:25:54] AutomatedTester: @simonstewart @barancev ^
+[2020-06-12 13:55:23] simonstewart: Sierra is pretty old, and the updates have been free
+[2020-06-12 13:55:35] simonstewart: I have no intention of jumping through hoops to support it
+  + :+1: Dharin
+[2020-06-12 13:56:04] simonstewart: OK folks. I’m out until Wednesday next week
+[2020-06-12 13:56:13] simonstewart: Will have this channel muted, and won’t be talking
+[2020-06-12 13:56:16] simonstewart: Toodle pip
+[2020-06-12 13:56:17] AutomatedTester: have a good weekend!
+[2020-06-12 13:56:23] simonstewart: Have fun everyone!
+[2020-06-12 13:56:37] rajendra: Have Fun Simon :raised_hands:
+[2020-06-12 14:11:38] rajendra: I am learning lot of new words too :stuck_out_tongue:
+  | `Toodle Pip`
+  | `Hadanza`

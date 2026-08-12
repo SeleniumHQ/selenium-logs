@@ -1,0 +1,99 @@
+[2025-05-12 14:47:02] Matt Thurston: Was `ElementNotVisibleException` removed from the dotnet webdriver?  I upgraded from 4.29 to 4.32, and my solution will no longer build.
+    [2025-05-12 15:20:16] titusfortner: That error is impossible to get, so it was removed. Replace it with `ElementNotInteractableException`
+      + :raised_hands::skin-tone-2: Josh
+    [2025-05-12 15:23:00] Matt Thurston: I was throwing it explicitly after some code to handle my site's behavior.  `NoSuchElementException` works just as well.
+      + :+1: titusfortner
+[2025-05-12 16:02:42] -> JT replied in thread started 2025-05-09 18:26:10 (see 2025/05/09.txt)
+[2025-05-12 16:11:23] -> JT replied in thread started 2025-05-09 18:26:10 (see 2025/05/09.txt)
+[2025-05-12 16:54:32] Alexandre Pereira: Hey, another wdio + Bidi + Selenium (Docker) question :sweat_smile:
+  | I'm running tests in a Github Runner that spawns the Selenium Hub + Nodes in a Docker compose in the runner.
+  | I've tried 50+ variations (Hub version, Chrome version, Chromedriver version, Docker host configuration, `SE_NODE_GRID_URL` with or without the port) but nothing seems to work. I'm out of ideas and space in my computer with so many Docker images :smile:
+  | Here is a simple reproduction repo: https://github.com/alcpereira/wdio-selenium-grid-bidi
+  | I'm almost certain that moving the tests inside the Docker would solve it, but this would be my last resort.
+  | The real case has 4x Nodes with 8 sessions each, but even with a single node / session it does not work
+    [2025-05-12 16:56:42] Alexandre Pereira: I'm also not understanding the versioning of the Hub/Chrome Docker versions. I had so many issues trying to find a good Hub + Chrome Node pair.
+    [2025-05-13 04:37:40] VietND96: what is your docker compose file and config toml?
+    [2025-05-13 08:38:27] Fábio Correia: hi @Alexandre Pereira, nice to see you here :smile:
+      | I think the issue might be that the port used for the websocket connection used by BiDi is not exposed to the docker host
+      + :wave: Alexandre Pereira
+    [2025-05-13 08:39:21] Fábio Correia: @VietND96 you should be able to get that in the repo Alexandre sent: https://github.com/alcpereira/wdio-selenium-grid-bidi/blob/main/docker-compose.yml
+    [2025-05-13 08:45:24] Fábio Correia: my doubts regarding that are:
+      | is it possible to configure which port is used for the websocket connection?
+      | if not, does it use any specific port range?
+      | is there any documentation with more details about this?
+    [2025-05-13 08:48:10] VietND96: if you deploy Grid in a machine, and run test in another machine remote to
+    [2025-05-13 08:48:54] VietND96: it should be the public ip that machine can be reached from local network
+    [2025-05-13 08:49:13] VietND96: SE_NODE_GRID_URL=http://node.public.ip:4444
+    [2025-05-13 08:49:30] VietND96: within same machine
+      | SE_NODE_GRID_URL=http://localhost:4444
+    [2025-05-13 08:49:50] Fábio Correia: I’m not talking about the IP, its the Port
+    [2025-05-13 08:51:06] Fábio Correia: as an example, these logs from 2 different Selenium nodes
+      | > [0-6] 2025-05-13T08:13:49.290Z INFO webdriver: Register BiDi handler for session with id 3e53e5e1f3122001c8e161511cd3a3c4
+      | > [0-6] 2025-05-13T08:13:49.291Z INFO webdriver: Connecting to webSocketUrl <ws://127.0.0.1:4764/session/3e53e5e1f3122001c8e161511cd3a3c4>
+      | > [0-1] 2025-05-13T08:13:49.291Z INFO webdriver: Register BiDi handler for session with id 02cfb6aeaef8d744ea3a3292fce16b28
+      | > [0-1] 2025-05-13T08:13:49.291Z INFO webdriver: Connecting to webSocketUrl <ws://127.0.0.1:20770/session/02cfb6aeaef8d744ea3a3292fce16b28>
+    [2025-05-13 08:51:06] VietND96: port is Hub port
+    [2025-05-13 08:51:43] VietND96: > `<ws://127.0.0.1:4764/session/3e53e5e1f3122001c8e161511cd3a3c4>
+      | this is the WS in Node
+    [2025-05-13 08:52:25] Fábio Correia: exactly, but what defines that “4764” port?
+    [2025-05-13 08:53:25] VietND96: random port allocated to establish in Node
+    [2025-05-13 08:54:43] Fábio Correia: if it is random, how can we allow access from other machines to it? example: using Docker
+    [2025-05-13 08:55:36] VietND96: see the session capabilities (via Grid UI)
+      | does it have `se:bidiEnabled: true`  ?
+    [2025-05-13 08:56:49] VietND96: along with that, should have
+      | `se:bidi <ws://localhost:4444/sessio>...`
+    [2025-05-13 08:57:21] VietND96: interact with this WS address, Hub will route to particular Node
+    [2025-05-13 08:58:11] VietND96: Don't use direct this WS in Node `<ws://127.0.0.1:4764/session/3e53e5e1f3122001c8e161511cd3a3c4>` - It just in Node, not expose to outside
+    [2025-05-13 09:03:23] VietND96: Another thing in compose file `image: selenium/node-chrome:117.0-20230920`
+      | this image seem too old, not sure bidi is implemented there
+      | try another image with Latest Grid core vs Chrome 117 `
+      | ```selenium/node-chrome:117.0-20250505```
+      | `
+    [2025-05-13 09:04:03] VietND96: How to know which image tag for Grid version vs browser version, checkout this https://github.com/SeleniumHQ/docker-selenium/tree/trunk/CHANGELOG
+    [2025-05-13 09:04:49] Alexandre Pereira: > I think the issue might be that the port used for the websocket connection used by BiDi is not exposed to the docker host
+      | Yes, that's why I tried `network: host` in Docker still without no luck :disappointed:
+    [2025-05-13 09:06:17] Alexandre Pereira: I can try another Chrome version (I've tried a dozen of them), if I remember correctly there is another issue that the Hub doesn't respond with a capability, not sure if this is due to my architecture (ARM). I will give it another try right now
+    [2025-05-13 09:08:46] VietND96: Are you running wdio-selenium-grid-bidi on ARM chip?
+    [2025-05-13 09:16:40] VietND96: I just tried on my macOS, replace to use chromium, https://github.com/NDViet/wdio-selenium-grid-bidi/blob/main/result.txt - test passed here can match your expectation?
+    [2025-05-13 09:21:47] Alexandre Pereira: Locally yes, in CI it's x64.
+      | Locally I can confirm that with:
+      | ```    image: selenium/node-chrome:133.0.6943.141-chromedriver-133.0.6943.141-grid-4.32.0-20250505
+      |     platform: linux/amd64```
+      | The Node get stuck in responding to create the session:
+      | ```09:15:53.076 DEBUG [JdkHttpClient.execute0] - Executing request: (POST) /session```
+      | So I get the timeout from the test runner.
+      | Also same issue in CI: commit (https://github.com/alcpereira/wdio-selenium-grid-bidi/commit/57da6406fcd0becde844e7d1947d0bb4ace6826e) and run (https://github.com/alcpereira/wdio-selenium-grid-bidi/actions/runs/14992816395/job/42119977728).
+    [2025-05-13 09:29:56] Alexandre Pereira: @VietND96 thanks, your commit works indeed on my machine.
+      | The most important part is not having the BiDi error.
+      | Now why it doesn't work with `node-chrome` images :thinking_face: ? (That's actually why I went back to 117.0, it works.. but with no BiDi)
+    [2025-05-13 09:40:46] VietND96: chromedriver version is the key, I think should narrow the versions within a year...
+    [2025-05-13 09:47:37] Alexandre Pereira: I've used the exact same version recommended by the changelog `node-chrome:133.0.6943.141-chromedriver-133.0.6943.141-grid-4.32.0-20250505` which indeeds correspond to the same grid version
+    [2025-05-13 13:17:28] Alexandre Pereira: After a few more hours of debugging, I found out that it works with latest versions, but it needs `--disable-gpu` as a Chrome argument. Is this a bug? I think also during my tests (before finding this trick), it worked once without this flag. It's seems that Chrome fails to start, or maybe I need to increase the timeout?
+    [2025-05-13 13:21:45] Alexandre Pereira: Note also that in my use case, I'm currently very limited to the Chrome arguments I can pass (capabilities generated by external tool).
+      | Ideally I would love to find a Selenium Docker solution to avoid requesting changing the chrome arguments.
+    [2025-05-13 13:30:03] Alexandre Pereira: `SE_START_XVFB=true` seems to work :eyes:
+      | Now let's make it 32 sessions to see if CI can handle it :smile:
+    [2025-05-13 15:33:35] VietND96: Oh, that's known issue, xvfb required to enable in headless mode. It noted in README also
+[2025-05-12 18:09:51] teilo: DevTools -> BiDi  (java)
+  | `DevTools` had a way to obtain the response body  (org.openqa.selenium.devtools.v135.network.Network.getResponseBody (https://www.javadoc.io/doc/org.seleniumhq.selenium/selenium-devtools-v135/latest/org/openqa/selenium/devtools/v135/network/Network.html#getResponseBody(org.openqa.selenium.devtools.v135.network.model.RequestId))), but as far as I can see there is no equivalent in BiDi and nothing in the spec (https://w3c.github.io/webdriver-bidi) that jumped out at me that this would event be possible.  Am I missing something?  or is this a case of tough luck?
+    [2025-05-12 18:12:26] titusfortner: @Puja Jagani can you remind me the details on this one?
+    [2025-05-12 18:35:46] Nikolay Borisenko: still in progress at BiDi spec level: https://github.com/w3c/webdriver-bidi/issues/747
+    [2025-05-12 18:58:44] jimevans: And the accompanying pull request where the spec language changes are being hammered out: https://github.com/w3c/webdriver-bidi/pull/877
+    [2025-05-12 19:00:23] jimevans: (It's a fairly complicated thing to specify in a way that is palatable for all browser implementors to handle, as opposed to just Chromium.)
+    [2025-05-12 19:12:21] teilo: FWIW use case is to record a HAR of a test.  We had been using a proxy (https://github.com/browserup/browserup-proxy (https://github.com/browserup/browserup-proxy)) set on the browser but this proxy has been a cause of instability on later have versions and is eol so we're looking to move away.
+      | 
+      | :thinking_face: I wonder how playwright (https://playwright.dev/docs/api/class-browser#browser-new-context-option-record-har) does this. Browser | Playwright
+    [2025-05-12 19:15:03] titusfortner: https://github.com/firefox-devtools/bidi-har-export ? firefox-devtools/bidi-har-export
+    [2025-05-12 19:15:46] titusfortner: playwright has - https://www.npmjs.com/package/playwright-har playwright-har
+    [2025-05-12 19:19:22] Nikolay Borisenko: one more built in battery included?
+      + :white_check_mark: teilo
+    [2025-05-12 19:22:27] jimevans: Playwright also has the advantage of not using shipping, publicly available non-Chromium browsers, grafting on "CDP" into the browser binaries for WebKit and Gecko.
+      + :see_no_evil: teilo, Coty Rosenblath
+    [2025-05-12 19:25:21] teilo: > https://github.com/firefox-devtools/bidi-har-export (https://github.com/firefox-devtools/bidi-har-export) ?
+      | > 
+      | Thanks, I'll take a look.
+    [2025-05-12 19:28:24] teilo: As an aside, I don't need to get these elements over the bidi connection.
+      | I would be completly happy to tell the browser directly to start recording, then save events at X (local to the browser). (Similar to video recordings) They could be pulled back via other means.  This may not work for selenium grid (SaaS) users though..
+    [2025-05-12 19:35:54] teilo: > https://github.com/firefox-devtools/bidi-har-export (https://github.com/firefox-devtools/bidi-har-export)
+      | > 
+      | Hits the same issue as me. Content is not recorded (https://github.com/firefox-devtools/bidi-har-export/blob/f286a981fcac37de61cacb0f605913f22dca76ea/src/har-recorder.js#L567) AFAICT.

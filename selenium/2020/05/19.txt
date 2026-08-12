@@ -1,0 +1,278 @@
+[2020-05-19 08:08:59] simonstewart: @Dan Onorato Good news: the next release should tone down the logging a bit. I accidentally committed a slightly higher level than is ideal because I was debugging something in a hurry.
+[2020-05-19 08:09:21] simonstewart: What errors are you seeing when using the docker configuration?
+[2020-05-19 08:09:45] simonstewart: And are you using Selenium 4's native docker support, or doing things in some other way?
+[2020-05-19 08:11:14] simonstewart: (When I say “native docker support”, I mean using something like `-D selenium/standalone-firefox:latest '{"browserName": "firefox"}'` to configure this on the command line)
+[2020-05-19 08:11:15] selbot2: standalone-server: http://goo.gl/Z4Z4aM  Python: http://goo.gl/PXpx0Q   IEDriverServer(32bit): http://bit.ly/1jik2D9   IEDriverServer(64bit): http://bit.ly/1lHYaTF
+[2020-05-19 09:33:18] Semih: Hi, how can I set “acceptInsecureCerts”: “true” in docker ? Can I use SE_OPTS for this ?
+[2020-05-19 09:58:25] diemol: That is a setting in the browser @Semih, isn't it?
+[2020-05-19 09:59:00] Semih: so deployed selenium/hub and selenium-node-chrome with v74 in kubernetes
+[2020-05-19 09:59:25] Semih: to avoid unable to get cert issue locally ı am trying to pass some arg such as acceptInsecureCerts=true
+[2020-05-19 10:02:04] diemol: can you give us more context please? what does this mean? "to avoid unable to get cert issue locally "
+[2020-05-19 10:02:34] diemol: what are you trying to test? why do you need an old Chrome version? what are you trying to achieve?
+[2020-05-19 10:05:39] Semih: so I deployed selenium/hub and selenium/node-chrome in kubernetes.. Then ı run selenium tests inside node image via yarn through Jenkins.. But when tests are running I received below error. The reason ı am using old version is related with nightwatch actually. We resolved the issue to downgrade the node version
+  | ```Error: unable to get issuer certificate```
+[2020-05-19 10:10:59] diemol: can you show the complete error in a :gist please?
+    [2020-05-19 10:12:18] Semih: ``` [0;36mConnecting to dev-seleniumhost on port 443...
+      | [0m
+      |  [1;31m   POST https://seleniumhost:443 /wd/hub/session - UNABLE_TO_GET_ISSUER_CERT
+      | Error: unable to get issuer certificate
+      |     at TLSSocket.onConnectSecure (_tls_wrap.js:1474:34)
+      |     at TLSSocket._finishInit (_tls_wrap.js:917:8)
+      |     at TLSWrap.ssl.onhandshakedone (_tls_wrap.js:687:12)[0m
+      | â  [0;31mError connecting to seleniumhost on port 443.[0m```
+[2020-05-19 10:11:00] selbot2: Please paste >3 lines of code or text to https://gist.github.com if you have a github account, or https://pastebin.com if not, and share the resulting URL
+[2020-05-19 10:11:20] Semih: here is the configuration.. I would like to add acceptinsecure here via SE_OPTS [file: file]
+[2020-05-19 10:11:46] diemol: I am asking about the error, not the Grid configuration
+[2020-05-19 10:12:27] diemol: :mirrored
+[2020-05-19 10:12:28] selbot2: Gentle reminder to our Slack-only participants: this channel is mirrored to IRC, so Slack-only features like threads will not work properly for our IRC users. Let’s try to keep this community welcoming to all who find it by not using Slack-only features.
+[2020-05-19 10:12:49] Semih: ```[0;36mConnecting to seleniumhost on port 443...
+  | [0m
+  |  [1;31m   POST https://seleniumhost:443 /wd/hub/session - UNABLE_TO_GET_ISSUER_CERT
+  | Error: unable to get issuer certificate
+  |     at TLSSocket.onConnectSecure (_tls_wrap.js:1474:34)
+  |     at TLSSocket._finishInit (_tls_wrap.js:917:8)
+  |     at TLSWrap.ssl.onhandshakedone (_tls_wrap.js:687:12)[0m
+  | â  [0;31mError connecting to seleniumhost on port 443.[0m```
+[2020-05-19 10:15:07] diemol: if I am not wrong, this means that the http client (powered by nightwatch I guess) is not able to accept the certificate placed on your local grid deployment
+[2020-05-19 10:15:31] diemol: it is not really related to Selenium Grid
+[2020-05-19 10:16:14] diemol: have you asked your kubernetes admin environment about this? how are people using apps deployed there with the given certificates?
+[2020-05-19 10:16:30] diemol: what happens if you use something different than nightwatch?
+[2020-05-19 10:18:15] Semih: ı exposed selenium hub through ingress and try to extract the root CA and try to added but it did not help m to resolve.. Unfortunately we take over this project and no time to change the nightwatch.. Thus, ı am trying to find a temporarily solution to ignore ssl which I believe pass “`acceptInsecureCerts": "true"`  will help me. just an opinion though :slightly_smiling_face:
+[2020-05-19 10:19:35] diemol: I understand, I am just trying to help isolate the issue
+  | which is why I suggest to try a very simple automation script with something else different than nightwatch
+[2020-05-19 10:20:10] diemol: not suggesting to rewrite everything in another framework instead of nightwatch
+[2020-05-19 10:20:47] Semih: yeah you re right but unfortunately no time to try this :disappointed: can’t we pass this arg via SE_OPTS just for try?
+[2020-05-19 10:22:51] Semih: likewise here https://github.com/SeleniumHQ/selenium/issues/5877 #5877 How to set acceptInsecureCerts in Selenium Node json file or in command line.
+[2020-05-19 10:25:10] diemol: chrome does that by default if I am not wrong, but you can also build your own docker image and change the config and add it
+[2020-05-19 10:26:18] Semih: ok.. ı deployed via helm chart so per my understanding SE_OPTS is not for this?
+[2020-05-19 10:26:32] diemol: I mean the error is not happening in the Grid, it is happening in the test script when the session is created
+[2020-05-19 10:26:46] diemol: so setting that value won't make a difference
+[2020-05-19 10:29:41] Semih: frankly I wanna. try :slightly_smiling_face: but not sure how to pass this … SE_OPTS= acceptInsecureCerts”: “true” will work
+[2020-05-19 10:29:59] Semih: or not
+[2020-05-19 10:30:56] Semih: by the way I tried to add this in nightwatch config ,desired capabilities but it did not resolve
+[2020-05-19 10:31:23] diemol: ok :slightly_smiling_face:
+[2020-05-19 10:36:49] Semih: so how should be the SE_OPTS? something like below?
+  | ```SE_OPTS=-"acceptInsecureCerts"=true```
+[2020-05-19 10:38:59] Semih: ı mean what should be the correct format when passing this?
+[2020-05-19 10:41:41] diemol: it is not possible to do it like that, you will need to build your own docker image with the modified config
+[2020-05-19 10:43:54] Semih: ok ı can try but how should I pass this in dockerfile?
+[2020-05-19 10:48:16] diemol: here is how the configuration for the Chrome node is generated https://github.com/SeleniumHQ/docker-selenium/blob/master/NodeChrome/generate_config
+  | you could edit that file and build the image with the changes NodeChrome/generate_config
+[2020-05-19 11:37:24] Semih: thanks @diemol
+  + :+1: diemol
+[2020-05-19 12:52:01] Kishor Munot: https://medium.com/nonstopio/by-reading-this-blog-you-clearly-want-to-know-more-about-selenium-e502686f7736 (https://medium.com/nonstopio/by-reading-this-blog-you-clearly-want-to-know-more-about-selenium-e502686f7736) By reading this blog, you clearly want to know more about Selenium.
+[2020-05-19 12:59:09] Maalaoui Chaima: please can someone help me . when i run my testng.xml with command line i have this excption [file: file]
+[2020-05-19 13:19:47] travis-ci: SeleniumHQ/selenium#6691 (master - 5cbdea9 : AutomatedTester): The build is still failing.
+[2020-05-19 13:19:47] travis-ci: Build details : https://travis-ci.com/SeleniumHQ/selenium/builds/166913427
+[2020-05-19 13:19:47] travis-ci: Change view : https://github.com/SeleniumHQ/selenium/compare/a3928012f58c...5cbdea91af06
+[2020-05-19 13:19:47] selbot2: `shs96c` 4 days ago - *[graphql] Wire graphql endpoint into Grid* | https://github.com/SeleniumHQ/selenium/commit/a392801
+[2020-05-19 13:19:47] selbot2: `matthewdoerksen` closed *RegistrationRequest's fromJson ignores customized GridNodeConfiguration* - https://github.com/SeleniumHQ/selenium/issues/6691 [C-grid C-java]
+[2020-05-19 13:19:47] selbot2: `AutomatedTester` about 1 hour ago - *[py] Correct escaping in docstring. Fixes #7948* | https://github.com/SeleniumHQ/selenium/commit/5cbdea9
+[2020-05-19 13:19:47] selbot2: `AutomatedTester` about 1 hour ago - *[py] Correct escaping in docstring. Fixes #7948* | https://github.com/SeleniumHQ/selenium/commit/5cbdea9
+[2020-05-19 14:18:13] travis-ci: Change view : https://github.com/SeleniumHQ/selenium/compare/5cbdea91af06...c0d04ff983a4
+[2020-05-19 14:18:13] travis-ci: Build details : https://travis-ci.com/SeleniumHQ/selenium/builds/166915532
+[2020-05-19 14:18:13] travis-ci: SeleniumHQ/selenium#6692 (master - c0d04ff : AutomatedTester): The build is still failing.
+[2020-05-19 14:18:13] selbot2: `matthewdoerksen` closed *Update RegistrationRequest.java* - https://github.com/SeleniumHQ/selenium/pull/6692 [C-java]
+[2020-05-19 14:18:14] selbot2: `AutomatedTester` about 2 hours ago - *[py] Correct escaping in docstring. Fixes #7948* | https://github.com/SeleniumHQ/selenium/commit/5cbdea9
+[2020-05-19 14:18:14] selbot2: `AutomatedTester` about 2 hours ago - *[py] Correct check on DEFAULT_EXECUTABLE_PATH* | https://github.com/SeleniumHQ/selenium/commit/c0d04ff
+[2020-05-19 14:18:15] selbot2: `AutomatedTester` about 2 hours ago - *[py] Correct check on DEFAULT_EXECUTABLE_PATH* | https://github.com/SeleniumHQ/selenium/commit/c0d04ff
+[2020-05-19 14:25:08] Salmon Mode: @Kishor Munot a few notes:
+  | 
+  | • I wouldn’t refer to it as “Selenium WebDriver” anymore, as it’s just “WebDriver” ever since the W3C adopted it.
+  | • There is also an important distinction between “commands” and “queries”; one changes state, while the other does not (command-query separation principle (https://en.wikipedia.org/wiki/Command%E2%80%93query_separation)).
+  | • I also wouldn’t refer to the code the user writes as “Selenium code”, as it’s just their “code”. “Selenium code” implies that they have to operate entirely within the Selenium ecosystem when doing anything with Selenium, which isn’t a great mindset when writing tests).
+  | • I also wouldn’t assume the most commonly used language or IDE.
+  | • The minimal “architecture” for WebDriver is also HTTP client -> WebDriver Protocol -> Driver executable (e.g. chromedriver, geckdriver) -> browser (e.g. Chrome, Firefox). Selenium libraries just provide an HTTP client that abstracts the WebDriver protocol (plus a few extra bits for convenience).
+  | • I would also avoid using if-else logic in your example, lest it encourage non-deterministic tests or trying to circumvent normal test framework behavior. You could also “hang a lantern on it” and mention that test frameworks will handle what to do when an expected condition isn’t met, provided you use an assert to check that condition.
+  | • One final technical note, but always _quit_ the browser, not _close_. Closing leaves the session still active and browser processes still running in the background.
+  | • More of an editorial note, but for gender-neutral pronouns, you can just use they/them/their, rather than “her/his”. Also, your example code isn’t formatted, which makes it pretty hard to read through and parse. Command–query separation
+  + :+1: Kishor Munot
+    [2020-05-20 03:57:05] Kishor Munot: @Salmon Mode Thanks for your comments for my first blog.
+[2020-05-19 15:05:40] diemol: @Anirban there is a channel for #zalenium
+    [2020-05-19 15:07:54] Anirban: thanks a lot. i will post it there :thumbsup:
+    [2020-05-20 03:58:36] Kishor Munot: Now what #zalenium ?
+[2020-05-19 15:15:29] Mark Lagendijk: I have a question about Selenium Standalone Docker images.
+  | 1. Can Selenium Standalone run multiple browser instances?
+  | 2. Can a Selenium Standalone Docker container run multiple browser instances?
+  | 3. Would this work automagically with WebdriverIO, or does it need extra config?
+[2020-05-19 15:16:52] Mark Lagendijk: I did find https://github.com/SeleniumHQ/docker-selenium#increasing-the-number-of-browser-instancesslots . Does that also apply to Selenium Standalone? SeleniumHQ/docker-selenium
+[2020-05-19 16:25:55] travis-ci: Change view : https://github.com/SeleniumHQ/selenium/compare/c8709bf5c399...72e76499a622
+[2020-05-19 16:25:55] travis-ci: SeleniumHQ/selenium#6695 (master - 72e7649 : Alexei Barantsev): The build is still failing.
+[2020-05-19 16:25:55] selbot2: `rashmighub` closed *Unable to write to Sharepoint people picker * - https://github.com/SeleniumHQ/selenium/issues/6695 []
+[2020-05-19 16:25:55] selbot2: `AutomatedTester` about 4 hours ago - *[py] Copy `acceptInsecureCerts` to Options for Firefox. Fixes #8261* | https://github.com/SeleniumHQ/selenium/commit/c8709bf
+[2020-05-19 16:25:55] selbot2: `barancev` about 9 hours ago - *[java] Breaking inheritance of EdgeHTML driver from Chromium driver* | https://github.com/SeleniumHQ/selenium/commit/72e7649
+[2020-05-19 16:25:55] selbot2: `barancev` about 9 hours ago - *[java] Breaking inheritance of EdgeHTML driver from Chromium driver* | https://github.com/SeleniumHQ/selenium/commit/72e7649
+[2020-05-19 16:25:55] travis-ci: Build details : https://travis-ci.com/SeleniumHQ/selenium/builds/166929086
+[2020-05-19 17:03:28] snackattas: Hey y’all. Having a remote selenium meetup, would love it if you all could attend! https://www.meetup.com/Chicago-Seleniumistas/events/270431241/ Setting Your Team Up For Success So Anyone Can Write Tests: VIRTUAL edition
+  + :+1: mieko, diemol
+[2020-05-19 17:10:14] Kamil Szarek: hi everyone. Have you ever worked with Edge and IE browsers and were allowing them to use location via capabilities?
+[2020-05-19 17:32:14] Shabana: Hi
+[2020-05-19 18:45:58] smccarthy: Does https://saucecon.com/agenda-2020/ work in Firefox (I am on Firefox Nightly) ? It works in Chrome, but not Firefox for me. Just spins for the agenda
+[2020-05-19 18:49:01] diemol: I guess those people don't test in Firefox :confused:
+[2020-05-19 18:49:28] diemol: (I use Firefox normally and the agenda loads for me :slightly_smiling_face: )
+[2020-05-19 18:54:50] Dan Onorato: @simonstewart  thx for the reply.  I'm not sure if my use-case would be considered native in this context.  I'm running completely from within docker-compose using the docker images.  The hub and nodes would be invoked by their respective entrypoint scripts.  My  test framework instantiates its webdriver connections to the hub via the protractor wrapper.  In my first attempt to integrate with Grid4, I've simply change the image references to the Grid4 hub/node images and update the protractor's webdriver config file to remove the '/wd/hub' from the url string.   I've pasted in the protractor config and at the docker-compose file used to run our test suite against our stage/prod envs.
+  | 
+  | let me know if I can provide any more info.  I'd love to see this pass in full docker-compose, which also means I can then test in my CI (codeship) environment.
+  | 
+  | Protractor will create a webdriver connection passing the following configuration
+  | ```var config = require('./base.conf.js').config;
+  | 
+  | config.seleniumAddress = 'http://selenium-hub:4444';
+  | config.capabilities = {
+  |     'browserName': 'chrome',
+  |     'goog:chromeOptions': {
+  |         'args': ["--start-maximized", "--silent", "--log-level=3"],
+  |         'prefs': {
+  |             'download': {
+  |                 'prompt_for_download': false,
+  |                 'directory_upgrade': true,
+  |                 'default_directory': '/home/seluser/'
+  |             }
+  |         }
+  |     }
+  | };
+  | 
+  | exports.config = config;```
+  | Here is the compose file:
+  | 
+  | 
+  | 
+  | *Dan Onorato*  [8:30 AM]
+[2020-05-19 18:54:50] Dan Onorato: ```[8:38 AM] #
+  | # This docker-compose configuration runs tests against stage or prod depending on target
+  | #
+  | 
+  | version: '3'
+  | 
+  | networks:
+  |   piq_customer_ui:
+  |     driver: bridge
+  | 
+  | services:
+  |   ########## GRID
+  |   # master hub
+  |   selenium-hub:
+  |     image: selenium/hub:4.0.0-alpha-5-20200515
+  |     ports:
+  |       - 4444:4444
+  |     privileged: true
+  |     networks:
+  |       - piq_customer_ui
+  |     environment:
+  |       - GRID_BROWSER_TIMEOUT=100000
+  |       - GRID_TIMEOUT=90000
+  |   # node agent
+  |   chrome1:
+  |     image: selenium/node-chrome:4.0.0-alpha-5-20200515
+  |     ports:
+  |       - 55901:5900
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |       - $HOME/selenium_download:/home/seluser/Downloads
+  |     networks:
+  |       - piq_customer_ui
+  |     environment:
+  |       - HUB_HOST=selenium-hub
+  |       - HUB_PORT=4444
+  |     command: >
+  |       bash -c "(sleep 3) && (/opt/bin/entry_point.sh)"
+  | 
+  |   # node agent
+  |   chrome2:
+  |     image: selenium/node-chrome:4.0.0-alpha-5-20200515
+  |     ports:
+  |       - 55902:5900
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |       - $HOME/selenium_download:/home/seluser/Downloads
+  |     networks:
+  |       - piq_customer_ui
+  |     environment:
+  |       - HUB_HOST=selenium-hub
+  |       - HUB_PORT=4444
+  |     command: >
+  |       bash -c "(sleep 4) && (/opt/bin/entry_point.sh)"
+  | 
+  |   # node agent
+  |   chrome3:
+  |     image: selenium/node-chrome:4.0.0-alpha-5-20200515
+  |     ports:
+  |       - 55903:5900
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |       - $HOME/selenium_download:/home/seluser/Downloads
+  |     networks:
+  |       - piq_customer_ui
+  |     environment:
+  |       - HUB_HOST=selenium-hub
+  |       - HUB_PORT=4444
+  |     command: >
+  |       bash -c "(sleep 5) && (/opt/bin/entry_point.sh)"
+  | 
+  |   # node agent
+  |   chrome4:
+  |     image: selenium/node-chrome:4.0.0-alpha-5-20200515
+  |     ports:
+  |       - 55904:5900
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |       - $HOME/selenium_download:/home/seluser/Downloads
+  |     networks:
+  |       - piq_customer_ui
+  |     environment:
+  |       - HUB_HOST=selenium-hub
+  |       - HUB_PORT=4444
+  |     command: >
+  |       bash -c "(sleep 6) && (/opt/bin/entry_point.sh)"
+  |   ######### END GRID
+  | 
+  |   # test framework e2e stage target
+  |   piq-customer-ui-e2e-tests-stage:
+  |     image: hgdata1/piq-customer-ui-e2e-tests:latest-grid-node-4.0
+  |     environment:
+  |       PROTRACTOR_ENV: container
+  |       SLACK_WEBHOOK_URL: https://hooks.slack.com/services/T02FG26P......
+  |       ENV: hip_staging
+  |       USER: $USER
+  |       SUITE: Full
+  |     volumes:
+  |       - ./scripts:/usr/sbin
+  |       - ./stage_results:/app/results
+  |     links:
+  |       - selenium-hub
+  |       - chrome1
+  |       - chrome2
+  |       - chrome3
+  |       - chrome4
+  |     networks:
+  |       - piq_customer_ui
+  |     command: >
+  |        bash -c "(sleep 20) && (node ./scripts/checkGrid.js && (node ./scripts/sendSlackTestStart.js; ./scripts/runGridStagingSuite.bash; ./scripts/monitorRunSendResults.bash staging))"```
+[2020-05-19 18:58:17] Salmon Mode: :gist
+[2020-05-19 18:58:21] Salmon Mode: :mirrored
+[2020-05-19 18:58:24] selbot2: Please paste >3 lines of code or text to https://gist.github.com if you have a github account, or https://pastebin.com if not, and share the resulting URL
+[2020-05-19 18:58:24] selbot2: Gentle reminder to our Slack-only participants: this channel is mirrored to IRC, so Slack-only features like threads will not work properly for our IRC users. Let’s try to keep this community welcoming to all who find it by not using Slack-only features.
+[2020-05-19 19:07:22] dude-x: @AutomatedTester if the Python bindings will support CDP via websockets library that will limit it to Python 3.6.1 and above. We currently support Python 3.5 and up. The only other popular web socket library has many dependencies.
+[2020-05-19 19:09:56] Dan Onorato: @Salmon Mode  apologies.
+  | here's the selenium config passed to the webdriver connection to hub: https://gist.github.com/danonorato/9f7475ead6416a7f9516438252807ef8
+  | here is the docker-compose file used to launch execution:  https://gist.github.com/danonorato/415a0d13ff00ad0708d1d6dffa3d0f57
+[2020-05-19 19:15:23] dude-x: Chrome 83 is out
+[2020-05-19 19:35:57] smccarthy: Sweet !
+[2020-05-19 19:37:08] dude-x: will Firefox 78 get Remote Debugging Protocol standard?
+[2020-05-19 19:39:37] dude-x: it seems that it will implement the Chrome DevTools Protocol that can work with Firefox, that is a subset.
+[2020-05-19 19:48:46] jimevans: dude-x: what “remote debugging protocol standard”? was there a w3c (or other standards body) spec i missed?
+[2020-05-19 19:49:33] jimevans: (because chrome devtools protocol is anything _but_ standard, as it can be altered at the whim of one single implementor)
+[2020-05-19 19:49:36] dude-x: @jimevans ah let me be more specific. I don't mean web standard, i mean it's no longer a Nightly feature but stable
+[2020-05-19 19:49:55] dude-x: yes, Chrome is not a W3C standard or ECMA or anything like that
+[2020-05-19 19:50:13] dude-x: but we do support CDP in selenium lightly
+[2020-05-19 20:23:09] AutomatedTester: @dude-x yes, the CDP features are likely to only be for python 3.7+
+[2020-05-19 20:25:03] AutomatedTester: @dude-x I want to get the first se4 release out
+[2020-05-19 20:27:33] dude-x: @AutomatedTester why Python 3.7 as opposed to Python 3.6, better Async support?
+[2020-05-19 20:30:52] AutomatedTester: More I don’t really want to support 3.6...happy for PRs when I break things if you feel it’s needed
+[2020-05-19 21:27:48] travis-ci: Build details : https://travis-ci.com/SeleniumHQ/selenium/builds/167004786
+[2020-05-19 21:27:48] travis-ci: Change view : https://github.com/SeleniumHQ/selenium/compare/d87eca234daf...81fcbef376a4
+[2020-05-19 21:27:48] travis-ci: SeleniumHQ/selenium#6699 (master - 81fcbef : Alexei Barantsev): The build failed.
+[2020-05-19 21:27:48] selbot2: `barancev` about 5 hours ago - *[java] Fixing NPE in Chrome, it can return null as the value of navigator.userAgent if no page is open yet* | https://github.com/SeleniumHQ/selenium/commit/d87eca2
+[2020-05-19 21:27:49] selbot2: `barancev` about 1 hour ago - *[java] Implementing a set of utility functions to check preconditions and state conditions.* | https://github.com/SeleniumHQ/selenium/commit/81fcbef
+[2020-05-19 21:27:49] selbot2: `barancev` about 1 hour ago - *[java] Implementing a set of utility functions to check preconditions and state conditions.* | https://github.com/SeleniumHQ/selenium/commit/81fcbef
+[2020-05-19 21:27:50] selbot2: `bloomder` closed *Not use PhantomJS in version 3.141.0* - https://github.com/SeleniumHQ/selenium/issues/6699 []

@@ -1,0 +1,29 @@
+[2023-02-18 00:27:42] symonk: Thanks Michael, sorry wasen't around earlier, that code for comparing `self(type) == __class__`  is quite odd, we should remove it in general
+  + :+1: MichaelMintz
+[2023-02-18 00:29:40] MichaelMintz: @symonk Agreed. Now we have the time to think about a good way to do that without causing the invalid deprecation warnings.
+[2023-02-18 00:30:31] symonk: at a glance we are always using it regardless :smile: let's look to remove that code next release, its been deprecated for a very long time
+  + :+1: MichaelMintz
+[2023-02-18 00:31:43] MichaelMintz: To do that properly, we'll need to remove the duplicate code of Chrome and Chromium `__init__()` methods at the same time.
+[2023-02-18 00:33:54] MichaelMintz: Also, due to the `self(type)` bug, people didn't really see the correct deprecation warnings.
+[2023-02-18 00:35:13] MichaelMintz: It was the fixing of that bug that caused everyone using unittest / pytest to see that deprecation warning every time, even if they never did anything with `keep_alive`.
+[2023-02-18 00:36:21] symonk: I think it came in by blindly following `pylint`, for example:
+  | 
+  | ```selenium/webdriver/chromium/webdriver.py:77:48: C0123: Use isinstance() rather than type() for a typecheck. (unidiomatic-typecheck)```
+[2023-02-18 00:37:23] symonk: but regardless, will look to clean it up, we don't need that logic for a simple check for `keep_alive`
+  + :+1: MichaelMintz
+[2023-02-18 00:42:14] MichaelMintz: This screenshot is for anyone showing up later and trying to remember the "worse bug" that we are currently preventing by the quick fix of temporarily bringing back the "useful bug". [file: file]
+[2023-02-18 01:02:00] MichaelMintz: For clarity, if you run this:
+  | ```DEFAULT_KEEP_ALIVE = None
+  | ...
+  | if keep_alive != DEFAULT_KEEP_ALIVE:
+  |     warnings.warn("keep_alive has been deprecated...")
+  | else:
+  |     keep_alive = True```
+  | And this you run this duplicate code again:
+  | ```if keep_alive != DEFAULT_KEEP_ALIVE:
+  |     warnings.warn("keep_alive has been deprecated...")
+  | else:
+  |     keep_alive = True```
+  | Then you're going to hit the warning by the second round because keep_alive will be `True`. (The duplicate code of Chrome / Chromium `__init_()` methods.)
+  | With that fixed, then it's save to replace `self(type) == __class__` with `isinstance(self, __class__)` without causing the invalid deprecation warnings. CC @symonk
+[2023-02-18 01:08:23] MichaelMintz: For now, have a great weekend! The fix in `4.8.2` prevents the invalid deprecation warning from happening.

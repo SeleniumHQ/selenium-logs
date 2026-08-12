@@ -1,0 +1,204 @@
+[2023-07-03 06:17:12] -> diemol replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 06:17:35] -> diemol replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 08:38:51] -> simonstewart replied in thread started 2023-07-02 12:44:06 (see 2023/07/02.txt)
+[2023-07-03 08:40:15] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 08:40:34] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 09:20:11] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 09:20:18] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 09:21:05] simonstewart: @Daníel P. Purkhús, are you around today? It’d be good to pair on getting this .Net stuff finished (notably, the packing into a nuget package)
+    [2023-07-03 09:39:08] Daníel P. Purkhús: I've been very busy recently both at work and at home so I've had really limited time to look into this. I might have time tomorrow or the day after to do some pairing.
+      | 
+      | I think we might want to go a different route with the packaging rule. The original thinking was to use transitions to package the nuget packages. E.g. have something like this:
+      | 
+      | ```nuget_pack(
+      |   name = "package",
+      |   lib  = ":some_csharp_library_target"
+      |   supported_frameworks: ["net6.0", "net7.0"],
+      |   ...other attributes...
+      | )```
+      | and then you would transition the `lib`  to all the frameworks that are listed in `supported_frameworks` and create the standard Nuget package folder structure and then use rules_pkg to package the folder structure.
+    [2023-07-03 10:06:46] simonstewart: The packaging does some extra magic, though, creating a file in `package/services/metadata/core-properties`, a `[Content_Types].xml`, and a `_rels/.rels` file. It looks like when we upload, we also get a signature added.
+    [2023-07-03 10:07:21] simonstewart: We’ll need those files to replicate what we have, so I’m not sure if we can just use `rules_pkg` to zip everything up, even though that would be handy
+    [2023-07-03 10:08:46] simonstewart: I do appreciate you’re really busy, and thank you for all the help so far.
+    [2023-07-03 10:09:14] simonstewart: Maybe it’s enough to transition the rule to just one of the target frameworks? We’re not doing the build, so we can still copy things about.
+    [2023-07-03 10:32:06] Daníel P. Purkhús: Yeah, these generated files would have to created as well. It was possible to package without a csproj file at some point but it's not anymore. I was hoping that we could use a `nuspec`  file to create the nuget package. The nuspec file can list where the items for each folder is located and thus we could transition the library to the target framework and then update the nuspec file accordingly.
+      | 
+      | https://github.com/NuGet/Home/issues/4254
+    [2023-07-03 10:34:20] Daníel P. Purkhús: But still, maybe you can be unblocked by just figiuring out why your dotnet pack command is failing because of missing DLLs.
+    [2023-07-03 10:36:35] Daníel P. Purkhús: It might actually just be because this action is missing runfiles for hte `dotnet`  executable: https://github.com/SeleniumHQ/selenium/blob/93164fe260caccad523c2dc6edd33f300eb8e8c3/dotnet/private/nuget_pack.bzl#L84 nuget_pack.bzl (https://github.com/SeleniumHQ/selenium/blob/93164fe260caccad523c2dc6edd33f300eb8e8c3/dotnet/private/nuget_pack.bzl )
+    [2023-07-03 10:37:23] simonstewart: @Nikolay Borisenko is quite keen on the `.csproj` file being the “source of truth” for packing, since I believe we no longer need a separate nuspec file in recent `dotnet` releases
+    [2023-07-03 10:37:34] simonstewart: Is there a handy macro for getting those files from the toolchain?
+    [2023-07-03 10:38:01] simonstewart: And do you set any environment variables anywhere that might influence that?
+    [2023-07-03 10:48:14] Daníel P. Purkhús: Could you give me the exact bazel command that is failing for you?
+    [2023-07-03 12:47:52] simonstewart: `bazel build dotnet/src/webdriver:pack-webdriver` If you have access to it, then `--config=remote` will highlight the problem for sure
+    [2023-07-03 12:48:24] simonstewart: Otherwise, you need a Linux box with `dotnet` installed via `apt`, and running the same target might show the same issue
+    [2023-07-03 15:17:56] Daníel P. Purkhús: Why do I need dotnet installed on the machine?
+    [2023-07-03 15:18:46] Daníel P. Purkhús: Huh, the build succeeds on my machine.
+    [2023-07-03 15:19:05] Daníel P. Purkhús: You think that itś failing for you because you have dotnet installed on your machine?
+    [2023-07-03 15:35:55] simonstewart: So, there’s a couple of interacting issues
+    [2023-07-03 15:36:27] simonstewart: The first is that if you’ve installed `dotnet` on a Linux machine, the build will fail because of an interaction between the installed and the toolchain-provided `dotnet`
+    [2023-07-03 15:36:49] simonstewart: There’s a GitHub issue I linked to a while ago, but I can’t find the link right now
+    [2023-07-03 15:37:31] simonstewart: So having `dotnet` installed in a way that triggers that bug is important, but I can only get it to reproduce on Linux (*sigh*)
+    [2023-07-03 15:38:01] simonstewart: The second is that now we’ve made things a little more hermetic using environment variables, we’re seeing the builds fail
+    [2023-07-03 15:38:28] Daníel P. Purkhús: Do you have --experimental_strict_action_env enabled?
+    [2023-07-03 15:39:30] simonstewart: Yes
+    [2023-07-03 15:39:43] simonstewart: We need that for other parts of the build, so we can’t turn it off
+    [2023-07-03 15:40:18] simonstewart: Buuuuuut… we do let the `PATH` env var through to actions via the `--action_env` flag
+    [2023-07-03 16:16:22] Daníel P. Purkhús: Do the remote runners have dotnet installed ?
+    [2023-07-03 16:17:14] simonstewart: Yes
+    [2023-07-03 16:17:36] simonstewart: I’m currently hacking away to get local Docker images that replicate it
+    [2023-07-03 16:17:50] simonstewart: But because I’m on arm64, everything is just the little bit fussier and nastier
+    [2023-07-03 16:23:46] Daníel P. Purkhús: Ok, I'm pretty sure that everything that is invoked inside rules_dotnet is hermetic but it could be that `dotnet pack`  is doing something that picks up the host installation of dotnet
+    [2023-07-03 16:24:18] simonstewart: Yeah. The `dotnet pack` isn’t great
+    [2023-07-03 16:26:10] Daníel P. Purkhús: You could of course try  overriding the PATH env on just the action that invokes dotnet pack
+    [2023-07-03 16:26:58] simonstewart: That’s what I’ve been trying to do
+    [2023-07-03 16:27:36] simonstewart: Hmmm… have I set the path?
+    [2023-07-03 16:28:01] Daníel P. Purkhús: Didn't you say that you pass the PATH via --action_env?
+    [2023-07-03 16:29:22] simonstewart: We do pass that in, you’re right. I’d not thought to override it
+    [2023-07-03 16:31:08] simonstewart: Hmph! Still fails remotely for me
+    [2023-07-03 16:31:41] Daníel P. Purkhús: Do you have dotnet installed via apt on your computer?
+    [2023-07-03 16:31:46] Daníel P. Purkhús: And it fails?
+    [2023-07-03 16:32:14] simonstewart: Lemme go find that Stack Overflow issue
+    [2023-07-03 16:32:37] simonstewart: https://stackoverflow.com/questions/73753672/a-fatal-error-occurred-the-folder-usr-share-dotnet-host-fxr-does-not-exist A fatal error occurred. The folder [/usr/share/dotnet/host/fxr] does not exist
+    [2023-07-03 16:58:15] simonstewart: Alright, this is what the remote environment looks like: https://gypsum.cluster.engflow.com/invocation/61e7a5f7-7a76-413a-962a-4c4ffa7ec127
+    [2023-07-03 17:01:51] simonstewart: And… here’s what’s in the `DOTNET_ROOT`: https://gypsum.cluster.engflow.com/invocation/49b313f6-3f2f-48c0-ab3d-79516dad1fa3 (you’ll need to expand the output div)
+    [2023-07-03 17:05:59] simonstewart: OK. So executing a `dotnet --list-sdks` remotely shows that `6.0.401` is installed, and that’s good
+    [2023-07-03 17:06:18] simonstewart: But when we execute `dotnet restore`, we’re getting the complaint that `The SDK 'Microsoft.NET (http://Microsoft.NET).Sdk' specified could not be found.`
+    [2023-07-03 17:07:29] simonstewart: Previously, @Daníel P. Purkhús said that we needed the `Microsoft.Netcore.App.Ref` DLL to get that SDK
+    [2023-07-03 17:08:11] simonstewart: And that’s missing from the .Net install we have in the hermetic environment
+    [2023-07-03 17:25:41] Daníel P. Purkhús: I think I might have been wrong now that  I see that my local build works but not remote
+    [2023-07-03 17:34:04] simonstewart: I think I’m on to something in this thread (https://seleniumhq.slack.com/archives/CBH302726/p1688404649661879) A new :thread: for the .Net work
+[2023-07-03 11:01:44] -> simonstewart replied in thread started 2023-06-06 10:38:13 (see 2023/06/06.txt)
+[2023-07-03 13:49:02] simonstewart: It is taking quite a lot of will power to not use the low-level nuget APIs (https://learn.microsoft.com/en-us/nuget/reference/nuget-client-sdk#create-a-package) to build this package by hand.
+  + :firecracker: titusfortner
+    [2023-07-03 13:51:19] simonstewart: “Your scientists were so preoccupied with whether they could, they didn’t stop to think if they should.”
+    [2023-07-03 13:56:45] titusfortner: https://www.youtube.com/watch?v=LYHJ3c78yNc&t=172s Parents Just Don't Understand
+    [2023-07-03 13:58:06] simonstewart: I only knew one DJ Jazzy Jeff song before today. Now I know two
+    [2023-07-03 14:00:06] titusfortner: There are a few 4 second clips in that song that make for fun memes
+    [2023-07-03 14:00:13] titusfortner: But yeah, I had that cassette
+    [2023-07-03 14:02:10] titusfortner: And whatever happened to Jeff after will Smith became the superstar? I kind of don't want to Google it...
+    [2023-07-03 14:04:00] simonstewart: Apparently he’s still making music
+      + :+1: titusfortner
+    [2023-07-03 18:39:49] dude-x: At one time he was rated best DJ for a time.
+      + :control_knobs: titusfortner
+    [2023-07-03 18:40:34] simonstewart: TIL
+[2023-07-03 14:20:38] -> simonstewart replied in thread started 2023-06-27 05:41:40 (see 2023/06/27.txt)
+[2023-07-03 15:47:50] harsha509: :wave:
+  | 
+  | I wanted to discuss a few changes that I believe would improve our JS bindings:
+  | 
+  | 1. Removing the testing lib from production: I suggest we refrain from shipping a custom testing library with our production lib. To ensure consistency with other bindings
+  | 2. Utilizing Mocha for code samples in documentation: Instead of using the current testing library in our documentation, I recommend adopting Mocha to run code samples.
+  | Please suggest on this!
+    [2023-07-03 15:53:47] AutomatedTester: 1. we've tried this before and upset people before.
+    [2023-07-03 15:54:20] AutomatedTester: 2. Happy with Mocha, might make finishing the TS stuff easier
+    [2023-07-03 15:56:21] diemol: What does that testing lib do?
+    [2023-07-03 16:04:41] harsha509: The library only provides utility functions with wrappers for Mocha and Jasmine test frameworks
+    [2023-07-03 16:16:44] diemol: Hm, not sure why we need to maintain that… What if we deprecate it?
+    [2023-07-03 16:18:03] titusfortner: Has it been changed or updated on a while? Release as a separate npm and delete from our repo?
+    [2023-07-03 18:35:14] manoj9788: If my memory serves right, It was originally developed because we internally did promise chaining to make it consistent with other bindings. Later since we changed the (early 4.x) way to go native and support async await, that remained unchanged. In 2017 I gave a talk at Selenium Conf Austin on it!
+      | 
+      | +1 to deprecate and slowly remove them later.
+    [2023-07-03 18:36:08] manoj9788: As Titus metioned, we could move the testing lib part to selenium-extras (repo if exists) like dotnetextras.
+      + :+1: harsha509
+[2023-07-03 15:53:32] titusfortner: @AutomatedTester what does NightWatch need?
+[2023-07-03 15:53:57] titusfortner: and yeah, I don't know how to run the JS tests in our docs, so... :joy:
+[2023-07-03 15:54:53] titusfortner: Can we put the testing stuff in a separate npm?
+  + :+1::skin-tone-4: manoj9788
+[2023-07-03 15:58:42] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:01:05] -> titusfortner replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:01:21] -> titusfortner replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:02:15] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:03:50] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:08:47] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:11:26] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:11:54] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 16:15:47] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:05:03] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:07:02] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:08:01] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:09:00] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:09:25] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:12:13] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:12:32] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:13:32] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:15:49] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:16:16] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:16:30] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:16:43] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:16:53] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:17:29] simonstewart: A new :thread: for the .Net work
+    [2023-07-03 17:18:29] simonstewart: So, what I’ve found out from this bug report (https://github.com/dotnet/sdk/issues/23311#issuecomment-1200361464) is that there should be a `dotnet\sdk\6.0.401\Sdks` directory in the `dotnet` install, and when we run the `nuget_pack` rule, this directory is not present.
+    [2023-07-03 17:20:06] simonstewart: This directory is present in `$(bazel info output_base)/external/dotnet_x86_64-unknown-linux-gnu/sdk/6.0.401/Sdks/`
+    [2023-07-03 17:22:16] simonstewart: So the next thing to do is to check the filegroups of the target from the .net installation
+    [2023-07-03 17:23:02] simonstewart: And…. I don’t think the `Sdks` directory is included in any of the filegroups.
+    [2023-07-03 17:23:06] simonstewart: That’ll be the issue, then
+    [2023-07-03 17:24:04] simonstewart: Lemme see what happens when I make those files available somehow
+    [2023-07-03 17:40:02] Daníel P. Purkhús: The filegroup here should be globbing it https://github.com/bazelbuild/rules_dotnet/blob/fa1e285adf34fbf4fc59bbfc65b6d33795b4cc67/dotnet/repositories.bzl#L75C6-L75C6 (https://github.com/bazelbuild/rules_dotnet/blob/fa1e285adf34fbf4fc59bbfc65b6d33795b4cc67/dotnet/repositories.bzl#L75C6-L75C6)
+    [2023-07-03 17:43:05] simonstewart: Hmmm…. you’re right.
+    [2023-07-03 17:43:44] simonstewart: Heh. Those need to be unpacked within `DOTNET_ROOT`, and they’re not.
+    [2023-07-03 17:49:50] simonstewart: @Daníel P. Purkhús is there a handy utility method somewhere that will compose the directory that becomes the `DOTNET_ROOT`?
+    [2023-07-03 18:00:07] simonstewart: Huh.
+    [2023-07-03 18:00:22] simonstewart: Turns out the `glob` drops a bunch of files.
+    [2023-07-03 18:01:27] simonstewart: ```diff --git a/dotnet/repositories.bzl b/dotnet/repositories.bzl
+      | index ce4b8d2..ed0beb5 100644
+      | --- a/dotnet/repositories.bzl
+      | +++ b/dotnet/repositories.bzl
+      | @@ -75,6 +75,7 @@ filegroup(
+      |      data = glob([
+      |          "host/**/*",
+      |          "sdk/**/*.dll",
+      | +        "sdk/*/Sdks/**",
+      |          "sdk/**/dotnet.runtimeconfig.json",
+      |          "sdk/**/dotnet.deps.json",
+      |          "shared/Microsoft.NETCore.App/**/*",
+      | @@ -115,7 +116,7 @@ filegroup(
+      |  )```
+    [2023-07-03 18:01:32] simonstewart: That gets us further
+    [2023-07-03 18:01:56] simonstewart: (Applied to `rules_dotnet`)
+    [2023-07-03 18:03:30] simonstewart: Now I’m getting `error MSB4236: The SDK 'Microsoft.NET (http://Microsoft.NET).SDK.WorkloadAutoImportPropsLocator' specified could not be found.`
+    [2023-07-03 18:03:39] simonstewart: @Nikolay Borisenko, does that mean anything to you?
+    [2023-07-03 18:06:23] simonstewart: OK. We can turn that off.
+    [2023-07-03 18:10:01] simonstewart: Now we’re on a roll! Do a build, find a failure, add something to the `runtime` glob, and repeat
+    [2023-07-03 18:18:26] simonstewart: Progress! (https://gypsum.cluster.engflow.com/invocation/23a6f35a-1094-412a-85dd-c762790e5d8b) It’s now failing because it’s trying to download something from https://api.nuget.org/v3/index.json.
+    [2023-07-03 18:36:27] Daníel P. Purkhús: Why do you need to do a dotnet restore?
+    [2023-07-03 18:39:33] simonstewart: Something once told me I needed it, but I don’t think it’s actually needed….
+    [2023-07-03 18:39:45] simonstewart: Lemme try a local build without it.
+    [2023-07-03 18:39:47] simonstewart: That should work
+    [2023-07-03 18:40:53] Daníel P. Purkhús: I pulled you branch and built it locally and everything builds
+    [2023-07-03 18:41:37] simonstewart: I’ll push my changes
+    [2023-07-03 18:41:44] simonstewart: Done! Pull the branch and try again, please.
+    [2023-07-03 18:43:13] Daníel P. Purkhús: ```error NETSDK1004: Assets file '/home/danielp/.cache/bazel/_bazel_danielp/1f617885b0f21ec90b076657df874a6a/sandbox/linux-sandbox/387/execroot/selenium/pack-webdriver-working-dir/obj/project.assets.json' not found. Run a NuGet package restore to generate this file. [/home/danielp/.cache/bazel/_bazel_danielp/1f617885b0f21ec90b076657df874a6a/sandbox/linux-sandbox/387/execroot/selenium/pack-webdriver-working-dir/Selenium.WebDriver.csproj]```
+    [2023-07-03 18:43:29] simonstewart: Indeed. That’s why I’m currently working on https://seleniumhq.slack.com/archives/CBH302726/p1688408449912339 @jimevans or @Nikolay Borisenko, how do we disable `dotnet pack` from attempting to reach out to https://api.nuget.org/v3/index.json?
+    [2023-07-03 18:44:05] simonstewart: But that’s exactly the same error I get everywhere now, so we’re a lot more hermetic than we were this morning
+[2023-07-03 17:17:30] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 17:18:05] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 18:20:49] simonstewart: @jimevans or @Nikolay Borisenko, how do we disable `dotnet pack` from attempting to reach out to https://api.nuget.org/v3/index.json?
+    [2023-07-03 18:21:04] simonstewart: `error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json.`
+    [2023-07-03 18:29:31] simonstewart: Ah ha! I need a `nuget.config` file that disables the various feeds.
+    [2023-07-03 18:30:24] simonstewart: And now I need to have generated `project.assets.json`. The error message tells me to run `NuGet package restore to generate this file.`
+    [2023-07-03 18:30:38] simonstewart: The .Net ecosystem seems to be terminally online
+    [2023-07-03 18:40:39] jimevans: There is a reason the nuget.config checked into the project points to `//third_party`.
+    [2023-07-03 18:41:12] jimevans: To avoid that very necessity, in the interest of a monorepo.
+    [2023-07-03 18:41:34] simonstewart: :eyes:
+    [2023-07-03 18:42:07] simonstewart: @jimevans, you’re a hero
+    [2023-07-03 18:42:21] simonstewart: Now I just need to figure out how to use it, and we’re away!
+    [2023-07-03 18:44:17] jimevans: Bon chance!
+    [2023-07-03 18:44:51] Daníel P. Purkhús: ```--configfile <FILE>                 The NuGet configuration file to use.```
+    [2023-07-03 18:45:00] Daníel P. Purkhús: in the`dotnet restore` command
+    [2023-07-03 18:49:11] simonstewart: I think I can get away with the `-s` flag to the `dotnet` file, pointing to our packages mirror
+    [2023-07-03 18:49:17] simonstewart: That Jim just pointed me at
+    [2023-07-03 18:50:27] simonstewart: Ugh. I wish Bazel exposed directories as a first-class citizen
+    [2023-07-03 18:51:27] simonstewart: Time for a rule to package this stuff up nicely
+    [2023-07-03 18:54:34] simonstewart: Oh. This looks simpler than I thought it would be. Just a flat directory with `.nupkg` files?
+    [2023-07-03 18:54:36] simonstewart: Easy!
+    [2023-07-03 18:56:10] simonstewart: Hacking this inline for now, but I think a rule will be better in the end
+    [2023-07-03 19:40:09] simonstewart: Still not working, but I’ve pushed my most recent changes to the branch
+[2023-07-03 18:57:27] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:23:53] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:24:12] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:24:19] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:24:37] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:24:41] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:25:30] -> Scott Babcock replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)
+[2023-07-03 19:29:23] -> simonstewart replied in thread started 2023-06-28 18:36:34 (see 2023/06/28.txt)

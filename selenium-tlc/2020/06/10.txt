@@ -1,0 +1,102 @@
+[2020-06-10 05:42:15] rajendra: We would need DistributorFLags too for redis, for taking the host and port for redis instance.
+[2020-06-10 05:42:28] rajendra: Creating FLag class
+[2020-06-10 07:40:22] simonstewart: Probably a set of flags per implementation
+[2020-06-10 07:49:33] rajendra: Yes
+[2020-06-10 07:52:20] -> rajendra replied in thread started 2020-06-09 12:33:49 (see 2020/06/09.txt)
+[2020-06-10 07:58:14] -> simonstewart replied in thread started 2020-06-09 12:33:49 (see 2020/06/09.txt)
+[2020-06-10 07:58:28] -> simonstewart replied in thread started 2020-06-09 12:33:49 (see 2020/06/09.txt)
+[2020-06-10 07:58:56] -> rajendra replied in thread started 2020-06-09 12:33:49 (see 2020/06/09.txt)
+[2020-06-10 07:59:06] -> rajendra replied in thread started 2020-06-09 12:33:49 (see 2020/06/09.txt)
+[2020-06-10 07:59:28] -> rajendra replied in thread started 2020-06-09 12:33:49 (see 2020/06/09.txt)
+[2020-06-10 08:45:27] Dharin: Hey @AutomatedTester @simonstewart
+  | Will it be fine if we add something like this
+  | ``` get("/").to(() -> new GridStatusHandler(new Json(), tracer, clientFactory, distributor)),
+  |         get("/status").to(() -> new GridStatusHandler(new Json(), tracer, clientFactory, distributor)),```
+  | in router. Root call to the status handler as well in grid
+[2020-06-10 08:45:51] AutomatedTester: I _think_ it should be fine
+[2020-06-10 08:45:56] AutomatedTester: @diemol any reason not to?
+[2020-06-10 08:46:22] Dharin: since the previous versions also give a standard 200 response on root
+[2020-06-10 08:47:04] diemol: That was my idea but @simonstewart had a different opinion :slightly_smiling_face:
+[2020-06-10 08:47:46] diemol: I think the reasoning was to simplify people who wanted to move to Grid 4, but if you wanted to actually have a bug deployment, you should be aware of all the endpoint locations
+[2020-06-10 08:53:59] Dharin: Right so if someone messes up some endpoint, it should fail fast right? If i understand your point correctly @diemol
+[2020-06-10 08:54:40] diemol: I also see it like that @Dharin
+[2020-06-10 09:34:13] simonstewart: @Dharin why would you hook the status end point to `/`
+[2020-06-10 09:34:14] simonstewart: ?
+[2020-06-10 09:34:51] simonstewart: All of the servers have a `/status` endpoint and a `/readyz` one for a consistent way of checking how they are
+[2020-06-10 09:35:14] simonstewart: We might also need a `/healthz` too (to meet a k8s http health check)
+[2020-06-10 09:35:29] simonstewart: I’d leave `/` free for the UI that’s coming
+[2020-06-10 09:35:51] simonstewart: Once we have the UI, then the root endpoint will give us a 200, as we expect
+[2020-06-10 09:36:01] simonstewart: The fact it’s a 404 right now is kind of what we expect, no?
+[2020-06-10 09:41:11] Dharin: Yes agreed. If there’s already a plan for that.  It was just a suggestion since pre alpha-5 we have root giving 200.  However it makes sense what you and @diemol pointed out.
+[2020-06-10 09:47:27] rajendra: With new type of storages coming in Distributors, I think we would need to change the way we pick them as well. Like for `SessionMap` ’s `getSessionMap`
+[2020-06-10 09:47:50] rajendra: Rn we return `RemoteDistributor`
+[2020-06-10 10:01:45] simonstewart: Return a `Distributor` so that we can return any subclass
+[2020-06-10 10:02:11] simonstewart: “Remote” in this case refers to a Distributor that isn’t running on the local machine
+[2020-06-10 10:05:48] rajendra: Yes.
+[2020-06-10 10:06:58] rajendra: So `DistributorOptions` has `getDistributor` implemented, do I need a similar one in `RedisDistributorOptions` class that I am writing which would return Redis version of it?
+[2020-06-10 10:09:03] rajendra: Shall wait for the idealised version, that would make things more clear to me.
+[2020-06-10 10:09:15] rajendra: Off to writing tests for Add and Remove Node methods.
+[2020-06-10 10:14:29] simonstewart: @rajendra I’d just follow what we did for the SessionMap and the EventBus.
+[2020-06-10 10:17:30] rajendra: We had `SessionMap create(Config config)` for SessionMap, which I think helped us return the object of the implementation that we used for SessionMap.
+[2020-06-10 10:18:25] simonstewart: https://github.com/SeleniumHQ/selenium/blob/master/java/server/src/org/openqa/selenium/grid/sessionmap/config/SessionMapOptions.java#L80-L104 java/server/src/org/openqa/selenium/grid/sessionmap/config/SessionMapOptions.java:80-104
+[2020-06-10 10:18:36] simonstewart: That looks up a fully qualified class name and uses that
+[2020-06-10 10:19:01] simonstewart: We can do exactly the same for the `Distributor`
+[2020-06-10 10:20:54] rajendra: Yes, I was thinking the same, that needs to be added.
+  | I am thinking to pick it up in next iteration of Distributor after completing Redis once.
+[2020-06-10 10:21:10] simonstewart: ok
+[2020-06-10 10:45:46] AutomatedTester: fixed bazel :white_check_mark:
+  | Start on CDP in Python
+[2020-06-10 10:48:41] simonstewart: Woot!
+[2020-06-10 10:50:46] AutomatedTester: @simonstewart how is bazel with patch files and then core bazel being fixed?
+[2020-06-10 10:51:08] AutomatedTester: I offered my monkey patch to `rules_python`
+[2020-06-10 10:52:36] simonstewart: Each `http_archive`  has a `patches` property, so we can apply our own patches
+[2020-06-10 10:52:44] simonstewart: I’ve had mixed success getting changes in upstream
+[2020-06-10 10:52:49] simonstewart: Submit and see what happens
+[2020-06-10 10:52:59] AutomatedTester: I have done that already
+[2020-06-10 10:53:35] AutomatedTester: it's a shame, Google could really do awesome things here if they really got the OSS office behind it
+[2020-06-10 10:54:07] simonstewart: They’re working on it
+[2020-06-10 10:54:18] simonstewart: I can try and chat to folks I know to get eyes on the PR quickly
+[2020-06-10 10:54:37] AutomatedTester: honestly, no rush
+[2020-06-10 10:54:46] AutomatedTester: it's working in our tree, that's all that matters
+[2020-06-10 10:55:27] simonstewart: Ping me a link to the PR and we’ll activate cheat mode
+[2020-06-10 10:57:46] AutomatedTester: https://github.com/bazelbuild/rules_python/pull/323 #323 Add support for multiple python tag wheels
+[2020-06-10 13:15:53] rajendra: Added tests, Flags and Options today. Calling it a day today.
+  | Tomorrow will be adding the mechanism that Simon suggested for picking whichever implementation of Distributor we want to use.
+[2020-06-10 13:28:47] simonstewart: SGTN
+[2020-06-10 13:28:51] simonstewart: SGTM
+  + :+1: rajendra
+[2020-06-10 13:32:10] AutomatedTester: god I hate bazel sometimes
+[2020-06-10 13:35:21] AutomatedTester: I've made a cyclic dependency and bazel query doesn't show me how
+[2020-06-10 13:36:51] simonstewart: `bazel build` will
+[2020-06-10 15:54:38] AutomatedTester: right back at this now
+[2020-06-10 15:54:50] AutomatedTester: https://www.irccloud.com/pastebin/R2KTWKav/
+[2020-06-10 15:56:06] simonstewart: Is there a PR?
+[2020-06-10 15:56:28] simonstewart: Looks like you’ve used a target in a `visibility` tag
+[2020-06-10 15:56:57] simonstewart: Rather than something ending with `:__pkg_`
+[2020-06-10 15:57:10] simonstewart: (There are meant to be two underscores either side of that)
+[2020-06-10 15:58:16] AutomatedTester: lemme put a PR up...
+[2020-06-10 16:00:20] AutomatedTester: @simonstewart https://github.com/SeleniumHQ/selenium/pull/8411 #8411 WIP: Py cdp
+[2020-06-10 16:01:58] simonstewart: Exactly what I suspected the problem was. I’ve commented on the PR
+[2020-06-10 16:02:54] AutomatedTester: ta muchly
+[2020-06-10 16:03:07] AutomatedTester: my kingdom for Rust style errors in all tools
+[2020-06-10 16:06:41] AutomatedTester: @simonstewart in  that PR, now that I have added the `__pkg__` it's not finding the files.
+[2020-06-10 16:07:20] p0deje: 1k LOC :scream:
+[2020-06-10 16:08:09] p0deje: Now I wonder if Ruby version is amateur
+[2020-06-10 16:08:31] p0deje: It’s just about 150 LOC
+[2020-06-10 16:09:24] simonstewart: CDP is vast and sprawling. It’s possible that one implementation is more complete than the other
+[2020-06-10 16:09:45] simonstewart: Or maybe the ruby version does a bunch of clever meta-programming stuff :slightly_smiling_face:
+[2020-06-10 16:11:31] AutomatedTester: @p0deje if you mean the python CDP? don't go on LOC as I am moving the json so that doesnt count
+[2020-06-10 16:12:37] AutomatedTester: because fetching it fro the Java tree is not useful
+[2020-06-10 16:16:13] simonstewart: “Fetching from the java tree is not useful”?
+[2020-06-10 16:16:34] simonstewart: We can move the json anywhere, but it should just be an `exports_file` and a `copy_file`
+[2020-06-10 16:16:50] AutomatedTester: That's what I am doing :)
+[2020-06-10 16:17:09] simonstewart: Excellent
+[2020-06-10 16:20:16] p0deje: @AutomatedTester I was talking about py/selenium/webdriver/generate.py (https://github.com/SeleniumHQ/selenium/pull/8411/files#diff-af5042ae3277947c7f239bae2a54fcb3). It’s so much more complicated than rb/lib/selenium/webdriver/support/cdp_client_generator.rb
+[2020-06-10 16:20:46] p0deje: I wonder if there is a lot I’m yet to implement in Ruby
+[2020-06-10 16:21:33] AutomatedTester: @p0deje there is a lot of boilerplate in there because it requires mypy
+[2020-06-10 16:21:45] AutomatedTester: if I move it to pure python it's likely to be smaller
+[2020-06-10 20:16:54] AutomatedTester: @p0deje @titusfortner to build the ruby CDP is it ./go //rb:cdp?
+[2020-06-10 20:21:59] AutomatedTester: ahh looks like `//rb:devtools` is better
+[2020-06-10 20:32:54] AutomatedTester: jfc... iterm2 or OSX has removed the esc key
+[2020-06-10 20:52:42] p0deje: //rb:cdp generates CDP code, //rb:devtools packages generated code for release
+[2020-06-10 20:54:26] AutomatedTester: I've updated the code and it still builds... *ships it*

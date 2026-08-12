@@ -1,0 +1,76 @@
+[2021-02-21 11:15:03] simonstewart: We didn't change it. What problem are you seeing?
+    [2021-02-21 12:49:07] diemol: I wanted to see how easy it is to extend the Grid on your own, so I created a maven project and imported `beta-1` , but the package `org.openqa.selenium.grid` is not present. I cannot create a class to extend the `Node`, for example.
+[2021-02-21 11:16:00] -> simonstewart replied in thread started 2021-02-19 15:51:47 (see 2021/02/19.txt)
+[2021-02-21 11:31:22] barancev: what builder do you use? what dependencies do you have in classpath?
+[2021-02-21 11:34:04] barancev: gradle + `compile 'org.seleniumhq.selenium:selenium-server:4.0.0-beta-1'` dependency works for me
+[2021-02-21 12:00:57] -> barancev replied in thread started 2021-02-19 15:51:47 (see 2021/02/19.txt)
+[2021-02-21 12:26:46] diemol: I thought we were using
+  | ```    <dependency>
+  |       <groupId>org.seleniumhq.selenium</groupId>
+  |       <artifactId>selenium-grid</artifactId>
+  |       <version>4.0.0-beta-1</version>
+  |     </dependency>```
+[2021-02-21 12:27:06] diemol: At least that is what worked when I tried alpha-7
+[2021-02-21 12:32:24] diemol: @barancev, there is no `4.0.0-beta-1` for https://search.maven.org/artifact/org.seleniumhq.selenium/selenium-server/4.0.0-alpha-2/jar Maven Central Repository Search
+[2021-02-21 12:34:15] diemol: https://search.maven.org/artifact/org.seleniumhq.selenium/selenium-server was used until `alpha-2` Maven Central Repository Search
+[2021-02-21 12:34:35] diemol: from `alpha-3` we moved to `selenium-grid`, https://search.maven.org/artifact/org.seleniumhq.selenium/selenium-grid Maven Central Repository Search
+[2021-02-21 12:52:59] simonstewart: https://search.maven.org/artifact/org.seleniumhq.selenium/selenium-grid/4.0.0-beta-1/jar Maven Central Repository Search
+[2021-02-21 12:53:49] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/BUILD.bazel#L52 java/server/src/org/openqa/selenium/grid/BUILD.bazel:52
+[2021-02-21 12:54:34] -> simonstewart replied in thread started 2021-02-19 15:51:47 (see 2021/02/19.txt)
+[2021-02-21 12:57:18] barancev: oops, sorry, yes, it's `org.seleniumhq.selenium:selenium-grid:4.0.0-beta-1`
+[2021-02-21 13:09:56] diemol: ah ok, and you have no issues?
+  | can you create a simple class that extends the `Node`?
+[2021-02-21 13:09:58] diemol: for example
+[2021-02-21 13:25:07] barancev: yes
+[2021-02-21 13:57:05] barancev: @diemol what's in your classpath? do you use java modules?
+    [2021-02-21 15:09:01] diemol: Let me push later something that shows my setup
+    [2021-02-21 15:09:41] diemol: Which is a pom.xml file with a single Java class trying to start the Grid programmatically
+[2021-02-21 13:58:21] barancev: @diemol note the huge update in grid ui, I've added a linter and ts-standard and fixed all code style issues reported by these two tools, let's follow the "standard" style
+[2021-02-21 13:59:08] barancev: will add lint to GH actions later
+[2021-02-21 14:00:56] barancev: a rule of thumb is to check code before commit with `npm run test` and `npm run lint` , the latter one runs `ts-standard` and `eslint`
+[2021-02-21 14:05:37] barancev: and a new grid issue: start a hub and a node, wait until node is registered, stop the hub and start it again -- the node does not re-register itself to the hub. should it? and how can it understand that it should?
+[2021-02-21 15:03:16] simonstewart: Grief.
+[2021-02-21 15:03:29] simonstewart: So, there's autoconfiguration available for OpenTelemetry
+[2021-02-21 15:03:51] simonstewart: And under the covers, this does a `Class.forName`, which uses the caller's classpath
+[2021-02-21 15:04:06] simonstewart: Which isn't the classpath we set up using `--ext`
+[2021-02-21 15:06:04] diemol: @barancev nice!
+  | Is there a way to run the linter while coding?
+[2021-02-21 15:07:02] diemol: Also, one thing I do always while changing the UI, I keep the browser console open and see if something strange is happening. That’s how I saw the two NPE I fixed yesterday.
+[2021-02-21 15:08:36] barancev: @diemol Visual Studio Code supports eslint out of he box, not sure about ts-standard
+[2021-02-21 15:09:40] barancev: in IDEA I configure settings manually: https://standardjs.com/webstorm.html
+[2021-02-21 15:10:45] barancev: they promised native support for JS, but I'm afraid it does not work for TS
+[2021-02-21 15:14:12] barancev: as for the CI, I see a failure, but `//java/server/test/org/openqa/selenium/grid/router:medium-tests` passed for me locally. investigating...
+[2021-02-21 15:15:19] barancev: I'm off the grid ui for now, thinking about node re-registering proplem
+[2021-02-21 15:20:29] barancev: a hub can push an event to the bus after start and say "hey, I'm ready, you can register here" and the nodes can listen to this event and re-register to the new hub
+[2021-02-21 15:22:56] barancev: but there is an issue: session map is empty after the hub restart, but nodes can have active sessions. how should we build the grid model in this case?
+[2021-02-21 15:23:36] barancev: (let's suppose that session map is not persistent)
+[2021-02-21 15:27:57] diemol: The node should re-register, it is on my todo list
+[2021-02-21 15:28:52] diemol: I plan it to start sending a registration event every minute or so, and to leave it configurable to the user
+[2021-02-21 15:35:06] barancev: I've already added heartbeat events that allow the hub watch the current status of nodes, we can use the same event for re-registering
+[2021-02-21 15:37:53] diemol: Are the contents of the events are the same?
+[2021-02-21 15:38:14] diemol: Otherwise we need to use the registration event
+[2021-02-21 15:50:40] simonstewart: Jeepers. It turns out that attaching a java agent at runtime can be done, and can be damn nasty
+[2021-02-21 15:54:40] simonstewart: So, all I need to do is figure out the current classpath, start a JVM with that, attach a java agent to the current process to modify the classpath, and then we're good
+[2021-02-21 16:01:18] barancev: @diemol I mean that we can join them and use the same event for heartbeating and registration. hey are essentially same (heartbeating one is more lightweight, but I think that adding node info will not hurt performance)
+[2021-02-21 16:16:04] simonstewart: `Require` and `Debug` are genuinely useful
+[2021-02-21 17:49:29] diemol: Ok, so seems that switching from `GuavaEventBus` to `ZeroMqEventBus` does not make a big difference. Memory usage is just a bit less.
+[2021-02-21 17:49:41] diemol: The main issue still seems to be `memory in io.netty.buffer.PoolChunk#10`
+[2021-02-21 18:00:52] diemol: btw, the switch comment was about the `Standalone` role
+[2021-02-21 18:05:11] barancev: how do you like this color load indication: https://www.screencast.com/t/ssWiwLA0 Untitled Project
+[2021-02-21 18:06:41] diemol: seems someone is having fun with the UI :smile:
+[2021-02-21 18:06:58] diemol: I like the transitions, however, the colors..
+[2021-02-21 18:07:09] diemol: The Selenium project has a colour palette :slightly_smiling_face:
+  | https://github.com/SeleniumHQ/www.seleniumhq.org/blob/master/src/main/resources/Selenium%20HQ%20website%20design%20stule%20guide%20v3.2.pdf
+[2021-02-21 18:07:35] diemol: I’d prefer if we use those
+[2021-02-21 18:11:41] barancev: it's red-to-yellow-to-green scale (with alpha 0.1)
+[2021-02-21 18:13:33] barancev: I need a sort of visual indicator because watching numbers is hard (for me). we can add a small side-bar indicator, or a circle-button indicator instead of painting the whole node panel
+[2021-02-21 18:14:18] diemol: I like the idea of the colour transitions, I am only saying that we should use the red, yellow and green from the colour palette
+[2021-02-21 18:14:28] barancev: on the other hand, we can use simple three-position green/yellow/red indicator with the colors from the palette
+[2021-02-21 18:15:37] diemol: yeah, maybe that is a better approach, bit more subtle
+[2021-02-21 18:17:27] titusfortner: would it make more sense to check for the multiple attribute here with `domAttribute` directly, rather than using the atom?
+  | https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/support/ui/Select.java#L54 java/client/src/org/openqa/selenium/support/ui/Select.java:54
+[2021-02-21 21:56:39] simonstewart: Maybe? If the matching test passes, it’ll be fine.
+[2021-02-21 22:02:37] titusfortner: I'm not an expert on attributes vs properties, but this seems to be only a property and it seems better to use an endpoint than an atom where possible
+[2021-02-21 22:02:47] titusfortner: Err, only an attribute
+[2021-02-21 22:03:29] titusfortner: Making the change passes the ruby tests. I'll try the Java code in a bit
+[2021-02-21 23:44:12] titusfortner: guess it doesn't matter; attribute endpoint doesn't seem to be returning the attribute the way I expect, I'll file a bug report and see what the experts say. :)

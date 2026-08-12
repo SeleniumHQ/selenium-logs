@@ -1,0 +1,58 @@
+[2025-12-22 01:01:50] titusfortner: I can't figure out how to get --config=rbe runs working on my local machine. I have a GITHUB_TOKEN ./scripts/credential-helper.sh is showing the right value. Is my github account still associated, or do I need to change permissions of something?
+  | > (18:47:03) ERROR: The Build Event Protocol local file upload failed: Remote execution is not supported by the remote server, or the current account is not authorized to use remote execution.
+    [2025-12-22 05:17:01] Navin Chandra: I had to create a new token and redo the process when I faced this issue earlier.
+    [2025-12-22 05:36:29] titusfortner: I mean, I just regenerated the token, and I thought it was the one I was using in the previous laptop. Maybe it is lacking permissions then. Now I feel like I had this same conversation a year ago....
+    [2025-12-22 05:36:39] titusfortner: I need to write things down more
+[2025-12-22 07:52:11] Andrei Solntsev: Hi.
+  | Am I missing something, or test `org.openqa.selenium.logging.PerformanceLoggingMockTest`  cannot be executed?
+  | 
+  | At least when I click “run” button in IDEA, I see an error:
+  | ```Loading: 0 packages loaded
+  | ERROR: no such package 'java/test/org/openqa/selenium/logging': BUILD file not found in any of the following directories. Add a BUILD file to a directory to mark it as a package.
+  |  - /Users/andrei/projects/selenium/java/test/org/openqa/selenium/logging```
+    [2025-12-22 11:10:09] simonstewart: Which version if IJ and the Bazel plugin are you using? Are you using the new one from JetBrains themselves, or is the original Google-developed one?
+    [2025-12-22 11:17:21] Andrei Solntsev: I am using the old plugin called "Bazel IJ legacy" or something like this. The new JetBrains plug "Bazel IJ" doesn't work for me.
+    [2025-12-22 11:24:59] simonstewart: Which version of IJ, and are using the nightlies of the new plugin?
+    [2025-12-22 11:28:53] Andrei Solntsev: I can check them version later today,
+      | But I can run other tests without issues, so the problem is rarely in the plugin.
+      | 
+      | My question is rather about the package "org.openqa.selenium.logging" - it doesn't contain file BUILD.bazel
+    [2025-12-22 13:43:09] Andrei Solntsev: @simonstewart IntelliJ IDEA 2025.3.1
+      | Build #IU-253.29346.138, built on December 18, 2025
+      | 
+      | Plugin “Bazel for IntelliJ ​(legacy)“, version “2025.12.01-api-version-253”.
+    [2025-12-22 16:10:25] simonstewart: Huh. For some reason there's no build file in there. Lemme add one
+    [2025-12-22 16:17:08] Andrei Solntsev: Here comes the question: why do we need to have a separate BUILD.bazel file in every package?
+      | Why such a huge duplication?
+      | And the risk to forget this file (like in this case)?
+      | 
+      | Why not just run all existing tests?
+      | In frameworks like JUnit, people just add tags like “small”, “middle” or “big” to group their tests into categories. And then run ALL small tests or ALL big tests. Easy.
+    [2025-12-22 16:18:16] simonstewart: It's to do with making the build as efficient as possible.
+    [2025-12-22 16:18:38] simonstewart: The ideal thing to aim for is a build file per package, as this makes the build graph as fine-grained as possible.
+    [2025-12-22 16:19:04] simonstewart: This means that when you change a file, we can tell exactly which subset of tests need to be re-run, and which transitive reverse deps need to be recompiled.
+    [2025-12-22 16:19:20] simonstewart: If we had a single build file at the top of the tree, any change would cause us to recompile the entire world
+    [2025-12-22 16:19:25] simonstewart: Which would be... suboptimal
+    [2025-12-22 16:19:45] simonstewart: I've been working on making the java gazelle plugin work nicely with more complicated projects
+    [2025-12-22 16:19:59] simonstewart: With recent changes by Borja, it now handles `java_export` targets properly.
+    [2025-12-22 16:20:36] simonstewart: In theory, we should be able to use gazelle, but I've not had a chance to play with it because I've not got much Selenium time, and what little I have has been soaked up by getting the atoms updated
+    [2025-12-22 16:24:09] Andrei Solntsev: Ok, it’s about compilation.
+      | (though, all them - Maven, Gradle, Eclipse, IDEA - also do this optimization without the need for this manual work).
+      | 
+      | But anyway, in case of browser test, we need to re-run all the tests anyway, right? (because some behavoir might have been changed in browser itself, or in test html pages)
+      | 
+      | And it would take more time than the compilation anyway.
+    [2025-12-22 16:25:55] simonstewart: PR to add the file: https://github.com/SeleniumHQ/selenium/pull/16779
+      + :+1: Andrei Solntsev
+    [2025-12-22 16:26:33] simonstewart: All build tools have their own quirks. If you'd like, I can tell you the history of how we ended up with Bazel
+    [2025-12-22 16:28:07] Andrei Solntsev: In this specific case, I am not challenging Bazel. I am challenging the need for maintaining multiple (almost identical) build files. Seems like a job that computer could do very well instead of us.
+    [2025-12-22 16:28:25] simonstewart: Yeah. That's what gazelle is for
+      + :eyes: titusfortner
+    [2025-12-22 16:28:36] simonstewart: https://github.com/bazel-contrib/bazel-gazelle
+    [2025-12-22 16:29:30] simonstewart: My old team at Apple wrote the plugin for Java: https://github.com/bazel-contrib/rules_jvm/tree/main/java/gazelle
+    [2025-12-22 16:29:41] simonstewart: And it's recently been extended to support Kotlin too
+    [2025-12-22 16:35:48] simonstewart: One of the nice things that Bazel gets us is access to the RBE. That slashes build times. Before we moved, we'd see PR builds last ~1 hour or more. The RBE-based ones are now a lot, lot faster
+    [2025-12-22 16:38:00] simonstewart: The median wall time (https://gypsum.cluster.engflow.com/?createdAfter=2025-03-31T23%3A00%3A00.000Z) for all the RBE builds since 1st April, 2025 is 4.2 minutes (once they're running in the RBE. The GitHub Actions necessarily take longer because it does things like clones the repos and sets up machines)
+    [2025-12-22 22:16:47] titusfortner: I'm reading the gazelle readme and I can't tell how much work to actually use them in selenium. Looks like it won't help with Ruby or .NET. Is it worth doing for the rest?
+    [2025-12-22 22:23:37] simonstewart: Yeah, I think it is. Even removing some complexity is a good thing to do.
+[2025-12-22 22:11:58] titusfortner: and of course github decides it needs to have an outage

@@ -1,0 +1,102 @@
+[2024-12-05 03:06:04] -> Israel Alvarez replied in thread started 2024-12-04 22:12:04 (see 2024/12/04.txt)
+[2024-12-05 08:00:51] Ish: Hi Everyone, I’m consistently facing issue in the selenium grid where after some time my test fails with `Unable to find session id: de3bb702036def87ad68fd8c019a7f57` . Unlike my earlier grid setups in which the nodes were auto-scaling, this one is using version 4.27 and is a static one. Any pointers on how to resolve this error? The jaeger spans show that it failed with 500 error while finding an element causing this session error. [file: file]
+    [2024-12-05 08:19:24] Pär Holmdahl: We have the same issue on long running tests. We have worked around it with making sure that ruby (in our case) really resets the drivers after each cucumber feature, that forces creation of new drivers. 
+      | 
+      | But this feels like a bug/error…
+      | 
+      | It has not always been like this, but since about a year we have had this issue. In our tests it is obvious that time is a factor, because the first ca 45 minutes of tests works fine, after that every test fails with “could not find session”…
+      + :heavy_plus_sign: Ish
+    [2024-12-05 08:20:17] Ish: We’ve tried that fallback as well, we reset the driver in case we face this exception but this isn’t scaling really well..
+    [2024-12-05 09:13:30] Ish: We’ve been facing a similar pattern. Did you try adjusting the node or hub timeouts as well?
+    [2024-12-05 09:20:34] Ish: @diemol reaching out to you for guidance, any additional steps that I need to execute in order to debug this.
+    [2024-12-05 09:39:41] diemol: I am not sure if there were changes in the autoscaling logic for this recent version. @VietND96, do you know?
+    [2024-12-05 10:11:44] VietND96: which KEDA core are you using? if latest 2.16.0, try the patch https://github.com/SeleniumHQ/docker-selenium/tree/trunk/.keda
+      | since there is issue in the scaler just fixed recently, but it not released in KEDA core yet
+    [2024-12-05 10:12:14] Ish: This one isn’t using any auto-scaling service. this one is a statically provisioned grid
+    [2024-12-05 10:13:17] VietND96: Ah yes, so per Node only has 1 concurrency session, right?
+    [2024-12-05 10:14:56] Ish: Yes, 1 concurrency per node
+    [2024-12-05 10:17:26] VietND96: I am not sure, but as you mentioned 4.27.0 - https://github.com/SeleniumHQ/selenium/blob/trunk/java/CHANGELOG there were few changes for grid
+    [2024-12-05 10:20:17] VietND96: during test execution, any time it gets idle for a while without interaction? can it be reached the session timeout default 300s ?
+    [2024-12-05 10:21:06] VietND96: via tracing, do you see the event that session get closed?
+    [2024-12-05 10:23:44] Ish: well, the test was not idle at that time. It was finding an element (first request in the screenshot which failed with 500) and then I started getting this error.
+    [2024-12-05 10:24:01] Ish: I double checked, there wasn’t any quit or close call made to the driver
+    [2024-12-05 10:26:20] VietND96: yes, from client you didn’t quit() or close the driver
+      | any tracing from selenium-hub or selenium-node that session was closed or stop by a factor?
+    [2024-12-05 10:32:37] Ish: Nope, there isn’t any trace of session getting closed.. [file: file]
+    [2024-12-05 10:33:06] Ish: There is one trace of local_sessionmap.remove but that trace is after the error is observed
+    [2024-12-05 11:02:55] Ish: @VietND96 any pointers on debugging this error?
+    [2024-12-06 06:56:59] VietND96: @joerg1985, do you have any idea? in Node if a session get closed suddenly, any trace spawn that we can find out?
+    [2024-12-11 06:01:57] Ish: Here is another instance where I’m loosing the session Id.. [file: file]
+    [2024-12-11 06:03:55] Ish: This session was initialized at 10:14 AM IST and was lost around 10:16 AM
+    [2024-12-18 22:23:49] joerg1985: @Ish could you share the http response of the status 500 right before the session is gone?
+    [2024-12-19 07:25:39] Ish: @joerg1985 sure, I have a couple of more examples. Let me share them across
+    [2024-12-19 07:28:49] Ish: This is one case where I’m getting `404` as the element is not present. Then I get a `408` and then the session id exits [file: file] [file: file] [file: file]
+    [2024-12-19 07:32:24] Ish: In most of the cases, this is occurring when I’m trying to capture the browser logs
+      | 
+      | ```jdk.internal.reflect.GeneratedConstructorAccessor137.newInstance(Unknown Source)
+      | 
+      | java.base/jdk.internal.reflect.DelegatingConstructorAccessorImpl.newInstance(DelegatingConstructorAccessorImpl.java:45)
+      | 
+      | java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499)
+      | 
+      | java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:480)
+      | 
+      | org.openqa.selenium.remote.ErrorCodec.decode(ErrorCodec.java:167)
+      | 
+      | org.openqa.selenium.remote.codec.w3c.W3CHttpResponseCodec.decode(W3CHttpResponseCodec.java:138)
+      | 
+      | org.openqa.selenium.remote.codec.w3c.W3CHttpResponseCodec.decode(W3CHttpResponseCodec.java:50)
+      | 
+      | org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:190)
+      | 
+      | org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:53)
+      | 
+      | org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:545)
+      | 
+      | org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:618)
+      | 
+      | org.openqa.selenium.remote.RemoteExecuteMethod.execute(RemoteExecuteMethod.java:39)
+      | 
+      | org.openqa.selenium.remote.RemoteLogs.getRemoteEntries(RemoteLogs.java:77)
+      | 
+      | org.openqa.selenium.remote.RemoteLogs.get(RemoteLogs.java:73)```
+    [2025-01-01 20:34:53] joerg1985: @Ish with the next release the 408 responses should be gone and there should be a another error message. This won't fix the issue but make it better understandable.
+    [2025-01-03 06:34:32] Ish: Thanks a lot @joerg1985 for helping with this. May I know the current sprint’s date for release?
+    [2025-01-03 06:36:00] VietND96: Once Chrome release v132 https://chromiumdash.appspot.com/schedule
+    [2025-01-03 06:37:16] VietND96: You also can early evaluate it via Docker image tag `nightly` of all components
+    [2025-01-03 06:37:52] Ish: Noted. Thanks @VietND96.
+    [2025-01-03 06:38:51] Ish: One last thing, for my own understanding. Is this the PR which is the fix for the 408 responses?
+      | 
+      | https://github.com/SeleniumHQ/selenium/pull/14924 #14924 [grid] rework the retry of http requests #14917
+[2024-12-05 09:05:51] -> Afaf RHIF replied in thread started 2024-12-04 22:12:04 (see 2024/12/04.txt)
+[2024-12-05 10:35:49] Afaf RHIF: Hey everyone!
+  | I’m encountering some issues with the viewport since upgrading WebDriver to version 130.0.6723.69.
+  | I have an integration test with a component that has the class "map-container." We used the following function to check if the component is within the viewport:
+  | ```def in_viewport?(element, top_margin = 0)
+  |   evaluate_script(
+  |     "(function(el) {
+  |       var rect = el.getBoundingClientRect();
+  |       return (
+  |         rect.top (http://rect.top) >= #{top_margin} && rect.left >= 0 &&
+  |         rect.bottom <= (window.innerHeight || document.documentElement.clientHeight) &&
+  |         rect.right <= (window.innerWidth || document.documentElement.clientWidth)
+  |       );
+  |     })(arguments[0]);",
+  |     element
+  |   )
+  | end```
+  | However, since the recent upgrade, this check always returns `false` when running in *HEADLESS* mode. Any insights or suggestions on how to resolve this?
+    [2024-12-05 10:47:00] diemol: Is that the Chrome version? There is no WebDriver version with that number
+    [2024-12-05 10:51:07] diemol: If so, this is probably related to the Chrome version
+    [2024-12-05 10:51:23] diemol: How are you starting the browser with the headless option?
+    [2024-12-05 11:24:16] Afaf RHIF: yes it s ChromeDriver,
+      | it s a rubyonrails test
+      | if you re asking about the command to lunch the test :
+      | HEADLESS=1 rails test filepath.rb
+    [2024-12-05 11:26:17] diemol: Ok, so you are probably using Capybara under the hood. I think Ruby on Rails includes Capybara in their stack. I would create an issue and see if they can give you advice that fits the tooling you have. https://github.com/teamcapybara/capybara teamcapybara/capybara
+    [2024-12-05 11:59:19] Afaf RHIF: thank you ! do you know how to create issue ?
+    [2024-12-05 12:06:43] diemol: On the issues tab there is a button to create a new one
+      + :raised_hands: Afaf RHIF
+[2024-12-05 14:53:50] -> Rafik Kefi replied in thread started 2024-11-04 22:37:34 (see 2024/11/04.txt)
+[2024-12-05 15:10:13] -> Rafik Kefi replied in thread started 2024-11-04 22:37:34 (see 2024/11/04.txt)
+[2024-12-05 15:10:28] -> Rafik Kefi replied in thread started 2024-11-04 22:37:34 (see 2024/11/04.txt)

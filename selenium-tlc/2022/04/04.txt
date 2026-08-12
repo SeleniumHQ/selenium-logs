@@ -1,0 +1,50 @@
+[2022-04-04 10:46:47] diemol: is there a reason for this?
+  | https://github.com/SeleniumHQ/selenium/blob/944aad294d14a13345ebaf0e64df3aa68218521f/javascript/node/selenium-webdriver/chrome.js#L54-L60 chrome.js (https://github.com/SeleniumHQ/selenium/blob/944aad294d14a13345ebaf0e64df3aa68218521f/javascript/node/selenium-webdriver/chrome.js )
+[2022-04-04 10:46:53] diemol: do you know, @AutomatedTester @harsha509?
+[2022-04-04 10:48:14] diemol: for Chrome and Edge, the JS bindings start a single ChromeDriver|MSEdgeDriver, even if more than one session is created
+  | and there is a bug `https://github.com/SeleniumHQ/selenium/issues/10499` which is caused by this behaviour
+[2022-04-04 10:49:08] diemol: Firefox, for example, creates a separate GeckoDriver per session.
+  | I think we should change Edge and Chrome to behave like Firefox in this aspect, what do you think?
+    [2022-04-04 10:50:54] whimboo: Is that really the case or does it only start a new firefox instance?
+    [2022-04-04 10:52:09] diemol: the JS bindings for Firefox create a separate GeckoDriver instance per session, so each running Firefox has a unique GeckoDriver instance
+      | Just like Java does it, which I think is good
+    [2022-04-04 10:52:29] diemol: So, the issue is with Chrome and Edge
+    [2022-04-04 10:55:56] AutomatedTester: I don't know why
+    [2022-04-04 10:57:19] diemol: The bug happens because Tomer added some code that shutdowns ChromeDriver when the `quit()` is sent. Sing two sessions are using the same ChromeDriver, then the 2nd session is left behind.
+    [2022-04-04 10:57:27] diemol: Ok, I will make the change then.
+    [2022-04-04 10:57:44] diemol: Single ChromeDriver|MSEdgeDriver per session
+      + :100: titusfortner
+    [2022-04-04 10:58:20] AutomatedTester: I wonder if its a weird thing with chromedriver and port allocation
+    [2022-04-04 10:58:45] AutomatedTester: but we should be having a driver executable process per session
+    [2022-04-04 10:59:39] diemol: maybe in the past? I mean, before the shutdown was added, the single ChromeDriver instance was being shutdown because the parent Node process that started it was shutdown
+    [2022-04-05 09:26:54] diemol: Well, this change is not trivial without breaking users code, as there are tons of assumptions in the code where a single driver executable is running. So, I will revert the commit that caused the bug and we need to see how we can change that. Probably we need to deprecate a few things and introduce new methods.
+[2022-04-04 10:52:33] whimboo: ah ok. thanks for the info
+  + :+1: diemol
+[2022-04-04 12:06:56] diemol: Just FYI, I enabled GitHub actions to run the JavaScript tests with Chrome too
+    [2022-04-04 12:11:28] diemol: Ok, so they all pass locally and some fail in GitHub actions. Great.
+    [2022-04-04 12:13:03] Luis Correia: the last time I updated my fork, all GH Actions were also forked through and most of them fail for unknown reasons (so I disabled them all)
+    [2022-04-04 12:44:30] harsha509: I will look into failed tests. Thank you @diemol
+    [2022-04-04 12:45:11] diemol: oh, didn't mean to put you into that
+      | I was just trying to add a test for the fix I am working on and then I saw they were not running in GH Actins
+[2022-04-04 14:08:05] AutomatedTester: @titusfortner I know you were looking into this recently for sauce but did you notice if others (other than python) were sending over a mix of `capabilities` and `desiredCapabilities`?
+[2022-04-04 14:22:46] titusfortner: It is Java & Python right now.
+[2022-04-04 14:23:41] titusfortner: I believe we agreed to remove all of that in Python for 4.3
+  | Java is much more complicated...
+[2022-04-04 14:25:16] titusfortner: I think Java does both because we made it really hard to disentangle the W3C from the JWP in the bindings vs the grid, and the grid was going to handle both and do the protocol conversions as ncessary.
+[2022-04-04 14:29:12] titusfortner: Since protocol conversion doesn't really work, though, it's hard to know where to take the Java bindings that would be reasonable.
+  | I think the 3 options are
+  | 1. Fix Conversion code
+  | 2. Stop conversion and respect the handshake results for what protocol to use
+  | 3. Remove support for JWP entirely
+[2022-04-04 14:30:10] titusfortner: None of these will be easy to do, and it's hard to know how to communicate the changes to our users
+[2022-04-04 15:21:20] AutomatedTester: ok
+[2022-04-04 15:28:53] diemol: I thought we decided for option 3
+[2022-04-04 15:30:12] titusfortner: I thought we were going to try to do number 2 first?
+[2022-04-04 15:30:44] titusfortner: There's just a lot of tests we probably need to write.
+[2022-04-04 15:31:26] titusfortner: Mostly I wish there was a good way to explain what does and what doesn't work
+[2022-04-04 15:31:41] titusfortner: Then again, if only 10% of users have upgraded...
+[2022-04-04 15:31:54] titusfortner: Maybe it doesn't matter as much?
+[2022-04-04 15:31:56] diemol: Wasn't it that we were going to add the warning in the logs for Grid and then in 2 releases after that, remove it?
+[2022-04-04 15:32:43] diemol: Well, it is written somewhere in the minutes, need to check that
+[2022-04-04 15:33:12] titusfortner: Actually, yeah, that sounds right. I think I was just thinking in my head that we might be able to do a middle step.
+[2022-04-04 15:34:15] titusfortner: But just removing everything makes sense for easier communicating

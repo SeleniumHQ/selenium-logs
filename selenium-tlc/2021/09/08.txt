@@ -1,0 +1,131 @@
+[2021-09-08 00:39:06] titusfortner: So... bad news... I can replicate his Actions issue, and it isn't just .NET
+[2021-09-08 00:43:02] titusfortner: and I don't think it is just Chrome, but I'm still investigating
+[2021-09-08 00:47:28] titusfortner: it looks like we have special JS library for testing drag and drop, but when you do it with actual `draggable=true`  attributes, it drops the dragged element wherever the mouse is, not where the target element is
+[2021-09-08 00:55:40] titusfortner: you can't actually see my mouse here, but you can see the "Draggable 1" box not where it should be
+  | https://ibb.co/J2mftyk Screen-Shot-2021-09-07-at-7-52-26-PM
+[2021-09-08 00:55:56] titusfortner: Firefox is not dropping it at all...
+[2021-09-08 01:06:16] titusfortner: and Safari... right.
+[2021-09-08 01:06:25] titusfortner: is Safari
+[2021-09-08 03:52:09] titusfortner: Ok, this is all known issues, but I do think we should change our Selenium tests since they obviously aren't testing what is happening real-world: https://github.com/SeleniumHQ/selenium/issues/9800 #9800 Action Class not working in all the Latest browsers and Selenium C# V"4.0.0-beta4" or in "4.0.0-rc1" (https://github.com/SeleniumHQ/selenium/issues/9800)
+[2021-09-08 07:43:18] simonstewart: Probably a WPT test.
+    [2021-09-08 09:16:01] AutomatedTester: I did all of that last year
+[2021-09-08 07:43:25] simonstewart: Since this needs to be implemented in the drivers
+[2021-09-08 07:59:30] jimevans: @simonstewart there apparently _is_ a WPT test for this scenario and at least one issue against chromium to fix it in their driver.
+[2021-09-08 07:59:41] simonstewart: This is good news :slightly_smiling_face:
+[2021-09-08 07:59:49] jimevans: Indeed.
+[2021-09-08 08:02:57] simonstewart: I’ve got the skeleton for the new `NetworkInterceptor` working.
+[2021-09-08 08:03:47] simonstewart: It’s taken me half a day to track down a bug that turned out to be caused by us using `synchronized` instead of a `ReadWriteLock`
+[2021-09-08 08:03:54] simonstewart: Once I land that, I suggest `rc2`
+[2021-09-08 08:04:09] simonstewart: With a release at the end of September if that looks good
+[2021-09-08 08:04:11] simonstewart: Thoughts?
+[2021-09-08 08:07:44] diemol: I should have landed support for Appium server by then, so it sounds good to me
+[2021-09-08 08:09:42] simonstewart: What’s the support going to look like?
+[2021-09-08 08:35:52] simonstewart: Request interception works now
+[2021-09-08 08:36:08] simonstewart: All I have to do is push this into the idealised APIs and rewrite those as necessary
+[2021-09-08 08:36:10] simonstewart: *joy*
+[2021-09-08 09:01:19] AutomatedTester: in Java are we wanting people to (and this is pseudo-ish code)?
+  | 
+  | ```Devtools devtools = driver.getDevTools();
+  | devtools.send(<CDP APIs>);```
+[2021-09-08 09:24:58] simonstewart: @AutomatedTester “wanting” is a strong way of phrasing it, but the short answer is “yes”
+[2021-09-08 09:25:38] simonstewart: And then they need to know the version of CDP they’re using and Just Use It
+[2021-09-08 09:26:34] AutomatedTester: let me rephrase, should people use that or should they use the `idealised` namespace items instead?
+[2021-09-08 09:26:53] AutomatedTester: asking in reference to Applitools telling people to use `devtools.send`
+[2021-09-08 09:27:57] simonstewart: The `idealised` namespace is _a lot_ better
+[2021-09-08 09:28:20] simonstewart: Because it’s the stable subset of CDP that we support
+[2021-09-08 09:28:37] simonstewart: You can get a reference from `DevTools.getDomains` and go from there
+[2021-09-08 09:29:16] simonstewart: So something like `((HasDevTools) driver).getDomains()` and you’re ready to really mess things up
+[2021-09-08 09:29:56] AutomatedTester: ok
+[2021-09-08 09:30:42] AutomatedTester: my concern is that since Angie has a large following and Applitools are telling people to use `devtools.send` that people are going to paint themselves into awful corners and then will blame selenium
+[2021-09-08 09:44:19] simonstewart: I’m doing a talk soon with worked examples. I’ll add some CDP content
+[2021-09-08 09:44:28] simonstewart: And the new `NetworkInterceptor`
+[2021-09-08 09:44:51] simonstewart: Which should look much like the old one, but with the ability to pass in a `Filter` instead of a `Routable`
+[2021-09-08 09:45:02] simonstewart: (I realise that I’m just about the only person who’s excited by this)
+[2021-09-08 09:45:18] simonstewart: I saw Angie’s tweets.
+[2021-09-08 09:46:10] simonstewart: They highlight three things for me:
+  | 1. There’s a handful of use-cases that people want supported by Selenium
+  | 2. They know that CDP supports them
+  | 3. They don’t know that we have interfaces for most of those examples
+[2021-09-08 09:46:42] simonstewart: Also, she’s doing a lot to promote Se4, and I’m *very happy* about that :slightly_smiling_face:
+[2021-09-08 09:55:19] AutomatedTester: so am I
+[2021-09-08 09:56:21] AutomatedTester: I just want the right message, like not using the wrong APIs or APIs that might break without notice
+[2021-09-08 10:09:11] AutomatedTester: anyone else finding chromedriver more unstable than normal?
+[2021-09-08 10:22:40] simonstewart: They’ve not updated the `LATEST_VERSION` link, so I’ve not had a chance to test it uet
+[2021-09-08 10:22:46] simonstewart: s/uet/yet/
+[2021-09-08 11:00:10] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2021-09-08 11:29:51] diemol: @AutomatedTester I guess this PR should be closed?
+  | https://github.com/SeleniumHQ/selenium/pull/9783 #9783 Single method for clear & send keys for webelement (https://github.com/SeleniumHQ/selenium/pull/9783)
+[2021-09-08 11:31:16] simonstewart: I’d close it
+[2021-09-08 12:35:41] AutomatedTester: It’s Ruby but I’d close it. It’s simple to put in their own code
+[2021-09-08 12:37:49] diemol: oh, right, it is Ruby, why did I think it was Python? Sorry
+[2021-09-08 12:38:57] AutomatedTester: Ruby is like python (but less awesome than python)
+  + :ruby: titusfortner
+[2021-09-08 12:50:25] p0deje: :scream: how dare you
+  + :joy: titusfortner
+[2021-09-08 12:51:27] * simonstewart gets out popcorn
+[2021-09-08 12:51:47] simonstewart: Do you fellas want some nerf duelling pistols, or are you okay?
+[2021-09-08 13:00:34] luke: Also that method already exists in like 3 frameworks haha.
+[2021-09-08 13:51:05] p0deje: I agree that it should be closed, also monkey-patch is still a breeze in Ruby
+[2021-09-08 14:52:59] jimevans: i have some additions to our idealized scenarios enabled by CDP
+[2021-09-08 14:53:22] simonstewart: Such as?
+[2021-09-08 14:53:39] simonstewart: I guess “performance logging” will be something people will want
+[2021-09-08 14:54:54] jimevans: geolocation simulation. browser locale support. cache management (clearing the browser cache). cookie management (not on the same domain). these should all be part of the bidi spec as use cases too.
+  + :100: titusfortner
+[2021-09-08 14:55:06] simonstewart: You’ve got those in .Net?
+[2021-09-08 14:55:37] jimevans: not yet. :smile:
+[2021-09-08 14:55:54] simonstewart: :slightly_smiling_face:
+[2021-09-08 14:56:16] simonstewart: Since folks are here, if I get the new `NetworkInterceptor` landed tonight, anyone against pushing `rc2` almost immediately?
+[2021-09-08 14:56:28] simonstewart: @diemol I know you have an opinion here
+[2021-09-08 14:57:02] jimevans: i need until next week. She Who Must Be Obeyed won’t be pleased if i work on it before then.
+[2021-09-08 14:57:10] diemol: mine is not urgent, I can always do a prerelease
+[2021-09-08 14:57:30] simonstewart: Tag on Monday, then? Assuming everything goes according to plan?
+  + :+1: titusfortner
+[2021-09-08 14:57:42] simonstewart: (Look at me, being optimistic about plans and all)
+[2021-09-08 14:57:49] jimevans: did you get response modification working?
+[2021-09-08 14:58:06] simonstewart: I’ve got it roughed out and working with CDP v93
+[2021-09-08 14:58:18] simonstewart: I need to generalise it for the idealised API
+[2021-09-08 14:58:24] simonstewart: Want to have a peek at the code?
+[2021-09-08 14:58:32] jimevans: i’ll want to get that fleshed out before rc2.
+[2021-09-08 14:58:37] simonstewart: ok
+[2021-09-08 14:58:52] simonstewart: Hopefully the full thing will be up tonight
+[2021-09-08 14:58:56] simonstewart: For Java
+[2021-09-08 14:59:09] jimevans: the skeleton is already there for .NET, because we already can intercept the response.
+[2021-09-08 15:02:31] jimevans: but modification needs to be implemented.
+[2021-09-08 15:08:16] p0deje: > Since folks are here, if I get the new `NetworkInterceptor` landed tonight, anyone against pushing `rc2` almost immediately?
+  | I’ll want to implement response modification too before rc2
+[2021-09-08 16:03:19] titusfortner: @diemol the "edit" button for the website is pointing to the wrong thing
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/edit/dev/content/en/documentation/webdriver
+  | vs
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/tree/dev/website_and_docs/content/documentation/webdriver
+[2021-09-08 16:03:34] titusfortner: Do you know where that is offhand or should I find it?
+[2021-09-08 16:04:25] diemol: Un momento, por favor
+[2021-09-08 16:06:18] diemol: Oh, actually, I do not know
+[2021-09-08 16:06:32] diemol: We’d need to check
+[2021-09-08 16:07:44] diemol: ah, probabli this one https://github.com/SeleniumHQ/seleniumhq.github.io/blob/dev/website_and_docs/config.toml#L146 config.toml (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/dev/website_and_docs/config.toml )
+[2021-09-08 16:08:14] diemol: ah, but then the issue link breaks
+[2021-09-08 16:08:26] diemol: seems this theme expects files to be at the root directory
+[2021-09-08 16:09:23] diemol: maybe we can move files to the root directory to avoid hacks
+[2021-09-08 16:09:38] diemol: if you create an issue I can have a look when I am done with the Appium stuff
+  + :+1: titusfortner
+[2021-09-08 16:12:02] titusfortner: maybe this - https://github.com/SeleniumHQ/seleniumhq.github.io/blob/dev/website_and_docs/config.toml#L150-L151 config.toml (https://github.com/SeleniumHQ/seleniumhq.github.io/blob/dev/website_and_docs/config.toml )
+[2021-09-08 16:14:38] titusfortner: but it still has issues with the `en` which looks like it is turned off above
+[2021-09-08 18:45:02] titusfortner: wrt https://github.com/SeleniumHQ/selenium/issues/9800
+  | I think we should change this: https://github.com/SeleniumHQ/selenium/blob/trunk/common/src/web/droppableItems.html #9800 Action Class not working in all the Latest browsers and Selenium C# V"4.0.0-beta4" or in "4.0.0-rc1" (https://github.com/SeleniumHQ/selenium/issues/9800) droppableItems.html (https://github.com/SeleniumHQ/selenium/blob/trunk/common/src/web/droppableItems.html )
+[2021-09-08 18:45:14] titusfortner: It obviously isn't reflecting "real world"
+[2021-09-08 18:45:22] titusfortner: so it is kind of useless as a test
+[2021-09-08 18:45:34] titusfortner: well, for our tests
+[2021-09-08 18:46:04] titusfortner: I didn't realize we had these outstanding issues because my tests are passing :slightly_smiling_face:
+[2021-09-08 19:05:25] titusfortner: A better question might be why these tests are passing for moving by offset, when I can't get them to work? https://wpt.fyi/results/webdriver/tests/perform_actions/pointer.py?label=experimental&label=master&aligned
+[2021-09-08 20:01:34] simonstewart: Well, it works: https://github.com/SeleniumHQ/selenium/commit/8a2e777b2cc203a4e9c442c1aac04f55c50cf27e
+[2021-09-08 20:01:59] simonstewart: @jimevans, @p0deje, @AutomatedTester ^^ that’s how the java code does response interception and re-writing in the java code
+  + :partyparrot: p0deje
+[2021-09-08 20:02:38] simonstewart: We’re still using Selenium’s HTTP abstraction to get things done, and the user-side of things is pretty easy
+[2021-09-08 20:05:39] simonstewart: And I _think_ this is just a drop-in replacement for the previous version of the `NetworkInterceptor`
+[2021-09-08 20:05:47] simonstewart: Which shouldn’t be a surprise, but really is
+[2021-09-08 20:07:47] titusfortner: Ok, here's my demo of drag and drop not working for either elements or offset, even though wpt tests indicate that drag/drop by offset is working:
+  | https://github.com/SeleniumHQ/selenium/pull/9806 #9806 demo of drag and drop not working (https://github.com/SeleniumHQ/selenium/pull/9806)
+[2021-09-08 20:08:03] titusfortner: err, is using a JS implementation
+[2021-09-08 21:46:07] titusfortner: @jimevans did you remove `RemoteWebElement` for Selenium 4? Not seeing it in project nor in changelog, trying to figure out if Appium 4 works with Selenium 4 and that's the current error. :slightly_smiling_face:
+[2021-09-08 21:57:41] titusfortner: ah, I see it, changed to `WebElement` earlier this year
+[2021-09-08 21:58:46] titusfortner: ok, so .NET Appium isn't compatible with Selenium 4, and looks like that project was abandoned at the beginning of the year :slightly_smiling_face:
+[2021-09-08 21:59:42] titusfortner: it's pretty cool I can run this code on Mac now :slightly_smiling_face:

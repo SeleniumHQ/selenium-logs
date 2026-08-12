@@ -1,0 +1,122 @@
+[2024-12-11 02:39:23] -> VietND96 replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 06:01:57] -> Ish replied in thread started 2024-12-05 08:00:51 (see 2024/12/05.txt)
+[2024-12-11 06:03:55] -> Ish replied in thread started 2024-12-05 08:00:51 (see 2024/12/05.txt)
+[2024-12-11 08:53:51] Hussein Mimi: Hello guys
+  | 
+  | I deployed selenium grid to k8s cluster using helm chart, i deployed it as isolated components, sometime when i try to run test cases, i see nodes pods are created by keda autoscaling, but they are not registered to the grid, when i delete distributer pod and new pod come live, nodes are registered and all is ok, while this happening liveness probe failed for distributer after sending sessions to it.
+  | 
+  | note: this is not always occure, i tried to increase resources request and modify liveness probe, but still same issue.
+  | 
+  | ```  distributor:
+  |     livenessProbe:
+  |       enabled: true
+  |       path: /readyz
+  |       initialDelaySeconds: 60
+  |       failureThreshold: 30
+  |       timeoutSeconds: 120
+  |       periodSeconds: 120
+  |       successThreshold: 1
+  | 
+  |     resources: 
+  |       requests:
+  |         memory: "3Gi"
+  |         cpu: "1"
+  |       limits:
+  |         memory: "5Gi"
+  |         cpu: "1.5"```
+    [2024-12-11 09:40:48] VietND96: Did you monitor that Distributor component not respond after taking how many sessions, or running in how long?
+    [2024-12-11 09:56:13] VietND96: Actually, instead of rely on /readyz, there is an advanced script to query graphql, in case Queue increased but Node count || session == 0 reach the failureThreshold, liveness will trigger the restart proactively
+      | is this work? https://github.com/SeleniumHQ/docker-selenium/blob/trunk/charts/selenium-grid/configs/distributor/distributorProbe.sh
+    [2024-12-11 11:06:47] Hussein Mimi: @VietND96 no, actually i am using default values, now i have same issue, i initialized a test, if i delete this distributor, new one will come onlime then all will be ok [file: file]
+    [2024-12-13 05:08:11] VietND96: yes, but do you have the logs capture between 2 times that liveness probe triggered?
+    [2024-12-15 07:19:35] Hussein Mimi: @VietND96 will try to catch it today
+    [2024-12-15 08:15:35] Hussein Mimi: it happened again, no new logs appear
+[2024-12-11 12:39:38] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 12:40:28] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 13:23:55] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 14:04:56] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 14:05:13] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 14:07:28] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 15:46:10] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 15:46:47] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 15:47:40] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 15:58:21] -> Juan-Fran Martín replied in thread started 2024-12-10 23:19:29 (see 2024/12/10.txt)
+[2024-12-11 16:10:48] Juan-Fran Martín: why if i put this volume in my docker compose
+  | ```    volumes:
+  |       - ./data:/home/seluser/selenium```
+  | i cannot use
+  | ```options.add_argument("--user-data-dir=/home/seluser/selenium")```
+  | it gives me this error:
+  | ```Message: Could not start a new session. Could not start a new session. Error while creating session with the driver service. Stopping driver service: Could not start a new session. Response code 500. Message: session not created
+  | from unknown error: cannot create default profile directory ```
+  | but if i remove that volume line from my docker compose i can use it, i want to leave it to map it locally
+    [2024-12-11 17:09:50] Alan Treviño: Have you tried running the container and looking at that directory to check if it has anything in it?
+    [2024-12-11 17:11:05] Alan Treviño: are you using docker compose to spin it up the container?
+    [2024-12-11 17:15:11] Alan Treviño: If it happens that you are using `docker run` instead of `docker compose run` you'll need to mount the volume from the cli
+    [2024-12-11 17:28:33] Juan-Fran Martín: the directory does not have anything in it
+    [2024-12-11 17:28:41] Juan-Fran Martín: im using docker compose up -d --build
+    [2024-12-11 18:00:40] Alan Treviño: My apologies I was assuming a problem with the volume itself, but this might seem related to something else. Perhaps check the user permissions from that directory and compare with the ones needed, https://github.com/aerokube/selenoid/issues/1173#issuecomment-1158643741 (https://github.com/aerokube/selenoid/issues/1173#issuecomment-1158643741) Comment on #1173 Chrome custom Profile upload issue
+    [2024-12-11 18:20:02] Max Bradley: Is it because of ownership of that directory? If you mount it there is it owned by root and so the seluser cannot access it? Note I don't use docker-compose and don't mount any volumes in docker so may be talking rubbish. If so you could write a script to chown it so that it can be used successfully.
+    [2024-12-11 18:35:51] Juan-Fran Martín: finally i got it working adding this line to the compose service:
+      | ```user: "0:0"  ```
+    [2024-12-11 18:36:08] Juan-Fran Martín: running as root
+    [2024-12-11 18:38:44] Max Bradley: OK so it is ownership. It might not be best to run browser etc. as root though. But whatever you are happy with
+    [2024-12-11 18:42:40] Juan-Fran Martín: but now another problem happen, i cannot debug the session through vnc
+    [2024-12-11 18:47:25] Max Bradley: Do you mean that you cannot connect using a VNC client? Or that you can but cannot do something specific once connected?
+    [2024-12-11 18:48:12] Juan-Fran Martín: i cannot connect using a vnc client, i think its because Selenium Grid's browser nodes, are typically designed to run under a non-root user (`seluser`).
+    [2024-12-11 18:50:23] Max Bradley: If removing your change `user: "0:0"` means you can connect then yes I guess so. So that solution isn't great, better instead to change the ownership of that mounted volume to seluser and run the browser as seluser
+    [2024-12-11 19:05:05] Juan-Fran Martín: i think finally got this working
+    [2024-12-11 19:06:10] Juan-Fran Martín: On my host machine:
+      | 1. `mkdir selenium`
+      | 2. _`sudo chown 1200:1201 selenium`_
+      | 3. _`docker compose up -d --build with the volume pointing to`_ that folder
+      | 4. `I can do options.add_argument("--user-data-dir=/home/seluser/selenium")`
+    [2024-12-11 19:10:08] Juan-Fran Martín: Thanks to the @diemol guide that has on the selenium github repo
+    [2024-12-13 05:07:11] VietND96: If you are using the docker-selenium, did you try the path in container `/opt/selenium` instead of having extra steps to pre-config?
+[2024-12-11 18:14:16] Max Bradley: I have a project where I am using RemoteWebDrivers with a Docker Selenium Grid. My Grid has 2 Chrome nodes in it. If I create a new RemoteWebDriver with capabilities that can be satisfied by either of these two nodes then how can I tell which container is running stuff for this driver instance? I can get the session ID from the driver of course, so does the Hub offer some API where I can ask it which node is dealing with this session?
+    [2024-12-11 19:59:56] Giuseppe Donati: In Selenium Grid 4 there is GraphQL Support and even though I did not use it yet, so for example you should be able to get the required info sending the session ID
+      | https://www.selenium.dev/documentation/grid/advanced_features/graphql_support/
+      | I see in the schema
+      | ```sessionsInfo: {
+      |         sessionQueueRequests,
+      |         sessions: [
+      |             {
+      |                 id,
+      |                 capabilities,
+      |                 startTime,
+      |                 uri,
+      |                 nodeId,
+      |                 nodeUri,
+      |                 sessionDurationMillis
+      |                 slot : {
+      |                     id,
+      |                     stereotype,
+      |                     lastStarted
+      |                 }
+      |             }
+      |         ]
+      |     }```
+      | In the linked docs there is an example `Query to get session information for a given session:`
+      | and that would be
+      | ```curl -X POST -H "Content-Type: application/json" --data '{"query":"{ session (id: \"<session-id>\") { id, capabilities, startTime, uri, nodeId, nodeUri, sessionDurationMillis, slot { id, stereotype, lastStarted } } } "}' -s <LINK_TO_GRAPHQL_ENDPOINT>``` GraphQL query support
+    [2024-12-12 09:58:29] Max Bradley: Ah thanks yes that looks like I can get what I need. Don't suppose Selenium have a client for this Grid API written in all the supported languages? Before I create my own
+    [2024-12-12 10:05:14] Giuseppe Donati: From what I can see there isn’t such client for the GraphQL API in the Selenium repo
+      + :+1: Max Bradley
+    [2024-12-12 13:51:07] Max Bradley: Hmmm making a GET request to http://localhost:4444/status there isn't actually any data to identify the container handling the request. It gives a lot of data on the node handling it, but not what the docker container id or name is for that node.
+    [2024-12-12 13:52:20] Max Bradley: It has an "se:containerName" property but for some reason it is unset: [file: file]
+    [2024-12-12 13:55:13] Max Bradley: Apparently a bug that is fixed in a later version. Thanks for your help on this Giuseppe
+    [2024-12-12 13:55:47] Giuseppe Donati: Yes I also found the issue opened some months ago now and it should be fixed now :+1:
+    [2024-12-13 05:04:49] VietND96: For issue with caps start with prefix `se:` missing. It was fixed in 4.24+. So, it is nice if you try that version onwards
+      + :pray: Giuseppe Donati
+    [2024-12-17 11:44:50] Max Bradley: @VietND96 tried 4.27 and the behaviour is the same - still no container name
+    [2024-12-17 11:50:07] VietND96: Oh, is it? I am having a deployed Grid and can see it properly
+      | Hopefully you did the upgrade for both Hub and Node component? [file: file]
+    [2024-12-17 12:00:26] Max Bradley: @VietND96 yeah I updated both to 4.27.0-20241204: [file: file]
+    [2024-12-17 12:03:40] VietND96: Is this Node started via docker run or docker compose? If yes, you have to manually set the name via env var `SE_NODE_CONTAINER_NAME`
+      | In case of deployment in K8s, dynamic pod name can be fetched to set this env var.
+    [2024-12-17 12:07:40] Max Bradley: I am starting using Docker run. I see, is that documented? Its not what I would expect as a user. I set the name of the docker container and I was expecting that it would pick that up. As you can see the container has a name: [file: file]
+    [2024-12-17 12:10:33] Max Bradley: Perhaps it should be made to read that? But yes setting the variable `SE_NODE_CONTAINER_NAME` I can confirm that it works thanks for your help :slightly_smiling_face:
+    [2024-12-17 12:23:39] VietND96: Yes, let me document it in repo docker-selenium.
+      | Since I added this with the intent for K8s deployment, e.g 100 pods and K8s support a way to fetch pod name and set it to env var easily.
+      | But for docker run, we have to set env var manually.
+      + :raised_hands: Max Bradley

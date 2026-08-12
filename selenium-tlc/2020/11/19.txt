@@ -1,0 +1,377 @@
+[2020-11-19 06:07:03] Puja Jagani: https://gist.github.com/pujagani/14bec3303410af8477f7320c5cdcc365 Gist summarising the work done ^
+[2020-11-19 08:00:39] Slackbot: Reminder: later today we have our Public Project meeting, check your calendars.
+[2020-11-19 09:23:17] simonstewart: @Puja Jagani that’s a great document.
+  + :slightly_smiling_face: Puja Jagani
+[2020-11-19 10:48:53] AutomatedTester: @diemol I was talking to @Puja Jagani about moving the gist above into selenium.dev. Do you have a preference to where it should sit?
+[2020-11-19 10:49:22] AutomatedTester: I was thinking that we need to put it somewhere in like `Grid > Advanced Features`
+[2020-11-19 11:25:20] diemol: I think you read my mind
+[2020-11-19 11:25:36] diemol: the document is really good
+[2020-11-19 11:38:32] diemol: @simonstewart, should I add a spotbugs exception for the `CookieHandler`? The `switch` from the `parse` method is missing a `default` case
+[2020-11-19 11:41:09] simonstewart: We could just add a default case that throws an exception
+[2020-11-19 11:41:24] simonstewart: That would be the better thing to do :slightly_smiling_face:
+[2020-11-19 11:41:39] diemol: true
+[2020-11-19 11:41:54] simonstewart: (I’d started running the lint tests, but then had a video call. Finally running them now)
+[2020-11-19 11:42:09] simonstewart: I’ll push a fix for that in a bit
+[2020-11-19 11:42:53] diemol: ok, thank you
+[2020-11-19 11:43:40] barancev: it seems like spotbugs gives us a false negative:
+  | ```FAIL: //java/client/test/org/openqa/selenium/testing:test-base-spotbugs (see /private/var/tmp/_bazel_alexei/4d2835c730fa7b005ba2e4b842a0740f/execroot/selenium/bazel-out/darwin-fastbuild/testlogs/java/client/test/org/openqa/selenium/testing/test-base-spotbugs/test.log)
+  | INFO: From Testing //java/client/test/org/openqa/selenium/testing:test-base-spotbugs:
+  | ==================== Test output for //java/client/test/org/openqa/selenium/testing:test-base-spotbugs:
+  | M D UrF: Unread public/protected field: org.openqa.selenium.testing.JUnit4TestBase.pages  At JUnit4TestBase.java:[line 57]
+  | M D UrF: Unread public/protected field: org.openqa.selenium.testing.JUnit4TestBase.shortWait  At JUnit4TestBase.java:[line 61]
+  | M D UrF: Unread public/protected field: org.openqa.selenium.testing.JUnit4TestBase.wait  At JUnit4TestBase.java:[line 60]
+  | M D UrF: Unread public/protected field: org.openqa.selenium.testing.JUnit4TestBase.driver  At JUnit4TestBase.java:[line 59]```
+[2020-11-19 11:43:57] barancev: these fields are used very intensively
+[2020-11-19 11:44:07] diemol: yeah, I added an exception for it already
+[2020-11-19 11:44:16] diemol: (ahd pushed it)
+[2020-11-19 11:44:26] barancev: ok, thanks!
+[2020-11-19 11:44:47] * simonstewart whistles innocently
+[2020-11-19 11:45:11] simonstewart: BTW, the changes I made mean that we’re a lot closer to getting rid of `JUnit4TestBase` now
+[2020-11-19 11:45:20] simonstewart: I think a rule for setting up the server, and we’re good
+[2020-11-19 11:46:42] barancev: anyway we need a base class to specify the rules we want to use
+[2020-11-19 11:49:49] simonstewart: We have the JUnit runner as an annotation
+[2020-11-19 11:50:18] simonstewart: And the `ManagedDriverRule` does the checks for most of what we need
+[2020-11-19 11:51:58] simonstewart: A minimal test now looks like:
+  | ```@RunWith(SeleniumTestRunner.class)
+  | public class FooTest {
+  |   
+  |   @Rule
+  |   public SeleniumTestRule selenium = new SeleniumTestRule();
+  |   
+  |   @Test
+  |   public void exampleTest() {
+  |     WebDriver driver = selenium.getDriver();
+  |     driver.get("http://www.google.com");
+  |   }
+  |   
+  | }```
+[2020-11-19 11:52:26] simonstewart: There’s nothing that starts our server yet, but we’ve evaporated most of the boiler-plate away
+[2020-11-19 11:54:18] barancev: yes, but setting an annotation on every tests is no much better than having a base class…
+[2020-11-19 11:55:21] barancev: setting an annotation + explicitly adding a rule (or two) to every test
+[2020-11-19 11:59:09] simonstewart: I have a visceral dislike of base classes, but I hear you
+[2020-11-19 11:59:20] simonstewart: I’m not going to rewrite all our test classes :slightly_smiling_face:
+[2020-11-19 11:59:46] simonstewart: @barancev how do we integrate bazel and sonarqube?
+[2020-11-19 12:00:01] simonstewart: ISTR that _somewhere_ there’s a sonarqube report about our tree
+[2020-11-19 12:03:11] barancev: @simonstewart we don't. we use travis native integration
+[2020-11-19 12:04:09] barancev: https://github.com/SeleniumHQ/selenium/blob/trunk/scripts/travis/script.sh#L49-L53 scripts/travis/script.sh:49-53
+[2020-11-19 12:04:27] simonstewart: Ah ha!
+[2020-11-19 12:04:39] simonstewart: Now I need to figure out how that’s configured
+[2020-11-19 12:05:01] barancev: https://github.com/SeleniumHQ/selenium/blob/trunk/sonar-project.properties sonar-project.properties
+[2020-11-19 12:06:10] barancev: I can also add you to the project member list on https://sonarcloud.io/ Automatic Code Review, Testing, Inspection & Auditing | SonarCloud
+[2020-11-19 12:08:56] barancev: ah, they have a new feature "syncing members with github", enabled it, now you should have access
+[2020-11-19 12:09:00] simonstewart: I’m just wondering how sq and bazel interact right now
+[2020-11-19 12:09:24] simonstewart: Someone asked me about https://github.com/Zetten/bazel-sonarqube and then I started thinking, and we all know that’s a bad idea Zetten/bazel-sonarqube
+[2020-11-19 12:10:31] barancev: bazel integration would be helpful, it would allow collecting test coverage info
+[2020-11-19 12:10:38] diemol: looks like the `JettyAppServerTest` is now failing with the recent pushes
+[2020-11-19 12:10:53] simonstewart: Furrfu
+[2020-11-19 12:10:56] simonstewart: Lemme look
+[2020-11-19 12:12:05] barancev: atm we use only linting abilities of sonarcube
+[2020-11-19 14:23:46] AutomatedTester: stupid question, is 1.8.0_151 that java version, Java 8?
+[2020-11-19 14:24:16] AutomatedTester: is 1.8.0_151 Java 8 in slightly better english
+[2020-11-19 14:26:35] barancev: yes, it’s Java 8
+[2020-11-19 14:26:45] barancev: they changed version numeration
+[2020-11-19 14:27:17] barancev: 1.7, 1.8, then 9, 10, 11 etc
+[2020-11-19 14:28:32] barancev: they decided to change the major version instead of shipping 1.9
+[2020-11-19 14:29:04] AutomatedTester: thanks, an internal team hit the Java 8 issue that you fixed @barancev
+[2020-11-19 14:29:15] barancev: so in formal documents it’s Java 1.8 but in conversation people call it Java 8
+[2020-11-19 14:29:26] AutomatedTester: I've told them to upgrade the Java versions
+[2020-11-19 14:34:31] simonstewart: They should be upgrading java versions anyway
+[2020-11-19 14:34:33] simonstewart: :slightly_smiling_face:
+[2020-11-19 14:37:12] barancev: we’re forcing people to upgrade Java implicitly
+[2020-11-19 14:39:40] AutomatedTester: That's what I said :slightly_smiling_face:
+[2020-11-19 14:39:54] AutomatedTester: we're not a java house so are not bound by the same rules
+[2020-11-19 14:40:35] simonstewart: 4b1 will work with java 8
+[2020-11-19 14:40:40] simonstewart: We just slipped up this time
+[2020-11-19 14:40:58] AutomatedTester: I know and mistakes happen and its a tiny detail
+[2020-11-19 14:41:09] AutomatedTester: for us... we shouldn't have noticed is the bigger thing
+[2020-11-19 15:11:46] AutomatedTester: I don't fully understand some of the Bazel talks but I have learned at least 1 thing in each talk
+[2020-11-19 15:12:04] simonstewart: They’re generally pretty good talks
+[2020-11-19 15:12:20] simonstewart: I’m not sure about the python one — it seems pretty heavy
+[2020-11-19 15:12:30] simonstewart: But I really enjoyed the CI one
+[2020-11-19 15:12:48] AutomatedTester: I stopped listening to it because I couldnt stop laughing at their naming convention
+[2020-11-19 15:13:14] AutomatedTester: e.g. `dbx_py_pytest_test` ...wat
+[2020-11-19 15:13:54] diemol: some day I can tell you how some internal components here are named :slightly_smiling_face:
+[2020-11-19 15:13:57] AutomatedTester: I haven't watched all of the videos so far, just started the cargurus one
+[2020-11-19 15:14:27] AutomatedTester: @diemol I've been around this project for long enough that I have seen it all
+[2020-11-19 15:15:12] diemol: here as in here in Sauce  :smile:
+[2020-11-19 15:15:59] AutomatedTester: My favourite, and I doubt anyone will top it, and it wasn't directly to the project, was the story of Jason (I think) creating a FactoryFactoryFactory class
+[2020-11-19 15:16:21] simonstewart: That started life as a WebDriverBuilder
+[2020-11-19 15:16:24] simonstewart: And it grew from there
+[2020-11-19 15:16:31] simonstewart: Each step of the journey made sense
+[2020-11-19 15:17:01] simonstewart: And then a new person joined the team, and renamed things, so we ended up with `WebDriverBuilder` becoming `WebDriverFactoryFactoryFactory`
+[2020-11-19 15:19:04] AutomatedTester: I love that story
+[2020-11-19 15:19:46] AutomatedTester: and I use it when I mentor interns that even at Google... people find naming things hard
+[2020-11-19 15:19:58] titusfortner: I have intentionally avoided that story because I feel like I might get nightmares
+[2020-11-19 15:19:59] AutomatedTester: and code is mutable so can be fixxed
+[2020-11-19 15:20:11] AutomatedTester: fixed
+[2020-11-19 15:30:26] AutomatedTester: I am loving the cargurus talk... "We had some expected challenges like getting developers to trust that they don't need to do clean builds"
+[2020-11-19 15:32:05] luke: I think it's weird though because Oracle keep extending the LTS of Java 8 I don't see a need to update it. I know people should, but it's just easy to have the system do the security updates.
+[2020-11-19 15:36:46] simonstewart: It is weird, but Java 11 is just nicer than Java 8. People should have a little bit of niceness in their lives
+[2020-11-19 15:38:19] AutomatedTester: but then they realise they are using Java and give up hope again... :stuck_out_tongue:
+[2020-11-19 15:39:52] luke: haha. I'll probably be lazy and wait for 17 right? Because 14 isn't lts
+[2020-11-19 15:40:28] barancev: @simonstewart wo do we make toJson methods private? having an interface (like `SerializableToJson`) and using it in the json converter would be more protective
+[2020-11-19 15:41:11] simonstewart: Because that leaks things into the public space we don’t want people to use
+[2020-11-19 15:41:29] simonstewart: And we really don’t want that
+[2020-11-19 15:46:27] jimevans: also, large enterprises upgrade slowly. glacially, even. one very large corporation i know of only updated to 11 in the last six months.
+[2020-11-19 15:47:14] simonstewart: I still know folks who haven’t made the jump yet
+[2020-11-19 15:47:39] simonstewart: @barancev if we could have protected methods on interfaces, we might be able to do that
+[2020-11-19 15:48:04] simonstewart: But the moment we make `toJson` public, someone, somewhere, will base their entire workflow on that not only being there, but also stable
+[2020-11-19 15:52:03] barancev: I see... but a client of mine faced a security issue, they have internal java policy configured somehow to not able to change method visibility
+[2020-11-19 15:52:15] barancev: ```method.setAccessible(true)```
+[2020-11-19 15:52:29] barancev: this line throws an exception
+[2020-11-19 15:53:42] simonstewart: We’ve been using that kind of method for a very long time
+[2020-11-19 15:53:49] simonstewart: I’m surprised they only came across it just now
+[2020-11-19 15:53:49] barancev: I know
+[2020-11-19 15:54:40] simonstewart: How do they use Spring?
+[2020-11-19 15:54:48] simonstewart: Or any framework that does DI
+[2020-11-19 15:54:49] simonstewart: ?
+[2020-11-19 15:54:58] barancev: they don't :slightly_smiling_face:
+[2020-11-19 15:55:13] simonstewart: They don’t use any dependency injection? Hard core.
+[2020-11-19 15:55:18] simonstewart: And mad
+[2020-11-19 15:55:23] barancev: they are not a Java company at all
+[2020-11-19 15:55:43] simonstewart: The mystery deepens :slightly_smiling_face:
+[2020-11-19 15:55:58] barancev: they are MS-oriented, C#, .Net
+[2020-11-19 15:56:17] simonstewart: I won’t ask how they ended up with that policy.
+[2020-11-19 15:56:18] barancev: no Java development, but strong security requirements to run Java programs
+[2020-11-19 15:56:46] simonstewart: But almost _every_ java program uses reflection
+[2020-11-19 15:57:13] barancev: yes, but not every one calls .setAccessible(true)
+[2020-11-19 15:58:03] barancev: nvm, I'll try to figure out how to help them
+[2020-11-19 15:59:15] barancev: btw, in C# there are "internal" methods that are visible inside an assembly only, I'd love to see similar feature in Java too
+[2020-11-19 15:59:29] simonstewart: With the java module system you can get there
+[2020-11-19 15:59:53] barancev: on the level of methods?
+[2020-11-19 16:00:19] barancev: I thought Java allows to expose (or not) classes only
+[2020-11-19 16:01:11] simonstewart: At the package level, I think
+[2020-11-19 16:01:19] simonstewart: But we package the json library into its own module
+[2020-11-19 16:01:53] simonstewart: So we need to make sure we open the other modules to the json module, and we’ll be good
+[2020-11-19 16:02:14] simonstewart: 4a7 currently has a couple of known java 11 issues
+[2020-11-19 16:02:34] simonstewart: `Require` isn’t open because it’s in the `internal` package, so that’ll cause chaos
+[2020-11-19 16:02:45] simonstewart: And the various modules all need to be open to the json one
+[2020-11-19 16:03:02] simonstewart: It’s on my list, because it’ll probably take some tweaking in the bazel rules
+[2020-11-19 16:03:43] simonstewart: I also need to pull in things from `rules_jvm_external` and use those instead of our original pieces.
+[2020-11-19 16:23:58] simonstewart: @diemol are you running today’s status update?
+[2020-11-19 16:25:22] diemol: I can do that
+  | I always forget because the event has no notifications
+[2020-11-19 16:25:57] diemol: let me look for the agenda
+[2020-11-19 16:27:26] diemol: Some numbers before starting:
+  | Previous meeting: 281 open issues, 61 open PRs
+  | Current: 280, 62 PRs
+[2020-11-19 16:28:33] simonstewart: I’ve added a 30 minute reminder to the meeting in Google Calendar
+  + :tada: diemol, harsha509
+[2020-11-19 16:30:05] diemol: From previous agendas, I believe these could be the topics:
+  | • Overall announcements? New people on committees, with the commit bit, etc?
+  | • Anything new to report from the last PLC/SFC call?
+  | • Pending work that needs to be done for the first Beta?
+  | • Users/passwords, access keys, etc… to distribution and release repositories. 
+  | • CoC, next steps?
+[2020-11-19 16:30:34] diemol: Feel free to add topics
+[2020-11-19 16:31:55] diemol: Should we start?
+[2020-11-19 16:32:48] diemol: pinging @AutomatedTester @titusfortner @harsha509 @jimevans
+[2020-11-19 16:32:54] diemol: @manoj9788 @mmerrell
+[2020-11-19 16:33:12] diemol: @barancev @p0deje
+[2020-11-19 16:34:34] harsha509: m in
+[2020-11-19 16:34:50] simonstewart: Here!
+[2020-11-19 16:35:40] diemol: > First topic: Overall announcements? New people on committees, with the commit bit, etc?
+[2020-11-19 16:35:40] AutomatedTester: here
+[2020-11-19 16:36:13] simonstewart: We really need to agree an emoji for “I’ve nothing to say”
+[2020-11-19 16:36:31] simonstewart: :shushing_face: maybe?
+[2020-11-19 16:36:37] AutomatedTester: :speak_no_evil:
+[2020-11-19 16:36:40] diemol: :speak_no_evil:
+[2020-11-19 16:36:46] simonstewart: I like that
+[2020-11-19 16:36:53] simonstewart: We shipped 4a7
+[2020-11-19 16:36:57] simonstewart: Nice work, everyone
+  + :100: titusfortner
+[2020-11-19 16:37:06] simonstewart: It was a huge effort to get here :slightly_smiling_face:
+[2020-11-19 16:37:09] harsha509: :man-gesturing-no:
+[2020-11-19 16:37:27] simonstewart: :speak_no_evil: wins, I think
+[2020-11-19 16:38:30] diemol: ok, let’s move to the next topic :slightly_smiling_face:
+[2020-11-19 16:38:40] diemol: > 2nd topic: Anything new to report from the last PLC/SFC call?
+[2020-11-19 16:39:19] simonstewart: I missed it
+[2020-11-19 16:40:13] AutomatedTester: There were notes from @jimevans re: a meeting at the end of October, was that the last SFC?
+[2020-11-19 16:40:48] AutomatedTester: https://seleniumhq.slack.com/archives/C013TSZD4P5/p1604415853013000 had the plc conference call today, with @mmerrell and myself in attendance. quick summary:
+  | • we still need a report from naresh re: india conference financials.
+  | • we are still holding out optimism for a chicago conference in october 2021, but no firm plans because COVID.
+  | • our code of conduct work has stalled due to scheduling factors and we are looking for a new consultant (David Burns is driving that effort).
+  | • hoping to release final alpha of 4.0 Real Soon Now™, hopefully this week.
+  | • there has been movement on the webdriver specification around a bidirectional communication protocol, with a slate of (virtual) meetings last week. the project has several people participating in that process, and will be tracking its progress for integration into the project on an ongoing basis.
+  | • sponsorship management is becoming an issue. some larger sponsors are not being/have not been invoiced on a regular schedule. this seems like a solvable problem, one that can be handled by judicious use of automating (in the traditional sense, not the selenium sense) the process, but we really need to be better about following up on this on a regular basis.
+  | did i forget anything marcus?
+[2020-11-19 16:42:13] diemol: right, I remember that, probably that covers the topic
+[2020-11-19 16:42:33] diemol: then, next one :slightly_smiling_face:
+[2020-11-19 16:42:44] diemol: > 3rd topic: Pending work that needs to be done for the first Beta?
+[2020-11-19 16:43:12] simonstewart: There’s a lot. Mostly in Java
+[2020-11-19 16:43:35] simonstewart: I think we should all get together at some point and figure out how closely our CDP-based functionality aligns
+[2020-11-19 16:43:59] simonstewart: I think it’s pretty close, but I know that there are few things that @jimevans did that I’d like “take inspiration” from
+[2020-11-19 16:44:39] AutomatedTester: Can we get things documented since you can be a bottle neck due to life. How can we, being my team, help here?
+  + :+1: titusfortner, diemol
+[2020-11-19 16:44:58] simonstewart: Client facing changes:
+  | 1. Make relative locators return elements sorted by proximity 
+  | 2. Fix Java Module System problems
+  | 3. Allow locator strategies to be pluggable
+  | 4. Enable fallbacks for commands
+[2020-11-19 16:46:10] simonstewart: Server changes:
+  | 1. Enable retries of commands where necessary using failsafe
+  | 2. Get the Grid UI looking nice, and returning useful data
+  | 3. Allow locator strategies to be pluggable
+  | 4. Pipe VNC connectors through the websocket plumbing for live video
+[2020-11-19 16:46:22] simonstewart: Those are the key things off the top of my head. There’ll be others :slightly_smiling_face:
+[2020-11-19 16:46:34] simonstewart: @AutomatedTester ^^ I documented them :stuck_out_tongue:
+[2020-11-19 16:46:51] simonstewart: CDP for Firefox would be handy too
+[2020-11-19 16:47:02] AutomatedTester: I am going to start CDP for Firefox tomorrow
+[2020-11-19 16:47:18] simonstewart: Are there docs on how to find the ws address to use?
+[2020-11-19 16:47:27] AutomatedTester: No... I will document it
+[2020-11-19 16:47:32] diemol: we really need some sort of docs to have a decent feature parity across bindings
+  + :100: titusfortner
+[2020-11-19 16:47:32] titusfortner: does all the CDP stuff work for Edge as well right now? I haven't tried anything but Chrome so far
+[2020-11-19 16:48:06] AutomatedTester: I have a "try" build of geckodriver with it that I need to play with
+[2020-11-19 16:48:16] simonstewart: The Java stuff works for edge too
+  + :+1: titusfortner
+[2020-11-19 16:48:22] titusfortner: I was doing a brief analysis of some things for a talk I was giving, and we implemented features in Selenium 3 at very different versions between the bindings. Kind of surprised me :)
+[2020-11-19 16:48:53] simonstewart: Heh. Jari was fast :slightly_smiling_face:
+[2020-11-19 16:49:25] * AutomatedTester misses Jari
+[2020-11-19 16:50:09] diemol: do we have GitHub issues for the items missing for beta?
+[2020-11-19 16:50:10] jimevans: those notes were from the 3 november call, which was the last PLC call
+[2020-11-19 16:50:25] jimevans: (they only happen monthly)
+[2020-11-19 16:50:33] titusfortner: anyway, yes, making sure we at least know what parity needs to be is going to be good going forward; this channel / these meetings is going to be very helpful for that
+[2020-11-19 16:50:40] simonstewart: Most of those things are in the project plan, @diemol
+[2020-11-19 16:51:15] jimevans: so there’s a bug in .NET alpha7 that prevents the bindings from working with grid 4.
+[2020-11-19 16:51:22] jimevans: (it’s fixed now)
+[2020-11-19 16:51:57] titusfortner: I mentioned recently that Java & Ruby don't have the right STP name still in 4 alpha and .NET & Ruby both need to add support for full page screenshots in Firefox. Not sure what list that needs to get added to?
+[2020-11-19 16:52:15] titusfortner: (I'll try to get to the Ruby stuff this weekend)
+[2020-11-19 16:52:21] jimevans: print-to-pdf end point?
+[2020-11-19 16:52:22] simonstewart: @jimevans I think the check in the java bindings may be a little too extreme, so we may need to loosen things there too
+[2020-11-19 16:52:42] simonstewart: @titusfortner good point. The STP thing is irksome. I need to dig into it
+[2020-11-19 16:53:11] jimevans: sorry i’m late to the party, btw. was spending a few minutes with P this morning before her first client.
+[2020-11-19 16:53:14] titusfortner: I tried to fix it in Java, but I was missing pieces. Someone who knows what they are doing, should be easy
+[2020-11-19 16:53:24] simonstewart: It’s not easy
+[2020-11-19 16:53:39] simonstewart: If it was, I’d have fixed it already :slightly_smiling_face: Or @barancev would have
+[2020-11-19 16:53:58] titusfortner: STP went from "Safari" to "Safari Technology Preview" back to "Safari" I changed Ruby to the longer version when I thought I was using the latest STP (I was not)
+[2020-11-19 16:54:00] simonstewart: I think I need to tease apart the two versions of the browser more
+[2020-11-19 16:54:27] titusfortner: I think we just need to support the latest version
+[2020-11-19 16:54:30] simonstewart: I’ll have a chat with folks here to figure out the Right Thing to do
+[2020-11-19 16:54:33] jimevans: i want .NET to undergo a radical refactor in its class structure before 4.0 releases. now that we have a web standard, the current class hierarchy is wrong.
+[2020-11-19 16:54:38] simonstewart: Yeah, just the latest version
+[2020-11-19 16:54:57] jimevans: well, not really “radical,” but definitely a change
+[2020-11-19 16:55:02] simonstewart: @jimevans we really need to find a way to get someone helping you with the .net stuff
+[2020-11-19 16:55:04] jimevans: nothing breaking, API-wise.
+[2020-11-19 16:55:24] jimevans: with .NET 5 being out, it should be a fair sight easier.
+[2020-11-19 16:57:20] diemol: We can spread the word about the help we need in the different bindings, either for refactoring or reaching feature parity if we have those changes described somewhere, ideally a GitHub issue. Then we could tweet or something, saying we need help with this issue.
+[2020-11-19 16:58:13] AutomatedTester: Well... I have an idea I would like to share towards this but I can do that at another time unless now is a good time
+[2020-11-19 16:58:30] diemol: I didn’t find all the items mentioned for Java in the project, @simonstewart
+[2020-11-19 16:58:44] simonstewart: The Java module stuff is obvious if you use java modules
+[2020-11-19 16:58:53] jimevans: so, right now, the .NET class hierarchy is `RemoteWebDriver (implements IWebDriver et al)` -> `all browser-specific drivers`. what it _should_ be is `abstract class WebDriver (implements IWebDriver)` -> `RemoteWebDriver`, and also `abstract WebDriver` -> `browser specific drivers`. if i’m clever about it, this will not be a breaking API change, because `IWebDriver` is still A Thing™.
+[2020-11-19 16:58:54] simonstewart: Just like the java 8 issue was
+[2020-11-19 16:59:41] diemol: Please share, @AutomatedTester
+[2020-11-19 17:00:10] jimevans: my ${paidWork} project is approaching a bit of stability, so i should be able to devote some time between now and the end of the year, hopefully.
+[2020-11-19 17:01:27] AutomatedTester: I would like to, with support of this group, see about creating a _Yak Day._ The idea is, and it requires a bit of upfront work, to get issues in place for this and then see if we can get contributors
+[2020-11-19 17:01:31] jimevans: the idea in Selenium 5 is to start phasing out the use of `IWebDriver` in favor of using the abstract base class.
+[2020-11-19 17:02:00] AutomatedTester: it would also require that I, or others, do a "How to contribute" video to share before hand
+[2020-11-19 17:02:24] jimevans: (sorry for the parallel idea-spewing into the channel, but i’ve been thinking about this, and not really talked about it to anyone outside the multiple voices in my own head.)
+[2020-11-19 17:02:36] AutomatedTester: and if we split it accordingly to language bindings and services we can see if we can try build out a bit more support for each langauge
+[2020-11-19 17:02:46] AutomatedTester: and may get us more contributors.
+[2020-11-19 17:03:03] simonstewart: There’ll be hoops I need to jump through, but I can jump through them to make that happen
+[2020-11-19 17:03:07] AutomatedTester: I appreciate it can flood us with junk and we would need to work out to how to prevent that
+[2020-11-19 17:03:17] simonstewart: I’ve got some half-written docs for building with bazel for selenium.dev too
+[2020-11-19 17:03:38] AutomatedTester: but the general gist is create tiny bits of work to build up contributors
+[2020-11-19 17:04:44] titusfortner: So, I don't know what everything that is on the lists mentioned above entails, but I do want to put in a generic plug that we make sure things absolutely need to be in 4.0. If we can release something "good enough" to iterate on through 4.x releases, it's going to be *much better than a super polished codebase that isn't released for another 6 months.
+[2020-11-19 17:04:44] diemol: that would be really great
+[2020-11-19 17:05:29] AutomatedTester: I agree @titusfortner, while we are in alpha we have a limited usage group
+[2020-11-19 17:06:04] AutomatedTester: but we have finite resources so its a fine line to tread
+[2020-11-19 17:06:15] titusfortner: nope, totally understand; we're all volunteers and such
+[2020-11-19 17:06:37] titusfortner: just requesting we keep in mind that perfect is the enemy of releasing something that makes current users lives better
+[2020-11-19 17:06:58] simonstewart: After 4.0 ships, I’m going to be stepping away
+[2020-11-19 17:07:14] simonstewart: I’ll probably stay involved with WebDriver Bidi, but I won’t be cutting code
+[2020-11-19 17:07:37] diemol: no no, you cannot leave us alone with bazel :smile:
+  + :heart: harsha509
+[2020-11-19 17:07:45] titusfortner: Yeah, I get that this is a factor for sure :)
+[2020-11-19 17:07:56] AutomatedTester: Bazel isn't that scary
+[2020-11-19 17:08:21] titusfortner: isn't the point of bazel that we shouldn't have much issue with it once everything transitions? :-D
+[2020-11-19 17:08:28] simonstewart: I’ll still be hacking on bazel
+[2020-11-19 17:08:42] AutomatedTester: I've been contributing to that community recently... going to overtake @simonstewart knowledge soon :smile:
+[2020-11-19 17:08:50] simonstewart: One can only hope
+[2020-11-19 17:09:04] jimevans: bazel is fine… as long as your language and toolset’s opinions don’t conflict with bazel’s
+[2020-11-19 17:09:31] AutomatedTester: @jimevans I'm finding that works with all languages...
+[2020-11-19 17:09:40] AutomatedTester: but that's an aside
+[2020-11-19 17:09:51] simonstewart: @jimevans I want to see better .net support in bazel
+[2020-11-19 17:10:02] simonstewart: What I need is a) time, b) a Windows machine
+[2020-11-19 17:10:38] jimevans: well some languages’ tooling are more opinionated than others. (see: MSFT is all in on MSBuild, and any other build tool will always, always, always be a second-class citizen.)
+[2020-11-19 17:10:42] diemol: Can the project buy you one?
+  + :100: titusfortner
+[2020-11-19 17:11:14] jimevans: @simonstewart i’ve had remarkably good luck using VMs and VMWare Fusion.
+[2020-11-19 17:11:38] simonstewart: My hard drive is currently stuffed with multiple versions of macOS.
+[2020-11-19 17:11:40] jimevans: like, that’s been my exclusive .NET dev environment for going on 8 years now.
+[2020-11-19 17:12:04] simonstewart: Once I get more storage, I can try a VM again
+[2020-11-19 17:12:39] diemol: but ok, to the topic, which was `Pending work that needs to be done for the first Beta?`
+  | I believe we have commented the most of it
+  + :grinning: simonstewart
+[2020-11-19 17:13:10] diemol: I will go through the meeting minutes and then create GitHub issues if I don’t find any for the items mentioned
+[2020-11-19 17:13:16] simonstewart: For me, “beta 1” means “this is what you’ll get in 4.0, but there are known issues”
+[2020-11-19 17:13:17] jimevans: .NET needs to add the “make CDP user scenarios easy” methods to be added.
+[2020-11-19 17:13:20] diemol: and I will ping you to add details about it
+[2020-11-19 17:14:05] jimevans: yikes that’s atrocious grammar. but you get my meaning.
+[2020-11-19 17:14:05] diemol: should we move to the last two topics? we have 16 minutes left
+[2020-11-19 17:14:28] AutomatedTester: go for it :slightly_smiling_face:
+[2020-11-19 17:14:42] diemol: > 4th topic: Users/passwords, access keys, etc… to distribution and release repositories.
+[2020-11-19 17:15:40] diemol: So, recently @AutomatedTester & me got access to the project to release Java, but in general, if we ever need to do a release and the key folks are missing
+  | we do not have access to this information
+[2020-11-19 17:15:52] jimevans: anyone who wants access to the nuget repo, create a nuget.org (http://nuget.org) account (requires a “microsoft account”), and let me know. i’ll add you to the organization for selenium.
+[2020-11-19 17:16:04] titusfortner: who owns email access to selenium.dev? I think we should get a project email/password for these things instead of each using our own?
+[2020-11-19 17:16:09] harsha509: i got access to npm selenium-webdriver package
+[2020-11-19 17:16:13] diemol: for example, we were able to get access to the npm org recently, so @harsha509 could do a JS release
+[2020-11-19 17:16:21] AutomatedTester: and we got access for NPM :wink:
+  + :heart: harsha509
+[2020-11-19 17:16:58] diemol: I thought we could be more proactive in this and not wait until we need the person to share the access
+[2020-11-19 17:17:42] titusfortner: I mean, if people sign up for rubygems and send me their email, I can add them to the list of authorized users; but might scale better if there were a lastpass/onepass/whateverpass that stores universal credentials...
+[2020-11-19 17:17:49] AutomatedTester: The only place I can think of is nuget
+[2020-11-19 17:18:03] AutomatedTester: python has a few people but we can add more
+[2020-11-19 17:18:53] AutomatedTester: The other place is Google Storage, do we have enough people with access there?
+[2020-11-19 17:19:08] simonstewart: I’ve got Google Storage. @jimevans does too.
+[2020-11-19 17:19:18] simonstewart: I think Luke may still have the keys
+[2020-11-19 17:21:40] diemol: I believe it is a matter of someone doing the work and going one by one to give access to the TLC to all what we need
+[2020-11-19 17:22:25] diemol: I can find some time to do that
+[2020-11-19 17:22:34] diemol: ok, then the last topic
+[2020-11-19 17:22:41] diemol: > CoC, next steps?
+[2020-11-19 17:23:23] AutomatedTester: CoC is waiting on SFC/PLC to reply to my message
+[2020-11-19 17:23:27] AutomatedTester: I should follow up
+[2020-11-19 17:23:46] AutomatedTester: I have found a contractor, ex-head of D&I from Mozilla, to help do the work
+[2020-11-19 17:25:17] lukeis: yeah, i still have the google storage keys… tucked away in an archive i put in my personal google drive :grimacing:
+[2020-11-19 17:25:33] simonstewart: I (https://docs.google.com/document/d/1PlZMo63a9-wIcwT6Btxb5m3sHJ6EmD5tq3EEaWisKr4/edit?usp=sharing)’ve put together a quick Google Doc (https://docs.google.com/document/d/1PlZMo63a9-wIcwT6Btxb5m3sHJ6EmD5tq3EEaWisKr4/edit?usp=sharing) for folks to add their names to for access to release pathways.
+  + :tada: diemol
+[2020-11-19 17:26:03] AutomatedTester: thanks @simonstewart!
+[2020-11-19 17:27:21] lukeis: we got rid of the google app-engine driving seleniumhq.org (http://seleniumhq.org) right?
+[2020-11-19 17:28:03] simonstewart: I can’t remember where we deploy selenium.dev to
+[2020-11-19 17:28:08] simonstewart: It may still be app engine
+[2020-11-19 17:28:15] AutomatedTester: selenium.dev is on github pages
+[2020-11-19 17:28:17] diemol: We use GitHub Pages
+[2020-11-19 17:28:28] AutomatedTester: via Hugo
+[2020-11-19 17:29:15] simonstewart: https://github.com/SeleniumHQ/seleniumhq.github.io/blob/dev/.github/workflows/deploy.yml#L26 .github/workflows/deploy.yml:26
+[2020-11-19 17:30:55] lukeis: yeah, the sehq app engine still exists… and the dashboard seems like it’s still getting some kind of requests (very few) I wonder if it’s still handling some redirects
+[2020-11-19 17:32:09] diemol: it should be mostly redirects
+[2020-11-19 17:32:19] diemol: I need to leave, but thank you all for joining!
+[2020-11-19 17:32:36] titusfortner: Thanks @diemol!
+[2020-11-19 17:38:38] lukeis: looked at the logs for sehq… yep, just doing a ton of 302's and requests that come from search engines… I wonder if we could update DNS to automatically resolve to selenium.dev instead?
+[2020-11-19 17:40:15] simonstewart: We’d need to make sure that the urls it goes to are actually there
+[2020-11-19 17:40:19] lukeis: (another thing which I think very few have access to… DNS :wink: )
+[2020-11-19 17:41:08] lukeis: from the logs I saw requests for `/` and `/download/` were the only holdouts
+[2020-11-19 17:41:38] simonstewart: Those’ll be easy enough :slightly_smiling_face:
+[2020-11-19 17:42:54] lukeis: (robots.txt and other search engine requests… IDGAF :slightly_smiling_face: )
+[2020-11-19 17:44:35] simonstewart: (Meeting time at $PAID_EMPLOYMENT)
+  + :moneybag: lukeis
+[2020-11-19 18:59:37] barancev: sorry, was driving to school
+[2020-11-19 19:00:17] barancev: are we going to make 4.0 API standard-complete?
+[2020-11-19 19:00:34] simonstewart: “Standard complete”?
+[2020-11-19 19:01:15] barancev: should it contain all commands defined in w3c webdriver standard?
+[2020-11-19 19:02:03] simonstewart: It’d be nice, but I don’t think it _has_ to
+[2020-11-19 19:02:20] barancev: if the answer is "yes" -- we should implement `getProperty` in Java (I'm not sure about other bindings)
+[2020-11-19 19:02:25] simonstewart: I know we’re missing a few
+[2020-11-19 19:02:33] simonstewart: And we should talk about `getProperty`
+[2020-11-19 19:02:47] simonstewart: We promised users that Se4 would be backward compatible.
+[2020-11-19 19:02:57] simonstewart: So we can’t change the contract of `getAttribute`
+[2020-11-19 19:03:02] barancev: true
+[2020-11-19 19:03:27] barancev: iirc we agreed to add two new methods: `getProperty` and `getHtmlAttribute`
+[2020-11-19 19:03:32] simonstewart: So we can add `getProperty`, but then we need to expose what would be `getAttribute` too,
+[2020-11-19 19:03:44] simonstewart: Those names make sense to me
+[2020-11-19 19:05:33] barancev: I'll have enough spare time in about two weeks, so I can add these new commands
+[2020-11-19 19:08:56] simonstewart: Probably sooner than I’ll get to it :slightly_smiling_face:
+[2020-11-19 20:45:36] barancev: are there drivers that implement `/computedrole` operation?
+[2020-11-19 21:00:10] AutomatedTester: No, because I haven't finished the wpt tests
+[2020-11-19 21:00:39] AutomatedTester: It's a case of perfect being the enemy of goods

@@ -1,0 +1,207 @@
+[2024-05-16 06:05:23] -> maaretp replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 09:32:09] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 09:46:29] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:38:02] -> maaretp replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:52:25] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:53:32] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:53:35] -> maaretp replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:54:07] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:54:19] -> maaretp replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:54:53] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:55:10] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:56:58] -> maaretp replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 10:57:23] -> maaretp replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 11:00:23] -> simonstewart replied in thread started 2024-05-15 11:00:32 (see 2024/05/15.txt)
+[2024-05-16 16:31:28] jimevans: So I did this, in case anyone wants to try it out/take a look/experiment with it. https://www.nuget.org/packages/WebDriverBiDi/ WebDriverBiDi 0.0.1
+    [2024-05-16 16:56:03] Nikolay Borisenko: and expect one more package, we are competitors
+    [2024-05-16 16:56:35] Nikolay Borisenko: in any case something should be a part of selenium code base... upcoming debates...
+    [2024-05-16 17:26:00] jimevans: Fair enough. If you want to play around with a BiDi connection without having to worry about interpreting the correct incoming and outgoing JSON payloads, that would give you a shortcut.
+    [2024-05-16 20:17:10] Nikolay Borisenko: Starting debates earlier is better than later. How you ensure `async void` event handler is completed?
+    [2024-05-16 20:25:50] jimevans: How do you mean? If you mean, "How do I handle exceptions thrown in a user-written event handler," the library handles all exceptions, either storing them or throwing them at the correct opportunity (as specified by the options on the transport). If you mean, "How do I handle a poorly written event handler that never returns (see below)," the library doesn't do anything for that. The user can exhaust thread pool threads that way, but that's on the author.
+      | ```// example of poorly written event handler
+      | // assumes "driver" is properly instantiated as a BiDiDriver object
+      | driver.Network.ResponseStarted += (sender, e) =>
+      | {
+      |     while (true)
+      |     {
+      |         // Yes, this is incorrect/bad code, but it illustrates the point.
+      |         Task.Delay(TimeSpan.FromMilliseconds(500)).Wait();
+      |     }
+      | }```
+    [2024-05-16 20:27:28] Nikolay Borisenko: ```driver.Network.ResponseStarted += async (sender, e) =>
+      | {
+      |     await Task.Delay(5000);
+      |     Console.WriteLine(e.ToString());
+      | }```
+    [2024-05-16 20:28:04] Nikolay Borisenko: try it
+    [2024-05-16 20:28:33] Nikolay Borisenko: as a user, I expect something in console output.
+    [2024-05-16 20:35:41] jimevans: So is your question then, "How do I make sure that an event handler executes fully before my code on other threads completes and shuts down the driver?" In your example, it _should_ write something to the console, but if your other driver code completes before the event handler's thread is processed, I'd expect that to not work. Just like with other asynchronous code, you _must_ have some sort of synchronization primitive to wait for your event handler to be called.
+    [2024-05-16 20:36:37] jimevans: Async code is async. If you want to make sure all of your code gets run, you have to synchronize its execution.
+    [2024-05-16 20:40:59] Nikolay Borisenko: > If you want to make sure all of your code gets run, you have to synchronize its execution.
+      | I don't agree.
+    [2024-05-16 20:44:12] Nikolay Borisenko: really, try to execute example above, even with introducing some kind of synchronization. Event handler is not awaited!
+    [2024-05-16 20:55:15] jimevans: You'll need to provide a fuller example. If I do this:
+      | ```BiDiDriver driver = new BiDiDriver(TimeSpan.FromSeconds(2));
+      | await driver.StartAsync("<ws://localhost:5000>");
+      | 
+      | SubscribeCommandParameters subscribe = new();
+      | subscribe.Events.Add("network.responseStarted");
+      | await driver.Session.SubscribeAsync(subscribe);
+      | 
+      | GetTreeCommandResult tree = await driver.BrowsingContext.GetTreeAsync(new GetTreeCommandParameters());
+      | string contextId = tree.ContextTree[0].BrowsingContextId;
+      | 
+      | driver.Network.ResponseStarted += async (sender, e) =>
+      | {
+      |     await Task.Delay(5000);
+      |     Console.WriteLine(e.ToString());
+      | };
+      | 
+      | NavigateCommandParameters navigateParams = new(contextId, $"http://some.url")
+      | {
+      |     Wait = ReadinessState.Complete
+      | };
+      | await driver.BrowsingContext.NavigateAsync(navigateParams);```
+      | That would be close to what I would expect to see something written to the console. I have an example that does something similar at https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs#L151. DemoScenarios.cs (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs )
+    [2024-05-16 20:58:33] Nikolay Borisenko: does it really work? Do you see something in console output?
+    [2024-05-16 21:04:55] jimevans: I do! That code writes:
+      | ```Request was redirected from http://localhost:65526/ to http://localhost:65526/ with response code 301
+      | Response code for http://localhost:65526/index.html: 200
+      | Response code for http://localhost:65526/simpleContent.html: 200
+      | Response code for http://localhost:65526/missingPage.html: 404```
+      | to the console.
+    [2024-05-16 21:06:04] jimevans: You _do_ have to explicitly subscribe to the event; that's not optional. Otherwise the remote end won't send the events to your session.
+    [2024-05-16 21:08:03] Nikolay Borisenko: can you try the same with `beforeRequestSent` event? I am sure you don't await `async void` handlers.
+    [2024-05-16 21:08:47] Nikolay Borisenko: (I didn't clone your repo)
+    [2024-05-16 21:12:11] Nikolay Borisenko: and please increase delay `Task.Delay(50_000)`
+    [2024-05-16 21:16:23] jimevans: Yes, it still works with `beforeRequestSent` too. I get the following written to the console (which is expected because the event args class doesn't override `ToString()`).
+      | ```WebDriverBiDi.Network.BeforeRequestSentEventArgs
+      | WebDriverBiDi.Network.BeforeRequestSentEventArgs
+      | WebDriverBiDi.Network.BeforeRequestSentEventArgs
+      | WebDriverBiDi.Network.BeforeRequestSentEventArgs
+      | WebDriverBiDi.Network.BeforeRequestSentEventArgs```
+    [2024-05-16 21:19:00] jimevans: If you could provide a more complete set of code that reproduces the error, I'd be happy to try it.
+    [2024-05-16 21:20:44] Nikolay Borisenko: then I need to clone your repo to understand how you await `async void`
+    [2024-05-16 21:21:06] Nikolay Borisenko: (this is only one topic for debates)
+    [2024-05-16 21:23:42] jimevans: Now, _this_ type of event handler most assuredly _won't_ write to the console without some sort of synchronization (note carefully the `async` in the event handler definition):
+      | ```driver.Network.BeforeRequestSent += async (object? obj, BeforeRequestSentEventArgs e) =>
+      | {
+      |     await Task.Delay(TimeSpan.FromSeconds(10));
+      |     Console.WriteLine(e.ToString());
+      | };```
+    [2024-05-16 21:24:14] jimevans: Because, again, no synchronization, and the thread will get abandoned.
+    [2024-05-16 21:27:21] Nikolay Borisenko: So I was right, we will not see something in console output?
+    [2024-05-16 21:31:52] jimevans: I misread your initial code, missing the `await` in the call to `Task.Delay()`. However, adding synchronization _does_ solve the problem (see below):
+      | ```ManualResetEvent syncEvent = new(false);
+      | driver.Network.BeforeRequestSent += async (object? obj, BeforeRequestSentEventArgs e) =>
+      | {
+      |     await Task.Delay(TimeSpan.FromSeconds(10));
+      |     Console.WriteLine(e.ToString());
+      |     syncEvent.Set();
+      | };
+      | SubscribeCommandParameters subscribe = new();
+      | subscribe.Events.Add("network.beforeRequestSent");
+      | await driver.Session.SubscribeAsync(subscribe);
+      | 
+      | GetTreeCommandResult tree = await driver.BrowsingContext.GetTreeAsync(new GetTreeCommandParameters());
+      | string contextId = tree.ContextTree[0].BrowsingContextId;
+      | Console.WriteLine($"Active context: {contextId}");
+      | 
+      | NavigateCommandParameters navigateParams = new(contextId, $"{baseUrl}/simpleContent.html")
+      | {
+      |     Wait = ReadinessState.Complete
+      | };
+      | NavigationResult navigation = await driver.BrowsingContext.NavigateAsync(navigateParams);
+      | syncEvent.WaitOne(TimeSpan.FromSeconds(30));```
+      | So please enlighten me how you'd avoid the problem in a way that preserves multicast delegates as event handlers?
+    [2024-05-16 21:34:53] Nikolay Borisenko: up to you, this is just debates
+    [2024-05-16 21:35:37] jimevans: It's not up to me, but okay.
+    [2024-05-16 21:38:26] Nikolay Borisenko: I am end user...
+    [2024-05-16 21:38:46] Nikolay Borisenko: Was I wrote my code wrong?
+    [2024-05-16 21:41:22] jimevans: Yes, it was. If you _must_ have your event handler code complete before the driver shuts down, then you _must_ have a synchronization primitive in your event handler.
+    [2024-05-16 21:45:03] Nikolay Borisenko: No, I wrote it correctly.
+    [2024-05-16 21:45:50] Nikolay Borisenko: the problem is my event handler is not awaited
+    [2024-05-16 21:45:58] Nikolay Borisenko: why?
+    [2024-05-16 21:47:04] jimevans: Are you being rhetorical? Or do you really not understand why your event handler wasn't awaited?
+    [2024-05-16 21:47:29] Nikolay Borisenko: really not understand
+    [2024-05-16 21:47:48] Nikolay Borisenko: I am end user
+    [2024-05-16 21:50:18] Nikolay Borisenko: debates finished earlier than I expected
+    [2024-05-16 21:50:23] jimevans: There's nothing to `await`. Your event handler spawned a different thread, and your main thread exited (exiting your program), which terminates any outstanding threads. You did not specify to the runtime that your event handler _had_ to complete before the main thread finished.
+    [2024-05-16 21:51:38] Nikolay Borisenko: any alternatives?
+    [2024-05-16 21:51:59] Nikolay Borisenko: > There's nothing to `await`
+    [2024-05-16 21:52:09] Nikolay Borisenko: await my event handler
+    [2024-05-16 21:54:28] jimevans: Where? Where should the event handler should be awaited? You tell me. I'm giving you the parameters of how _my_ library requires event handlers to be written, if they need to use `await` in the body of the event handler. Your event handler does not fit within those parameters. It sound very much like you have other ideas of how it should work, and specific implementation ideas. I'm eager to hear them.
+    [2024-05-16 21:55:50] jimevans: I do not provide any guardrails preventing anyone from writing code that doesn't fit within the proper parameters. Perhaps you'd like to see that. I'm open to understanding how to implement that.
+    [2024-05-16 21:56:38] Nikolay Borisenko: I just highlighted the issue
+    [2024-05-16 21:59:06] Nikolay Borisenko: what about if event handler wants to make async comand?
+    [2024-05-16 21:59:18] Nikolay Borisenko: like `continueRequest`
+    [2024-05-16 22:06:12] jimevans: What about it? In the normal case, the command will be sent off to the remote end (if it's a WebDriver BiDi command), and it will Just Work™. In the 80% case, the thing one wants to synchronize on will have to be accessible outside the context of the event handler. When that is the case, then the calling code will need to wait for whatever condition it needs to proceed. If the event handler is poorly written, or takes too long, or never returns, then the external synchronization condition will fail.
+      | 
+      | In the 20% (or, more likely, less) case, the user _must_ be aware of how async code works at some level. It's a base-level knowledge requirement. And therefore, they'll have to expect they'll need to synchronize on _something_.
+    [2024-05-16 22:23:15] Nikolay Borisenko: just highlighted the issue. In your library it is normal - I understood
+    [2024-05-16 22:30:14] Nikolay Borisenko: `Thread.Sleep(5000)` and `await Task.Delay(5000)` behaves differently.
+    [2024-05-18 22:39:14] Nikolay Borisenko: do you feel? I tried your examples, you don't await `async void` event handlers...
+[2024-05-16 16:54:28] Nikolay Borisenko: seems .net nuget packages are not published for the latest release
+    [2024-05-16 16:55:08] Nikolay Borisenko: @diemol probably you know details
+    [2024-05-16 16:55:28] diemol: Only Selenium Support
+    [2024-05-16 16:56:00] diemol: [file: file]
+    [2024-05-16 16:56:07] diemol: I wrote nuget support, I am waiting for a reply
+    [2024-05-16 16:57:23] Nikolay Borisenko: thank you! sometimes it happens
+    [2024-05-16 16:57:39] diemol: It is the first time I see that
+[2024-05-16 17:22:15] diemol: https://www.selenium.dev/blog/2024/selenium-4-21-released/ Selenium 4.21 Released!
+  + :tada: Puja Jagani, Manuel Blanco, bonigarcia, VietND96, MichaelMintz
+[2024-05-16 17:43:51] MichaelMintz: Someone is trying to do name-squatting on Selenium - https://pypi.org/search/?q=selenium
+[2024-05-16 17:44:56] MichaelMintz: [file: file]
+[2024-05-16 17:45:27] MichaelMintz: It's appearing higher in search results than the real Selenium
+[2024-05-16 17:47:30] MichaelMintz: Do we need to take action? (Eg. Reach out to PyPI and tell them to remove it?) CC @diemol
+[2024-05-16 17:52:16] diemol: I do not know, is that ilegal?
+[2024-05-16 17:52:46] diemol: Maybe we should improve the package description so it shows as the “official” Selenium bindings. I don’t know why it shows as “None”
+[2024-05-16 17:53:20] MichaelMintz: The package description probably needs to be fixed.
+[2024-05-16 17:54:19] MichaelMintz: And I think we can ask them to take it down. There was once a `cypress` PyPI package, and that got removed because it wasn't official.
+  + :+1: maaretp
+[2024-05-16 17:58:58] MichaelMintz: While it would be OK to add a non-numeric string to `selenium`, adding a number can confuse people into thinking it's a newer version of the official package.
+[2024-05-16 17:59:22] Ed Manlove: Or ask them to rename it. My concern would be security issues of people accidentally installing a PyPI by mistyping "selenium2"  or something else nearby instead of "selenium". There should be some reasonable differences in the name.
+[2024-05-16 18:11:22] Ed Manlove: They are pinning (https://github.com/loudpumpkins/selenium2/blob/master/setup.py#L31) to a very old version of selenium 4.2.0
+[2024-05-16 18:19:14] titusfortner: @Nikolay Borisenko can you take a look at this: https://github.com/SeleniumHQ/selenium/pull/13952
+  | Does this match what you are thinking?
+    [2024-05-16 18:23:38] Nikolay Borisenko: YES!
+    [2024-05-16 18:24:09] Nikolay Borisenko: excepting `.GetAwaiter().GetResult()` - it leads to deadlock
+    [2024-05-16 18:25:05] Nikolay Borisenko: we need to use something like `Task.Run(...).GetAwaiter().GetResult()` or `Task.Scheduler.StartNew(...)`
+      + :fire: titusfortner
+    [2024-05-16 18:37:36] Nikolay Borisenko: are you involving AI more and more?.. :)
+    [2024-05-16 18:45:28] titusfortner: not for this part today :slightly_smiling_face:
+    [2024-05-16 18:45:34] titusfortner: Updated the PR does that look better?
+    [2024-05-16 19:14:25] Nikolay Borisenko: much better, thank you. Using `TaskScheduler` is more preferable, I will suggest it in the PR later.
+    [2024-05-16 19:30:37] Nikolay Borisenko: left a comment. Interesting, can we ask codium to reevaluate PR review?
+    [2024-05-16 19:52:54] titusfortner: @Nikolay Borisenko There should be a command that if you add a comment with that command it will re-review
+    [2024-05-16 19:56:31] titusfortner: ok, did it, you comment with `/help` then you can interactively click what you want to update
+    [2024-05-17 16:20:34] titusfortner: @Nikolay Borisenko ok, updated it with your code suggestion, and I think fixed the failures :slightly_smiling_face:
+[2024-05-16 18:53:58] diemol: OK, submitted the report to PyPi
+  + :white_check_mark: MichaelMintz
+    [2024-05-16 18:54:08] diemol: [file: file]
+[2024-05-16 19:10:46] diemol: Hm, somehow Selenium now shows first in the search results
+[2024-05-16 19:20:52] MichaelMintz: Maybe the PyPI Team saw your message and made changes.
+[2024-05-16 19:21:38] simonstewart: How come the selenium package doesn’t have a description? `None` is a weird thing to see
+[2024-05-16 19:24:58] diemol: They wrote back and said that. They did not do any changes.
+[2024-05-16 19:25:15] diemol: There is an open issue about it https://github.com/pypi/warehouse/issues/2877 #2877 Search does not prioritize exact match when package name contains numbers
+[2024-05-16 19:26:13] MichaelMintz: @simonstewart I think it's because the `setup.py` file is missing the `long_description_content_type` field, which may be required now.
+[2024-05-16 19:27:04] diemol: I just fixed the description thing, there was something missing in the `py_wheel`
+[2024-05-16 19:27:31] diemol: Tested it in TestPyPi https://test.pypi.org/search/?q=selenium
+[2024-05-16 19:28:34] MichaelMintz: Are you able to fix without a new release, or does it need `4.21.1`?
+[2024-05-16 19:34:29] diemol: It needs a new release
+[2024-05-16 19:41:54] Mohab Mohie: Hello Dears,
+  | I realize that now is not the time, yet it would be highly appreciated if there's something that shows the roadmap of the team and what they're planning to do within the next quarter or something.
+  | 
+  | The project view is kind of misleading since it's not up to date, giving a false impression that there is no plan.
+  | https://github.com/SeleniumHQ/selenium/projects?query=is%3Aopen (https://github.com/SeleniumHQ/selenium/projects?query=is%3Aopen)
+  | 
+  | I love seeing the new "active users" section with each new release notes. And would also love to have a peak at the roadmap, including but not limited to:
+  | • Bidi protocol implementation progress. (With links that show testers how that would add value to them versus custom implementations)
+  | • Appium integration progress.
+  | • Batteries included initiative updates (including selenium manager of course).
+  | • etc...
+  | I know that sounds like a lot of work, but it doesn't even need to be presentable... Just a rough Miro board, or a word document... Anything that shows what you guys are working on to make everyone's lives better.
+  | 
+  | Kindly just put a pin in it and when the time is right, consider how this can be done with the least maintenance effort from your side to avoid any unneeded overhead.
+[2024-05-16 19:48:19] diemol: Most of us are meeting right now in person planning the next 6 months
+  + :+1: Luis Correia, Mohab Mohie

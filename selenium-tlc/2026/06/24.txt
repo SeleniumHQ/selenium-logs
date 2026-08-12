@@ -1,0 +1,53 @@
+[2026-06-24 03:40:45] -> Pallavi replied in thread started 2026-06-22 05:00:20 (see 2026/06/22.txt)
+[2026-06-24 08:51:09] diemol: We need to agree on some ADRs before merging things like this one, right?
+  | https://github.com/SeleniumHQ/selenium/pull/17715 #17715 [py][bidi] Route navigation commands through BiDi
+[2026-06-24 10:12:18] AutomatedTester: yes, I think my 2 ADRs I put forward for the TLC meeting this week. This case been literally covered in my last ADR
+[2026-06-24 10:13:27] AutomatedTester: https://github.com/SeleniumHQ/selenium/pull/17709
+[2026-06-24 12:07:25] titusfortner: Of all the things we're discussing that PR I don't think needs any ADRs decided. I think implementing existing Selenium API with BiDi is something we all agree on even if we don't agree on which new API at which layer belongs at which level of support.
+  | 
+  | If we need an ADR to cover "implementing WebDriver classic commands with WebDriver BiDi protocol" it should be its own thing to make sure we're on the same page. For instance, the Ruby implementation here is missing something we agreed to last year - a fallback to classic when BiDi command returns unknown command message.
+[2026-06-24 12:12:19] titusfortner: and a per-command fallback might deserve its own ADR?
+[2026-06-24 13:00:52] AutomatedTester: That's https://github.com/SeleniumHQ/selenium/pull/17709
+[2026-06-24 13:03:44] titusfortner: Except there's a bunch in there I disagree with, so it conflates several issues.
+[2026-06-24 13:04:45] titusfortner: I'm trying to untangle everything between your view of things and mine so we can find commonalities for easy wins
+[2026-06-24 13:05:10] titusfortner: And then figure out the actual structural disagreements we can decide on their own merits
+[2026-06-24 13:08:42] AutomatedTester: from my side I think you need to look at 3 groups. The subscriptions, the contexts, and the browser. Like we can do the subscriptions on `driver` that is fine but becomes very limiting if you haven't thought about the contexts and someone tries to use it. The browser to me is the `driver` and gives access to the contexts and the subscriptions but there is definite nuance in there that if not thought about is going to be hard to retro fit
+[2026-06-24 13:09:36] titusfortner: Honestly, it would help a lot if we agreed on scope and milestones and priorities first, which won't be done by ADR
+[2026-06-24 13:10:15] titusfortner: And you say that about context, but I've looked and I don't see nuance that can't be retrofitted
+[2026-06-24 13:10:46] titusfortner: I think if you approach it from a slightly different angle the blocker you see goes away
+[2026-06-24 13:10:58] titusfortner: But we need to get to the heart of that somehow
+[2026-06-24 13:11:06] titusfortner: And there's a lot of detail here
+[2026-06-24 13:11:10] titusfortner: And assumptions
+[2026-06-24 13:13:26] AutomatedTester: my worry is `driver` becomes what `selenium` used to be in the RC days.
+[2026-06-24 13:14:22] AutomatedTester: if you only care about the subscriptions (logging, networking) we could retrofit, I think it won't be pretty but we could since that defaults to the global scope
+[2026-06-24 13:14:58] titusfortner: Ah good perspective
+[2026-06-24 13:15:27] titusfortner: I'm concerned that if all the value requires switching away from a driver concept that people might as well switch to playwright
+[2026-06-24 13:16:04] titusfortner: An alternative is for us to fork playwright and make it all work with bidi instead of proprietary. :joy:
+[2026-06-24 13:16:21] AutomatedTester: I wasn't suggesting that... I was giving us a break out mechanism
+[2026-06-24 13:16:36] titusfortner: It was a complete joke
+[2026-06-24 13:16:48] AutomatedTester: > I'm concerned that if all the value requires switching away from a driver concept
+[2026-06-24 13:16:51] AutomatedTester: i was answering that
+  + :+1: titusfortner
+[2026-06-24 13:17:09] titusfortner: Right, we can find a middle ground
+[2026-06-24 13:18:26] titusfortner: Understanding the parallel with RC to Webdriver helps me understand your concerns though
+[2026-06-24 13:18:52] titusfortner: Going to drive to a coffee shop and try to untangle things more in my head
+[2026-06-24 13:20:17] AutomatedTester: my ADR in https://github.com/SeleniumHQ/selenium/pull/17709 is trying to frame this as 80% of people want `driver` and we should give it to them. I think we can layer things accordingly. I just don't want to head into the world were we move away from OOP to everything being a god object  (https://en.wikipedia.org/wiki/God_object) God object
+[2026-06-24 13:40:01] titusfortner: Okay that I don't understand. I don't see how the driver object could possibly become a god object since everything we're doing is parceling out behavior to separate domains via the driver that's proper separation of concerns with proper composition behavior not even close to being a god object you still need something that's going to maintain state for the socket connection and the HTTP connection. When we discussed this at the TLC summit 2 years ago, a major concern we raised was polluting the driver object with unnecessary methods which is why we settled on network and script to manage the behaviors we agree to. If anything, I think adding explicit bye-eye domain nomenclature as direct methods on the driver is a significant concern that we need to address
+[2026-06-24 14:07:40] AutomatedTester: network I don't mind being on driver... long term, script being on driver become an issue
+[2026-06-24 14:08:02] AutomatedTester: script is in my context bucket...
+[2026-06-24 15:00:38] titusfortner: Essentially we decided all the logging stuff was confusing on driver.logging so we would put it all on driver.script
+  | 
+  | I think we need to decide the supported top-level surface of the driver separately from the implementation layering and from the detailed design of each capability. Specifically, which methods, properties, and module accessors belong directly on `driver`, what criteria justify adding one, and which functionality should remain behind an existing capability object.
+[2026-06-24 15:12:26] AutomatedTester: subscriptions on driver is fine by me. I think we can agree that networking is a simple case here that we can probably merge our two ADRs or land separately as they complement each other
+[2026-06-24 15:14:49] AutomatedTester: Logging too, I don't agree it should be in script. For logging it can share some of the types but not the methods
+[2026-06-24 15:18:16] titusfortner: Yeah, we need an ADR for that then, because that was one of the things we previously decided/agreed to, and if we want to revisit all of it
+[2026-06-24 15:20:14] titusfortner: I'm on board with making changes especially if we can leverage the ADR process to do it;
+  | At least we have significant energy going into working on this right now
+[2026-06-24 15:22:42] AutomatedTester: Let's solve for the 80%... and get cool things like networking in
+[2026-06-24 15:34:06] AutomatedTester: This is how I am viewing things at the moment @titusfortner if this helps [file: bidi_house_vs_apartment_block_subscriptions.png]
+[2026-06-24 15:35:03] AutomatedTester: `driver` as a single house and `driver` being an apartment block that has individual apartments that live without interacting with people
+[2026-06-24 15:38:20] titusfortner: And I don't think any of that is blocking for the work we need to do to implement BiDi for existing Selenium API
+[2026-06-24 15:39:11] titusfortner: Everything that needs to be done can be done with our current explicit switch-then-act
+[2026-06-24 15:40:24] titusfortner: I'll try to put together a document specifying Selenium 5 requirements and milestones so we can prioritize and coordinate
+[2026-06-24 15:41:58] titusfortner: I get that there are a bunch of cool wrappers and helpers and designs that BiDi makes possible that we can make it easier for users to access, but so far I don't see most of them as necessary and all of them expand significantly what we are signing on to maintain.
+  + :100: Nikolay Borisenko

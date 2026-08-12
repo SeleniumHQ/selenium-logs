@@ -1,0 +1,57 @@
+[2023-08-18 07:30:36] AutomatedTester: Hey @boni.garcia ! People are very happy with selenium manager [file: file]
+  + :partying_face: bonigarcia, harsha509, Andrei Solntsev
+[2023-08-18 08:31:24] bonigarcia: Great!
+[2023-08-18 11:05:53] AutomatedTester: Is there a way to disable selenium manager in the jar startup for grid?
+[2023-08-18 11:11:26] titusfortner: To enable it you have to include `--selenium-manager true`
+[2023-08-18 11:11:39] AutomatedTester: o
+[2023-08-18 11:12:00] titusfortner: But that's for downloads
+  | It still gets used to locate drivers on PATH
+[2023-08-18 11:12:58] AutomatedTester: ```Executing Process: [C:\Windows\proxy\selenium-manager5467551709007730041103901234126\selenium-manager.exe, --browser, internet explorer, --output, json, --debug, --offline]```
+  | apparently that's taking over 10s to complete on windows.
+[2023-08-18 14:39:17] titusfortner: is that from trunk?
+[2023-08-18 14:39:31] titusfortner: there was something Boni fixed after 4.11 for IE
+[2023-08-18 16:15:16] AutomatedTester: ```java -XX:ErrorFile=pid-5555.log -Xms1024m -Xmx1024m -Dos.name=windows "-Dselenium.LOGGER.level="FINE"" -Duser.home=C:\Windows\proxy -Dwebdriver.edge.driver="C:\Windows\MicrosoftWebDriver.exe" -Dwebdriver.ie.driver.loglevel="DEBUG" -Dwebdriver.ie.driver.logfile="C:\Windows\proxy\log\iedriver.log" -Dwebdriver.chrome.logfile="C:\Windows\proxy\log\chromedriver.log" -Dwebdriver.chrome.args="--verbose" -Dwebdriver.chrome.verboseLogging="true" -Dwebdriver.firefox.logfile="C:\Windows\proxy\log\firefoxdriver.log" -Dwebdriver.firefox.bin="C:\Program Files (x86)\firefox 116.0\firefox.exe" -Dwebdriver.log.logfile="C:\Windows\proxy\log\console_log.log"  -jar C:\Windows\proxy\selenium-server-standalone-4.11.0.jar  standalone --port 5556 --log-level FINE --log C:\Windows\proxy\log\selenium-4.11.0.log --tracing false >> C:\Windows\proxy\log\selenium-start-4.11.0_5556.log```
+[2023-08-18 16:15:45] AutomatedTester: that's the command on windows, which I don't have locally, that is apparently taking 10s to start up the node
+[2023-08-18 16:16:13] AutomatedTester: @bonigarcia have you seen any slow downs on Windows because of Selenium Manager?
+[2023-08-18 16:17:05] bonigarcia: Nope, my impression it that SM is quite light
+[2023-08-18 16:17:43] titusfortner: does it always download IE Driver right now?
+[2023-08-18 16:18:25] diemol: do you have the Grid log? can you share it?
+[2023-08-18 16:18:37] AutomatedTester: I don't just what I have above
+[2023-08-18 16:18:46] AutomatedTester: lemme ask for a cleaned up version
+[2023-08-18 16:18:57] AutomatedTester: they aren't seeing the slow down in 4.10
+[2023-08-18 16:19:02] AutomatedTester: so something is new
+[2023-08-18 16:19:12] AutomatedTester: and they feel it's from SM
+[2023-08-18 16:19:30] titusfortner: We did something with IE cache after 4.11
+[2023-08-18 16:19:40] titusfortner: (bug fix of some kind)
+[2023-08-18 16:20:08] AutomatedTester: do you know the sha for that?
+[2023-08-18 16:20:24] AutomatedTester: looking at the commit messages nothing jumps out at me like that
+[2023-08-18 16:21:04] titusfortner: Issues #12489 & #12488
+[2023-08-18 16:21:10] diemol: SM checks whatever is on the path
+[2023-08-18 16:21:22] diemol: maybe they can try nightly and see if that is already solved
+  + :100: titusfortner
+[2023-08-18 16:21:36] AutomatedTester: I forgot about the nightlies!
+[2023-08-18 16:21:41] AutomatedTester: yes thats a good idea
+[2023-08-18 16:22:08] titusfortner: I've been using it to test latest SM, it's been great
+[2023-08-18 16:23:01] bonigarcia: BTW, nightly in Windows still uses the binary in the common folder, so it is not using the latest changes
+  + :+1: titusfortner
+[2023-08-18 16:24:32] titusfortner: That was because bazel is being weird with rust on Windows right now?
+[2023-08-18 16:24:47] bonigarcia: yes
+[2023-08-18 16:24:55] titusfortner: Did our switching back to Windows 2022 fix it?
+[2023-08-18 16:25:06] diemol: also because `--stamp` is used to build the nightlies
+[2023-08-18 16:25:09] titusfortner: We upgraded to Bazel 6 and were able to switch back to windows-latest
+[2023-08-18 16:25:34] titusfortner: oh, stamp doesn't rebuild it
+[2023-08-18 16:25:37] titusfortner: :confused:
+[2023-08-18 16:25:41] titusfortner: well...
+[2023-08-18 16:25:49] diemol: when `--stamp` is used, the checked binaries are used
+  | but it helps to know which commit you are using
+[2023-08-18 16:26:08] diemol: maybe there is no need to stamp the nightly
+[2023-08-18 16:26:09] titusfortner: that makes what I was doing less useful :joy:
+[2023-08-18 16:26:46] titusfortner: but still the only Selenium Manager that will be correct will be the one that did the release
+[2023-08-18 16:26:58] titusfortner: because we can't cross compile
+[2023-08-18 16:28:00] diemol: I think it compiles macOS and Linux when `--stamp` is avoided
+[2023-08-18 16:28:38] simonstewart: It compiles on the platform you’re on when `--stamp` isn’t used, unless you’re on Windows, in which case we don’t recompile
+[2023-08-18 16:29:16] bonigarcia: Related to this (it is not very important at this moment), I realized that the SM binaries built with Bazel (Linux and macOS) have version 0.0.0 (and not the one defined in Cargo.toml, 0.4.12 at this moment)
+[2023-08-18 16:32:03] p0deje: looks like it’s default https://bazelbuild.github.io/rules_rust/defs.html#rust_binary-version rules_rust
+[2023-08-18 16:38:11] p0deje: I’ve asked if there is a way around it, for now let’s https://github.com/SeleniumHQ/selenium/commit/4eeed646fdb3ef31ad3f712f7ebd852b2ca849ee
+  + :+1: bonigarcia
+[2023-08-18 16:47:04] bonigarcia: No problem, I'll update that value as well when I change Cargo.toml

@@ -1,0 +1,372 @@
+[2024-08-12 08:55:33] baflQA: hey - I've just upgraded to docker selenium 4.23.1, I the grid seems not to be respecting the max sessions config. My  config.toml file looks like this:
+  | ```cat <<EOF >config.toml
+  | [docker]
+  | configs = [
+  |     "selenium/standalone-chrome:${IMAGE_VERSION}", '{"browserName": "chrome"}'
+  | ]
+  | url = "http://127.0.0.1:2375"
+  | [node]
+  | drivers = ["chrome"]
+  | max-sessions = 4
+  | session-timeout = 1000
+  | grid-url = "http://localhost:4444"
+  | selenium-manager = true
+  | enable-cdp = true
+  | [sessionqueue]
+  | session-request-timeout = 1800
+  | [router]
+  | disable-ui = false
+  | EOF```
+  | but the grid displays 8 sessions
+  | @VietND96 was there some breaking change maybe? [file: file]
+    [2024-08-12 08:58:09] VietND96: yes, it is https://github.com/SeleniumHQ/docker-selenium/issues/2340
+      | update volumes mount config.toml to /opt/selenium/config.toml (instead of /opt/bin before)
+      + :eyes: baflQA
+    [2024-08-12 09:02:40] baflQA: hm, I think that I'm still missing something:
+      | ```IMAGE_VERSION='4.23.1'
+      | cat <<EOF >config.toml
+      | [docker]
+      | configs = [
+      |     "selenium/standalone-chrome:${IMAGE_VERSION}", '{"browserName": "chrome"}'
+      | ]
+      | url = "http://127.0.0.1:2375"
+      | [node]
+      | drivers = ["chrome"]
+      | max-sessions = 4
+      | session-timeout = 1000
+      | grid-url = "http://localhost:4444"
+      | selenium-manager = true
+      | enable-cdp = true
+      | [sessionqueue]
+      | session-request-timeout = 1800
+      | [router]
+      | disable-ui = false
+      | EOF
+      | 
+      | docker network create grid
+      | 
+      | set -e
+      | docker run -d -p 4444:4444 --shm-size="2g" \
+      |   --net grid \
+      |   --name selenium-standalone \
+      |   --health-cmd='/opt/bin/check-grid.sh --host 0.0.0.0 --port 4444' \
+      |   --health-interval=15s \
+      |   --health-timeout=30s \
+      |   --health-retries=5 \
+      |   -e SE_SCREEN_WIDTH=2048 \
+      |   -e SE_SCREEN_HEIGHT=1280 \
+      |   -e SE_VNC_NO_PASSWORD=1 \
+      |   -e SE_START_VNC=true \
+      |   -e SE_OPTS='--enable-managed-downloads true' \
+      |   -v "${PWD}"/config.toml:/opt/selenium/config.toml \
+      |   -v "${PWD}"/assets:/opt/selenium/assets \
+      |   -v /var/run/docker.sock:/var/run/docker.sock \
+      |   selenium/standalone-docker:${IMAGE_VERSION}```
+      |  that's how i run the grid
+    [2024-08-12 09:03:06] baflQA: and still getting
+      | ```2024-08-12 11:01:17 09:01:17.781 WARN [DockerSessionFactory.apply] - Unable to connect to docker server (container id: 5f80cd38d7b603c869872bf3f1b8f0f1a779bb87d15881134db220ef469fee9d)
+      | 2024-08-12 11:01:17 09:01:17.781 WARN [SeleniumSpanExporter$1.lambda$export$1] - Unable to connect to docker server. Stopping container: java.net.http.HttpConnectTimeoutException: HTTP connect timed out```
+      | when creating a new session
+    [2024-08-12 09:10:18] baflQA: Somewhere there
+      | ```2024-08-12 11:01:17 09:01:17.785 WARN [SeleniumSpanExporter$1.lambda$export$1] - org.openqa.selenium.RetrySessionRequestException: Could not start a new session. Unable to connect to docker server (container id: 5f80cd38d7b603c869872bf3f1b8f0f1a779bb87d15881134db220ef469fee9d) 
+      | 2024-08-12 11:01:17 Host info: host: '073c44bd5a58', ip: '172.18.0.2'
+      | 2024-08-12 11:01:17 Build info: version: '4.23.1', revision: '656257d8e9'
+      | 2024-08-12 11:01:17 System info: os.name: 'Linux', os.arch: 'amd64', os.version: '6.10.0-linuxkit', java.version: '17.0.12'
+      | 2024-08-12 11:01:17 Driver info: driver.version: unknown
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.node.docker.DockerSessionFactory.apply(DockerSessionFactory.java:201)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.node.docker.DockerSessionFactory.apply(DockerSessionFactory.java:87)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.node.local.SessionSlot.apply(SessionSlot.java:147)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.node.local.LocalNode.newSession(LocalNode.java:469)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.distributor.local.LocalDistributor.startSession(LocalDistributor.java:654)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.distributor.local.LocalDistributor.newSession(LocalDistributor.java:573)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.distributor.local.LocalDistributor$NewSessionRunnable.handleNewSessionRequest(LocalDistributor.java:836)
+      | 2024-08-12 11:01:17     at org.openqa.selenium.grid.distributor.local.LocalDistributor$NewSessionRunnable.lambda$run$1(LocalDistributor.java:793)```
+    [2024-08-12 09:14:39] VietND96: Ok, let me check, since there is a test in workflow passed against this
+      + :+1: baflQA
+    [2024-08-12 11:20:03] VietND96: I just tried to setup with standalone-docker and run some simple tests, sessions can be taken properly [file: file]
+    [2024-08-12 11:20:27] VietND96: can you share all capabilities that set in bindings also?
+    [2024-08-12 11:25:41] VietND96: here is config.toml that I used, most likely you shared [file: file]
+    [2024-08-12 11:26:22] VietND96: So, I suspect something else in capabilities, arguments set via bindings, it could prevent browser start up
+    [2024-08-12 11:30:09] baflQA: have a lot of
+      | ```2024-08-12 13:29:35 11:29:35.360 WARN [ThrottlingLogger.doLog] - Failed to export spans. Server responded with gRPC status code 2. Error message: Failed to connect to localhost/[0:0:0:0:0:0:0:1]:4317```
+      | trying to get the capabillities in the meantime
+    [2024-08-12 11:31:29] VietND96: that warning is fine, since tracing update enabled by default, and it looking for Otel endpoint...
+    [2024-08-12 11:32:19] VietND96: it belongs to logging, will not impact the functionality, in reproduce, I also could see
+    [2024-08-12 11:34:09] VietND96: -e SE_ENABLE_TRACING=false - it will clear that warning
+      + :+1: baflQA
+    [2024-08-12 11:37:40] VietND96: Because of this enforce for standalone https://github.com/SeleniumHQ/docker-selenium/pull/2346
+      | upsupported-caps will be rejected immediately
+    [2024-08-12 11:38:02] VietND96: so, checking if any caps not follow W3C is there
+    [2024-08-12 11:41:59] baflQA: ```{browserName=chrome, goog:chromeOptions={args=[--remote-debugging-port=9222, --disable-dev-shm-usage, --disable-gpu, --disable-features=SidePanelPinning,OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints, disable-search-engine-choice-screen], excludeSwitches=[Ljava.lang.String;@7077ae9c, extensions=[], prefs={safebrowsing_for_trusted_sources_enabled=false, download.prompt_for_download=false, plugins.always_open_pdf_externally=true}}, goog:loggingPrefs=org.openqa.selenium.logging.LoggingPreferences@b0c23bd0, se:downloadsEnabled=true, se:name=testName, se:timeZone=Europe/Berlin}```
+    [2024-08-12 11:57:38] baflQA: ```- 2024-08-12 13:56:23 2024-08-12 11:56:23,373 INFO success: selenium-standalone entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+      | - 2024-08-12 13:56:23 Appending Selenium options: --enable-managed-downloads true --log-level INFO --http-logs false --structured-logs false --tracing false
+      | - 2024-08-12 13:56:23 Appending Selenium options: --heartbeat-period 30
+      | - 2024-08-12 13:56:23 Appending Selenium options: --log-level INFO
+      | - 2024-08-12 13:56:23 Appending Selenium options: --http-logs false
+      | - 2024-08-12 13:56:23 Appending Selenium options: --structured-logs false
+      | - 2024-08-12 13:56:23 Appending Selenium options: --reject-unsupported-caps false
+      | - 2024-08-12 13:56:23 Setting up SE_NODE_GRID_URL...
+      | - 2024-08-12 13:56:23 Selenium Grid Standalone configuration: 
+      | - 2024-08-12 13:56:23 [network]
+      | - 2024-08-12 13:56:23 relax-checks = true
+      | - 2024-08-12 13:56:23 
+      | - 2024-08-12 13:56:23 [node]
+      | - 2024-08-12 13:56:23 session-timeout = "300"
+      | - 2024-08-12 13:56:23 override-max-sessions = false
+      | - 2024-08-12 13:56:23 detect-drivers = false
+      | - 2024-08-12 13:56:23 drain-after-session-count = 0
+      | - 2024-08-12 13:56:23 max-sessions = 1
+      | - 2024-08-12 13:56:23 
+      | - 2024-08-12 13:56:23 [[node.driver-configuration]]
+      | - 2024-08-12 13:56:23 display-name = "chrome"
+      | - 2024-08-12 13:56:23 stereotype = '{"browserName": "chrome", "browserVersion": "127.0", "platformName": "Linux", "goog:chromeOptions": {"binary": "/usr/bin/google-chrome"}, "se:containerName": ""}'
+      | - 2024-08-12 13:56:23 max-sessions = 1
+      | - 2024-08-12 13:56:23 
+      | - 2024-08-12 13:56:23 Starting Selenium Grid Standalone...
+      | - 2024-08-12 13:56:23 Tracing is disabled
+      | - 2024-08-12 13:56:24 Can only specify option --log-level once.```
+    [2024-08-12 11:58:10] baflQA: hm, where is this double --log-level coming from?
+    [2024-08-12 12:23:06] baflQA: these are the capabillities from the new session payload:
+      | ```{
+      |   "capabilities" : {
+      |     "firstMatch" : [ {
+      |       "goog:loggingPrefs" : {
+      |         "browser" : "SEVERE",
+      |         "performance" : "INFO"
+      |       },
+      |       "browserName" : "chrome",
+      |       "goog:chromeOptions" : {
+      |         "args" : [ "--remote-debugging-port=9222", "--disable-dev-shm-usage", "--disable-gpu", "--disable-features=SidePanelPinning,OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints", "disable-search-engine-choice-screen" ],
+      |         "excludeSwitches" : [ "enable-automation" ],
+      |         "extensions" : [ ],
+      |         "prefs" : {
+      |           "safebrowsing_for_trusted_sources_enabled" : false,
+      |           "download.prompt_for_download" : false,
+      |           "plugins.always_open_pdf_externally" : true
+      |         }
+      |       }
+      |     } ]
+      |   }
+      | }```
+    [2024-08-12 12:27:35] VietND96: SE_LOGS_LEVEL represents for —log-level, and it is default with INFO, if you are setting one more in SE_OPTS, lets remove it
+    [2024-08-12 12:36:40] baflQA: the thing is that I'm not
+    [2024-08-12 12:37:53] baflQA: ```#!/bin/bash
+      | 
+      | docker stop selenium-standalone
+      | docker rm selenium-standalone
+      | 
+      | IMAGE_VERSION='4.23.1'
+      | cat <<EOF >config.toml
+      | [docker]
+      | configs = [
+      |     "selenium/standalone-chrome:${IMAGE_VERSION}", '{"browserName": "chrome"}'
+      | ]
+      | url = "http://127.0.0.1:2375"
+      | [node]
+      | drivers = ["chrome"]
+      | max-sessions = 4
+      | session-timeout = 1000
+      | grid-url = "http://localhost:4444"
+      | selenium-manager = true
+      | enable-cdp = true
+      | [sessionqueue]
+      | session-request-timeout = 1800
+      | [router]
+      | disable-ui = false
+      | EOF
+      | 
+      | docker network create grid
+      | 
+      | set -e
+      | docker run -d -p 4444:4444 --shm-size="2g" \
+      |   --net grid \
+      |   --name selenium-standalone \
+      |   --health-cmd='/opt/bin/check-grid.sh --host 0.0.0.0 --port 4444' \
+      |   --health-interval=15s \
+      |   --health-timeout=30s \
+      |   --health-retries=5 \
+      |   -e SE_SCREEN_WIDTH=2048 \
+      |   -e SE_SCREEN_HEIGHT=1280 \
+      |   -e SE_VNC_NO_PASSWORD=1 \
+      |   -e SE_START_VNC=false \
+      |   -e SE_ENABLE_TRACING=false \
+      |   -e SE_OPTS='--enable-managed-downloads true' \
+      |   -v "${PWD}"/config.toml:/opt/selenium/config.toml \
+      |   -v "${PWD}"/assets:/opt/selenium/assets \
+      |   -v /var/run/docker.sock:/var/run/docker.sock \
+      |   selenium/standalone-docker:${IMAGE_VERSION}```
+    [2024-08-12 13:52:56] baflQA: isn't that this option is passed once from the hub to the node when a new session is created, but at the same time it's already present on the node image?
+      | Couldn't it be caused by this commit? https://github.com/SeleniumHQ/docker-selenium/commit/b49b13b4a6563b9ada7af51d2553b44867872bc4#diff-c7235ebbda8248c044e6[…]46ed2341a056b6b873abaa482b (https://github.com/SeleniumHQ/docker-selenium/commit/b49b13b4a6563b9ada7af51d2553b44867872bc4#diff-c7235ebbda8248c044e6b13da481ae97f4a21846ed2341a056b6b873abaa482b)
+    [2024-08-12 14:06:20] VietND96: ok, seems I can reproduce now, whenever node-docker set SE_OPTS, it passing to browser nodes and duplicated
+      + :raised_hands: baflQA
+    [2024-08-12 14:06:28] VietND96: will have a patch soon
+    [2024-08-12 14:06:51] baflQA: good to hear that, thanks :wink:
+    [2024-08-13 05:04:56] VietND96: Hi, I delivered the fix, can you retest
+    [2024-08-13 07:39:13] baflQA: hey - yes, it works, thx :slightly_smiling_face:
+      | btw - is it necessary to download the video image even when the video recording is not used?
+    [2024-08-13 07:40:10] VietND96: actually no, you can exclude it from config.toml
+    [2024-08-13 07:40:51] baflQA: can You please point me to some docs maybe?
+    [2024-08-13 07:43:21] VietND96: [docker]
+      | video-image = "selenium/video:ffmpeg-7.0.1-20240813"
+      | 
+      | remove this config in section docker, is it work?
+    [2024-08-13 07:44:03] baflQA: mhm, I don't have it at all
+      | ```[docker]
+      | configs = [
+      |     "selenium/standalone-chrome:${IMAGE_VERSION}", '{"browserName": "chrome"}'
+      | ]
+      | url = "http://127.0.0.1:2375"
+      | [node]
+      | drivers = ["chrome"]
+      | max-sessions = 4
+      | session-timeout = 1000
+      | grid-url = "http://localhost:4444"
+      | selenium-manager = true
+      | enable-cdp = true
+      | [sessionqueue]
+      | session-request-timeout = 1800
+      | [router]
+      | disable-ui = false```
+    [2024-08-13 07:44:48] VietND96: oh so, in container logs, where you could see video recorder spawn up?
+    [2024-08-13 07:45:30] baflQA: I saw the image being downloaded [file: file]
+    [2024-08-13 07:46:47] VietND96: oh ok, let me check where triggered it download
+      + :+1: baflQA
+    [2024-08-19 08:05:28] baflQA: hey @VietND96 sorry for bothering You again, but did You have a chance to check on this? should I maybe create a ticket in GH?
+    [2024-08-19 08:10:30] VietND96: I have not checked yet. You can feel free to create a ticket to keep track
+      + :+1: baflQA
+[2024-08-12 11:05:53] Umar: :wave: Hi everyone!
+[2024-08-12 11:06:19] Umar: I am facing some issue for a while.
+[2024-08-12 11:06:41] Umar: It would be great if some one help me in this.
+[2024-08-12 11:07:13] Umar: Here is the issue:
+  | 
+  | `java.lang.Exception: org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: unknown error: cannot parse internal JSON template: Line: 1, column: 1, Unexpected token.`
+[2024-08-12 11:07:44] Umar: Both web drivers and chrome version are compatible
+    [2024-08-12 11:48:22] Puja Jagani: We will need reproducible test script to triage this further. Is is working with Firefox?
+    [2024-08-12 11:48:39] Puja Jagani: also, can you share the full error message?
+    [2024-08-12 11:49:38] Umar: well, it is currently running on server. Let me check the full error
+    [2024-08-12 11:52:02] Umar: Here are the logs:
+      | 
+      | 2024-08-12T11:49:56.844963895 : java.lang.Exception: org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: unknown error: cannot parse internal JSON template: Line: 1, column: 1, Unexpected token.
+      | 
+      | Build info: version: '4.8.1', revision: '8ebccac989'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.14.0-362.8.1.el9_3.x86_64', java.version: '17.0.11'
+      | Driver info: org.openqa.selenium.chrome.ChromeDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: chrome, goog:chromeOptions: {args: [--disable-dev-shm-usage, --user-agent=Mozilla/5.0 (X..., --remote-allow-origins=*, --user-data-dir=/opt/tomcat..., --disable-blink-features, --disable-blink-features=Au..., --headless, --window-size=1920,1080], extensions: [], prefs: {profile.default_content_settings.popups: false}}}], desiredCapabilities=Capabilities {browserName: chrome, goog:chromeOptions: {args: [--disable-dev-shm-usage, --user-agent=Mozilla/5.0 (X..., --remote-allow-origins=*, --user-data-dir=/opt/tomcat..., --disable-blink-features, --disable-blink-features=Au..., --headless, --window-size=1920,1080], extensions: [], prefs: {profile.default_content_settings.popups: false}}}}]
+    [2024-08-12 11:54:00] Puja Jagani: Are you able to reproduce it locally?
+    [2024-08-12 11:54:14] Umar: No, it is working fine on locally
+    [2024-08-12 11:54:38] Puja Jagani: Can you try the latest version of Selenium?
+    [2024-08-12 11:55:03] Umar: So, what can be the possible issues ?
+    [2024-08-12 11:57:12] Puja Jagani: Difficult to say but the system is receiving an expected response and hence the JSON parsing error. Without knowing the response that is causing it, we cannot help fix it.
+    [2024-08-12 11:58:13] Umar: Let me debug the issue on server, will get back to you. Thanks :slightly_smiling_face:
+    [2024-08-12 11:58:46] Puja Jagani: Yes please. Once we know the response, then we will know why is it not possible to parse it.
+    [2024-08-12 11:59:06] Puja Jagani: In the past, we have seen such errors but those we fixed so I am not sure what is causing this.
+    [2024-08-12 11:59:23] Puja Jagani: Can you also check if it is resolved if you use the latest version of Selenium?
+    [2024-08-12 11:59:28] Puja Jagani: Thank you so much
+    [2024-08-12 11:59:33] Umar: yes, sure
+    [2024-08-12 12:00:07] Puja Jagani: 4.23.1 https://github.com/SeleniumHQ/selenium/releases/tag/selenium-4.23.0
+    [2024-08-12 12:50:36] Umar: Issue was with the profile account.
+    [2024-08-12 12:51:08] Umar: I delete the profile folder and then tried. It did not throw error.
+    [2024-08-12 12:51:38] Umar: I guess the data was corrupted.
+    [2024-08-12 12:52:04] Umar: As I am running a scraping crawler on that server.
+    [2024-08-12 12:53:23] Umar: or may be you can add something on it ?
+    [2024-08-12 13:04:22] Puja Jagani: Is it resolved now?
+    [2024-08-12 13:04:42] Umar: yes, it is resolved
+    [2024-08-12 13:04:50] Puja Jagani: Awesome
+    [2024-08-12 13:04:53] Puja Jagani: Thank you for checking
+    [2024-08-12 13:05:08] Umar: does the cache not removed automatically from the profile folder ?
+    [2024-08-12 13:05:35] Umar: is that way, i have to keep clearing the cache manually
+    [2024-08-12 13:06:01] Umar: in profile folder
+    [2024-08-13 05:31:41] Puja Jagani: Maybe try something from the options suggested in the forum https://stackoverflow.com/questions/49614217/selenium-clear-chrome-cache Selenium: Clear chrome cache
+      + :+1: Umar
+[2024-08-12 18:24:45] Alphonse Proffit: Hi EveryOne,
+  | In Selenium IDE, I would like to read the StoredVariable & values with a Python Script
+  | I found a way to interact with selenium IDE by using informations in   http://127.0.0.1:8315/json
+  | 
+  | But I didn't find any way to get all the storedVariables and the values of the storedVariables
+  | for exemple if I have  played the command : Store | XXXXXXX | SuperVariable
+  | I would like to retrieve in Python the XXXXXX value (and the SuperVariable in an array ? )
+  | 
+  | how can we call the sideRunner WS ? 
+  | this doesn't 'window.sideRunner.vars.get("SuperVariable")'
+  | 
+  | A script like this to get the status works But Stored Variables is not in the window.sideAPI.state.get() :
+  | 
+  | import asyncio
+  | import websockets
+  | import json
+  | 
+  | async def send_command():
+  |     uri = "<ws://127.0.0.1:8315/devtools/page/1AC762E0E631389A7B1983635436BD96>"
+  |     async with websockets.connect(uri) as websocket:
+  |         print("Connected to the WebSocket server")
+  | 
+  |         # Envoyer la commande pour exécuter window.sideAPI.state.get()
+  |         command = {
+  |             "id": 1,
+  |             "method": "Runtime.evaluate",
+  |             "params": {
+  |                 "expression": "window.sideAPI.state.get()"
+  |             }
+  |         }
+  |         await websocket.send(json.dumps(command))
+  | 
+  |         # Recevoir la réponse initiale du serveur
+  |         response = await websocket.recv()
+  |         response_data = json.loads(response)
+  |         print("Received initial response:", response_data)
+  |  
+  | 
+  | # Exécuter la fonction d'envoi de commande
+  | asyncio.run(send_command())
+[2024-08-12 21:10:42] Chetan Savant: Can someone please help here Tried all the available solution
+  | 
+  | We use python -selenium for our web automation.
+  | Untill few days the code was working perfectly fine few days ago on the server .
+  | All of sudden after a new build things started to fail.
+  | also tried a simple code .Which i tried to run in a docker container locally .
+  | 
+  | The problem is same its stuck at driver = webdriver.Chrome(options=options) but works locally on system
+  | 
+  | attaching Docker file and Py file .
+  | 
+  | Note: Tried with latest version as well [file: Dockerfile] [file: dockertrial.py]
+    [2024-08-12 21:11:15] Chetan Savant: error:
+      | 
+      | (venv) ➜  data-automation-testing git:(release/crontrial) ✗ docker run -it testauto2
+      | 
+      | WARNING: The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
+      | Traceback (most recent call last):
+      |   File "/src/utilites/ec_dashboard/dockertrial.py", line 15, in <module>
+      |     driver = webdriver.Chrome(options=options)
+      |   File "/usr/local/lib/python3.10/site-packages/selenium/webdriver/chrome/webdriver.py", line 45, in __init__
+      |     super().__init__(
+      |   File "/usr/local/lib/python3.10/site-packages/selenium/webdriver/chromium/webdriver.py", line 56, in __init__
+      |     super().__init__(
+      |   File "/usr/local/lib/python3.10/site-packages/selenium/webdriver/remote/webdriver.py", line 207, in __init__
+      |     self.start_session(capabilities)
+      |   File "/usr/local/lib/python3.10/site-packages/selenium/webdriver/remote/webdriver.py", line 291, in start_session
+      |     response = self.execute(Command.NEW_SESSION, caps)["value"]
+      |   File "/usr/local/lib/python3.10/site-packages/selenium/webdriver/remote/webdriver.py", line 346, in execute
+      |     self.error_handler.check_response(response)
+      |   File "/usr/local/lib/python3.10/site-packages/selenium/webdriver/remote/errorhandler.py", line 229, in check_response
+      |     raise exception_class(message, screen, stacktrace)
+      | selenium.common.exceptions.WebDriverException: Message: disconnected: unable to connect to renderer
+      | Stacktrace:
+      | #0 0x555555cfbf83 <unknown>
+      | #1 0x5555559b4cf7 <unknown>
+      | #2 0x5555559f1f14 <unknown>
+      | #3 0x5555559ece7b <unknown>
+      | #4 0x5555559e926e <unknown>
+      | #5 0x555555a3980c <unknown>
+      | #6 0x555555a2de53 <unknown>
+      | #7 0x5555559f5dd4 <unknown>
+      | #8 0x5555559f71de <unknown>
+      | #9 0x555555cc0531 <unknown>
+      | #10 0x555555cc4455 <unknown>
+      | #11 0x555555cacf55 <unknown>
+      | #12 0x555555cc50ef <unknown>
+      | #13 0x555555c9099f <unknown>
+      | #14 0x555555ce9008 <unknown>
+      | #15 0x555555ce91d7 <unknown>
+      | #16 0x555555cfb124 <unknown>
+      | #17 0x2aaaab7ab134 <unknown>

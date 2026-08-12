@@ -1,0 +1,190 @@
+[2026-06-20 12:06:50] -> AutomatedTester replied in thread started 2026-06-19 12:55:04 (see 2026/06/19.txt)
+[2026-06-20 12:40:58] -> AutomatedTester replied in thread started 2026-06-19 04:09:34 (see 2026/06/19.txt)
+[2026-06-20 12:41:07] -> AutomatedTester replied in thread started 2026-06-19 04:48:11 (see 2026/06/19.txt)
+[2026-06-20 17:00:45] titusfortner: I'm sorry, I went back through this thinking I was missing something, and I still don't see it, so I'll push back on this more. There is no substantial benefit to moving away from the current "explicit-switch-then-act" paradigm Selenium has always had. Everything that can be done with BiDi can use that paradigm with (or minimally extending) our existing API (except maybe adding support for a new dimension of parallelization).
+  | 
+  | So which of these is accurate so I know how to follow up the conversation?
+  | 1. You want to support a new dimension of parallelization
+  | 2. You want a more friendly way for users to work with multiple tabs (regardless of BiDi or Classic)
+  | 3. There is a feature here somewhere that I'm still missing that requires independent objects to properly support
+[2026-06-20 17:47:46] titusfortner: Even scoping of a handler to current/all contexts is something that the user can do inside the callable if we don't want to support a method toggle of some kind
+[2026-06-20 18:00:20] AutomatedTester: Its parallelism. If you go for one driver to a browser my ADRs handle that but if you want parallelism it's handled too
+[2026-06-20 18:02:38] AutomatedTester: So you would everything like normal as a selenium user
+[2026-06-20 19:08:08] titusfortner: Right, but what's the advantage of parallelization on the browser tabs, just slight performance improvement?
+[2026-06-20 19:15:03] titusfortner: The issue is that it shares state, so it can't actually be used independently
+[2026-06-20 19:15:32] titusfortner: So it ends up just being a new way of working with tabs, right?
+[2026-06-20 19:29:25] titusfortner: I'm assuming that by default we want all handlers to execute on all browsing contexts, so to support these we'd need to provide a way to toggle scope in each handler between current and all contexts?
+[2026-06-20 19:30:05] titusfortner: Or we'd need to manage that separately depending on how the window/tab is created?
+[2026-06-20 19:48:51] jimevans: I think you're missing something fundamental here, @titusfortner. In BiDi, a "user context" acts like a new, independent browser profile. A user context only knows about tabs and windows in itself, and tabs and windows will only share state within that user context. It can have independent settings for things like geolocation emulation, storage for cookies, and so on. But, and here's the important bit, it can be created without spinning up an explicitly new browser process (the browser _may_ isolate these by spawning a new subprocess, but that's an opaque implementation detail). The perf upside is that you don't need to explicitly spawn a new "browser," with all the overhead that implies.
+    [2026-06-20 20:14:45] titusfortner: But yes, I appreciate the clarification, and it does help explain how we're looking at it from separate directions.
+      | 
+      | We can't make the current API backwards compatible if we want independent contexts for new tabs/browsers. So we need the existing `switchTo()` methods to maintain the same user context, and the question is how do we create something that doesn't share the user context.
+      | 
+      | I don't think we need to work with a new "Browser Context" type:
+      | ```BrowserContext tab = driver.browserContext().createSession(SessionOptions)```
+      | If we want "new session" idea, then we should keep the same driver object approach (at least for now):
+      | ```WebDriver driver = driver.createSession(SessionOptions)```
+    [2026-06-20 22:25:15] AutomatedTester: We need it, by default, use the existing options that created the driver session. I’ve covered that in my ADR
+    [2026-06-20 22:43:02] titusfortner: Sorry, I meant `SessionOptions` as the generic typed container for whatever python kwargs (type=TAB, isolated=True, …) not as new browser options instance. I agree that whatever this is it should inherit the options used to create the driver session.
+    [2026-06-20 22:43:59] titusfortner: your ADR doesn't answer why we need a new class/type for this (I'm thinking in context of a Java implementation not a duck typed implementation)
+    [2026-06-20 23:32:08] titusfortner: And I keep diving into specifics when I'm trying to stay higher level (details are fun)
+      | 
+      | 1. We don't need `createSession()` at all to ship a BiDi-backed Selenium. Nothing we've defined for the MVP depends on it, so deferring it costs us nothing now.
+      | 2. If we do decide we want it now, I don't think it needs a new type. We already have `WebDriver`, and a new public type is a new permanent contract in statically-typed bindings (I think the cost is easier to see there than from a duck-typed perspective).
+    [2026-06-22 11:42:40] AutomatedTester: The new tab/page is a subset of a driver as it doesn't have any process information.
+      | 
+      | The Current model you want to maintain is
+      | 
+      | ```WebDriver driver = new FirefoxDriver(...);  // New Browser process and new profile created as it implicitly creates the a UserContext
+      | driver.get(...)
+      | driver.findElement(...).click()```
+      | if a person wants to do things in parallel they will have to start up a new  browser with everything. Nothing I am suggesting is stopping this but now we can do
+      | 
+      | ```WebDriver driver = new FirefoxDriver(...);  // New Browser process and new profile created as it implicitly creates the a UserContext
+      | page1 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page2 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page3 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page4 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page1.get(...)
+      | page1.findElement(...).click()
+      | page2.get(...)
+      | page2.findElement(...).click()
+      | page3.get(...)
+      | page3.findElement(...).click()
+      | page4.get(...)
+      | page4.findElement(...).click()
+      | page4.close() // cleans up its isolated world only
+      | page3.close() // cleans up its isolated world only
+      | page2.close() // cleans up its isolated world only
+      | driver.quit() // cleans up the last set of processes and cleans up the profile```
+      | Now onto the "subscriptions" APIs... these default to the global case always according to the spec. These will remain on the top level of driver... and the ADR allows us to start scoping for the later isolated case.
+      | 
+      | 
+      | ```// BiDi enabled via the webSocketUrl capability
+      | ChromeOptions options = new ChromeOptions();
+      | options.setCapability("webSocketUrl", true);
+      | WebDriver driver = new ChromeDriver(options);
+      | 
+      | // ── (A) GLOBAL — the default. Subscribes with no contexts/userContexts,
+      | //        so it sees traffic from EVERY context in EVERY user context.
+      | Network global = new Network(driver);
+      | global.onBeforeRequestSent(req ->
+      |     System.out.println("[global]    " + req.getRequest().getUrl()));
+      | 
+      | LogInspector globalLogs = new LogInspector(driver);
+      | globalLogs.onConsoleEntry(e ->
+      |     System.out.println("[global]    " + e.getText()));
+      | 
+      | 
+      | // ── (B) PER-TAB — an isolated tab; events limited to THIS context (+ its frames).
+      | //        Underlying subscribe: contexts = [tab.getId()]
+      | BrowsingContext tab = driver.browsingContext().create(WindowType.TAB, /* isolated= */ true);
+      | 
+      | Network tabNetwork = tab.network();          // == new Network(driver, List.of(tab.getId()))
+      | tabNetwork.onResponseCompleted(res ->
+      |     System.out.println("[tab]       " + res.getResponseData().getUrl()));
+      | 
+      | tab.onLogEntry(e ->                           // log scoped to this one context
+      |     System.out.println("[tab]       " + e.getText()));
+      | 
+      | tab.navigate("https://example.com", ReadinessState.COMPLETE);
+      | 
+      | 
+      | // ── (C) PER-USER-CONTEXT — the whole isolated partition, including ta
+      | //        Underlying subscribe: userContexts = [profile.getId()]  (dynamic membership, §3.6)
+      | UserContext profile = driver.browser().createUserContext();   // proxy/
+      | 
+      | Network partitionNetwork = profile.network(); // == new Network(driver,()])
+      | partitionNetwork.onBeforeRequestSent(req ->
+      |     System.out.println("[partition] " + req.getRequest().getUrl()));
+      | 
+      | BrowsingContext t1 = profile.createBrowsingContext(WindowType.TAB);
+      | BrowsingContext t2 = profile.createBrowsingContext(WindowType.TAB);  // created AFTER subscribe…
+      | t1.navigate("https://a.example", ReadinessState.COMPLETE);
+      | t2.navigate("https://b.example", ReadinessState.COMPLETE);           // …still delivered to partitionNetwork```
+      | the new object, rather a string, allows us to  move it around as people needed. I have updated the ADR accordingly
+[2026-06-20 19:50:42] titusfortner: Right, but the Selenium API to do that seems like a new driver constructor toggle not a new API for treating a tab separately?
+[2026-06-20 19:52:08] jimevans: As currently implemented, a driver constructor implies a new browser instantiation (i.e., typing `firefox` in a terminal). Or it used to. I don't know if that's changed since I looked at the code.
+[2026-06-20 19:54:08] titusfortner: No, you can pass in a debug port and attach to an existing browser as part of Chrome Options
+[2026-06-20 19:54:39] titusfortner: So we could have the same thing cross-browser supported
+[2026-06-20 19:55:26] titusfortner: Or we could do `driver.new_session()` or something if we want to make that easier
+[2026-06-20 19:56:01] titusfortner: I don't think we want to introduce the concept of "context" to the user in any high level API because it is too overloaded, and we shouldn't need to
+[2026-06-20 19:57:28] titusfortner: But again, what's the use case we're considering?
+  | 
+  | Do we want the user to be able to switch between these instances within a test/session?
+  | Or do we want to spin up 5 tests/session reusing the same browser for performance?
+[2026-06-20 19:58:13] titusfortner: Do we know what it looks like to have 10 sessions in parallel trying to record all network traffic via intercepts over one socket address?
+[2026-06-20 19:59:07] titusfortner: We don't even have any kind of backpressure impelemented in the socket listeners yet.
+  | (though, I'm really curious @jimevans what real world constraints you've run into with some of these things so far)
+    [2026-06-22 11:48:27] AutomatedTester: I've given an example in https://seleniumhq.slack.com/archives/CBH302726/p1782128560163639?thread_ts=1781984931.691429&cid=CBH302726 The new tab/page is a subset of a driver as it doesn't have any process information.
+      | 
+      | The Current model you want to maintain is
+      | 
+      | ```WebDriver driver = new FirefoxDriver(...);  // New Browser process and new profile created as it implicitly creates the a UserContext
+      | driver.get(...)
+      | driver.findElement(...).click()```
+      | if a person wants to do things in parallel they will have to start up a new  browser with everything. Nothing I am suggesting is stopping this but now we can do
+      | 
+      | ```WebDriver driver = new FirefoxDriver(...);  // New Browser process and new profile created as it implicitly creates the a UserContext
+      | page1 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page2 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page3 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page4 = driver.switchTo.newTab(isolated=true) // get's isolated cookie jar/storage meaning no test bleed through
+      | page1.get(...)
+      | page1.findElement(...).click()
+      | page2.get(...)
+      | page2.findElement(...).click()
+      | page3.get(...)
+      | page3.findElement(...).click()
+      | page4.get(...)
+      | page4.findElement(...).click()
+      | page4.close() // cleans up its isolated world only
+      | page3.close() // cleans up its isolated world only
+      | page2.close() // cleans up its isolated world only
+      | driver.quit() // cleans up the last set of processes and cleans up the profile```
+      | Now onto the "subscriptions" APIs... these default to the global case always according to the spec. These will remain on the top level of driver... and the ADR allows us to start scoping for the later isolated case.
+      | 
+      | 
+      | ```// BiDi enabled via the webSocketUrl capability
+      | ChromeOptions options = new ChromeOptions();
+      | options.setCapability("webSocketUrl", true);
+      | WebDriver driver = new ChromeDriver(options);
+      | 
+      | // ── (A) GLOBAL — the default. Subscribes with no contexts/userContexts,
+      | //        so it sees traffic from EVERY context in EVERY user context.
+      | Network global = new Network(driver);
+      | global.onBeforeRequestSent(req ->
+      |     System.out.println("[global]    " + req.getRequest().getUrl()));
+      | 
+      | LogInspector globalLogs = new LogInspector(driver);
+      | globalLogs.onConsoleEntry(e ->
+      |     System.out.println("[global]    " + e.getText()));
+      | 
+      | 
+      | // ── (B) PER-TAB — an isolated tab; events limited to THIS context (+ its frames).
+      | //        Underlying subscribe: contexts = [tab.getId()]
+      | BrowsingContext tab = driver.browsingContext().create(WindowType.TAB, /* isolated= */ true);
+      | 
+      | Network tabNetwork = tab.network();          // == new Network(driver, List.of(tab.getId()))
+      | tabNetwork.onResponseCompleted(res ->
+      |     System.out.println("[tab]       " + res.getResponseData().getUrl()));
+      | 
+      | tab.onLogEntry(e ->                           // log scoped to this one context
+      |     System.out.println("[tab]       " + e.getText()));
+      | 
+      | tab.navigate("https://example.com", ReadinessState.COMPLETE);
+      | 
+      | 
+      | // ── (C) PER-USER-CONTEXT — the whole isolated partition, including ta
+      | //        Underlying subscribe: userContexts = [profile.getId()]  (dynamic membership, §3.6)
+      | UserContext profile = driver.browser().createUserContext();   // proxy/
+      | 
+      | Network partitionNetwork = profile.network(); // == new Network(driver,()])
+      | partitionNetwork.onBeforeRequestSent(req ->
+      |     System.out.println("[partition] " + req.getRequest().getUrl()));
+      | 
+      | BrowsingContext t1 = profile.createBrowsingContext(WindowType.TAB);
+      | BrowsingContext t2 = profile.createBrowsingContext(WindowType.TAB);  // created AFTER subscribe…
+      | t1.navigate("https://a.example", ReadinessState.COMPLETE);
+      | t2.navigate("https://b.example", ReadinessState.COMPLETE);           // …still delivered to partitionNetwork```
+      | the new object, rather a string, allows us to  move it around as people needed. I have updated the ADR accordingly

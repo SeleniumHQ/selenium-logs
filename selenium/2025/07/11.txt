@@ -1,0 +1,90 @@
+[2025-07-11 09:05:41] Larry: Hey all. Our builds suddenly started failing on the 29th of June, 2025 with the following error
+  | 
+  | ```E       selenium.common.exceptions.WebDriverException: Message: Unable to execute request for an existing session: java.util.concurrent.TimeoutException
+  | E       Build info: version: '4.33.0', revision: '2c6aaad03a'
+  | E       System info: os.name: 'Linux', os.arch: 'aarch64', os.version: '5.15.0-1028-aws', java.version: '21.0.7'
+  | E       Driver info: driver.version: unknown
+  | E       Stacktrace:
+  | E       java.lang.RuntimeException: Unable to execute request for an existing session: java.util.concurrent.TimeoutException
+  | E       Build info: version: '4.33.0', revision: '2c6aaad03a'
+  | E       System info: os.name: 'Linux', os.arch: 'aarch64', os.version: '5.15.0-1028-aws', java.version: '21.0.7'
+  | E       Driver info: driver.version: unknown
+  | E       	at org.openqa.selenium.grid.router.HandleSession.execute(HandleSession.java:210)
+  | E       	at org.openqa.selenium.remote.http.Route$PredicatedRoute.handle(Route.java:397)
+  | E       	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | E       	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:360)
+  | E       	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | E       	at org.openqa.selenium.grid.router.Router.execute(Router.java:89)
+  | E       	at org.openqa.selenium.grid.web.EnsureSpecCompliantResponseHeaders.lambda$apply$0(EnsureSpecCompliantResponseHeaders.java:34)
+  | E       	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | E       	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:360)
+  | E       	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | E       	at org.openqa.selenium.remote.AddWebDriverSpecHeaders.lambda$apply$0(AddWebDriverSpecHeaders.java:35)
+  | E       	at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  | E       	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | E       	at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  | E       	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | E       	at org.openqa.selenium.netty.server.SeleniumHandler.lambda$channelRead0$0(SeleniumHandler.java:49)
+  | E       	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+  | E       	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+  | E       	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+  | E       	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+  | E       	at java.base/java.lang.Thread.run(Thread.java:1583)
+  | E       Caused by: java.util.concurrent.TimeoutException
+  | E       	at java.base/java.util.concurrent.CompletableFuture$Timeout.run(CompletableFuture.java:2920)
+  | E       	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+  | E       	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+  | E       	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304)
+  | E       	... 3 more```
+  | even though we had not made any code changes and they had been passing consistently prior to that. Could something have changed externally around that date?
+  | 
+  | Here’s our docker compose yml file:
+  | ```version: '3.2'
+  | 
+  | services:
+  |   selenium:
+  |     image: selenium/hub:4.33.0-20250525
+  |     container_name: seleniumHub
+  |     ports:
+  |       - '4444:4444'
+  |       - '4442:4442'
+  |       - '4443:4443'
+  |   chrome:
+  |     image: selenium/node-chromium:4.33.0-20250525
+  |     shm_size: 2gb
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=seleniumHub
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |       - SE_NODE_MAX_SESSIONS=1
+  |       - SE_NODE_MAX_INSTANCES=1
+  |     depends_on:
+  |       - selenium
+  |     deploy:
+  |       replicas: 4
+  | 
+  |   acceptance:
+  |     build:
+  |       context: .
+  |       dockerfile: compose/acceptance_tests/Dockerfile
+  |       tags:
+  |         - company-acceptance
+  |     depends_on:
+  |       - selenium
+  |     ports:
+  |       - "8000:8000"
+  |     volumes:
+  |       - ./results:/results
+  |       - ./acceptance/files.txt:/app/acceptance/files.txt
+  |     environment:
+  |       - PYTHONPATH=/app
+  |       - LOAD_TEST_NUMBER_OF_USERS=$LOAD_TEST_NUMBER_OF_USERS
+  |       - LOAD_TEST_SPAWN_RATE=$LOAD_TEST_SPAWN_RATE
+  |       - LOAD_TEST_DURATION=$LOAD_TEST_DURATION
+  |       - LOAD_TEST_CAP_VERSION=$LOAD_TEST_CAP_VERSION
+  |     command: /start.sh $TEST_ENV $TESTS_TO_RUN $CLIENT_SECRET_DEV $CLIENT_SECRET_STG $PLAYSTORE_FIRST_NAME $PLAYSTORE_EMAIL_ADDRESS $PLAYSTORE_PASSWORD $LAMBDA_TEST_USERNAME $LAMBDA_TEST_ACCESS_KEY```
+    [2025-07-11 11:29:32] VietND96: In image tag 20250707, limit increase to 20 (container env var control it), can you try?
+      | original issue in https://github.com/SeleniumHQ/selenium/issues/16006
+[2025-07-11 10:21:35] baflQA: I think that this is the same what I already reported https://github.com/SeleniumHQ/selenium/issues/16006
+[2025-07-11 11:42:26] -> Nikolay Borisenko replied in thread started 2025-07-10 11:51:37 (see 2025/07/10.txt)
+[2025-07-11 11:44:56] -> Nikolay Borisenko replied in thread started 2025-07-10 11:51:37 (see 2025/07/10.txt)

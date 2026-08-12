@@ -1,0 +1,143 @@
+[2022-02-01 06:57:30] Dmytro Budym: Hi guys)
+  | I’ve updated to selenium 4.1.2 and receive  this for RemoteWebdriver
+  | https://prnt.sc/26mrzuc
+  | ```Caused by: java.lang.NoSuchMethodError: com.google.common.collect.ImmutableMap.of(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Lcom/google/common/collect/ImmutableMap;
+  | 	at org.openqa.selenium.chrome.AddHasCasting.getAdditionalCommands(AddHasCasting.java:38)
+  | 	at org.openqa.selenium.remote.Dialect.lambda$bindAdditionalCommands$1(Dialect.java:80)
+  | 	at java.base/java.lang.Iterable.forEach(Iterable.java:75)
+  | 	at org.openqa.selenium.remote.Dialect.bindAdditionalCommands(Dialect.java:79)
+  | 	at org.openqa.selenium.remote.Dialect.access$100(Dialect.java:29)
+  | 	at org.openqa.selenium.remote.Dialect$2.getCommandCodec(Dialect.java:54)
+  | 	at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:158)
+  | 	at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:51)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:558)
+  | 	... 36 more```
+  + :arrow_up: Tom
+    [2022-02-03 16:46:54] Tom: Hey @Dmytro Budym: Any luck to solve it.
+      | I am seeing the same issue after upgrading to `4.1.2`.
+    [2022-02-03 16:51:52] titusfortner: Have you used Augmenter to allow you to cast to that interface from RemoteWebDriver?
+    [2022-02-03 17:29:35] Tom: Nopes. This started to happen suddenly after I upgraded to `4.1.2`.
+      | Should it be anyhow different from what there was in `4.1.1`?
+    [2022-02-03 18:03:09] titusfortner: Oh, if this was working before, I'm not sure what changed. What is the code, I'll try to duplicate
+    [2022-02-03 18:20:51] Tom: I’m trying a few things to give you more details.
+      | So far, what I know is:
+      | 1. It works with Selenium Grid using version `4.1.2*` if the selenium library in the automated tests is `4.1.1`
+      | 2. It does not work if the library in the automated tests is `4.1.2`
+      | 3. The code I have is written in Scala
+      | 4. The code I have build capabilities in a method that returns the type `MutableCapabilities` and the result from it is passed by parameter to the `RemoteWebDriver` 
+      | The code example simplified is something like this:
+      | ```    // This is a simplified method
+      |     def buildRemoteCapabilities(): MutableCapabilities = {
+      |         // the original method matches different browser types and created FirefoxOptions, InternetOptions, etc
+      |         new ChromeOptions().setAcceptInsecureCerts(true)
+      |     }
+      | 
+      |     def buildRemote(headless: Boolean): RemoteWebDriver = {
+      |         val capabilities    = buildRemoteCapabilities()
+      |         val seleniumGridUrl = new URL(Config.getString("test.selenium.remoteUrl"))
+      | 
+      |         val remoteDriver    = new RemoteWebDriver(seleniumGridUrl, capabilities)
+      |         remoteDriver
+      |     } ```
+    [2022-02-03 18:22:25] Tom: `buildRemote()` is also a bit simplified in the code above. That’s why the param `headless` is not used.
+    [2022-02-03 18:34:38] Tom: I tried to skip the method that returns `MutableCapabilities`, but I got no success.
+      | The full exception is here:
+      | ```org.mycompany.test.selenium.cases.MyTestSpec *** ABORTED *** (1 second, 481 milliseconds)
+      |   org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.
+      | Build info: version: '4.1.2', revision: '9a5a329c5a'
+      | System info: host: 'hk47', ip: '172.30.0.2', os.name: 'Linux', os.arch: 'amd64', os.version: '5.4.0-96-generic', java.version: '11.0.11'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [null, newSession {capabilities=[Capabilities {acceptInsecureCerts: true, browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}], desiredCapabilities=Capabilities {acceptInsecureCerts: true, browserName: chrome, goog:chromeOptions: {args: [], extensions: []}}}]
+      | Capabilities {}
+      |   at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:576)
+      |   at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:245)
+      |   at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:161)
+      |   at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:143)
+      |   at org.mycompany.selenium.WebDriverBuilder.buildRemote(WebDriverBuilder.scala:29)
+      |   at org.mycompany.selenium.WebDriverFactory.create(WebDriverFactory.scala:23)
+      |   at org.mycompany.selenium.services.LazyWebDriver.webDriver$lzycompute(LazyWebDriver.scala:36)
+      |   at org.mycompany.selenium.services.LazyWebDriver.webDriver(LazyWebDriver.scala:36)
+      |   at org.mycompany.selenium.services.LazyWebDriver.get(LazyWebDriver.scala:41)
+      |   at org.mycompany.selenium.services.WindowService.location(WindowService.scala:72)
+      |   ...
+      |   Cause: java.lang.NoSuchMethodError: 'com.google.common.collect.ImmutableMap com.google.common.collect.ImmutableMap.of(java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object)'
+      |   at org.openqa.selenium.chrome.AddHasCasting.getAdditionalCommands(AddHasCasting.java:38)
+      |   at org.openqa.selenium.remote.Dialect.lambda$bindAdditionalCommands$1(Dialect.java:80)
+      |   at java.base/java.lang.Iterable.forEach(Iterable.java:75)
+      |   at org.openqa.selenium.remote.Dialect.bindAdditionalCommands(Dialect.java:79)
+      |   at org.openqa.selenium.remote.Dialect.access$100(Dialect.java:29)
+      |   at org.openqa.selenium.remote.Dialect$2.getCommandCodec(Dialect.java:54)
+      |   at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:158)
+      |   at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:51)
+      |   at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:558)
+      |   at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:245)```
+      | It happens when trying to instantiate the `RemoteWebDriver` .
+    [2022-02-03 21:49:47] Tom: @titusfortner: I could finally get rid of the error.
+      | I have a `Guava` dependency on my project that was with the version `30.0.1-jre`, which seems not to have the signature used in the method call `ImmutableMap.of()` used in `org.openqa.selenium.chrome.AddHasCasting#getAdditionalCommands` .
+      | It seems the
+      | I upgraded Guava to version `30.1.1-jre` and the error did not happen anymore.
+      | It may happen to more people, I believe.
+      + :+1: titusfortner
+    [2022-02-04 08:38:44] Dmytro Budym: yeah) old guava was in selenium server dependency
+      | ```<groupId>org.seleniumhq.selenium</groupId>
+      | <artifactId>selenium-server</artifactId>
+      | <version>3.141.59</version>```
+      | Just excluded from here and all warks fine)
+    [2022-02-04 08:39:44] Dmytro Budym: Maybe make sense to replace guava ImmutableMap.of() for jdk Map.of() in selenium?)
+    [2022-02-04 15:02:24] titusfortner: We generally try to keep things immutable as much as possible, and it would be nice to switch off of Java 8 to get the features natively
+    [2022-02-14 14:02:44] Adi Gal: Hey, i’m suffering from the same issue, but i don’t have old selenium dependency in the project, how did you overcome this issue ?
+    [2022-02-14 14:23:47] titusfortner: It's the Guava version that needs to be set to the latest. https://github.com/SeleniumHQ/selenium/issues/10357 (https://github.com/SeleniumHQ/selenium/issues/10357) #10357 [:bug: Bug]: Getting java.lang.NoSuchMethodError exception when initializing a new driver after upgrading Selenium WebDriver to the latest version (4.1.2) (https://github.com/SeleniumHQ/selenium/issues/10357)
+      + :pray: Adi Gal
+    [2022-02-14 15:19:24] Adi Gal: Thank you !
+    [2022-02-16 05:54:05] Dmytro Budym: If still receive error - build dependency tree and exclude transitive dependencies of old guava, there can be any dependency, not only old selenium server)
+      + :+1: Adi Gal
+[2022-02-01 07:26:08] abubakar: hi
+[2022-02-01 07:27:11] abubakar: i need to import javadoc in selenium project  version 3.141.59
+[2022-02-01 07:27:26] abubakar: kindly some share the link
+    [2022-02-01 11:35:45] Todd Ogin: https://javadoc.io/doc/org.seleniumhq.selenium/selenium-api/3.1.0/overview-summary.html maybe?
+[2022-02-01 09:53:50] Ofir Dadon: Hey all, is it possible to export HAR file with selenium?
+[2022-02-01 09:57:41] Peter Hedenskog: @Ofir Dadon people been using BrowserMob proxy for Java to to get it but I’m not sure the status of it.  In the sitespeed.io (http://sitespeed.io) project that uses Selenium we use https://github.com/firefox-devtools/har-export-trigger for Firefox and for Chrome/Edge we use https://github.com/sitespeedio/chrome-har firefox-devtools/har-export-trigger sitespeedio/chrome-har
+  + :+1: Ofir Dadon
+[2022-02-01 10:07:29] abubakar: thanks for sharing
+[2022-02-01 10:07:49] abubakar: @Peter Hedenskog   what i need to do ,i need to download the code or need to use the link
+[2022-02-01 10:08:08] abubakar: can you plz share the link which i need to place in my eclipse
+[2022-02-01 10:08:12] abubakar: jar
+[2022-02-01 10:08:26] abubakar: javadoc
+[2022-02-01 10:50:27] Peter Hedenskog: You mean for Browsermob proxy? Checkout https://github.com/lightbody/browsermob-proxy lightbody/browsermob-proxy
+[2022-02-01 13:02:05] mat001: Anyone has tips on how to set up selenium ide runner setup/teardown plugin? The docs are a bit sparse to me. Where does the emitting code go? In the .side file?
+[2022-02-01 13:34:59] -> diemol replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 13:37:45] -> AutomatedTester replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 13:39:21] -> diemol replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 13:51:28] Param34: Hi
+[2022-02-01 13:51:51] Param34: I would like to know what is the minimum requirement of the windows server to setup selenium web driver.
+[2022-02-01 13:52:38] Param34: my developer team said this - "Need Node.js and NMP client side script to install on window server. We need a windows server where we can install these"
+[2022-02-01 13:53:01] Param34: so need to know the minimum requirement.
+[2022-02-01 13:58:29] Ilya Porotnikov: Hi, using m1 but have some problems. Can u help me? [file: file]
+[2022-02-01 14:02:20] AutomatedTester: https://twitter.com/automatedtester/status/1488512719087181824?s=21 (https://twitter.com/automatedtester/status/1488512719087181824?s=21) Hey all! I am about to start today's twitch session. I am going to be adding Wheel inputs to Selenium JS Bindings. It's my usual office hours if you want to come hangout, discuss testing/open source https://twitch.tv/automatedtester
+[2022-02-01 14:29:11] sternkern: @diemol: Removing the Prometheus scraping solved the 'session being stuck' issue. I'll gather some tcpdump of the request which causes the problem and post a link. Thanks for the help.
+[2022-02-01 14:40:16] -> joshin4colours replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 14:40:17] -> joshin4colours replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 14:52:01] diemol: that is great to know, looking forward to the content of the request!
+[2022-02-01 15:25:30] -> joshin4colours replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 15:30:32] -> diemol replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 16:05:45] cran: Hello I am using this code to use open firefox with a profile
+[2022-02-01 16:05:45] cran: var options = new FirefoxOptions();
+[2022-02-01 16:05:48] cran: FirefoxProfileManager profile = new FirefoxProfileManager();
+[2022-02-01 16:05:49] cran: FirefoxProfile Prof = profile.GetProfile("AutomatedUser");
+[2022-02-01 16:05:51] cran: options.Profile = Prof;
+[2022-02-01 16:05:52] cran: IWebDriver driver = new FirefoxDriver(options);
+[2022-02-01 16:05:55] cran: works fine in Windows but not in MAC
+[2022-02-01 16:06:03] cran: any ideas please?
+[2022-02-01 16:20:48] -> diemol replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 16:43:02] TheSeleniumGuy: Hey, I'm trying to automate test cases for a project. The website uses SSO to login, so I can't type the username and password as usual. I'm currently working with Selenium 3.141.59, and I was wondering how I could login as a different user than the user that I'm logged in the system.
+[2022-02-01 18:43:24] -> diemol replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 18:57:25] -> joshin4colours replied in thread started 2022-01-31 18:05:23 (see 2022/01/31.txt)
+[2022-02-01 22:29:57] Brendan Biagas: I think I may have accidentally crashed https://the-internet.herokuapp.com/ just now :sweat_smile:
+  | 
+  | is there anyone here who can resolve? cross posted to #saucelabs
+    [2022-02-01 23:09:47] titusfortner: @diemol do you know who has the keys to this heroku account? Bill says he doesn't know.
+    [2022-02-02 09:24:56] diemol: I have access but it seems heroku restarted the site and it is up again
+[2022-02-01 22:35:12] titusfortner: we're looking into it :slightly_smiling_face:
+  + :raised_hands::skin-tone-3: Brendan Biagas
+  + :pleading_face: Brendan Biagas
+[2022-02-01 22:38:40] Joel Kruse: Trying to configure selenium grid 4 auto-scaling with Docker.  Ran into a problem on Ubuntu 20.04 and latest Docker.  dockerd doesn't like to start up with tcp port 2375 exposed and no TLS.  So trying to configure the docker-selenium container to use https instead of http to talk to the Docker daemon.  Docker site has good instructions to generate the certs and configure the daemon startup and I've verified it works with local Docker commands configured to use TLS.  But I'm not having luck translating that into selenium-docker configuration.  So far all attempts end in timing out connecting to the docker daemon from inside the container.  Covered all the docs on the selenium site, I think.  Even can read the daemon's certificate with openssl s_client commands executed from inside the container.  Has anyone done this successfully or am I trying too hard? :slightly_smiling_face:

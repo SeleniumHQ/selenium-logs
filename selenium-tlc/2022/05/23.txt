@@ -1,0 +1,286 @@
+[2022-05-23 05:57:47] -> Puja Jagani replied in thread started 2022-05-18 06:54:43 (see 2022/05/18.txt)
+[2022-05-23 06:55:16] Deepak Gunasekaran: Does selenium grid4 support Horizontal pod auto-scalar - https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+  | 
+  | 
+  | *Kubernetes* Horizontal Pod Autoscaling
+[2022-05-23 09:29:09] diemol: I am checking Java PRs, and I will try to merge them to have things ready for 4.2
+  | I will also spend some time getting the CDP stuff for Chrome 102 ready
+[2022-05-23 12:54:14] jimevans: Did we really remove exceptions in Java without deprecation? https://github.com/SeleniumHQ/selenium/commit/45bb38a5d221142311be72b819d96cf63a88e763 This makes the 4.x client library no longer a drop-in replacement for 3.x.
+[2022-05-23 13:06:21] diemol: Yeah, that was a mistake, I should have not merge that without thinking in the deprecation policy. My bad, I am sorry about it.
+[2022-05-23 13:12:03] titusfortner: Couple things:
+  | 1. I did make the point that I didn't think it was backwards compatible
+  | 2. We keep finding places where 4.x is not a drop-in replacement for 3.x already
+[2022-05-23 13:12:53] titusfortner: As best I understand it, those Exceptions weren't getting called anywhere
+[2022-05-23 13:13:06] titusfortner: so yes, users had them in their libraries, and now they are getting errrors
+[2022-05-23 13:13:23] titusfortner: but those exceptions could never have been caught because nothing was sending them
+[2022-05-23 13:15:43] titusfortner: When people have code that they think is doing something that it doesn't.
+  | Is the right answer to let them do that so they don't have to change their code?
+  | Or to remove the non-working code so they have to change the code but also realize that what they have doesn't work
+  | 
+  | The actually really actually thing is that we needed to understand and communicate it all better, and that's on me as well
+[2022-05-23 13:49:55] titusfortner: Whoa, JS bindings does this?
+  | https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/node/selenium-webdriver/chrome.js#L54-L56 chrome.js (https://github.com/SeleniumHQ/selenium/blob/trunk/javascript/node/selenium-webdriver/chrome.js )
+[2022-05-23 13:50:17] titusfortner: JS is weird
+  + :laughing: Todd Tarsi
+  + :sob: Todd Tarsi
+  + :grimacing: harsha509
+[2022-05-23 14:03:42] titusfortner: @Puja Jagani / @diemol I ran tests over the weekend, and I think this is the right answer, if it looks good to you - https://github.com/SeleniumHQ/selenium/pull/10408
+    [2022-05-24 04:17:51] Puja Jagani: I will have a look today. Thank you!
+    [2022-05-24 04:21:59] titusfortner: thanks :slightly_smiling_face:
+    [2022-05-24 14:18:31] Puja Jagani: It looks good to me. ProtocolHandshake does seem the right place for this.
+    [2022-05-24 14:23:06] titusfortner: I think we're going to have to try to tease out how things are getting into that codeblock the way they are for 4.3, because something weird is happening
+    [2022-05-24 14:24:14] titusfortner: I'm hoping we can find a nice middle ground of support for 4.3, or we're going to have a lot of angry Selenium users
+    [2022-05-24 14:25:28] diemol: codeblock? I do not understand
+    [2022-05-24 14:26:45] titusfortner: the method
+    [2022-05-24 14:27:30] diemol: what is the weird thing happening? is the PR not good anymore?
+    [2022-05-24 14:29:50] titusfortner: 1. User sends mix of capabilities / desiredCapabilities
+      | 2. Grid splits these into 2 or 3 separate Capabilities objects
+      | 3. Grid somehow, nondeterministically picks one of those objects and sends it to the protocol handshake method
+      | 4. if the one it picked has non-w3c compliant options PR #10408 will log them in grid logs as a warning
+    [2022-05-24 14:32:02] titusfortner: Anyway, I think it is worth being somewhat cautious in 4.3 with how much we remove, and part of that might be trying to understand what is happening.
+    [2022-05-24 14:44:10] diemol: ah, that is the gist I was checking yesterday
+      | let's merge the PR and the blog post for now
+      + :heavy_plus_sign: Puja Jagani
+    [2022-05-24 14:49:51] titusfortner: yeah, I'm thinking about our rebuke yesterday for removing non-deprecated objects. I'm hoping we can be more timid for 4.3
+    [2022-05-24 14:50:20] titusfortner: we can remove all the deprecated code, but there are a ton of weird things people have done that
+      | 1. Aren't deprecated
+      | 2. Work
+      | 3. Shouldn't be supported long term
+    [2022-05-24 14:51:09] titusfortner: I've been looking at client code recently where they switched from DesiredCapabilties to Options, but they don't use the Options methods, everything is `setCapability()` and not all of those are w3c compliant
+    [2022-05-24 14:51:28] titusfortner: hmm... Maybe we should check w3c compliant in that method and throw a warning there...
+    [2022-05-24 14:52:27] titusfortner: that could actually be smart
+    [2022-05-24 15:43:18] titusfortner: except Bazel is going to make this stupid hard
+    [2022-05-24 15:59:19] titusfortner: @diemol so... I'm trying to see if I can get this to work by moving
+      | `org.openqa.selenium.remote.AcceptedW3CCapabilityKeys` to `org.openqa.selenium.AcceptedW3CCapabilityKeys`
+    [2022-05-24 15:59:47] titusfortner: Bazel builds it now, but the class isn't showing up in the selenium-api.jar which I think is where it is supposed to be when i do this
+    [2022-05-24 16:00:26] titusfortner: (backwards compatible):
+      | ```package org.openqa.selenium.remote;
+      | public class AcceptedW3CCapabilityKeys extends org.openqa.selenium.AcceptedW3CCapabilityKeys {```
+    [2022-05-24 16:00:45] titusfortner: not sure this is the best approach?
+      | not sure a better one to get that functionality in `MutableCapabilities` class
+    [2022-05-24 16:08:38] titusfortner: I converted this back to draft — https://github.com/SeleniumHQ/selenium/pull/10408
+      | because I added a WIP commit that shows what I think we need to add, but doesn't work as written.
+      | halp?
+    [2022-05-24 17:01:28] diemol: what's the idea now?
+      | throw a warning to the client when non W3C caps are present?
+    [2022-05-24 17:38:16] titusfortner: when a user circumvents the standard browser options methods to set invalid capabilities directly
+    [2022-05-24 17:38:43] titusfortner: I suspect lots of users "upgraded to browser options class, but kept all their `setCapabilities()` implementations, which include a lot of JWP values
+    [2022-05-24 17:38:56] titusfortner: err `setCapability()`
+    [2022-05-25 04:58:18] Puja Jagani: So essentially output log warnings if user is using `setCapability` to set non-w3c capabilities
+    [2022-05-25 05:14:08] titusfortner: that's going to be more obvious than just what's in the Protocol Handshake
+      + :+1: Puja Jagani
+    [2022-05-25 05:14:41] titusfortner: Hmm, and I don't think we remove that functionality in 4.3, but I want to start throwing error messages because a lot of people don't know
+    [2022-05-25 05:14:53] titusfortner: "log warnings" not "throwing errors"
+    [2022-05-25 05:15:42] Puja Jagani: Sort of like emulating deprecation and removal, if we first log then throw errors then remove
+    [2022-05-25 05:16:26] titusfortner: right exactly. We aren't deprecating the method, but we're flagging that it isn't being used correctly
+    [2022-05-25 05:17:33] Puja Jagani: Makes sense
+    [2022-05-25 05:18:00] titusfortner: It's always hard to know if you have the right deprecations/warnings without actually making the change and see if the stuff you set up actually caught it
+    [2022-05-25 05:18:11] titusfortner: and that's just a lot of work
+[2022-05-23 14:12:38] diemol: I am checking this one now #10667
+  + :100: titusfortner
+[2022-05-23 14:13:59] symonk: Need any help with `4.2`? I hope to do quite a few python things for 4.3 after (cleaning up a lot of deprecations etc)
+[2022-05-23 14:25:04] titusfortner: I think python is in good shape for 4.2. I think all the open issues are typing and style, not bugs
+  + :+1: symonk
+[2022-05-23 14:32:09] jimevans: @titusfortner No problem with making the changes to Java. I was just confirming that we’d abandoned all pretense of being a drop-in replacement. I’m not opposed to changing my library’s code to accommodate the now-missing classes. For the (very large) code base of the (very large and slow moving) company I get paid by, that is a much taller order to get them to update.
+[2022-05-23 14:37:06] titusfortner: We shouldn't be making arbitrary changes regardless.
+  | 
+  | But if your code includes a catch block for element not visible, when it's impossible for an element not visible error to be thrown...
+[2022-05-23 14:37:30] titusfortner: maybe it is a matter of our just figuring out the right way to deprecate things?
+[2022-05-23 14:37:52] titusfortner: Because I don't think marking that as deprecated in the code is going to have any impact on a large slow moving company to upgrade
+[2022-05-23 14:39:19] jimevans: In this case, it’s not in catching the now-removed exception; it’s that the library was throwing it. The usage of Selenium in the company-wide code base is so widespread and varied, I can in no way certify that removing unthrown exception types is the only impact to be had, nor the only barrier to upgrading.
+  + :+1: titusfortner
+[2022-05-23 14:39:58] jimevans: (and obviously, the library I’m working on is code entirely under my (or my team’s) control, so that’s an easy change to make)
+[2022-05-23 14:40:47] titusfortner: I did the PR poorly. I kind of wanted it to be a conversation starter about how we could get rid of it in a backwards compatible way.
+[2022-05-23 14:41:08] titusfortner: but that's not how it came across, and there wasn't really anyone to have that conversation with in a meaningful way
+[2022-05-23 14:47:45] titusfortner: But the second part of it is that there are a bunch of places where we've found we definitely aren't a drop-in replacement, and it is too hard to make all the changes to ensure that it is.
+  | So the plan is to admit that we were never actually a drop-in replacement for everyone and start simplifying the code base..
+  | But we probably should have more conversations about what that will actually look like because that's also going to be a hornets nest
+[2022-05-23 15:06:36] diemol: Regarding https://github.com/SeleniumHQ/selenium/issues/10661, seems all calls to
+  | ```new XYZ().getImplementation(...)```
+  | are done inside the constructors...
+  | I wonder if we can lazy initialise
+  | ```cdp = new AddHasCdp().getImplementation(getCapabilities(), getExecuteMethod());```
+  | in the `executeCdpCommand` method #10661 [:bug: Bug]: Can't use Augmenter when sockets aren't supported (https://github.com/SeleniumHQ/selenium/issues/10661)
+    [2022-05-23 15:09:34] diemol: Ugh, but then the structure would change a lot
+      | Now I understand why the PR takes the approach of swallowing the exception
+    [2022-05-23 15:10:33] titusfortner: Yeah, the augmentation approach wasn't designed for lazy loading
+    [2022-05-23 15:14:44] jimevans: And lazy loading, if not done properly, violates RAII (Resource Allocation Is Initialization). :slightly_smiling_face:
+    [2022-05-23 15:16:14] diemol: Very good point
+    [2022-05-23 15:17:12] diemol: @titusfortner but why adding the `se:cdpEnabled`?
+      | If the remote endpoint does not support BiDi or CDP, then `se:cdp` would not be returned
+    [2022-05-23 15:17:38] diemol: (and at some point we need to rename all `se:cdp*` to `se:bidi*`
+      + :heavy_plus_sign: Puja Jagani
+    [2022-05-23 15:20:58] diemol: typed too soon, then it will try to build the url from the returned capabilities found in `goog:chromeOptions` and friends
+    [2022-05-23 15:21:41] diemol: but still, a user would get to that point if they try to use the DevTools stuff
+      | so not sure if we actually need this `se:cdpEnabled`
+    [2022-05-23 15:23:04] titusfortner: the Grid on the Sauce VM gets a cdp version and websocket url and sends it to the user
+    [2022-05-23 15:23:06] titusfortner: the user can't use it
+    [2022-05-23 15:23:11] titusfortner: because it can't access the sockets
+    [2022-05-23 15:24:03] titusfortner: If there's a toggle, then Sauce can add it to all incoming requests and the client won't even have to try to use it and get an error that gets rescued, the augmenter won't include it in the first place
+    [2022-05-23 15:26:21] diemol: maybe we should add the toggle already when we catch the exception
+    [2022-05-23 15:26:55] titusfortner: not sure what you mean
+    [2022-05-23 15:27:08] diemol: basically because adding that toggle in Sauce will take a while, and what if LambdaTest or other cloud providers run into the issue, then they would need to add the toggle as well
+    [2022-05-23 15:28:00] diemol: just trying to see if there is a way to detect that CDP is not available in the bindings and then add the toggle
+    [2022-05-23 15:28:02] titusfortner: I think we should have a capability that tells the augmenter to ignore that functionality
+    [2022-05-23 15:28:29] diemol: toggle set through a capability, yes
+    [2022-05-23 15:29:16] diemol: setting it on the client side does not seem simple at all
+    [2022-05-23 15:29:40] titusfortner: I'm not sure what you mean
+    [2022-05-23 15:30:13] titusfortner: The augmenter is designed to automatically pull in everything that applies to a given set of capabilities
+    [2022-05-23 15:30:24] titusfortner: right now that's mostly based on browser name
+    [2022-05-23 15:30:31] diemol: you say that inside the Sauce VM, we intercept the code and add `se:cdpEnabled` to disable the augmenter?
+    [2022-05-23 15:30:46] diemol: s/code/call
+    [2022-05-23 15:31:02] titusfortner: No, before it gets sent to the VM
+    [2022-05-23 15:31:16] diemol: who would set it?
+    [2022-05-23 15:31:39] titusfortner: Sauce parses/adds/removes several things before sending it on.
+    [2022-05-23 15:31:44] titusfortner: User could set it
+    [2022-05-23 15:31:49] titusfortner: or Sauce could set it for all users
+    [2022-05-23 15:32:53] diemol: Right, the user could do it but it would be adding more complexity for them
+    [2022-05-23 15:33:17] diemol: Sauce could do it but it would take a while
+      | and then other clouds that do not support CDP need to do it as well
+    [2022-05-23 15:33:19] titusfortner: I think we should still swallow the error
+    [2022-05-23 15:33:40] diemol: I am just trying to see if there is a way to disable CDP when the exception happens
+    [2022-05-23 15:40:18] titusfortner: Well, the Augmenter has a place to query whether the potential augmentation applies to the session based on provided capabilities returned from the server.
+      | We could also have it set so that the grid in those settings can be set to return `se:cdpEnabled: false`
+    [2022-05-23 15:41:43] titusfortner: The lazy loading the error swallowing, all the rest is a workaround for the incorrect assumption the Selenium code is making that the feature is available to all Chromium sessions
+    [2022-05-23 15:42:26] titusfortner: So really, the "right" fix is for the server to say whether or not it supports the functionality and for the Java code to toggle based off of that
+    [2022-05-23 15:42:33] diemol: the exception will be swallowed, or maybe we should simply log that CDP/BiDi is not enabled for this session, so the user is not bling
+    [2022-05-23 15:42:38] diemol: blind*
+    [2022-05-23 15:43:42] titusfortner: So if we prevent the augmenter from adding the functionality, you can't use the methods from that interface. If we just swallow that error, what happens when you cast to that interface and try to use it?
+    [2022-05-23 15:43:43] diemol: when you mean server, in this case is the cloud provider, right?
+    [2022-05-23 15:43:49] titusfortner: I mean the Selenium Grid
+    [2022-05-23 15:44:03] titusfortner: or any intermediary node theoretically
+    [2022-05-23 15:44:08] diemol: But it always works for Grid
+    [2022-05-23 15:44:14] titusfortner: it does not
+    [2022-05-23 15:44:25] diemol: when would it not work?
+    [2022-05-23 15:44:43] titusfortner: if the node is on a machine that blocks access to the host's websockets
+    [2022-05-23 15:45:04] titusfortner: the driver will get the ws address, send it to the node, sends it to the hub, sends it to the user, but user can't use it
+    [2022-05-23 15:45:08] diemol: that is not the concern of the Grid server
+    [2022-05-23 15:45:24] diemol: that is a networking issue
+    [2022-05-23 15:45:42] diemol: which needs to be addressed by the one who is configuring Grid
+    [2022-05-23 15:45:52] titusfortner: the concern of the grid server is to provide a session to the user based on the capabilities the user requests
+    [2022-05-23 15:46:12] titusfortner: I'm saying if the assertion that all Chrome sessions can use sockets is wrong, we need to provide a way to toggle it
+    [2022-05-23 15:46:22] titusfortner: as a capability
+    [2022-05-23 15:46:58] titusfortner: I'm saying create a new capability for this, and have the person configuring the grid set it based on their network requirements
+    [2022-05-23 15:48:25] diemol: ok, that sounds like a better solution
+      | we can add a flag to the node which can disable all CDP stuff
+      + :100: titusfortner
+    [2022-05-23 15:48:55] diemol: and then Sauce or another cloud provider needs to start the server with that flag
+    [2022-05-23 15:49:08] titusfortner: yeah, I think that's the right answer
+    [2022-05-23 15:49:22] titusfortner: everything else is just a hack after the fact
+    [2022-05-23 15:49:40] diemol: I will add that then
+    [2022-05-23 15:52:19] titusfortner: Sauce will be less happy with this result, but it's the right one
+    [2022-05-23 15:53:03] diemol: right, but adding hacks to the code is not helping us in the long run
+    [2022-05-23 15:53:32] diemol: besides, adding a flag to the way we start the server is a smaller change than adding a new capability
+    [2022-05-23 15:55:58] titusfortner: oh, I thought we were saying both
+    [2022-05-23 15:56:13] titusfortner: how does the client bindings know that it isn't supported?
+    [2022-05-23 15:56:27] diemol: because `se:cdp` won't be returned
+      + :100: Puja Jagani
+    [2022-05-23 15:57:06] titusfortner: ok, then we just need to update client code to check for valid se:cdp
+    [2022-05-23 15:57:24] diemol: there is a place in the Node where we check if the browser supports CDP, and if so, then we add the `se:cdp` capability to be returned
+    [2022-05-23 15:57:56] titusfortner: hmmm, actually does Java already process that, maybe user wouldn't need to update client side code, let me look
+    [2022-05-23 16:00:21] titusfortner: Yeah, I think the existing code:
+      | ```    Optional<DevTools> devTools = SeleniumCdpConnection.create(caps).map(conn -> new DevTools(info::getDomains, conn));```
+    [2022-05-23 16:00:23] titusfortner: https://github.com/SeleniumHQ/selenium/blob/f01b968875f93e6e589b291fffe6a8d4f51440[…]ava/src/org/openqa/selenium/devtools/SeleniumCdpConnection.java (https://github.com/SeleniumHQ/selenium/blob/f01b968875f93e6e589b291fffe6a8d4f5144016/java/src/org/openqa/selenium/devtools/SeleniumCdpConnection.java#L61-L69) SeleniumCdpConnection.java (https://github.com/SeleniumHQ/selenium/blob/f01b968875f93e6e589b291fffe6a8d4f5144016/java/src/org/openqa/selenium/devtools/SeleniumCdpConnection.java )
+    [2022-05-23 16:00:44] titusfortner: that returns `Optional.empty()` if the string isn't parsed as URL (so empty string would work)
+    [2022-05-23 16:01:04] titusfortner: Which means the solution would work for any Selenium 4.x users without having to update their code
+    [2022-05-23 16:01:09] titusfortner: which is much better for Sauce
+    [2022-05-23 16:02:28] titusfortner: Well, now I'm back to this isn't exactly the correct solution
+    [2022-05-23 16:02:58] titusfortner: because the Augmenter will still allow a user to cast to `HasDevTools` it just won't have an implementation
+    [2022-05-23 16:03:40] titusfortner: Oh, but we can toggle off of it in 4.2+ going forward, so this works
+    [2022-05-23 16:03:43] titusfortner: ok, ok, yes, this is right
+    [2022-05-23 16:06:26] diemol: I will have a look later, kids are back home so working time is over
+    [2022-05-23 16:06:41] diemol: but I have at least a clear idea of what to implement
+      | it will be cleaner
+      + :+1: titusfortner
+    [2022-05-23 16:06:53] diemol: and no lazy initialisation :slightly_smiling_face:
+    [2022-05-24 05:56:36] Puja Jagani: Based on a quick read of the above discussion, I understand that we have decided to add a flag to Grid node and remove the "se:cdpEnabled" flag on the client side.
+    [2022-05-24 05:59:44] Puja Jagani: I have written a test that reproduces the error Titus was facing (without his solution) and his solution fixes the error.  The  `Object enabled = caps.getCapability("se:cdpEnabled");`
+      |    is causing a NullPointerException. Is it safe to remove that now?
+    [2022-05-24 06:45:56] diemol: The idea is to avoid changes in the client but more to give the responsibility to the person who is setting up the Grid. If websockets are not available for them, they can disable CDP.
+      + :100: Puja Jagani
+    [2022-05-24 06:51:12] Puja Jagani: That sounds perfect. The users setting up the Grid will have the control.
+    [2022-05-24 09:56:32] diemol: @Puja Jagani but we are not going to merge this https://github.com/SeleniumHQ/selenium/pull/10667 #10667 [java] prevent session from ending when cannot connect to sockets (https://github.com/SeleniumHQ/selenium/pull/10667)
+    [2022-05-24 09:58:21] diemol: instead of that we are adding the flag to the node (I am working on that now)
+    [2022-05-24 09:59:33] Puja Jagani: Alright. Got it! Thank you!
+    [2022-05-24 09:59:50] Puja Jagani: Should we close the PR once your changes are landed?
+    [2022-05-24 10:03:00] diemol: Yeah, I will do that.
+      + :+1: Puja Jagani
+    [2022-05-24 12:07:22] diemol: So I have a working fix in the Grid, and when I test it on the client side it works well, but still these lines are printed:
+      | ```May 24, 2022 12:55:40 PM org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+      | INFO: Found exact CDP implementation for version 100```
+    [2022-05-24 12:08:15] diemol: (that for Firefox)
+      | which might be confusing for the user
+    [2022-05-24 12:09:28] diemol: going back to one of yesterday's topics, I was thinking if we should add the `se:cdpEnabled` on the response and on the client side we can use it to skip the code in `getImplementation` in the `DevToolsProvider`
+      | what do you think? @titusfortner @Puja Jagani
+    [2022-05-24 12:12:13] titusfortner: Does the code return `se:cdp` of empty string?
+    [2022-05-24 12:12:48] diemol: the Grid won't return any `se:cdp*` caps when the flag disables cdp
+    [2022-05-24 12:13:12] diemol: but, we can add `se:cdpEnabled: false` in the caps if we want to
+    [2022-05-24 12:13:23] titusfortner: oh, hmm
+    [2022-05-24 12:14:00] titusfortner: What we want is for `isApplicable()` to be false
+    [2022-05-24 12:14:13] titusfortner: Right now that checks `getCdpUrl(caps) != null`
+    [2022-05-24 12:15:08] diemol: that is false with the fix I am implementing on the Grid
+    [2022-05-24 12:15:10] titusfortner: Which does:
+      | ```    Object cdp = caps.getCapability("se:cdp");
+      |     if (cdp instanceof String) {
+      |       return (String) cdp;
+      |     }
+      |     Optional<URI> reportedUri = CdpEndpointFinder.getReportedUri(caps);
+      |     return reportedUri.map(URI::toString).orElse(null);```
+    [2022-05-24 12:15:35] diemol: `getCdpUrl(caps)` return null
+    [2022-05-24 12:15:42] diemol: the issue is with the log output
+    [2022-05-24 12:17:31] titusfortner: Just add another line in `isApplicable()` to return null if cdp is null rather than executing `CdpEndpointFinder.getReportedUri`
+    [2022-05-24 12:17:41] Puja Jagani: Can we not use `se:cdp` for the same? If the Grid disables DevTools, then it will not add `se:cdp` capability.
+    [2022-05-24 12:17:58] diemol: This is already happening
+    [2022-05-24 12:18:45] diemol: this gets executed and outputs the log I pasted above https://github.com/SeleniumHQ/selenium/blob/f01b968875f93e6e589b291fffe6a8d4f5144016/java/src/org/openqa/selenium/devtools/DevToolsProvider.java#L49 DevToolsProvider.java (https://github.com/SeleniumHQ/selenium/blob/f01b968875f93e6e589b291fffe6a8d4f5144016/java/src/org/openqa/selenium/devtools/DevToolsProvider.java )
+    [2022-05-24 12:21:51] Puja Jagani: I am thinking if  `isApplicable()`  is false then `getImplementation()`  will not get called right and hence no log will be printed. Not sure if I am missing something .
+    [2022-05-24 12:22:06] titusfortner: no, that's right
+    [2022-05-24 12:22:19] titusfortner: we need to make sure `isApplicable()` is false
+    [2022-05-24 12:22:31] titusfortner: we don't want augmenter even adding it in the first place
+    [2022-05-24 12:23:55] diemol: the problem is that this will return a url
+      | 
+      | ```Optional<URI> reportedUri = CdpEndpointFinder.getReportedUri(caps);```
+    [2022-05-24 12:24:28] diemol: because that is the part used for local execution
+    [2022-05-24 12:24:50] diemol: it looks inside `goog:chromeOptions` and `moz:...` etc
+    [2022-05-24 12:25:15] titusfortner: ```    Object cdp = caps.getCapability("se:cdp");
+      |     if (cdp == null) {
+      |       return null;
+      |     } else if (cdp instanceof String) {
+      |       return (String) cdp;
+      |     }
+      |     Optional<URI> reportedUri = CdpEndpointFinder.getReportedUri(caps);
+      |     return reportedUri.map(URI::toString).orElse(null);```
+    [2022-05-24 12:25:18] diemol: that is where I am asking if we should return a `se:cdpEnabled` from the server, and use it there
+    [2022-05-24 12:25:42] titusfortner: just exit before that method if there isn't an se:cdp
+    [2022-05-24 12:25:55] diemol: ```    Object cdp = caps.getCapability("se:cdp");
+      |     if (cdp == null) {
+      |       return null;
+      |     } else if (cdp instanceof String) {
+      |       return (String) cdp;
+      |     }```
+      | this cannot be done because it breaks local execution
+    [2022-05-24 12:26:23] titusfortner: Oh, I see what you are saying...
+    [2022-05-24 12:26:35] titusfortner: Is it possible to return an empty string instead of null?
+    [2022-05-24 12:28:16] diemol: but that could mess up other things
+    [2022-05-24 12:28:43] titusfortner: shouldn't. the code bails if it isn't a valid url
+    [2022-05-24 12:29:02] diemol: I mean, we could do the same thing you were proposing, checking for the `se:cdpEnabled` there
+    [2022-05-24 12:29:05] titusfortner: I'm not sure I understand how this code is used local execution
+    [2022-05-24 12:29:34] Puja Jagani: I think it outputs a log if it is not a valid url
+    [2022-05-24 12:30:16] diemol: the code looks for `se:cdp` and if it is not there, it assumes it is a local execution so it tries to build the url from the information returned in the options payload from the browser
+    [2022-05-24 12:30:17] titusfortner: ok, you're both right
+    [2022-05-24 12:31:06] titusfortner: yes, let's add an additional capability to prevent it from trying to build the URL in the first place
+    [2022-05-24 12:31:44] Puja Jagani: Returning `se:cdpEnabled`  sounds good then, since it is for checking internally only.
+    [2022-05-24 12:34:31] diemol: :thumbsup:
+    [2022-05-24 13:19:41] diemol: OK, the `se:cdpEnabled` works nicely
+      + :raised_hands: Puja Jagani
+    [2022-05-24 13:28:15] titusfortner: Is this right?
+      | When Grid maintainers upload to 4.2 and set the flag:
+      | • Selenium 4.0/4.1 client users can use RemoteWebDriver on a node that doesn't give access to sockets without an error; but a confusing message about CDP versions will be logged
+      | • Selenium 4.2 client users won't get the error or the confusing log message
+    [2022-05-24 13:28:51] diemol: Yes
+    [2022-05-24 13:31:28] titusfortner: :100:
+    [2022-05-24 13:34:10] diemol: pushed the fix in case you both want to have a look, I will now add a test for it
+[2022-05-23 17:14:05] AutomatedTester: Looks like I'm going to have to get my sdist patch done by Thursday
+[2022-05-23 20:28:11] titusfortner: Oh, I was off a day. Chrome 102 gets released tomorrow
+[2022-05-23 20:42:26] MichaelMintz: Finally decided to *Shift Left*. (For the ReadMe, that is!) [file: file]
+[2022-05-23 20:44:49] MichaelMintz: Just some testing humor. Carry on.
+  + :raised_hands: David Hague

@@ -1,0 +1,79 @@
+[2020-12-06 08:25:50] barancev: another interesting issue is `UrlCheckerTest` , it contains two test methods: `testWaitUntilAvailableIsTimely` and `testWaitUntilUnavailableIsTimely` . if I run the whole class both test methods are green, `testWaitUntilUnavailableIsTimely` takes 3-4 s and `testWaitUntilAvailableIsTimely` takes less than 1 s. if I run only `testWaitUntilAvailableIsTimely` it takes 2-3 s and fails. it looks like NettyServer loads some resources lazily on the first call of `start` method, and this affects the test time and the test result because it is time sensitive.
+[2020-12-06 15:44:57] barancev: FYI: current java unit ("no real browser") tests cover ~45% of client's code
+[2020-12-06 17:58:00] diemol: In Java, it seems we cannot configure the `connectionTimeout` and `readTimeout` for the http client, right? Or did I miss something?
+  | This is when using `RemoteWebDriver`, so, client side.
+    [2020-12-07 10:41:35] simonstewart: Look for the `ClientConfig` class
+    [2020-12-07 10:41:46] simonstewart: You need to do a little more futzing when creating the remote webdriver with it
+    [2020-12-07 13:07:52] diemol: I had a look, and I think it is not possible to change the default values when using `RemoteWebDriver`
+    [2020-12-07 14:39:26] simonstewart: Nope. You need to create the `HttpClient.Factory`, then pass that to `HttpCommandExecutor`, and then pass _that_ to the `RemoteWebDriver`
+    [2020-12-07 14:40:10] simonstewart: It might be nice to let the `HttpCommandExecutor` take a `ClientConfig`
+    [2020-12-07 14:40:53] diemol: and we should feed that `ClientConfig` into the `HttpClient.Factory`, I think
+    [2020-12-07 14:41:06] simonstewart: Yes.
+    [2020-12-07 14:41:31] diemol: Adding that to my list, unless Alexei is faster
+    [2020-12-07 19:28:08] diemol: we were discussing that approach here, @barancev
+    [2020-12-07 19:47:14] barancev: and the question is: do we want to lift `ClientConfig` to `HttpCommandExecutor` constructor or `RemoteWebDriver` constructor?
+    [2020-12-07 19:48:15] diemol: I think `HttpCommandExecutor`
+    [2020-12-07 19:49:11] diemol: I mean, I would expect that if a user wants to change the default timeouts, they understand how things works in general
+    [2020-12-07 19:49:38] diemol: kind of what Simon suggested
+      | `new RemoteWebDriver(new HttpCommandExecutor(ClientConfig.createDefault()), new FirefoxOptions)`
+    [2020-12-07 19:55:25] barancev: there is a problem: when we add a new parameter
+      | 1. either the number of constructors multiplies by two (if we add it to all constructors)
+      | 2. or we implement a builder class and add a single method to the builder
+    [2020-12-07 19:55:55] barancev: is it time to create a builder for `HttpCommandExecutor`? :slightly_smiling_face:
+    [2020-12-07 19:59:37] barancev: @diemol would it enough if I add the new parameter to the most specific constructor only?
+    [2020-12-07 20:00:05] barancev: ```public HttpCommandExecutor(
+      |     Map<String, CommandInfo> additionalCommands,
+      |     URL addressOfRemoteServer,
+      |     HttpClient.Factory httpClientFactory,
+      |     ClientConfig config)```
+    [2020-12-07 20:00:31] diemol: I don’t dislike the idea of the builder but I don’t think we need to add the new `ClientConfig` to all constructors
+    [2020-12-07 20:00:36] diemol: what do you think?
+    [2020-12-07 20:01:10] diemol: ah, yeah, probably it would be enough to add it to the more specific contstructor
+    [2020-12-07 20:02:49] barancev: or we may _suppose_ what people want to change usually and create
+      | ```public HttpCommandExecutor(URL addressOfRemoteServer, ClientConfig config)```
+      | because using additional commands and changing http client implementation are very rare
+    [2020-12-07 20:06:10] diemol: there is always someone who wants to pass both, so I think adding it to the most specific constructor is better
+      | 
+      | but you work a lot with end users, so I will trust your judgement :slightly_smiling_face:
+    [2020-12-07 20:08:20] barancev: oh! `ClientConfig` incapsulates the server URL
+    [2020-12-07 20:21:16] barancev: btw, why default base URL is not set in `ClientConfig` to http://localhost:4444/ ?
+    [2020-12-07 20:22:04] diemol: I imagine it is like that because the default config is also used internally for the Grid
+    [2020-12-07 20:22:27] diemol: so probably that url is set somewhere else
+    [2020-12-07 20:24:39] barancev: well.. is a bit worse than I expected. trying to execute this line of code:
+      | ```URL url = ClientConfig.defaultConfig().baseUrl();```
+      | instead of returning `null` it throws NPE :disappointed:
+    [2020-12-07 20:25:27] barancev: ok, first we have to cleanup `ClientConfig` and cover it by tests
+    [2020-12-07 20:46:08] barancev: @diemol done
+    [2020-12-07 20:47:33] barancev: ```executor = new HttpCommandExecutor(ClientConfig.createDefault()
+      |   .readTimeout(Duration.ofSeconds(60))
+      |   .connectionTimeout(Duration.ofSeconds(10)));```
+    [2020-12-07 20:48:27] barancev: also `HttpCommandExecutor` sets baseURL to http://localhost:4444/ in the provided config if it is not set
+    [2020-12-07 20:49:00] barancev: as for the default values -- we can discuss them in a separate thread
+    [2020-12-07 20:49:23] diemol: absolutely, thank you!
+    [2020-12-07 20:50:02] diemol: to give context, I started to think about this when I checked https://github.com/SeleniumHQ/selenium/issues/8931 #8931 Very high and non configurable default timeouts in HttpClient.Builder
+    [2020-12-07 20:51:45] barancev: they were configurable, but I agree it was not very obvious
+    [2020-12-08 08:09:18] simonstewart: We should probably just have a “supplier<httpclient>” as the constructor arg for the httpcommandexecutor
+    [2020-12-08 08:09:50] simonstewart: (Maybe a function that takes a base url?)
+    [2020-12-08 08:55:08] barancev: too many constructors :slightly_smiling_face:
+    [2020-12-08 08:55:23] barancev: let's remove some of the existing ones then
+    [2020-12-08 08:57:00] barancev: and, btw, it should be a function that takes a client config
+    [2020-12-08 08:57:21] barancev: and it's essentially the same as passing HttpClient.Factory (that is a function that takes a client config)
+    [2020-12-08 10:21:30] simonstewart: I’ll do some clean up
+[2020-12-06 17:58:52] titusfortner: I believe there is some system property that toggles it?
+[2020-12-06 17:59:56] diemol: I don’t think so, I am looking at `ClientConfig.java`
+[2020-12-06 18:01:30] diemol: You can already provide an `HttpFactory` to the `HttpCommandExecutor`, and then pass that to the `RemoteWebDriver`, but the http client creation uses the default config. Maybe I am missing something
+[2020-12-06 18:07:43] barancev: @diemol I'm going to add methods that allows configuring the read timeout
+  + :100: titusfortner
+[2020-12-06 18:08:29] barancev: *a method
+[2020-12-06 18:09:41] diemol: great, thank you, @barancev!
+[2020-12-06 19:34:11] jimevans: @titusfortner .NET has landed both the print end point and the Firefox full-page screenshot command.
+[2020-12-06 19:34:33] jimevans: What other functionality gaps are remaining?
+[2020-12-06 19:37:44] jimevans: Also, can someone help me get my head around `moz:debuggerAddress`? It looks like I should pass `true` as part of the new session capabilities blob, and I’ll get back the websocket address in the new session return?
+[2020-12-06 19:39:01] jimevans: (And I’m assuming our friends at Mozilla aren’t implementing the `Fetch` domain.)
+[2020-12-06 19:50:59] jimevans: (At least not yet, as it’s “experimental”)
+[2020-12-06 21:06:42] AutomatedTester: @jimevans I can once whimboo has fixed some bugs
+[2020-12-06 22:14:32] jimevans: Thanks mate. I just need to know what the Right Thing™ is.
+[2020-12-06 22:20:59] AutomatedTester: The python bindings "work" except for the Firefox bugs
+[2020-12-06 22:48:05] jimevans: I’ll look to the Python bindings then to see about activating CDP in Firefox.
+[2020-12-06 22:50:58] AutomatedTester: @jimevans you also need a special geckodriver :slightly_smiling_face:
+[2020-12-06 22:51:04] AutomatedTester: I'm encouraging them to do a release when it's ready

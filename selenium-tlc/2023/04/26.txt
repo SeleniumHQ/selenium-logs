@@ -1,0 +1,79 @@
+[2023-04-26 08:52:45] Corina Pip: @diemol is the 'presentation' you have this Friday also streamed on Youtube? Is it recorded? Can the recording be linked from the release notes page?  I think that would be useful
+    [2023-04-26 08:55:08] diemol: Only LinkedIn live, and it gets recorded over there. I do not know how to stream to YouTube, because I think we need a paid tool? Have not explored that.
+    [2023-04-26 08:56:02] diemol: Now that I think, I believe we do not have a Selenium YouTube channel.
+    [2023-04-26 10:48:16] Corina Pip: I think there is only the SeleniumConf account...i will find some time to look into how we can do that maybe
+    [2023-04-26 11:14:13] diemol: I know many people use https://restream.io/, but to stream to several places and have more than one person you need to pay Create and Multistream Live Video | Restream
+[2023-04-26 09:18:11] -> simonstewart replied in thread started 2023-04-25 20:18:11 (see 2023/04/25.txt)
+[2023-04-26 09:19:10] simonstewart: There’s not necessarily a way to get the PID, and it may not actually be that useful (for example, if someone has a shim that forks the browser process)
+    [2023-04-26 16:07:06] titusfortner: the thought was if I could figure out how to automatically locate the safaridriver log since it is based on the pid
+    [2023-04-26 16:07:17] titusfortner: but pid alone is insufficient
+[2023-04-26 09:19:14] simonstewart: What are you trying to do?
+[2023-04-26 12:15:09] diemol: Just FYI, I had a chat with Docker and they are in the process to give us an open source license, but we need to update our docs in Docker Hub as well. Seems we will also get a check mark to be identified as verified publisher
+  + :heart: manoj9788
+    [2023-04-26 17:45:26] James Mortensen: I applied as well for the open source program. They came back to me and said I needed to fill in the details in Docker Hub about what the project is about and then re-apply.  Work has been busy, so was planning to revisit this.
+      | 
+      | Also, they had sent out another email saying they were no longer sunsetting Docker Free Teams. They got enough negative feedback to reverse their decision.
+      | 
+      | If you still think we should merge the Docker Hub repos, I will have more time next week to chat further so we can brainstorm.  Hope you have a good week!
+    [2023-04-26 18:32:43] diemol: I think we should merge them because they said we can build for different architectures easily, which I need to understand better. Also we would have all images on the same place!
+    [2023-04-27 02:02:27] James Mortensen: Sounds great.  How do we name them?  Do we put "multi-arch" in the repo name, like "selenium/standalone-chromium-multi-arch:20230427" and "selenium/node-firefox-multi-arch:20230427"?
+    [2023-04-27 02:34:24] James Mortensen: I think having multi-arch in the repo name is much clearer than having to double the number of tags.  Also, there's no Linux Chrome binary yet, so there's the fact that we already have standalone-chrome and standalone-chromium.
+    [2023-04-27 02:44:32] James Mortensen: I think one thing missing in the docker-seleniarm repo is better documentation for maintainers.  Currently, I think everything is in my head.  Here are some options I've considered:
+      | 
+      | • More inline code comments explaining the purpose of various sections:
+      |     ◦  in the CI config.yml, and more inline comments in various Go, Python, and Bash scripts used in CI.
+      |     ◦ Refactoring the code to move the CI scripts into a "CI" folder.
+      | • Blog posts explaining the journey of putting together Seleniarm.
+      | • MAINTAINER.md readme file to go deeper into how everything works together and what tools are doing what.
+      | What do you think?
+    [2023-05-04 01:42:05] James Mortensen: Hi @diemol I wrote an article on docker manifest and docker buildx imagetools and what's possible with these commands. I don't know that it's the right answer for Selenium and Seleniarm though, but it gives an idea of how multiple architecture images can be combined:
+      | https://www.codeluge.com/post/multi-arch-docker-images-from-different-sources/ Multi-Arch Docker Images from Different Sources
+    [2023-05-04 16:59:48] diemol: Sorry about the delay.
+    [2023-05-04 17:05:20] diemol: About the naming, I am not sure if we need to put the architecture in the tag because I saw that you can specify the architecture when pulling the image
+      | https://docs.docker.com/engine/reference/commandline/pull/#options
+      | https://stackoverflow.com/questions/60114854/pull-docker-image-for-different-architecture docker pull Pull docker image for different architecture
+    [2023-05-04 17:05:54] diemol: So it might be possible to just use `selenium/standalone-chromium:20230427` and let the user specify the architecture.
+    [2023-05-04 17:06:26] diemol: Not sure what you think
+    [2023-05-07 09:45:13] James Mortensen: Hi @diemol That's pretty much how it works when pulling seleniarm/standalone-chromium:latest.  If you're on an M1, you get the arm64 image. If you're on an older Raspberry Pi, you get an armv7l image, and if you decide to use a docker-seleniarm image on a standard Intel machine, you get the amd64 image.
+    [2023-05-07 09:46:32] James Mortensen: You can also override the behavior on one architecture and pull the other:
+      | 
+      | ```# this pulls the Intel images on a Mac M1
+      | $ docker run --rm -it --platform linux/amd64 seleniarm/standalone-chromium:latest ```
+    [2023-05-07 09:48:17] James Mortensen: I think maybe what the representative at Docker possibly didn't understand is that our multi-arch images are built much differently than their Intel/AMD-only siblings.  Chromium and Firefox are sometimes a version behind what we have on Intel Linux.  Also, it's Debian instead of Ubuntu.
+    [2023-05-07 09:49:03] James Mortensen: Moreover, there's a bit of a naming collision we would have with node-firefox and standalone-firefox that we don't have with Chrome and Chromium (because there's no Chrome on ARM)
+    [2023-05-07 09:52:48] James Mortensen: Example:
+      | • selenium/standalone-firefox:111.0 -> Intel only - Latest Firefox
+      | • seleniarm/standalone-firefox:110.0: -> All 3 architectures - Firefox version is the same since same Dockerfile is used - Can pull any arch using the --platform flag
+    [2023-05-07 09:59:37] James Mortensen: I'd like to start a Google Doc on this topic so that we can organize the pros and cons of this, get more context, and evaluate if this is indeed a good idea.
+    [2023-05-07 10:00:26] James Mortensen: In the meantime, you can play around with this image:
+      | 
+      | ```docker run --rm -it -p 4444:4444 -p 7900:7900 --shm-size 2g --platform linux/amd64 jamesmortensen1/standalone-firefox:combo```
+    [2023-05-07 10:12:08] James Mortensen: If you pull jamesmortensen1/standalone-firefox using the AMD64 version, you can see it is built using our standard Dockerfiles in docker-selenium.  The arm64 and armv7l images are built from the _experimental_ Dockerfiles in docker-seleniarm.
+      | 
+      | One notable difference you'll see right away for the ARM images is that it's Debian Sid (the unstable version of Debian, as it's the only way I could get latest Chromium and Firefox) whereas in docker-selenium we are using a more stable version of Ubuntu, and browser binaries sourced directly from the vendors.
+    [2023-05-07 10:12:34] James Mortensen: This is a _lot_ of info, but please do let me know if you need more context or if you think I may be missing something.
+    [2023-05-12 10:36:42] diemol: I knew I was missing something when talking to the Docker person, the browser binaries are not up to date in the different architectures.
+    [2023-05-12 10:37:21] diemol: In the end, I think it is “ok” to have something like this, if we document it properly
+      | > Example:
+      | > • selenium/standalone-firefox:111.0 -> Intel only - Latest Firefox
+      | > • seleniarm/standalone-firefox:110.0: -> All 3 architectures - Firefox version is the same since same Dockerfile is used - Can pull any arch using the --platform flag
+      | >
+    [2023-05-12 10:38:41] diemol: I believe we should take the path that reduces maintenance as much as possible. Probably users will be impacted at the beginning but they will get the handle of it.
+    [2023-05-12 10:39:05] diemol: Should we go through all this in a GitHub issue? So repo watchers can have the chance to say something?
+    [2023-05-12 15:52:37] James Mortensen: That sounds like a great idea. @diemol do you want me to open that in docker-selenium or docker-seleniarm?
+    [2023-05-12 16:22:23] diemol: docker-selenium please
+    [2023-05-13 07:29:42] James Mortensen: @diemol I opened an issue here and provided some documentation to help everyone understand the major internals of the container images.  https://github.com/SeleniumHQ/docker-selenium/issues/1847 #1847 [:rocket: Feature]: Move "seleniarm" multi-arch images to the same Docker namespace as "selenium" amd64 images
+    [2023-05-13 07:29:56] James Mortensen: Please let me know if I can do anything else to help.
+    [2023-05-13 10:39:26] diemol: Thank you!! I need to read it in detail but it looks great
+      + :+1: James Mortensen
+[2023-04-26 12:15:28] diemol: @James Mortensen should we chat and see how we can merge both repos?
+[2023-04-26 15:00:23] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2023-04-26 16:05:46] -> titusfortner replied in thread started 2023-04-25 20:18:11 (see 2023/04/25.txt)
+[2023-04-26 16:41:19] -> simonstewart replied in thread started 2023-04-25 20:18:11 (see 2023/04/25.txt)
+[2023-04-26 19:40:17] titusfortner: since we were recently discussing proxies... Looks like browserup proxy is being rewritten as mitmproxy without using LittleProxy?
+[2023-04-26 19:40:23] titusfortner: @Andrei Solntsev is this about right?
+[2023-04-26 21:58:49] Andrei Solntsev: Wait, why?
+  | 1. Selenide uses `com.github.valfirst.browserup-proxy:browserup-proxy-core:2.2.9`
+  | 2. It uses `xyz.rogfam:`littleproxy:2.0.16
+  | 
+  | See https://repo1.maven.org/maven2/com/github/valfirst/browserup-proxy/browserup-proxy-core/2.2.9/browserup-proxy-core-2.2.9.pom (https://repo1.maven.org/maven2/com/github/valfirst/browserup-proxy/browserup-proxy-core/2.2.9/browserup-proxy-core-2.2.9.pom)

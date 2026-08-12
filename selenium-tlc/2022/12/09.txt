@@ -1,0 +1,62 @@
+[2022-12-09 06:26:34] Puja Jagani: I have fixed this as part of https://github.com/SeleniumHQ/selenium/pull/11396. Please take a look when time permits. cc: @titusfortner @Puja Jagani you refactored this recently... Not sure what this used to do, but we aren't handling the use case of the extraCapabilities being a Capabilities instance - https://github.com/SeleniumHQ/selenium/blob/433bbeebd302de0bdca380ce2d57559e98838d69/java/src/org/openqa/selenium/chromium/ChromiumOptions.java#L298
+  | 
+  | Essentially this isn't working:
+  | ```    MutableCapabilities browserCaps = new MutableCapabilities();
+  |     browserCaps.setCapability("binary", "/path/to/browser");
+  |     MutableCapabilities addCaps = new MutableCapabilities();
+  |     addCaps.setCapability("goog:chromeOptions", browserCaps);
+  |     ChromeOptions options = existingOptions.merge(addCaps);```
+  | And I can't change either of these to `Map`
+  | am I missing the obvious way to do this, or should I file an issue? #11396 [java] Ensure options presents in capabilities are merged as expected
+[2022-12-09 09:10:11] diemol: @AutomatedTester can we merge this? https://github.com/SeleniumHQ/selenium/pull/11379 #11379 Add PKG-INFO to sdist
+    [2022-12-09 13:00:32] AutomatedTester: looking now. Didn't have chance yesterday
+[2022-12-09 15:30:36] AutomatedTester: Can anyone build latest trunk?
+[2022-12-09 15:31:02] AutomatedTester: @bonigarcia?
+[2022-12-09 15:35:52] AutomatedTester: It looks like we don't build the Rust code on Github Actions?
+    [2022-12-09 17:46:42] bonigarcia: The job that builds the selenium-manager binaries uses cargo, but not bazel
+[2022-12-09 15:38:06] AutomatedTester: ```davidburns in ~/development/selenium on trunk λ bazel build //py:selenium-sdist
+  | INFO: Repository crates instantiated at:
+  |   /Users/davidburns/development/selenium/WORKSPACE:177:18: in <toplevel>
+  | Repository rule crates_repository defined at:
+  |   /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_rust/crate_universe/private/crates_repository.bzl:106:36: in <toplevel>
+  | INFO: Repository 'crates' used the following cache hits instead of downloading the corresponding file.
+  |  * Hash '7313abf367cf84061bb855ad39d6faf4a9bdb068bb3c66747d9c2c84ccc62dd3' for https://github.com/bazelbuild/rules_rust/releases/download/0.14.0/cargo-bazel-aarch64-apple-darwin
+  | If the definition of 'crates' was updated, verify that the hashes were also updated.
+  | DEBUG: /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_rust/crate_universe/private/generate_utils.bzl:364:14: Digests do not match: Digest("1f6f10d00ab247c07e11c10daff89dd3adee69b379a7800bf87504ae398f80ea") != Digest("ea607b6c5789b0710511cfba657a4230792f66babc2600f890cc2c8627317b46")
+  | ERROR: An error occurred during the fetch of repository 'crates':
+  |    Traceback (most recent call last):
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_rust/crate_universe/private/crates_repository.bzl", line 45, column 28, in _crates_repository_impl
+  | 		repin = determine_repin(
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_rust/crate_universe/private/generate_utils.bzl", line 365, column 13, in determine_repin
+  | 		fail((
+  | Error in fail: The current `lockfile` is out of date for 'crates'. Please re-run bazel using `CARGO_BAZEL_REPIN=true` if this is expected and the lockfile should be updated.
+  | ERROR: /Users/davidburns/development/selenium/WORKSPACE:177:18: fetching crates_repository rule //external:crates: Traceback (most recent call last):
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_rust/crate_universe/private/crates_repository.bzl", line 45, column 28, in _crates_repository_impl
+  | 		repin = determine_repin(
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_rust/crate_universe/private/generate_utils.bzl", line 365, column 13, in determine_repin
+  | 		fail((
+  | Error in fail: The current `lockfile` is out of date for 'crates'. Please re-run bazel using `CARGO_BAZEL_REPIN=true` if this is expected and the lockfile should be updated.
+  | ERROR: no such package '@crates//': The current `lockfile` is out of date for 'crates'. Please re-run bazel using `CARGO_BAZEL_REPIN=true` if this is expected and the lockfile should be updated.
+  | INFO: Elapsed time: 0.749s
+  | INFO: 0 processes.
+  | FAILED: Build did NOT complete successfully (0 packages loaded)```
+[2022-12-09 15:43:56] AutomatedTester: @bonigarcia I can commit the new lock files if you're happy for me to do that
+    [2022-12-09 17:37:06] bonigarcia: Yes please, go ahead. Thanks!
+[2022-12-09 15:58:38] titusfortner: is there a way to, uh, lock to the lockfile?
+[2022-12-09 15:58:51] AutomatedTester: yea, it needs to be committed
+[2022-12-09 15:59:27] AutomatedTester: I have updated it and things work again for my needs
+[2022-12-09 15:59:39] AutomatedTester: I haven't committed it
+[2022-12-09 15:59:47] titusfortner: `Cargo.lock`?
+[2022-12-09 16:00:40] AutomatedTester: yea
+[2022-12-09 16:02:41] titusfortner: isn't the point of a lockfile to say: use these versions until I tell you otherwise?
+[2022-12-09 16:02:55] titusfortner: I'm not used to getting errors from something telling me to update a lockfile
+[2022-12-09 16:04:11] AutomatedTester: There is something where Rust is thinking the toml and lock files are out of sync
+[2022-12-09 16:04:47] AutomatedTester: https://gist.github.com/AutomatedTester/b658f8a6edcf0ddbcceb9e9df816a0d1
+[2022-12-09 16:04:56] AutomatedTester: That's the diff that's generated
+[2022-12-09 16:09:57] titusfortner: So would it make sense *not to use the lock file and let the toml generate it as necessary?
+[2022-12-09 16:29:04] AutomatedTester: No… it’s like that to prevent you checking in code that isn’t reproducible
+  + :+1: titusfortner
+[2022-12-09 16:55:49] titusfortner: If anyone is in the Bay Area next Wednesday and wants to join us - https://www.eventbrite.com/e/test-automation-summit-san-francisco-tickets-484039263467 Test Automation Summit - San Francisco
+[2022-12-09 19:54:48] AutomatedTester: Fixed the lock files in trunk
+  + :+1: titusfortner
+  + :clap: bonigarcia

@@ -1,0 +1,138 @@
+[2022-06-27 04:41:38] -> Puja Jagani replied in thread started 2022-06-24 16:39:06 (see 2022/06/24.txt)
+[2022-06-27 04:41:49] -> Puja Jagani replied in thread started 2022-06-24 16:39:06 (see 2022/06/24.txt)
+[2022-06-27 05:38:57] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/10737 looks good to me. I have left a comment about a small change the clients will have to make because of the changes. I would appreciate if someone can have a look and then we can discuss how do we want to proceed. I am thinking maybe a warning (not sure if this fits because it is not a breaking change) in one release then release it in the next one. But not fully sure how we handle such cases. Thank you!! #10737 [java] Add ability to decorate child classes of `WebDriver` (https://github.com/SeleniumHQ/selenium/pull/10737)
+    [2022-06-27 10:37:23] diemol: Is there a breaking change? Have not seen the PR, but why do you mention a warning?
+    [2022-06-27 11:40:30] Puja Jagani: It is not a breaking change but existing users will see an inspection message that says `"Raw use of parameterized class 'WebDriverDecorator"`. So to avoid that, they will need to make a small update to their existing code. Hence, my confusion regarding handling such a scenario.
+    [2022-06-27 11:45:46] diemol: Ah ok, I understand. But how can we throw a warning?
+    [2022-06-27 11:47:57] Puja Jagani: I don't think warning is ideal here. Maybe info?
+    [2022-06-27 11:54:51] titusfortner: I wish there were a better example of what this was trying to do in the PR, because parsing it is a lot. :slightly_smiling_face:
+    [2022-06-27 11:55:11] titusfortner: Why does it need to be `Decorated<T>` instead of `Decorated<WebDriver>` ? What are we trying to decorate that doesn't implement `WebDriver`?
+    [2022-06-27 11:58:59] Puja Jagani: Essentially the changes are trying to decorate something that extends WebDriver. Like AndroidDriver in Appium's case. https://github.com/SeleniumHQ/selenium/blob/fa15dd84d1095649f838c6b12a8bf8a6097751[…]/org/openqa/selenium/support/decorators/WebDriverDecorator.java (https://github.com/SeleniumHQ/selenium/blob/fa15dd84d1095649f838c6b12a8bf8a609775161/java/src/org/openqa/selenium/support/decorators/WebDriverDecorator.java#L182) WebDriverDecorator.java (https://github.com/SeleniumHQ/selenium/blob/fa15dd84d1095649f838c6b12a8bf8a609775161/java/src/org/openqa/selenium/support/decorators/WebDriverDecorator.java )
+    [2022-06-27 11:59:04] diemol: I think we need help in the docs as well, like documenting the decorator and adding an example.
+    [2022-06-27 11:59:22] diemol: and then a small blog post with 5-6 lines explaining the change and people need to do
+    [2022-06-27 11:59:31] titusfortner: But AndroidDriver extends AppiumDriver which extends RemoteWebDriver, which implements WebDriver
+    [2022-06-27 11:59:40] Puja Jagani: It is on my todo to add decorator and augmenter docs in general with examples.
+    [2022-06-27 11:59:51] titusfortner: shouldn't anything that implements `WebDriver` work?
+    [2022-06-27 12:00:41] titusfortner: (this is where my knowledge of how things work in Java. breaks down a bit)
+    [2022-06-27 12:00:53] Puja Jagani: WebDriver will provide access to webdriver specific methods and not AndroidDriver specific methods. Plus casting is an issue too. It was tricky for me to figure it out as well.
+    [2022-06-27 12:08:56] titusfortner: Shouldn't that mean that Appium should create their own AppiumDriverDecorator?
+    [2022-06-27 12:09:31] titusfortner: WebDriverDecorator *should only provide access to webdriver specific methods
+    [2022-06-27 12:10:26] titusfortner: This makes it look like you can decorate it with anything which seems like it could potentially cause a bunch of issues
+    [2022-06-27 12:37:09] Puja Jagani: There can be other customer driver that clients create extending WebDriver as well. What users do with the decorator is totally up to them as it is afaik https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/support/decorators/WebDriverDecorator.java#L144. I might be missing something here but I am unable to foresee what issues can it create.  I am curious to get more insights here. WebDriverDecorator.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/support/decorators/WebDriverDecorator.java )
+    [2022-06-27 12:52:13] titusfortner: The documentation shows creating a subclass of `WebDriverDecorator` not using it directly. Can't Appium do: `AppiumWebDriverDecorator extends WebDriverDecorator` , etc?
+    [2022-06-27 12:57:05] titusfortner: On a slightly unrelated note, it would be interesting to write a post showing implementing the same functionality with a subclass, with a class implementing WrapsWebDriver and a class decorating the driver
+    [2022-06-27 13:25:24] Puja Jagani: Extending WebDriverDecorator will allow users to decorate it however they prefer. The changes in the PR will allow decorating any class that extends WebDriver. Either way, even without the changes, the decorator allows users to make any change they like. So as far as I understand, the changes are alright.
+    [2022-06-27 13:25:53] Puja Jagani: I agree, a post will be nice to have for WebDriverDecorator.
+    [2022-06-27 13:55:09] titusfortner: I guess I'm trying to figure out why these changes need to be in Selenium if a user can easily create a subclass that does what they want without requiring all users to now have to deal with the generics.
+    [2022-06-27 13:56:27] Puja Jagani: To decorate their own subclass with the given implementation, I dont think they can do it without facing class cast exceptions.
+    [2022-06-27 13:56:59] titusfortner: I mean a subclass of the decorator
+    [2022-06-27 13:57:26] titusfortner: Are we fixing an issue for Appium, or are we fixing an issue for all frameworks?
+    [2022-06-27 14:07:57] Puja Jagani: Subclassing a decorator to customise what happens and decorating a subclass of WebDriver are different implementations.
+    [2022-06-27 14:08:20] Puja Jagani: Issue was raised by Appium but I dont think it is Appium specific
+    [2022-06-27 14:18:00] titusfortner: Right, the request as I understand it is to allow the WebDriverDecorator class to work for subclasses of WebDriver
+      | Wouldn't the better answer be to have a subclassed WebDriverDecorator class to work with the specific WebDriver subclass?
+      | Instead of making everything generic?
+    [2022-06-27 14:18:27] titusfortner: it's weird because we're talking about subclassed interfaces with subclassed decorators using subclasses...
+    [2022-06-27 14:18:35] titusfortner: so, the proposed solution might be the right one
+    [2022-06-27 14:19:02] titusfortner: I just want to make sure it is actually the only good way to solve this issue
+    [2022-06-27 14:19:50] titusfortner: and it's at least one level too complicated for me to work out without spending a few hours on it (which I think you've done, and I appreciate that) :slightly_smiling_face:
+    [2022-06-27 14:24:41] Puja Jagani: :slightly_smiling_face: I appreciate your concerns and help! Based on what I understand so far, this is the best way to do it.
+    [2022-06-27 14:31:03] titusfortner: For context, I had a developer who has experience in Java tell me somewhat recently that he doesn't want to use classes that require him to figure out custom generics things. It's kind of a weird stance to take, and probably unrealistic, and easy to fix with a good tutorial on why generics, but...
+    [2022-06-27 14:31:35] titusfortner: there is a maintenance cost and usage cost to adding a layer of complexity to code
+    [2022-06-27 14:31:53] titusfortner: specifically in this case the user-facing complexity
+    [2022-06-27 14:32:03] titusfortner: (the craziness we do under the hood is a separate issue)
+    [2022-06-27 14:33:35] titusfortner: I just want to make sure we aren't adding an arbitrary complexity "globally" when a "localized" solution might be available.
+      | Then again these decorators are "advanced usage" anyway, so possibly not as big of an issue here.
+    [2022-06-27 14:35:16] Puja Jagani: Thank you for the context. It really helps understand your concern. This does not add more complexity that what we already having for using a decorator. But maybe I am not clearly seeing from a customer point of view. We usually are trying to do some sort of documentation/code examples on Fridays in my team (Tamsil and myself). I will take a stab at adding code examples and documentation for WebDriverDecorator this Friday and see if something was causing friction that we can improve.
+    [2022-06-27 14:36:05] titusfortner: If a user is faced with whether or not to add a decorator by their IDE it is confusing
+    [2022-06-27 14:36:19] titusfortner: if a user gets a weird warning about raw usage, it's confusing
+    [2022-06-27 14:36:30] titusfortner: maybe that confusion is worth the added flexibility here
+    [2022-06-27 14:36:41] titusfortner: err, not decroator
+    [2022-06-27 14:36:45] titusfortner: generics signature
+    [2022-06-27 14:37:28] titusfortner: I mean, I wish we could assume our users were better Java devs in general
+    [2022-06-27 14:38:50] Puja Jagani: Makes sense. But maybe the functionality is worth it like you mentioned. I will keep this in mind.
+[2022-06-27 06:22:14] -> AutomatedTester replied in thread started 2022-06-24 16:39:06 (see 2022/06/24.txt)
+[2022-06-27 10:34:38] elgatov: @titusfortner hi, regarding this pull https://github.com/SeleniumHQ/selenium/pull/10777 i think i f*ckd up #10777 correctly checks the driver supports DevTools (https://github.com/SeleniumHQ/selenium/pull/10777)
+    [2022-06-27 11:21:38] diemol: no worries, the diff is what matters and we always squash commits
+    [2022-06-27 12:11:53] titusfortner: the diff isn't good in this case, either, though
+[2022-06-27 11:18:47] -> diemol replied in thread started 2022-06-24 16:39:06 (see 2022/06/24.txt)
+[2022-06-27 11:19:17] -> diemol replied in thread started 2022-06-24 16:39:06 (see 2022/06/24.txt)
+[2022-06-27 11:25:19] elgatov: if anybody can help me with git and github, i completely messed up a pull request
+[2022-06-27 11:27:37] symonk: 1400 commits :smile:
+[2022-06-27 11:27:54] elgatov: yes, i used merge instead of rebase and it imploded
+[2022-06-27 11:27:58] elgatov: i am not good at git
+[2022-06-27 11:28:27] elgatov: i just want to revert that last commit
+[2022-06-27 11:30:05] symonk: you can either `git revert #commit-hash` to avoid a `force-push` or reset previous/rebase/force push I think
+[2022-06-27 11:30:30] elgatov: ok, i will try, ty
+[2022-06-27 11:30:45] symonk: the change is miniscule :slightly_smiling_face:
+[2022-06-27 11:32:49] elgatov: just one line, but titus told me in https://github.com/SeleniumHQ/selenium/pull/10777#issuecomment-1163895430 that my branch was out of date, so i tried updating my trunk and then merging trunk to my branch, instead of rebasing because it was constantly asking me to fix conflicts Comment on #10777 correctly checks the driver supports DevTools (https://github.com/SeleniumHQ/selenium/pull/10777#issuecomment-1163895430)
+[2022-06-27 11:33:25] symonk: github has a button to click now to `update branch` to make your life simpler in future :slightly_smiling_face: but its a merge-commit IIRC.
+[2022-06-27 11:34:01] symonk: if you revert the commit you accidentally pushed to start
+[2022-06-27 12:09:54] elgatov: i wanna cry [file: file]
+[2022-06-27 12:30:13] titusfortner: the problem is that the initial commit was on a file that hasn't existed since November
+[2022-06-27 12:30:41] titusfortner: So really need to just start over
+[2022-06-27 12:30:54] titusfortner: pull latest trunk
+[2022-06-27 12:30:58] titusfortner: make the change manually
+[2022-06-27 13:25:00] elgatov: is there no way for the branch to be updated to the latest so i don't have to drop it entirely?
+[2022-06-27 13:54:25] symonk: reset to the head of trunk, force push `-f` and make your single change :smile:
+[2022-06-27 13:54:57] symonk: i tend to avoid force pushing at all costs
+[2022-06-27 13:56:22] MichaelMintz: The examples in https://chromedriver.chromium.org/getting-started need to be updated. People on Stack Overflow keep using removed methods such as `driver.find_element_by_name('q')`. And they reference the article. ChromeDriver - WebDriver for Chrome - Getting started
+[2022-06-27 14:03:06] symonk: good point, not sure who 'owns' that - I still need to do selenium docs aswell
+[2022-06-27 14:03:18] jimevans: Given that the Selenium project does not, and cannot, manage any pages whatsoever under the chromium.org (http://chromium.org) domain (which is the domain used by the Chromium project, the open-source underpinning of Google's Chrome browser), what action items would you expect the Selenium project to have here? If your answer is, "Report the issue to the Chromium team, and have them fix their site," then that's something you can do yourself.
+  + :white_check_mark: MichaelMintz
+[2022-06-27 14:03:41] titusfortner: @elgatov yes, there's a way. It would be *much easier to start over. Wasn't it just one change?
+[2022-06-27 14:04:06] titusfortner: @symonk my primary workflow is rebasing and force pushing
+[2022-06-27 14:04:13] jimevans: Branches in git, and PRs on github are cheap.
+  + :100: titusfortner
+[2022-06-27 14:04:16] titusfortner: just need to be careful
+[2022-06-27 14:15:40] elgatov: https://github.com/SeleniumHQ/selenium/pull/10819 hope it is fixed now #10819 correctly checks the driver supports DevTools (https://github.com/SeleniumHQ/selenium/pull/10819)
+[2022-06-27 14:15:58] elgatov: i really need to learn git, i have no idea how to fix complex scenarios like these
+[2022-06-27 14:16:05] symonk: it is surely :slightly_smiling_face: good stuff
+[2022-06-27 14:16:18] symonk: start here @elgatov https://gitexplorer.com/
+[2022-06-27 14:16:29] elgatov: i had to close the previous PR and open a new one from a new branch
+[2022-06-27 14:16:39] elgatov: not my best work
+[2022-06-27 14:17:16] symonk: no need to apologise for not knowing something :slightly_smiling_face: I would spend all day apologising if that was the case
+  + :+1: elgatov, James Mortensen
+[2022-06-27 14:17:26] symonk: thanks for contributing most importantly
+[2022-06-27 16:42:22] -> AutomatedTester replied in thread started 2022-06-24 16:39:06 (see 2022/06/24.txt)
+[2022-06-27 17:21:16] diemol: Just FYI, I just had a call with the maintainer from our HTTP client (https://github.com/AsyncHttpClient/async-http-client), and since they have not had any time to work on it, I will try to get the project tests running, update dependencies and do a releases.
+  | Currently the Netty version we use and the one in the HTTP client are drifting too much. Ideally this will solve this issue.
+  | 
+  | Long term, I believe we need to move to Java 11 and use the native client. Probably we can start throwing a warning to users with Java 8 already. We need to think about a date to move to Java 11. How about Jan 1, 2024? Too conservative? AsyncHttpClient/async-http-client
+[2022-06-27 17:33:58] titusfortner: • Active support for Java 11 ends 30 Sep 2023, so at that point, might as well require Java 17?
+  | • Are we thinking of doing this in a minor version release, or with Selenium 5.0?
+[2022-06-27 17:35:25] titusfortner: tbh, I'd almost prefer to give 6 months notice and do it January 1, 2023
+  + :heavy_plus_sign: Puja Jagani
+[2022-06-27 17:36:25] titusfortner: Like, either companies are going to be able to move off of Java 8 or they aren't? Like, if they can they will, I don't think an extra year is going to make the difference?
+[2022-06-27 17:38:22] Luis Correia: we wont be able to change away from Java8 :slightly_smiling_face:
+[2022-06-27 17:38:56] titusfortner: So it makes no difference if it's 2023 or 2024?
+[2022-06-27 17:39:27] Luis Correia: I predict that "maybe" middle next year, we "might" be all using Java 8
+  | then, tests will move towards Java11+
+[2022-06-27 17:41:05] Luis Correia: tests are always ahead from production code, we still have some autonomy over the actual JVM we use, as long as it doesn't conflict with other internal libraries we depende on
+[2022-06-27 17:50:15] titusfortner: So... next week? :wink:
+[2022-06-27 17:52:08] Luis Correia: well, I've already asked before my vacation, they told me to shush :slightly_smiling_face:
+  | it's not thar I couldn't do it, it's just that I won't get help if I become stuck on a weird issue that could appear
+[2022-06-27 17:53:01] Luis Correia: let me fully switch to Selenium 4 this year (perhaps after summer's end) and then we could probably focus on JVM upgrade for tests
+[2022-06-27 20:32:13] diemol: Java 8 support already ended a couple of months ago https://endoflife.date/java (https://endoflife.date/java) Java/OpenJDK
+[2022-06-27 20:33:19] diemol: Not sure if moving to Java 17 is a bit too much
+    [2022-06-28 05:23:31] Puja Jagani: I think direct Java 17 might be too much
+[2022-06-27 20:40:10] diemol: Many results in google search suggest that Java 11 is more popular than Java 8, a trend that changed in the last 1.5 years.
+[2022-06-27 20:40:31] diemol: Maybe giving 6-9 months is not a bad idea.
+  + :heavy_plus_sign: Puja Jagani
+[2022-06-27 20:40:54] diemol: I don't think this would need to wait for Selenium 5
+[2022-06-27 20:41:45] titusfortner: I just read something that said up to 3/4 of Java companies are working to switch to Java 17 in the next year. ¯\_(ツ)_/¯
+[2022-06-27 20:42:16] titusfortner: presumably, many of them are leapfrogging java 11
+[2022-06-27 20:42:40] titusfortner: I don't Java enough. Are there Java 17 features we need?
+[2022-06-27 20:42:51] titusfortner: We have a compelling reason to move to Java 11
+[2022-06-27 20:43:23] titusfortner: s/need/could make good use of
+[2022-06-27 20:47:26] Luis Correia: FYI there are at least two reasons I know that doesn't make the transsition fro 8 to 11 so easy:
+  | 
+  | people using enterprise java beans and CORBA protocol for communication between servers
+  | 
+  | those were discontinued in Java 9
+  | 
+  | so, in order to be able to switch, every little cog in the machine needs to come into Java 8 level (which for us will be 'soon') and then a massive testing session needs to be run using other protocols, where Hessian is a great contender
+  | 
+  | and doing this on a large running 'bunch of servers' is not easy
+[2022-06-27 21:27:12] symonk: Anyone know if we should still add support around `iceweasel` particularly on `osx`? I read contradicting things online
+[2022-06-27 21:28:33] titusfortner: does geckodriver not work for it?

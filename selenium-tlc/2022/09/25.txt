@@ -1,0 +1,205 @@
+[2022-09-25 00:59:42] titusfortner: gah. and that cool thing I implemented in IEDriverServer for 4.5? I just ran another check to make sure it did what I expected... and it does not... I've decided I don't like September. or Houston. Obviously it isn't a reflection on my coding abilities here... :smile:
+[2022-09-25 03:31:41] titusfortner: no, no. I'm wrong... I was right.
+[2022-09-25 04:00:36] titusfortner: @whimboo weird question. We've had a lot of tests failing with our server + socket errors during Firefox beta runs with v105.0b9
+  | Then we have a few runs with Firefox 105.0 that are passing. But Firefox 105.0.1 is now not passing. Is there anything that was in b9, removed for 105.0 and added back in for 105.0.1?
+  | https://github.com/SeleniumHQ/selenium/actions/runs/3115721939/jobs/5053043678#step:9:132
+    [2022-09-25 19:50:48] whimboo: It's `JavaScript error: <chrome://remote/content/server/WebSocketHandshake.jsm>, line 174: Error: The handshake request has incorrect Origin header http://127.0.0.1:36548`
+    [2022-09-25 20:13:28] titusfortner: @whimboo yeah, I filed a geckodriver ticket for it.
+    [2022-09-25 20:13:55] titusfortner: I'm guessing the fix is somewhere in Selenium, though
+    [2022-09-26 05:11:39] Puja Jagani: I looked into this about 10-15 days ago. I also had a conversation with Hendrick about it on matrix chat. It is related to https://github.com/SeleniumHQ/selenium/issues/10348, https://bugzilla.mozilla.org/show_bug.cgi?id=1750689. #10348 [:bug: Bug]: DevTools Functionality is Broken for Firefox 97 in Java (https://github.com/SeleniumHQ/selenium/issues/10348) 1750689 - Add opt-in support for hosts and origins other then local loopback interfaces for WebDriver BiDi
+    [2022-09-26 05:12:44] Puja Jagani: Based on the conversation, ideally the code should work but for some reason Selenium code does not consider 127.0.0.1 as as localhost and that is causing the error.
+    [2022-09-26 05:13:02] Puja Jagani: I am going to revisit the issue, I also had a fix in a draft PR.
+      + :+1: Element Bridge
+    [2022-09-27 13:03:29] whimboo: @Puja Jagani: have you already had a chance to check the issue?
+    [2022-09-27 13:05:06] Puja Jagani: Yes, I did. I was looking into it. I was just about to leave a comment.
+    [2022-09-27 13:22:05] Puja Jagani: I have shared my findings and I find this specific to Selenium since we cannot change the `Origin` header due to AsyncHttpClient. I think I am going to patch it for now ( I know it is a hacky fix). Also, our long-term plan is to move to Java 11's HttpClient and that should resolve this eventually.
+    [2022-09-27 13:48:36] titusfortner: what is the difference between `--allow-origin` and `--remote-allow-origin`?
+    [2022-09-27 14:23:47] Puja Jagani: I also have the same question
+    [2022-09-27 14:24:28] titusfortner: We're setting the latter but not the former on the driver from the grid?
+    [2022-09-27 14:26:08] Puja Jagani: We are not setting either from the Grid for geckodriver. `--remote-allow-origin`  cannot be set by any client. Geckodriver does not allow it.
+    [2022-09-27 14:26:59] titusfortner: Ah, I see it's being set, though - https://github.com/SeleniumHQ/selenium/actions/runs/3115721939/jobs/5053043678#step:9:118
+    [2022-09-27 14:27:11] Puja Jagani: I have spent lot of time on this and I do not see a better approach than to do the hacky fix from Selenium Java end.
+    [2022-09-27 14:27:45] titusfortner: How does the grid start the driver?
+    [2022-09-27 14:27:54] titusfortner: I don't know that code at all
+    [2022-09-27 14:28:22] titusfortner: can we tack on that argument?
+    [2022-09-27 14:28:32] whimboo: The latter is the argument for Firefox and the former what geckodriver accepts
+      + :+1: titusfortner
+    [2022-09-27 14:29:37] titusfortner: but theoretically if we add `-allow-origin` to geckodriver args on startup it should work?
+    [2022-09-27 14:30:02] whimboo: yes, geckodriver forwards this list
+    [2022-09-27 14:30:57] titusfortner: why isn't `--allow-origin` set by default?
+    [2022-09-27 14:31:16] titusfortner: (what is the tradeoff in behavior)
+    [2022-09-27 14:37:10] titusfortner: ah, hmm, we're currently doing:
+      | ```      args.add(String.format("--allow-origins=http://localhost:%d", wsPort));```
+    [2022-09-27 14:37:39] titusfortner: do we.... just add 127.0.0.1 to that?
+    [2022-09-27 14:38:29] titusfortner: or can you only have one?
+    [2022-09-27 14:41:11] titusfortner: (and tbh, I can't tell if we're always using this method)
+    [2022-09-27 14:41:24] titusfortner: we really should be logging starting the driver
+    [2022-09-27 14:41:45] titusfortner: I still don't understand Java Grid logging, though. :smile:
+    [2022-09-27 14:53:22] Puja Jagani: I see the logs `1664288462903	mozrunner::runner	INFO	Running command: "/Applications/Firefox Nightly.app/Contents/MacOS/firefox-bin (http://Nightly.app/Contents/MacOS/firefox-bin)" "--marionette" "--remote-debugging-port" "51343" "--remote-allow-hosts" "localhost" "--remote-allow-origins" "http://localhost:51343/" "-foreground" "-no-remote" "-profile" "/var/folders/gf/wjxc6bv113b08xm754y0x0_h0000gp/T/rust_mozprofileLWl20h"`  when I run Java tests I have not seen allow-origin in it. I will check tomorrow if we use and ideally we should be and what is happening. Else adding `127.0.0.1`  ideally should just work.
+    [2022-09-27 14:54:20] titusfortner: that's starting the browser, and it's coming from mozilla logs I think? I'm interested in how we are starting the driver before this.
+    [2022-09-27 14:57:37] titusfortner: @whimboo the `--allow-origins` docs only show setting one value, does it take a list, or can I make the argument multiple times?
+    [2022-09-27 15:07:37] Puja Jagani: We are using the args set when running the Geckodriver executable. Adding `127.0.0.1`  to `--allow-origins` in the Java bindings works.
+    [2022-09-27 15:07:40] Puja Jagani: ```--allow-origins <ALLOW_ORIGINS>...
+      |             List of request origins to allow. These must be formatted as <scheme://host>:port. By
+      |             default any request with an origin header is rejected. If --allow-origins is provided
+      |             then only exactly those origins are allowed.```
+    [2022-09-27 15:07:45] Puja Jagani: It does take in a list
+    [2022-09-27 15:10:16] whimboo: security reasons by default only local addresses are allowed without an origin header, everything else might open up security issues if not correctly guarded by the network setup and that is left to the user
+    [2022-09-27 15:11:03] titusfortner: "local addresses" doesn't include localhost & 127.0.0.1?
+    [2022-09-27 15:11:10] whimboo: yes, it's a list and you can add as many as needed
+    [2022-09-27 15:11:41] titusfortner: I changed it from localhost to 127.0.0.1, built grid locally and see that it works
+    [2022-09-27 15:11:50] whimboo: they do. but not if a specific origin is set that doesn't match
+    [2022-09-27 15:12:07] titusfortner: ahhh, it's the port, right?
+    [2022-09-27 15:12:17] titusfortner: we are dynamically specifying the ws port
+    [2022-09-27 15:12:22] whimboo: what does the origin header say that gets send?
+    [2022-09-27 15:12:40] whimboo: if an origin is specified it has to exactly match
+    [2022-09-27 15:12:47] whimboo: bbiab
+    [2022-09-27 15:17:19] Puja Jagani: Titus, we are setting the host and port exactly. So should not be an issue.
+      + :+1: titusfortner
+    [2022-09-27 15:19:33] titusfortner: I can't seem to figure out how to pass in the list, geckodriver won't start with anything I try :smile:
+    [2022-09-27 15:20:20] Puja Jagani: I also got stuck on that via code. I will figure it out tomorrow. You can carry on with other items for the release.
+      + :+1: titusfortner
+    [2022-09-27 15:20:39] Puja Jagani: Dont want to hold you up
+    [2022-09-27 15:22:16] titusfortner: I guess the other question is why did we use `localhost` instead of `127.0.0.1` last time? Would it be good enough to swap it out instead of add?
+    [2022-09-27 15:22:39] titusfortner: local machine and CI both seem to only care about 127.0.0.1
+    [2022-09-27 15:24:03] titusfortner: oh, this lets me start geckodriver at least: `"--allow-origins=http://(127.0.0.1|localhost):%d"`
+    [2022-09-27 15:30:29] titusfortner: I'll give that a go in our tests and see if everything passes
+    [2022-09-27 15:59:43] titusfortner: nope, tests did not like that
+    [2022-09-27 16:04:56] whimboo: I cannot help here when it's deep Java land
+    [2022-09-27 16:06:03] titusfortner: what do I put on the command line?
+    [2022-09-27 16:06:11] titusfortner: for 2 different allow origins?
+    [2022-09-27 16:06:32] titusfortner: comma doesn't work, space doesn't work
+    [2022-09-27 16:07:19] titusfortner: ```geckodriver --allow-origins=http://localhost:1234,http://127.0.0.1:1234```
+      | what's the right syntax for this ^^
+    [2022-09-27 16:08:13] titusfortner: I can't use `--allow-origins` twice
+    [2022-09-27 16:08:39] titusfortner: I'm suspecting geckodriver doesn't actually support this as a list :smile:
+    [2022-09-27 16:09:22] whimboo: for a list you use the same argument multiple times
+    [2022-09-27 16:09:34] titusfortner: then no, it does not support it
+    [2022-09-27 16:10:55] whimboo: oh then maybe `geckodriver --allow-origins http://localohst:3444 http://127.0.0.1:4000`. That works at least for me
+    [2022-09-27 16:10:55] titusfortner: let me see if I can get a better reproduction of it in Ruby, because I can't figure out the Java logging for this, and I don't want to keep building the grid. :smile:
+    [2022-09-27 16:11:57] titusfortner: oh, I wonder if Java code does something clever here
+    [2022-09-27 16:13:56] whimboo: yeah that is the syntax to be used. see https://docs.rs/clap/2.31.0/clap/struct.Values.html clap::Values - Rust
+    [2022-09-27 16:21:23] titusfortner: ok, getting closer. This works locally:
+      | ```geckodriver --port=56571 --websocket-port=57137 --allow-origins http://127.0.0.1:57137 http://localhost:57137```
+    [2022-09-27 16:21:36] titusfortner: at least, it doesn't crash the driver
+    [2022-09-27 16:22:16] titusfortner: but the Java code is using this:
+      | ```[/Users/titusfortner/.webdrivers/geckodriver, --port=56571, --websocket-port=57137, --allow-origins http://127.0.0.1:57137 http://localhost:57137]```
+      | and it's not working for some reason
+    [2022-09-27 16:23:18] titusfortner: oh here's a better message
+    [2022-09-27 16:23:34] titusfortner: ```/Users/titusfortner/.webdrivers/geckodriver: error: Found argument '--allow-origins http://127.0.0.1:57137 http://localhost:57137' which wasn't expected, or isn't valid in this context
+      | 
+      | 	Did you mean '--allow-origins'?
+      | 
+      | 	If you tried to supply `--allow-origins http://127.0.0.1:57137 http://localhost:57137` as a value rather than a flag, use `-- --allow-origins http://127.0.0.1:57137 http://localhost:57137````
+    [2022-09-27 16:25:09] titusfortner: but the error message doesn't make sense to me, so...
+    [2022-09-27 16:25:15] whimboo: so it's at least related to Java :)
+    [2022-09-27 16:26:43] titusfortner: I mean, it looks like it was sent the right argument and geckodriver is complaining about it
+    [2022-09-27 16:27:36] titusfortner: found argument `--foo`, did you mean `--foo`? seems to indicate geckodriver isn't getting what it needs, but isn't giving me any useful info about it
+    [2022-09-27 16:31:39] titusfortner: yeah, something about the Java library needs `=`
+    [2022-09-27 16:31:50] titusfortner: ```Found argument '--port 57293' which wasn't expected, or isn't valid in this context
+      | 
+      | 	Did you mean '--port'?```
+    [2022-09-27 16:32:24] titusfortner: so having the spaces is throwing it off
+[2022-09-25 04:03:15] titusfortner: We're testing the beta/dev versions, then not paying attention to problems before they hit production. :slightly_smiling_face:
+    [2022-09-26 05:13:29] Puja Jagani: We did pay attention this time :slightly_smiling_face:
+    [2022-09-26 05:41:55] titusfortner: for some value of "we" being "you" :stuck_out_tongue_winking_eye:
+      + :smile: Puja Jagani
+[2022-09-25 06:12:09] titusfortner: @jimevans is ignoring zoom level in IE Mode likely to cause problems?
+  | https://github.com/SeleniumHQ/selenium/pull/11055 #11055 [iedriver] ignore zoom if running on Edge (https://github.com/SeleniumHQ/selenium/pull/11055)
+    [2022-09-25 15:25:10] jimevans: Historically, yes, the actual problem with zoom level is because interactions coordinates would be skewed by zoom level. The driver isn't smart enough to know how to translate the coordinates based on a given zoom level.
+    [2022-09-25 15:25:39] titusfortner: So actions class things would likely be a problem
+    [2022-09-25 15:25:52] jimevans: Most assuredly.
+      + :+1: titusfortner
+    [2022-09-25 15:26:17] titusfortner: then I guess we need to get Microsoft to help us figure out how to change the IE zoom level on a machine without IE :smile:
+[2022-09-25 14:36:37] symonk: I don't think mypy is running in CI @titusfortner, or atleast its using `|| true` to ignore the exit code
+[2022-09-25 14:36:56] symonk: re: firefox tests looks like the same thing Michael linked, 30 minute timeouts on bidi/ff
+[2022-09-25 14:41:51] titusfortner: There's a tox_mypy action in our CI that is usually passing but was consistently failing yesterday
+[2022-09-25 14:42:23] symonk: hmm sec
+[2022-09-25 14:42:41] titusfortner: Looks like it passed this morning though, so....
+[2022-09-25 14:43:06] symonk: `tox -c py/tox.ini -- --cobertura-xml-report ci || true`
+[2022-09-25 14:43:12] symonk: must be failing on another step
+[2022-09-25 14:44:15] symonk: some file descriptor error: `/dev/fd/63: line 1: no: command not found`
+[2022-09-25 14:44:19] titusfortner: Yeah, I think it gets stuck at the code coverage part for some reason.
+[2022-09-25 14:44:34] titusfortner: Right, no idea what that is. :)
+[2022-09-25 14:45:01] symonk: we will get that mypy actively enforced at some point in the future :smile:
+[2022-09-25 14:46:10] symonk: checking codecov server status they had an outage yesterday, will assume its related to that
+[2022-09-25 14:46:31] symonk: tho that would be a seperate step handling the upload surely, will take more of a look ina sec
+[2022-09-25 14:46:32] titusfortner: Oh, then almost certainly
+[2022-09-25 14:46:49] titusfortner: No, if you compare passing and
+[2022-09-25 14:47:33] titusfortner: Failing, that would definitely make sense
+[2022-09-25 14:47:38] symonk: https://status.codecov.com/incidents/qbxkmrv83x42
+[2022-09-25 14:50:06] symonk: IIRC pytest moved away from that (if we are using the bash uploader) as it was exploited last year
+[2022-09-25 14:50:28] symonk: so if we are using that, let's get away from it soon
+[2022-09-25 14:53:13] titusfortner: whatever you think is best for that. :slightly_smiling_face:
+[2022-09-25 15:09:05] titusfortner: So the only weird outstanding issue in our CI right now is the Java tests that test firefox + remote + bidi
+[2022-09-25 15:27:17] jimevans: whimboo: When you appear next online, I'm getting a problem trying to send across a `script.callFunction` bidi command. WPT results seem to indicate this should work with stable Firefox, but I'm getting `unknown command` error returned back.
+    [2022-09-25 19:48:35] whimboo: this will be available in Firefox 106.
+    [2022-09-25 20:00:36] jimevans: A-ha! I must've misread the WPT results for stable.
+    [2022-09-25 20:00:41] jimevans: Thanks for the reply
+[2022-09-25 17:18:11] symonk: the 30 minute timeout is maybe a little over zealous we should shorten that in the worst case; re: running the remote tests i assume adding `addopts --driver remote` to the `pytest.ini` would work to side step bazel @titusfortner but I assume it's starting a local grid that would also require a manual step
+  + :+1: titusfortner
+[2022-09-25 17:18:38] symonk: (and would require the atoms in place depending on what tests are doing)
+  + :+1: titusfortner
+[2022-09-25 17:19:49] titusfortner: At some point would be nice to get a tips and tricks doc to running tests in each language (annotations, params, etc)
+[2022-09-25 17:22:06] symonk: Yeah it prevents having to use a remote debugger which is a real pain
+[2022-09-25 17:26:03] symonk: ```py/test/selenium/webdriver/common/bidi_tests.py::test_check_console_messages[remote] Timeout (0:01:00)!
+  | Thread 0x00007f6cab8e7700 (most recent call first):
+  |   File "/usr/lib/python3.8/selectors.py", line 415 in select
+  |   File "/usr/lib/python3.8/socketserver.py", line 294 in handle_request```
+  | test in question is very basic
+[2022-09-25 17:34:43] titusfortner: Ok, Firefox + Remote + DevTools; had to spend some time updating Ruby specs to get it sorted.
+  | Grid 4.4 + Firefox ESR --> Works
+  | Grid 4.4 + Firefox Prod --> Getting an error where `socket closed while reading`
+[2022-09-25 17:35:08] titusfortner: So it isn't an issue with Grid on Trunk
+[2022-09-25 17:35:20] titusfortner: and it is a new issue on Firefox v105.0.1
+[2022-09-25 17:35:38] titusfortner: (as in it isn't a new issue with Grid on Trunk)
+[2022-09-25 17:36:34] symonk: was gonna look when it started, when we upgraded to 105?
+[2022-09-25 17:36:41] symonk: just got a ping for dinner, won't be long!
+[2022-09-25 17:37:29] titusfortner: Ooh, I should look at Python tests as well. In Java it seemed to be working in v105.0, but broken in 105.0.1
+[2022-09-25 17:40:59] titusfortner: nope, never mind, 105.0 was failing bidi tests in Python
+[2022-09-25 17:41:56] titusfortner: and never mind never mind, 105.0 passes here — https://github.com/SeleniumHQ/selenium/actions/runs/3108751645/jobs/5038324401
+[2022-09-25 17:46:44] titusfortner: of course I can't figure out how to see the geckodriver log when running remotely
+[2022-09-25 17:47:06] titusfortner: or get any additional logging info from the server at all
+[2022-09-25 17:47:28] titusfortner: we *really need to document and/or consolidate how to get this info out
+[2022-09-25 18:19:59] titusfortner: aha! figured it out
+[2022-09-25 18:20:05] titusfortner: (the logging, not the error)
+[2022-09-25 18:55:05] titusfortner: all the details here — https://github.com/mozilla/geckodriver/issues/2048 #2048 Socket closing in Firefox 105.0.1 (https://github.com/mozilla/geckodriver/issues/2048)
+    [2022-09-26 05:17:16] Puja Jagani: Thank you for filing the issue. Whimboo did ask me to do the same and I was about to revisit it before some other issues caught up to me.
+    [2022-09-26 05:17:48] Puja Jagani: Just sharing my findings and what I shared with Hendrick
+    [2022-09-26 05:18:31] Puja Jagani: ```Essentially, Hendrick mentioned that Firefox 105 onwards is sending 127.0.0.1 instead of localhost. But the same is not reflected in   "--remote-allow-hosts" and  "--remote-allow-origins".
+      | "--remote-allow-hosts" and "--remote-allow-origins" was added due to https://github.com/netty/netty/issues/9673 and https://github.com/SeleniumHQ/selenium/issues/10348 earlier
+      | This is causing an error  "JavaScript error: <chrome://remote/content/server/WebSocketHandshake.jsm>, line 117: Error: The handshake request has incorrect Origin header http://localhost:port" when creating websocket connection for CDP and BiDi.```
+[2022-09-25 18:55:52] titusfortner: I'm not sure if this should block release. I guess it depends on how easy is the fix, which someone other than me (@Puja Jagani / @diemol) will need to help
+    [2022-09-26 05:19:22] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/11008 #11008 [java] Ensure Firefox BiDi uses localhost for websocket connection (https://github.com/SeleniumHQ/selenium/pull/11008)
+    [2022-09-26 05:20:12] Puja Jagani: The fix is pretty easy but I am not sure if it is the right thing to do. I have local changes for CDP as well. We can patch it for now, till things are fixed from geckodriver end. What do you think?
+    [2022-09-26 05:39:44] titusfortner: is the problem with mozilla or us?
+    [2022-09-26 05:40:06] titusfortner: are we doing the right thing and mozilla made a mistake, or have we been making a bad assumption and mozilla changed on us?
+    [2022-09-26 05:41:08] titusfortner: see, I should have been following along with your PRs
+    [2022-09-26 05:51:12] Puja Jagani: Mozilla started sending "`127.0.0.1`" instead of "`localhost`".  The description here (https://github.com/SeleniumHQ/selenium/pull/11008) covers how after this change, geckodriver still sets `"--remote-allow-hosts" "localhost" "--remote-allow-origins" "http://localhost:56867/"`  to `localhost` instead of `127.0.0.1`  and that is causing the handshake error. Ideally, it should not make a difference to use either, but I don't know why netty is not liking it.
+    [2022-09-26 12:43:09] titusfortner: @whimboo what's the difference between `--allow-origins` and `--remote-allow-origins`? Do we need to be setting both?
+[2022-09-25 18:56:31] titusfortner: at this point I'm planning to release Tuesday afternoon after the Chrome v106 is out.
+  | Sorry to everyone that everything took so long. Lesson learned.
+  + :raised_hands: Puja Jagani
+[2022-09-25 20:33:18] titusfortner: @symonk methods with underscores are private and can have names changed? This ok to merge?
+  | https://github.com/SeleniumHQ/selenium/pull/11051/files
+[2022-09-25 20:40:39] symonk: Yep
+[2022-09-25 20:42:10] symonk: Haven't looked but the socket error, python is may e retrying that excessively? As it takes 1800seconds to fail, I'll get a look at that
+[2022-09-25 20:42:36] titusfortner: don't worry about the socket error, I can reproduce in Ruby & Java, and I made a ticket
+[2022-09-25 20:43:03] titusfortner: we'll figure out what needs to be done to fix it tomorrow
+[2022-09-25 20:43:29] titusfortner: and by "we" I mean whimboo & puja most likely :smile:
+[2022-09-25 20:58:58] whimboo: @titusfortner: what's the host from where the request is coming? would be good to have a network log eg. with wireshark
+[2022-09-25 20:59:56] whimboo: the only change we had was https://bugzilla.mozilla.org/show_bug.cgi?id=1769994 1769994 - On systems with IPv6 preferred DNS resolution clients will fail to connect when "localhost" is used as host for the WebSocket server
+[2022-09-25 21:00:16] titusfortner: This is where I need someone else's help. :smile: I'm feeling accomplished for figuring out how to turn on logging...
+[2022-09-25 21:00:46] whimboo: what's the address Selenium Ruby/Java is connecting to?
+[2022-09-25 21:01:06] whimboo: the one that gets reported via the capability?
+[2022-09-25 21:01:23] whimboo: we could check tomorrow
+    [2022-09-26 05:21:31] Puja Jagani: As far as I understand, it is the same issue I discussed with you earlier last week
+    [2022-09-26 05:21:57] Puja Jagani: The PR description has the details
+[2022-09-25 21:03:29] titusfortner: https://gist.github.com/titusfortner/d0e58b8d9d57b05136a39069d6823ada#file-remote_ff_105_0_1-log-L362
+    [2022-09-26 05:58:31] whimboo: This is CDP but not BiDi. But that shouldn't matter internally. Does the Selenium code also specify the `--allow-origins=` argument for geckodriver?
+    [2022-09-26 06:04:25] titusfortner: yeah, we only have one BiDi test, the rest are CDP
+    [2022-09-26 06:04:36] titusfortner: the CDP are all failing
+    [2022-09-26 06:05:12] titusfortner: Java does this:
+      | ```      args.add(String.format("--allow-origins=http://localhost:%d", wsPort));```
+    [2022-09-26 06:05:24] titusfortner: none of the other languages do anything with it
+    [2022-09-26 06:05:47] titusfortner: and that's the local driver service class, not remote

@@ -1,0 +1,74 @@
+[2025-08-10 11:11:14] Augustin Gottlieb Pequeno: Hey guys, I'm trying to review, merge and clean up PRs with the C-rb tag and we have 11 open PRs left now
+  | 
+  | We have 2 waiting for decisions, 1 waiting for external, and 1 waiting for a bug report to be created and this one ready for review: : https://github.com/SeleniumHQ/selenium/pull/15371
+  | 
+  | So if you have a second, it would be super helpful, thanks and have a great Sunday! :blush: [file: file]
+    [2025-08-10 14:23:53] p0deje: I think for the first one you don’t need TLC decision - it’s purely about Ruby, just go ahead and implement  whatever makes most sense to you
+      + :heart: Augustin Gottlieb Pequeno
+    [2025-08-20 11:19:39] luke: I think for mine @diemol suggested speaking to chromedriver (I haven't tested others and don't have much capacity).
+      | 
+      | Mine is arguably a "poly" request (But only written in ruby).
+    [2025-08-20 11:20:23] luke: I think next steps are.
+      | 1. Test other browsers
+      | 2. Test other languages (I think this is redundant because I think it will fail in all).
+      | 3. Optional: Identify if there are other attributes that have this same issue (I only found this one because the cookie header return object is a diff case to what the binary expects).
+    [2025-08-20 11:20:57] luke: I haven't ever raised an issue for chrome. So if someone could point out where that would help (It's probably obvious, but the only one I've ever raised was for safari).
+    [2025-08-20 11:29:28] diemol: https://bugs.chromium.org/p/chromedriver/issues/list
+      + :+1: luke
+[2025-08-10 14:26:56] p0deje: :thread: We need to make a decision what API should look like for configuring WebSocket timeouts.
+    [2025-08-10 14:44:36] p0deje: In https://github.com/SeleniumHQ/selenium/pull/16053, @Augustin Gottlieb Pequeno introduces API to set client-side timeouts. For example, when we send a message to a BiDi remote (e.g. Chrome), this message contains ID. Then remote replies, it includes ID so the client knows which message it corresponds too. The current implementation is ensures that _client waits for a response to each sent message._
+      | 
+      | Augustin adds configurable timeouts for this wait using the following capabilities:
+      | • `ws:response_timeout` - timeout when error is raised if no response received
+      | • `ws:response_interval` - delay between check for response
+      | I think that all clients (bindings) need to have similar options because they all need some sort of synchronization when sending BiDi messages. On top of that, Grid also need to have it configurable if sends any BiDi messages (I am not sure since IIRC it just proxies BiDi communication directly to the remote).
+      | 
+      | I like Augustin approach, but I think we should prefix with `se` to make sure it follows W3C standard if we need to pass it down to Grid. For the time being, it can be used purely on the client to configure itself. Also suggest we don’t use `response` to avoid confusion with HTTP communication:
+      | • `se:bidiReplyTimeout`
+      | • `se:bidiReplyInterval` 
+      | Tagging the whole TLC to make a decision: @jimevans @titusfortner @diemol @AutomatedTester @Puja Jagani @harsha509 @bonigarcia
+      + :+1: Augustin Gottlieb Pequeno
+    [2025-08-10 17:34:53] titusfortner: This is to replace the pageLoad timeout?
+    [2025-08-10 17:35:16] titusfortner: or the http client config timeouts?
+    [2025-08-10 17:35:38] titusfortner: (is this communication from the code to the browser, or the browser loading assets?)
+    [2025-08-10 18:52:53] p0deje: It’s purely about communication between bidi client and remote. Any blocking request could fit (navigation, click, etc)
+    [2025-08-10 19:21:29] titusfortner: yeah, so It’s client-local behavior, not a browser capability, which means it would go in an http config class, not in an options class
+    [2025-08-10 19:22:33] titusfortner: Right now we mostly have a good separation of concerns between Service, HTTP Client and Options classes (a few exceptions in a few languages)
+    [2025-08-10 19:27:04] titusfortner: I'm not sure how we extend/add/create new to the http config clients/classes to allow additional settings, but I don't think it belongs in the options class
+    [2025-08-10 19:34:02] p0deje: This is not a HTTP class, it’s WebSocket. I suggest we don’t mix those. 
+      | 
+      | On top of that, if Grid sends any WebSocket messages, it also needs to support this configuration per session.
+    [2025-08-10 19:37:55] titusfortner: HTTP Client vs WebSocket Client can both be considerd `ClientConfig` details, which is the name in several of the bindings. Not saying we want to mix the actual classes, just that's the pattern we have set now
+    [2025-08-10 19:38:05] titusfortner: I think Grid manages read timeouts and such via system properties now
+    [2025-08-11 05:25:39] Puja Jagani: This is a valid concern. It will be good to have this. "I think that all clients (bindings) need to have similar options because they all need some sort of synchronization when sending BiDi messages." - This is also needed for when we receive events, events are not received in order. So having the id and timeout will help there as well. We probably need an issue to track this.
+    [2025-08-11 14:45:08] p0deje: I looked what Java/Python do with ClientConfig and they allow passing to WebDriver constructor similar to how Options are being passed as well now. I don’t have a strong preference here, but I feel like we should allow using Options for configuring bidi timeouts. I understand that it is against the idea of “options are for browsers”, but I think it’s okay because:
+      | 1. Every binding supports options. It’s quite straightforward to introduce new values there, rather than implementing ClientConfig in Ruby/JS/.NET.
+      | 2. We might want eventually to pass down them to Grid. Right now they are controlled by startup flags, but I can imagine cloud services such as Sauce Labs would want to differentiate timeouts between clients. Similarly to page load timeouts, they would become session-scoped, not global.
+    [2025-08-12 14:27:59] titusfortner: From a Sauce Labs perspective, it's easier to separate the communication between the client and our server from the communication between the browser and their network
+    [2025-08-12 14:28:44] titusfortner: it gets confusing (for all of us), which settings need to be changed and which timeouts do which things
+    [2025-08-19 14:45:17] Augustin Gottlieb Pequeno: So as a conclusion for me to keep working, I should add also the possibility to change the timeout on the WebSocket Client and we keep also the possibility to be done in options?
+      | 
+      | @Puja Jagani I can also create an issue if it's needed to track progress accross bindings
+    [2025-08-19 14:49:02] titusfortner: I want to hear Puja's take. Maybe we can discuss at the next TLC meeting
+      + :+1: Augustin Gottlieb Pequeno, Puja Jagani
+    [2025-08-19 14:51:58] titusfortner: (Really I wish I had the implementations for this in all the bindings loaded into my brain still) :slightly_smiling_face:
+    [2025-08-19 14:57:17] titusfortner: When Selenium switches over to BiDi completely, does HTTP client go away entirely? (or at minimum it connects to a basic driver that only opens the browser)?
+      | Does the socket client require configurations when the HTTP client goes away?
+      | Theoretically we won't need a service class if drivers go away, so maybe it makes sense to have a single options class that manages both code to browser things and browser loading things?
+    [2025-08-19 14:57:38] titusfortner: I guess http config is still needed for the grid
+    [2025-08-19 14:57:47] titusfortner: but does it become grid-only settings?
+    [2025-08-19 15:18:37] simonstewart: The HttpClient is used extensively in the Grid
+    [2025-08-19 15:57:11] AutomatedTester: We shouldn't get rid of the http stuff for a long time
+      + :+1: titusfortner
+    [2025-08-19 15:57:44] AutomatedTester: we need people to be able to upgrade to a new client, have things still pass, then move over to newer APIs
+    [2025-08-19 16:01:07] simonstewart: Also, we've changed HTTP library on the java side three or four times. Having our own abstraction is really helpful
+    [2025-08-19 16:34:12] titusfortner: Do we need to have the same kind of abstraction for the Socket library?
+    [2025-08-19 16:35:20] titusfortner: Ruby approach for http client is a little weird in that it was designed to allow you to swap in any http client you want rather than have one that is managed by configs
+    [2025-08-19 16:43:11] simonstewart: In the java world, we viewed the implementation and the configuration as orthogonal to each other
+    [2025-08-19 16:59:55] titusfortner: I'm just saying there isn't a config class the same way in Ruby as in other languages.
+      | The question is whether the bindings need a separate config class for Socket info. Alternatives as I see it are adding the extra settings to http config classes, or mixing them into the options class.
+    [2025-08-20 09:45:22] AutomatedTester: If it's not been asked for do we really need it?
+    [2025-08-20 09:55:33] Puja Jagani: I think discussing it in our TLC meeting tomorrow might make this conversation easier.
+    [2025-08-20 14:49:48] titusfortner: We have settings that are being proposed to have in the options class
+    [2025-08-20 14:50:14] titusfortner: if we follow our current approach we would create a new config class for the communication between the code and the server/browser
+    [2025-08-20 14:50:45] titusfortner: That is what is being asked for, and I'm trying to look at where we expect things to end up to help inform what makes the most sense for us to do now

@@ -1,0 +1,101 @@
+[2022-12-21 05:17:52] -> Puja Jagani replied in thread started 2022-12-20 14:42:35 (see 2022/12/20.txt)
+[2022-12-21 06:25:43] -> James Mortensen replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 06:27:10] -> James Mortensen replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 06:27:15] -> James Mortensen replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 06:32:07] -> James Mortensen replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 06:37:27] -> James Mortensen replied in thread started 2022-12-20 17:07:28 (see 2022/12/20.txt)
+[2022-12-21 14:24:06] -> titusfortner replied in thread started 2022-12-20 17:07:28 (see 2022/12/20.txt)
+[2022-12-21 15:15:25] -> titusfortner replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 15:16:22] -> titusfortner replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 15:17:21] -> titusfortner replied in thread started 2022-12-20 16:55:50 (see 2022/12/20.txt)
+[2022-12-21 15:29:53] titusfortner: @whimboo - https://bugzilla.mozilla.org/show_bug.cgi?id=1515879#c7 Thanks 1515879 - HTML5 drag and drop doesn't work
+  + :+1: Element Bridge
+[2022-12-21 16:00:15] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2022-12-21 16:24:41] titusfortner: I probably should know this, but how does grid know what platformName to match?
+  | Is this something where the node specifies what it is and hub respects that?
+[2022-12-21 16:25:50] titusfortner: Like, Can I assume that a Windows node is going to be "win" or "windows" or can the node say that it is platform "Purple Dinosaur" and require clients to use that to match?
+  | Are there defaults?
+[2022-12-21 16:36:25] titusfortner: @diemol ^^
+[2022-12-21 16:36:38] titusfortner: I'm trying to think through some of the ideas for the new download file functionality
+[2022-12-21 16:37:59] titusfortner: I'm kind of thinking Selenium Manager might be the solution to our problems here as well... :smile:
+[2022-12-21 17:15:40] diemol: The Node specifies it and the Distributor matches it
+[2022-12-21 17:16:15] diemol: by comparing the payload sent vs the stereotype
+[2022-12-21 17:16:21] titusfortner: so Grid doesn't know anything about the actual architecture of the node
+[2022-12-21 17:17:20] diemol: The Node knows the operating system is running on
+[2022-12-21 17:19:43] titusfortner: sigh. I keep thinking about hub/node in the wrong way
+[2022-12-21 17:23:20] titusfortner: Can the Node create a new directory?
+[2022-12-21 17:23:32] titusfortner: or does it *have to already exist?
+[2022-12-21 17:24:45] diemol: Yes, it can do things on the host machine, like creating a new directory
+[2022-12-21 17:27:32] titusfortner: Can the node parse or change browser namespaced capabilities?
+[2022-12-21 17:28:11] Luis Correia: doesn't Node just detect what's in the system?
+[2022-12-21 17:29:46] titusfortner: Current thought:
+  | • User starts a node with a `--download-directory <path>`
+  | • User creates options instance and calls `setDownloadPath(<path>)`
+  | • This method generates a uuid and adds `<path>/<uuid>` to the proper `prefs` for the given browser
+  | • The node sniffs out this value and creates the directory
+[2022-12-21 17:33:23] diemol: The Node can alter things when the session is going to be created, yes
+[2022-12-21 17:34:24] diemol: >  This method generates a uuid and adds `<path>/<uuid>` to the proper `prefs` for the given browser
+  | Can you change preferences after the session has already started?
+[2022-12-21 17:35:21] titusfortner: Firefox can with the `setContext()` method, Chrome can't
+[2022-12-21 17:35:38] titusfortner: that's why I'm saying the method is on the options class that gets passed in
+[2022-12-21 17:38:16] diemol: We do not have access to the Firefox and Chrome classes in the Node, to reduce dependencies
+[2022-12-21 17:38:29] titusfortner: ah, ok
+[2022-12-21 17:38:54] diemol: but yeah, altering that specific bit after the session has started seems hard or just not possible
+[2022-12-21 17:39:11] titusfortner: wait, then how will this work with using Selenium Manager with the node?
+[2022-12-21 17:40:42] diemol: Because it uses the service classes of the drivers
+[2022-12-21 17:40:45] titusfortner: If Service classes are getting sent Options instances so that the SeleniumManager class can parse things from it to send to the binary...
+[2022-12-21 17:41:01] diemol: it is dynamically loaded
+[2022-12-21 17:41:32] titusfortner: ok, so that is just a pass-through, the part that Grid currently modifies is the non-vendor namespaced stuff
+[2022-12-21 17:42:44] diemol: through `@AutoService(WebDriverInfo.class)`
+[2022-12-21 17:44:03] diemol: Currently the Grid is not modifying anything from the session request. The only case it adds something is when the user configures a stereotype for a specific browser binary, for example
+[2022-12-21 17:45:00] diemol: The only scenario where the download feature works nicely is the Dynamic Grid, where a container is used per session
+[2022-12-21 17:45:22] diemol: but elsewhere, it is tricky because how can we tell the browser where to download the file?
+[2022-12-21 17:47:06] diemol: more importantly, how can the Node know a file is being downloaded by the browser?
+[2022-12-21 18:05:53] titusfortner: yeah, Node shouldn't need to know that
+[2022-12-21 18:06:52] titusfortner: The bindings can theoretically manage everything except for creating the directory. Would we need to put that in a `"se:downloadDirectory": "/path/to/downloads"` capability?
+[2022-12-21 18:07:04] titusfortner: and then the node can create that directory?
+[2022-12-21 18:11:17] diemol: It could do that. Would you put that capability for each single session? Even if there are no downloads happening in the session?
+[2022-12-21 18:14:43] titusfortner: User would specify it
+[2022-12-21 18:15:52] titusfortner: `chromeOptions.setDownloadDirectory(path)`
+[2022-12-21 18:18:08] titusfortner: that would add `"se:downloadDirectory": <path>+<uuid>"` and `goog:chromeOptions: {prefs: {download.default_directory: <path>+<uuid>}}`
+[2022-12-21 18:18:12] titusfortner: (or whatever)
+[2022-12-21 18:18:22] titusfortner: would need the former so that node knows to create directory
+[2022-12-21 18:19:44] diemol: What about Safari? Does it work as well?
+[2022-12-21 18:19:48] titusfortner: If grid can store the uuid for future `/file` commands, then bindings wouldn't have to; but bindings can also store it and pass it in
+[2022-12-21 18:19:58] titusfortner: Dude, we have so many browser-specific features right now. :stuck_out_tongue:
+[2022-12-21 18:22:25] diemol: Should we request that as a new thing in WebDriver?
+[2022-12-21 18:22:44] diemol: Not a blocker for this, though
+[2022-12-21 18:32:27] titusfortner: no, it's not something the drivers need to implement
+[2022-12-21 18:33:18] titusfortner: but would be nice if Apple actually allowed configuring anything :smile:
+[2022-12-21 18:33:59] titusfortner: Would the grid be able to track the directory / uuid or do the bindings need to do that?
+[2022-12-21 18:39:33] titusfortner: @AutomatedTester do you know which browser vendors use which atoms at this point?
+  | I'm not sure if we close this issue as something that should be tracked by drivers, or if we keep it open to fix the atom.
+  | https://github.com/SeleniumHQ/selenium/issues/11461
+[2022-12-21 18:56:51] diemol: The Grid can create the directory with the session id
+[2022-12-21 18:57:19] titusfortner: do you mean can create the directory and associate the location with the session id?
+[2022-12-21 18:57:31] titusfortner: it can't be the session id itself as we've discussed
+[2022-12-21 19:13:40] diemol: Why not?
+[2022-12-21 19:40:33] titusfortner: The driver needs to know the download location before it generates the session id
+[2022-12-21 19:56:28] diemol: But the Node can create the directory right after the session has been created
+[2022-12-21 20:00:18] titusfortner: but the driver doesn't know to put things there
+[2022-12-21 20:00:41] titusfortner: because you have to tell it where to put things before you get the session id
+[2022-12-21 20:01:33] titusfortner: that's why I'm saying we'd have to create and track a separate uuid
+[2022-12-21 20:01:38] titusfortner: either in grid or bindings
+[2022-12-21 20:11:01] diemol: The driver? Why does the driver need to know?
+[2022-12-21 20:11:57] diemol: Ah wait, got it.
+[2022-12-21 20:12:17] diemol: Yeah, it needs to set the download location for the browser
+[2022-12-21 20:13:30] diemol: So yeah, I guess the Node needs to associate the session id with the UUID that was sent
+[2022-12-21 20:18:58] titusfortner: is that straightforward, or should we try to get the bindings to do it?
+[2022-12-21 20:31:40] titusfortner: Does node have access to capabilities throughout the session? We can store the download directory in `se:downloadsPath` capability?
+[2022-12-21 20:35:33] titusfortner: @jimevans / @AutomatedTester / @simonstewart / w3c experts - is having a query string on a custom endpoint "valid?"
+  | e.g., we have an implementation like this right now:
+  | `GET /session/:sessionId:/se/file?filename=`
+  | Would we want to make it `POST` (like `findElement`) and pass in a body with a key/value for filename?
+[2022-12-21 20:54:47] AutomatedTester: POST makes more sense here for items we’re pushing or querying
+[2022-12-21 21:01:13] titusfortner: yeah, that's what I was pushing for, but wanted to check to see if I was making an issue out of something that didn't need to be one. :slightly_smiling_face:
+[2022-12-21 21:01:37] titusfortner: (as I am wont to do)
+[2022-12-21 21:12:38] titusfortner: @Krishnan thank you for pushing this feature. It's a very nice addition to our "batteries included" effort.
+  + :pray: Krishnan
+[2022-12-21 22:04:19] simonstewart: If we were doing hypertext properly, when you establish a session we’d send you a map of url templates for every command we’d understand
+[2022-12-21 22:49:10] AutomatedTester: https://infosec.exchange/@fugueish/109553942200452057 (https://infosec.exchange/@fugueish/109553942200452057) Chris Palmer (@fugueish@infosec.exchange)
+  + :eyes: titusfortner

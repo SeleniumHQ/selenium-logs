@@ -1,0 +1,54 @@
+[2022-01-26 14:17:22] diemol: @Puja Jagani do you have any PR that needs to be merged or any change you want to do before 4.1.2?
+  | I plan to update dependencies and release today
+    [2022-01-27 05:06:16] Puja Jagani: Sorry, I was on leave yesterday. My parents are covid positive. Thank you for updating the dependencies. Can you please help look at https://github.com/SeleniumHQ/selenium/pull/10271? Just wanted more eyes on it. Thank you! #10271 [java] Replace dynamic proxy with ByteBuddy for webdriverdecorator (https://github.com/SeleniumHQ/selenium/pull/10271)
+    [2022-01-27 15:40:31] diemol: Oh, I am sorry to hear that! I hope they are having a mild case and recover soon :crossed_fingers:
+    [2022-01-27 15:40:43] diemol: I will have a look at that PR :slightly_smiling_face:
+    [2022-01-28 05:21:15] Puja Jagani: Thank you! They are better now :slightly_smiling_face: Thank you for merging the PR!
+[2022-01-26 15:35:35] titusfortner: Is there a reason we went with the Local File Detector approach instead of just sending Base64 encoded string of a file to the endpoint?
+[2022-01-26 15:36:25] titusfortner: I don't have a great idea on the pros/cons technically, just looking at the code maintenance aspects specifically, and curious what the conversations were
+[2022-01-26 15:46:14] Luis Correia: local file detector works great in our case with Java
+  | 
+  | mush less hassle for who implements tests
+[2022-01-26 15:47:33] titusfortner: Well, I'm also curious if anyone does anything special with the file detector
+[2022-01-26 15:47:55] titusfortner: lots of power there that I think 99% only use the basic implementation
+[2022-01-26 15:48:05] titusfortner: some of these things I wish I better understood the edge cases
+[2022-01-26 15:48:37] titusfortner: Theoretically you shouldn't need a file detector, you would have a separate method that did the right thing whether locally or remotely
+[2022-01-26 15:49:33] titusfortner: Stuff like this where I wish I was in the room when options were being discussed because I'm sure there are use cases I'm not thinking about
+[2022-01-26 15:51:04] titusfortner: and because the bindings implement file detector into the element class code directly, it gets weird trying to use it in other places (e.g., Firefox Addons), I'm re-thinking my solution for that based on why we went with file detectors in the first place
+[2022-01-26 15:56:41] jimevans: @titusfortner help me understand where your concern is? is it the protocol, which explicitly specifies a path to a file name in the spec for `<input type="file">` elements? or is it in the implementation, where there should be a generic class that takes a file path and streams it to a remote end so it can be referenced as a local path on that remote end?
+[2022-01-26 15:57:51] titusfortner: I'm generally curious if there's a reason the protocol couldn't accept a Base64 encoded string instead of the path to the file string
+[2022-01-26 15:58:39] titusfortner: as that would seem to make the implementation much easier
+[2022-01-26 16:00:07] Luis Correia: @titusfortner help me undestand what is the issue you're trying to solve
+[2022-01-26 16:02:42] jimevans: @titusfortner because the browser being automated doesn’t know anything about a base64 string. all the file upload element knows about is a path to a file. and adding a part to the protocol that involves “translate this base64 string into a file on the local file system, and then use that path as the file to upload” _vastly_ increases the complexity of the spec, because, in general, W3C specs don’t deal with file systems that may or may not exist in the OS underlying the browser being automated.
+[2022-01-26 16:03:13] titusfortner: ok, so it is complexity in the spec :confused:
+[2022-01-26 16:03:53] jimevans: well, that’s my take on why it wasn’t implemented that way. i don’t recall ever discussing an alternative to using the path to the file.
+  + :+1: titusfortner
+[2022-01-26 16:04:10] jimevans: especially since other browser specs refer to the path to the file for that case as well.
+[2022-01-26 16:04:22] titusfortner: I was poking about in the spec for a potential  `session/{session id}/element/{element id}/upload` endpoint implementation
+[2022-01-26 16:06:33] titusfortner: but yeah, lack of other references to BASE64 decoding was a good clue that it wouldn't be a straightforward approach
+[2022-01-26 16:08:11] titusfortner: @Luis Correia part of the issue is that the code for send keys methods is pretty complicated in some of the bindings, and it is currently tied to the element class, which means it can't be easily used in other areas of the code, so I was evaluating an alternative implementation for uploading firefox addons for instance
+[2022-01-26 16:08:11] jimevans: all of the other instances where base64 encoding (i’m thinking of browser profiles, add-ons, etc.) is used are implementation-specific (i.e., firefox-only)
+[2022-01-26 16:08:19] titusfortner: right
+[2022-01-26 16:08:59] jimevans: and therefore not anywhere in the spec. and the file-detector solution is a selenium-specific implementation detail.
+[2022-01-26 16:09:11] titusfortner: and thanks Jim for the background on this
+[2022-01-26 16:09:39] titusfortner: yeah, it's a good solution if w3c spec can't deal with base64 directly
+[2022-01-26 16:09:51] jimevans: now, bear in mind that i’m old, and my memory isn’t what it used to be, so i may be misrepresenting the actual discussion when it happened in working group meetings.
+[2022-01-26 16:09:58] titusfortner: lol :slightly_smiling_face:
+[2022-01-26 16:10:07] jimevans: but that is as i recall it.
+[2022-01-26 16:10:50] titusfortner: At the very least I'm wondering if it might make sense to have bindings implement a separate "upload" method for those elements rather than overloading the "send keys" method
+[2022-01-26 16:12:35] jimevans: such an entity has been proposed in the past. i do not know where/how/why it has received no traction.
+[2022-01-26 16:12:36] Luis Correia: I wasn't associating "local file detector" with send keys
+[2022-01-26 16:13:13] titusfortner: which entity, the bindings method, or the w3c endpoint?
+[2022-01-26 16:13:19] jimevans: in the spec.
+[2022-01-26 16:13:29] titusfortner: yeah, it was agreed on, there's an open issue for it
+[2022-01-26 16:13:34] titusfortner: just lack of people to write such things :slightly_smiling_face:
+[2022-01-26 16:15:03] jimevans: anyone could write it, along with the tests to validate it. no one who’s written spec prose in the past has the motivation to do so, i guess. the shadow root end points would not exist without someone (me) with enough motivation to create the PR, create the tests, and push the WG to approve and get it all merged.
+[2022-01-26 16:15:47] jimevans: the tests are the biggest key.
+[2022-01-26 16:15:48] titusfortner: thanks for making that happen!
+[2022-01-26 16:16:08] jimevans: because browser vendors really do pay attention to failing tests on wpt.fyi.
+[2022-01-26 16:16:51] titusfortner: like I said, I was trying to figure out the upload one, but not sure it would really make the difference I'd like to see if we can't do it with base64 :confused:
+[2022-01-26 16:19:34] titusfortner: but there is a lot of BASE64 encoding discussed in w3c so maybe specifying decoding wouldn't be a big leap
+[2022-01-26 16:19:59] jimevans: you can refer to other specs from within your spec prose. that’s perfectly fine.
+[2022-01-26 16:22:43] titusfortner: The reference in webdriver seems specific to "encoding" https://datatracker.ietf.org/doc/html/rfc4648#section-4
+  | Not sure if we can reference "the opposite of encoding" :slightly_smiling_face: RFC 4648 - The Base16, Base32, and Base64 Data Encodings
+[2022-01-26 16:23:20] titusfortner: or if the distinction actually matters

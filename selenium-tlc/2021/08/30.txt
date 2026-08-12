@@ -1,0 +1,143 @@
+[2021-08-30 11:51:25] Puja Jagani: Hello! BrowserStack folks have raised an issue internally, regarding using Selenium CDP API with the RemoteWebDriver uniformly across all language bindings. So far I know, Java uses Augmenter, Python has a workaround for the same and C# might have fixed it as part of https://github.com/SeleniumHQ/selenium/commit/70af0d649d17371648c839cbeae194751a02f4a1. I have not looked into the other language bindings yet.
+[2021-08-30 11:51:46] Puja Jagani: Can someone help me understand our plan regarding this?
+[2021-08-30 11:52:25] Puja Jagani: We have workarounds in each language, but nothing uniform yet. Apologies, I am missing some context or information here.
+[2021-08-30 12:05:52] diemol: :wave:
+  | IMO, what I have seen along these years is that bindings usually offer the same features… however, the details of each way of using a given feature vary between bindings, probably because every language has a different style but also because each implementer did something a bit different.
+  + :heavy_plus_sign: Puja Jagani
+[2021-08-30 12:06:38] diemol: I don’t see this as a big issue, as long as the ways of using the features are documented
+[2021-08-30 12:11:55] Puja Jagani: Thank you for the response. I understand why each language binding can have a different way. However, the main concern I have is the usage of using CDP with RemoteWebDriver is not consistent and can be confusing for the user. We have not documented the usage as well, which allows us to improve on that front.
+[2021-08-30 12:13:37] Puja Jagani: Example: For Java client binding we need to use the Augmenter
+[2021-08-30 12:13:54] Puja Jagani: But for C# these it works as it would normally
+[2021-08-30 12:14:07] Puja Jagani: ```var driver = new RemoteWebDriver(new Uri(_seleniumHubUrl), options.ToCapabilities(), TimeSpan.FromMinutes(2));
+  | var devTools = driver as IDevTools;
+  | devTools.CreateDevToolsSession()
+  | 
+  | 
+  | var driver = new ChromeDriver(Environment.CurrentDirectory, options, TimeSpan.FromMinutes(3));
+  | var devTools = driver as IDevTools;
+  | devTools.CreateDevToolsSession()```
+[2021-08-30 12:25:21] jimevans: Is this where I point out that encouraging users to use the raw CDP API is an anti pattern and leading users down a seriously suboptimal path? I say this fully aware that I’m strongly biased against CDP and despise its current popularity in the browser automation space.
+[2021-08-30 12:27:31] jimevans: I also think that cloud-based providers who support and encourage its use are not serving their customers well, but that’s my irrationality talking, and not an opinion I expect anyone to take seriously.
+[2021-08-30 13:28:45] simonstewart: If you obtain the `RemoteWebDriver` from `RemoteWebDriver.builder` it will have been passed through the `Augmenter` already
+[2021-08-30 13:29:16] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java#L353 RemoteWebDriverBuilder.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java )
+  + :+1: Puja Jagani
+[2021-08-30 13:29:57] simonstewart: @jimevans I’m hoping that because it’s so freaking painful, people will avoid using raw CDP
+[2021-08-30 13:30:17] simonstewart: And that the project will provide support for the important use cases
+[2021-08-30 13:30:23] simonstewart: (Which I think we do)
+[2021-08-30 13:30:46] J.D.: It did for me. Basic Auth. That's all I care about CDP for.
+[2021-08-30 13:30:50] diemol: Regarding docs, I think we should document the APIs we have, not examples of raw CDP usage
+  + :100: titusfortner, J.D., Puja Jagani
+  + :this: simonstewart
+[2021-08-30 13:31:05] simonstewart: We should avoid documenting the raw CDP stuff
+[2021-08-30 13:31:16] simonstewart: Our docs will never be as up to date as the CDP docs themselves
+[2021-08-30 13:31:34] diemol: Which, I mean, if someone sees an example in our docs doing that, please report it and we can fix it.
+    [2021-08-30 14:16:52] titusfortner: I believe that everything here with `executeCdpCommand` is using raw and not the API we want to encourage.
+      | https://www.selenium.dev/documentation/support_packages/chrome_devtools/ Chrome Devtools
+    [2021-08-30 14:38:30] diemol: Oh yes, we need to remove all that
+[2021-08-30 13:31:50] J.D.: It was not clear to me not to use the raw until Jim sent me info on how to do Basic Auth with other methods.
+[2021-08-30 13:32:19] simonstewart: We should document that :slightly_smiling_face:
+[2021-08-30 13:32:24] simonstewart: It’s new, and shiny.
+[2021-08-30 13:32:43] titusfortner: We used to, and when I was looking for examples to use last year I wasn't very clear on what was and what wasn't raw usage
+[2021-08-30 13:33:09] titusfortner: So I completely understand other people's potential confusion
+[2021-08-30 13:33:27] J.D.: Basic Auth C# example: https://gist.github.com/jimevans/5be30ff60509541e70e816b5d5652bb9
+[2021-08-30 13:51:08] simonstewart: @titusfortner I hear you.
+[2021-08-30 14:17:34] simonstewart: Correct. We don’t want to encourage people to use `executeCdpCommand`
+[2021-08-30 14:19:04] titusfortner: Based on the spreadsheet we're using for RC, these are the features we've implemented in our BiDi API
+  | • Script Pinning
+  | • Console Logging
+  | • JS Error
+  | • Basic Auth
+  | • Script Pinning using CDP
+  | • DOM Mutation
+  | • Network Interception
+[2021-08-30 14:19:54] titusfortner: Se we have 2 examples in our documentation that aren't in our API:
+  | • Emulate Geo Location
+  | • Override Device Mode
+[2021-08-30 14:20:07] titusfortner: (and several things in our API that aren't in our documentation)
+[2021-08-30 15:00:46] diemol: Aside that, and also related to last Thursday’s public meeting…
+  | I believe the Grid is ready for RC
+[2021-08-30 15:01:00] diemol: we could chat and see when we want to do that release :slightly_smiling_face:
+[2021-08-30 15:19:30] jimevans: going off of @titusfortner’s list, there are a few things not explicitly called out as bidi use cases for the spec, but should be added:
+  | • Geolocation support
+  | • Device mode
+  | • Cookie management (esp. cookies _not_ in the domain currently being browsed)
+  | • Cache management (esp. clearing during test execution)
+  | i have it on my list as part of the WG to make sure these get at least a cursory look. i’m sure this list isn’t comprehensive; i don’t know what others will be required.
+  + :+1: titusfortner
+[2021-08-30 15:22:36] simonstewart: We may want to bump the CDP versions we ship with
+[2021-08-30 15:23:06] simonstewart: I want to try and get script pinning working without CDP and without needing to send the entire script back-and-forth
+[2021-08-30 15:24:45] simonstewart: I’m planning on yanking CDP versions 88, 89, and 90. Any reason not to?
+[2021-08-30 15:26:02] titusfortner: Was just looking at open tickets. I don't understand what this is trying to do, and why it should be done in Selenium instead of Appium:
+  | https://github.com/SeleniumHQ/selenium/issues/9636 #9636 Add configuration helper for browsers on Android (https://github.com/SeleniumHQ/selenium/issues/9636)
+[2021-08-30 15:30:58] simonstewart: Looks like @AutomatedTester knows what it’s about
+[2021-08-30 15:31:01] simonstewart: And why it matters
+[2021-08-30 15:31:45] simonstewart: It’s a public holiday in the UK, so I’d expect to hear nothing from him today
+  + :+1: titusfortner
+[2021-08-30 15:32:50] simonstewart: You may be wondering why I’m here, but *shhhh….*
+[2021-08-30 15:37:16] jimevans: public holiday in the US next monday.
+[2021-08-30 15:37:30] simonstewart: @barancev did you ever write anything for the command executor to use pre-recorded responses?
+[2021-08-30 15:37:32] jimevans: an RC1 release this week would be welcome.
+  + :+1: titusfortner
+[2021-08-30 15:44:50] simonstewart: Well, of course a `Routable` is an `HttpHandler`, and that’s what I can pass into the `RemoteWebDriverBuilder` and so that’s very helpful for writing tests.
+[2021-08-30 16:46:13] MichaelMintz: Who can spot the changes? Hint: "All Your Base Are Belong To Us" [file: file]
+[2021-08-30 16:47:05] simonstewart: Where do you see that? I’m looking at the site now and don’t see it
+[2021-08-30 16:48:03] AutomatedTester: @titusfortner it’s about adding APIs to setup mobile to options classes
+[2021-08-30 16:48:08] MichaelMintz: No, I'm creating a remake of of the old video. I used Selenium to navigate to the site and make changes.
+[2021-08-30 16:48:19] * simonstewart relaxes
+[2021-08-30 16:48:33] AutomatedTester: I am out until Thursday
+[2021-08-30 16:48:46] simonstewart: @diemol you’ve done wonders on the refreshed site.
+  + :+1: diemol
+[2021-08-30 16:48:50] simonstewart: Thank you!
+[2021-08-30 16:50:33] titusfortner: @AutomatedTester right, I guess I'm curious the use case
+[2021-08-30 16:50:50] titusfortner: I wouldn't want to use Selenium API to work with a native app, is that what it is looking to do?
+[2021-08-30 16:51:35] titusfortner: this might also be a bigger question about how Appium & Selenium projects can improve how we work together
+[2021-08-30 16:53:21] simonstewart: We should improve that.
+[2021-08-30 16:53:33] simonstewart: The Java bindings for Appium could be slicker
+[2021-08-30 16:53:47] titusfortner: I'm expecting Appium bindings to really struggle with the upgrade to Se 4
+[2021-08-30 16:54:00] titusfortner: so that could be a good opportunity to make some suggestions/provide help
+[2021-08-30 16:54:37] titusfortner: The Ruby bindings are so much better than they could be, but I'm already seeing a couple basic places where they can be improved to make the Selenium approach and Appium approach look more similar
+[2021-08-30 16:54:45] titusfortner: oops, much better than they used to be
+[2021-08-30 16:54:52] titusfortner: current maintainers have done some really great work
+[2021-08-30 16:55:18] simonstewart: I worry about this stuf
+[2021-08-30 16:55:20] simonstewart: f
+[2021-08-30 16:55:37] AutomatedTester: @titusfortner it’s not about appium, it’s mobile browsers
+[2021-08-30 16:56:16] MichaelMintz: I'm getting most major sites for this. I'm trying to make it epic. [file: file]
+[2021-08-30 16:56:26] AutomatedTester: And mobile browsers could be something more than Firefox or chrome
+[2021-08-30 16:56:32] titusfortner: but mobile browsers don't need to know about androidpackaga / androidname?
+[2021-08-30 16:56:57] AutomatedTester: Yes they do
+[2021-08-30 16:57:38] titusfortner: I guess I'm used to sending Selenium commands to Appium server and letting it figure it out
+[2021-08-30 16:57:49] titusfortner: so maybe it is doing things I don't know about :slightly_smiling_face:
+[2021-08-30 16:57:57] AutomatedTester: E.g. Firefox is the default but Mozilla ships 4 different mobile browsers so you could start them within different packages
+[2021-08-30 16:58:18] AutomatedTester: Chromium has similar number of different browsers
+[2021-08-30 16:58:41] titusfortner: ah, interesting
+[2021-08-30 16:59:04] AutomatedTester: Apparently mobile is going to be big
+[2021-08-30 16:59:42] titusfortner: lol
+[2021-08-30 17:00:04] titusfortner: I'm not sure that Appium even uses the default chromedriver by default?
+[2021-08-30 17:00:11] titusfortner: I haven't dug into that part much, yet
+[2021-08-30 17:00:33] jimevans: as i have said before, i do _not_ want to become an appium maintainer, even for the .NET bindings. :slightly_smiling_face:
+  + :+1: titusfortner
+[2021-08-30 17:00:47] titusfortner: Every time I start to get pulled more into mobile things something else comes up
+[2021-08-30 17:01:47] titusfortner: Mostly I'm hoping we can provide guidance or assistance to current maintainers in case there are easy ways to ensure that Selenium users can have a somewhat consistent experience using Appium
+[2021-08-30 17:02:16] jimevans: i’ve tried to proactively reach out to appium bindings owners, with less than marginal results.
+  + :+1: titusfortner
+[2021-08-30 17:02:28] titusfortner: and to encourage Se4 adoption if people have projects that require an appium version that needs Selenium 3 to work
+[2021-08-30 17:03:16] jimevans: (i’ll save my editorial comments on that experience for another time and venue)
+[2021-08-30 17:03:37] titusfortner: Green Room part 2 :stuck_out_tongue:
+[2021-08-30 17:04:30] jimevans: (or more likely, i’ll just keep them to myself, because there seems to be no safe space where i can share without irretrievably damaging my relationships with people and projects.)
+[2021-08-30 17:04:40] AutomatedTester: Anyway, the changes I made and we need to do for elsewhere is purely for mobile browsers
+  + :+1: titusfortner
+[2021-08-30 17:05:21] titusfortner: put it on the spreadsheet for RC?
+[2021-08-30 17:05:37] AutomatedTester: It’s using caps that are in browsers already
+[2021-08-30 17:05:58] AutomatedTester: Maybe, I don’t think it should be a blocker for rc
+  + :+1: titusfortner
+[2021-08-30 17:06:36] titusfortner: got it, just convenience methods
+[2021-08-30 17:06:59] AutomatedTester: Yea, people can hand write their caps and add it in already
+[2021-08-30 17:07:24] AutomatedTester: And as I said, people keep telling me that mobile might be huge one day
+[2021-08-30 17:08:43] simonstewart: I understand that XHTML might be the future
+  + :rolling_on_the_floor_laughing: titusfortner
+[2021-08-30 17:35:33] MichaelMintz: This one is for you, @simonstewart [file: file]
+[2021-08-30 18:05:11] simonstewart: I see what you did there :slightly_smiling_face:
+  + :slightly_smiling_face: MichaelMintz
+[2021-08-30 19:32:23] simonstewart: I’ve just bumped most of the java deps
+[2021-08-30 19:32:43] simonstewart: The exception being graphql, because it breaks the Java module stuff by having an invalid automatic module name
+[2021-08-30 19:32:46] simonstewart: Which is nice

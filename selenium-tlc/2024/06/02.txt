@@ -1,0 +1,49 @@
+[2024-06-02 16:43:03] -> jimevans replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-02 16:48:43] -> jimevans replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-02 17:59:32] -> Scott Babcock replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-02 18:20:16] -> Scott Babcock replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-02 18:42:14] Scott Babcock: Where can I find the source for the JavaScript atoms used by `W3CHttpCommandCodec.executeAtom`?
+[2024-06-02 18:42:57] titusfortner: they are built with bazel from javascript directory
+    [2024-06-02 23:36:42] Scott Babcock: @titusfortner Where do I find the provider for "bot.dom"? The magic happens in here.
+    [2024-06-03 13:05:29] titusfortner: it's all Google Closure
+    [2024-06-03 13:06:11] titusfortner: The drivers at least used to run the Selenium code to build the atoms, then incorporated them as necessary in their code
+    [2024-06-03 13:06:20] titusfortner: just bazel build them and put where you need
+    [2024-06-03 16:56:44] Scott Babcock: The atoms run, but I need to know exactly what `isDisplayed` is looking for that Rhino isn't handling as expected.
+    [2024-06-03 16:59:33] titusfortner: ah, that I can't help with. @AutomatedTester is the expert on that one
+    [2024-06-03 17:06:21] AutomatedTester: If you look for `isShown` in the `javascript` directory then you can follow the code round. What’s the error you’re getting?
+    [2024-06-03 17:08:12] Scott Babcock: No error... it just returns `true` for elements that specify the `hidden` attribute.
+    [2024-06-03 17:18:19] AutomatedTester: And this only happens with rhino?
+    [2024-06-03 17:19:32] Scott Babcock: As far as I know
+    [2024-06-03 17:19:45] AutomatedTester: I’m on my phone but if memory serves the HTML spec says to ignore values if it doesn’t know what to do and to do the default. Does Rhino understand hidden?
+    [2024-06-03 17:20:31] Scott Babcock: Rhino is currently a black box to me. I'll need to grab the source and poke around.
+    [2024-06-03 17:21:35] Scott Babcock: The native *HtmlUnitDriver* implementation of `isDisplayed` works as expected, so it must have some sort of workaround.
+    [2024-06-03 22:31:58] Scott Babcock: @AutomatedTester The issue appears to be that Rhino isn't computing the value of the CSS `display` property correctly. An element that specifies the `hidden` attribute should have value `none` for the CSS `display` property, but Rhino is returning `block`.
+    [2024-06-04 01:13:30] Scott Babcock: Now what? Whose bug is this? https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/hidden#the_hidden_state hidden - HTML: HyperText Markup Language | MDN
+    [2024-06-04 01:19:51] Scott Babcock: This section of the HTML spec indicates that browsers _may_ implement the hidden state using `display: none`, but this isn't a requirement. Rhino chose not to implement the hidden state this way, but `bot.dom.isShown()` clearly assumes that this strategy will be employed. I think that means that this is actually a Google Closure issue.
+[2024-06-02 20:03:23] -> jimevans replied in thread started 2024-06-01 20:52:00 (see 2024/06/01.txt)
+[2024-06-02 23:46:34] Scott Babcock: Well... I have a fully-functional remote *HtmlUnitDriver*, but it takes way too long for sessions to launch.
+    [2024-06-02 23:51:55] Scott Babcock: The driver is hosted by a service spawned via Java command line, is a process built by the standard Selenium *Bootstrap* class.
+    [2024-06-02 23:54:00] Scott Babcock: My main server class is an extension of *TemplateGridServerCommand*, which seemed to be the correct place to start.
+    [2024-06-02 23:56:33] Scott Babcock: Once the driver is launched and registered, everything seems to run at a good pace. The main issue seems to be the excessive time it takes to launch and register.
+    [2024-06-02 23:58:02] Scott Babcock: I've never had to profile a Java server process before. Does anyone have any advice for a neophyte... aside from RUN!!! :smirk:
+    [2024-06-03 04:41:55] Scott Babcock: I just added an interval check around driver acquisition, and it's taking more than three seconds to get a session. When I run the same tests with Chrome for Testing, it only take about 1.3 seconds
+    [2024-06-03 16:04:47] Krishnan: @Scott Babcock - Please bear with me if my questions are kind of very basic.
+      | 
+      | Are you trying to add support so that a user can basically run htmlunitdrivers against the selenium Grid?
+    [2024-06-03 16:06:24] Krishnan: If yes, then I thought the easier way of doing it would be to basically extend `org.openqa.selenium.remote.service.DriverService` wherein you plugin the means to detect your htmlunit driver and ensure that the jar (that contains the extension of `DriverService` ) is available on the classpath, so that `org.openqa.selenium.grid.node.local.LocalNodeFactory#create` can find it when it scans the classpath for Service Loader implementations
+    [2024-06-03 16:06:28] Krishnan: Or am I missing something here?
+    [2024-06-03 16:08:15] Krishnan: I was always under the assumption that for a user to be able to add support for a new driver they would just need to do the following:
+      | 
+      | • Have the server binary built that adheres to the w3c protocol (This would be the component that basically interfaces with the actual target browser)
+      | • Extend the DriverFactory and plugin in the logic to be able to find the server binary and spin it off
+      | • Refer to the implementation in a service loading file
+      | • Build a jar and add it to the classpath when starting the node
+      | Isn't this true now?
+    [2024-06-03 16:50:19] Scott Babcock: I implemented *WebDriverInfo* and extended *DriverService*. My core implementation extends *TemplateGridServerCommand*, which is an implementation of *CliCommand*.
+    [2024-06-03 16:54:29] Scott Babcock: @Krishnan Thanks for the information. My remote driver launches and runs correctly, but it launches very slowly and the per-command overhead seems to be more significant then I expected.
+    [2024-06-04 04:30:56] Krishnan: @Scott Babcock - Thanks for sharing that context. I am curious to know as to why did you need a separate custom role for the selenium server? Didnt the existing `NodeServer` not help you in achieving this ?
+    [2024-06-04 04:31:16] Krishnan: Also is the code available somewhere on github. Maybe I can dabble around to see if I can figure out something...
+    [2024-06-04 04:38:09] Scott Babcock: I have a PR open on the `htmlunit-driver` GitHub:
+      | https://github.com/SeleniumHQ/htmlunit-driver/pull/145 (https://github.com/SeleniumHQ/htmlunit-driver/pull/145) #145 Add ability to run as Grid node
+    [2024-06-04 04:39:15] Scott Babcock: Also, this is a driver binary, not a node. It's a leaf, so to speak.
+    [2024-06-04 04:40:15] Krishnan: Let me DM you.. and not spam everyone here with notifications :stuck_out_tongue:

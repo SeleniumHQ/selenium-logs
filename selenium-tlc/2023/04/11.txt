@@ -1,0 +1,238 @@
+[2023-04-11 11:59:28] Nikolay Borisenko: > is there a way that we can know for sure that we properly removed references to the runner drivers
+  | added `-v` flag when removing drivers to see they are actually removed.
+  | > that Selenium Manager drivers are being used
+  | I think it's more about logging when tests are executing. In .net binding we don't have logs yet, thing for future consideration.
+  + :+1: titusfortner
+[2023-04-11 12:16:04] simonstewart: Now to try and get `rules_dotnet` to give me different artifacts for each target framework so we can publish them.
+[2023-04-11 12:17:21] simonstewart: My first attempt is to use a macro to iterate over the frameworks and use a transition to get the output from a `csharp_library` that way. It’s currently putting up a fight
+[2023-04-11 12:23:19] simonstewart: I guess I should start a thread :slightly_smiling_face:
+[2023-04-11 12:23:42] simonstewart: `rules_dotnet` :thread:
+    [2023-04-11 12:23:54] simonstewart: So, the error is `Error in fail: Label generator does not support the target framework: net5.0`
+    [2023-04-11 12:24:33] simonstewart: Which is correct: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/third_party/dotnet/devtools/src/generator/BUILD.bazel#L8 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/third_party/dotnet/devtools/src/generator/BUILD.bazel )
+    [2023-04-11 12:25:35] simonstewart: The generator is a tool we use to convert the CDP json blobs to source code.
+    [2023-04-11 12:27:25] simonstewart: @Daníel P. Purkhús, if there a way to tell the .net rules that I want to use `net6.0` as the target framework for tools, even when targeting `net5.0` as the output framework?
+    [2023-04-11 12:28:50] jimevans: The tricky bit is that it doesn’t matter which framework is used to build and run the generator. Once it’s run, the code is generated, and it need not be run again, regardless of how many times the code is used to build artifacts in any number of frameworks.
+    [2023-04-11 12:29:22] jimevans: I don’t know if the rules can be made to understand that.
+    [2023-04-11 12:30:50] jimevans: I tried a couple of times to get that going in Chicago, and failed miserably. Nice to know I’m not just deficient.
+    [2023-04-11 12:31:56] simonstewart: You’re definitely not deficient, @jimevans
+    [2023-04-11 12:32:55] simonstewart: There’ll be a way to make this work nicely
+    [2023-04-11 12:36:10] jimevans: I’ve no doubt it _can_ be made to work. I question whether it can be done without making at least _some_ change to the underlying rules themselves.
+    [2023-04-11 12:37:57] Daníel P. Purkhús: Is the generator a dep of some other target?
+    [2023-04-11 12:38:03] simonstewart: Yeah
+    [2023-04-11 12:38:27] simonstewart: The `//dotnet/src/webdriver` target depends on the sources it used to output
+    [2023-04-11 12:39:17] Daníel P. Purkhús: OK, and you only need the output  binary or are you depending on the generator as a lib?
+    [2023-04-11 12:40:17] simonstewart: Lemme get you the build files
+    [2023-04-11 12:40:42] simonstewart: The binary is used in a rule to generate the source, and the source is used in `webdriver`
+    [2023-04-11 12:41:20] simonstewart: Alright: working backwards: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/BUILD.bazel#L8 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/BUILD.bazel )
+    [2023-04-11 12:41:27] simonstewart: This depends on `devtools_version_targets`
+    [2023-04-11 12:41:44] simonstewart: Which are defined here: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/defs.bzl#L11 defs.bzl (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/defs.bzl )
+    [2023-04-11 12:42:08] simonstewart: Which are defined here: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/cdp/BUILD.bazel BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/cdp/BUILD.bazel )
+    [2023-04-11 12:42:21] simonstewart: And the link to the generator is here: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/cdp/BUILD.bazel#L9 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/cdp/BUILD.bazel )
+    [2023-04-11 12:42:44] simonstewart: Which leads us here: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/third_party/dotnet/devtools/src/generator/BUILD.bazel BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/third_party/dotnet/devtools/src/generator/BUILD.bazel )
+    [2023-04-11 12:43:27] simonstewart: I guess I could force a transition to `net6.0` on the `generator` attribute of the `generate_devtools` rule
+    [2023-04-11 12:46:19] simonstewart: Though the attribute is defined as pointing to the `exec` cfg.
+    [2023-04-11 12:51:20] Daníel P. Purkhús: Does the error you mentioned in the start of the thread come when you try to build the `generate_devtools` targets?
+    [2023-04-11 12:51:52] simonstewart: It comes when we try and compile `generator`, which is the tool used by the `generate_devtools` target
+    [2023-04-11 12:52:41] simonstewart: I think I need to find out how to set the `exec` platform to `net6.0`, and then things will work better
+    [2023-04-11 12:53:53] simonstewart: TIL I learned about config.exec (https://bazel.build/rules/lib/config)
+    [2023-04-11 12:57:00] Daníel P. Purkhús: I find this strange. You are targeting net6.0 in the generator and you have a .net 6.0 SDK selected so I don't get why you would get this error when compiling the generator
+    [2023-04-11 12:57:51] simonstewart: Ah! I want to generate the .net 5.0 version
+    [2023-04-11 12:58:20] simonstewart: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/BUILD.bazel#L29-L33 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/src/webdriver/BUILD.bazel )
+    [2023-04-11 12:58:47] simonstewart: Where `nuget_library_export` is defined here: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/private/nuget_export.bzl nuget_export.bzl (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/private/nuget_export.bzl )
+    [2023-04-11 12:59:11] simonstewart: It’s a macro that loops over the `target_frameworks` and builds the library for that framework
+    [2023-04-11 12:59:29] simonstewart: The end goal being to allow us to publish the library to a nuget repo
+    [2023-04-11 13:01:01] simonstewart: (I also suspect that I’ll need different versions of dependencies depending on the target framework, but I’ll cross that bridge when I get to it)
+    [2023-04-11 13:03:17] jimevans: @simonstewart Let me worry about that dependency issue. I don’t think it’ll be as big a deal as you suspect.
+    [2023-04-11 13:03:25] simonstewart: OK :slightly_smiling_face:
+    [2023-04-11 13:07:46] simonstewart: @Daníel P. Purkhús if there was something like `tfm_transition` that just pointed to `net6.0` we’d be in a good place, I think
+    [2023-04-11 13:09:24] Daníel P. Purkhús: Can the generator generate sources for all wanted target frameworks even if it's only targeting a single framework? Because it looks to me that we just want to depend on the generator as an executable but not mix it into the TFM graph of the targets that are using the generators output sources. Does that sound right?
+    [2023-04-11 13:09:39] Daníel P. Purkhús: Are you building with some TFM flags set or just the defaults?
+    [2023-04-11 13:10:30] simonstewart: The generator can generate for all wanted target frameworks. We’d like to use a fixed version of .net for compiling the generator itself.
+    [2023-04-11 13:10:47] jimevans: @Daníel P. Purkhús Thats exactly right. We generate the sources once for all target frameworks. Or that’s what should be happening.
+      + :this: simonstewart
+    [2023-04-11 13:12:01] jimevans: In other words, the sources generated are in no way framework dependent.
+    [2023-04-11 13:16:53] Daníel P. Purkhús: Ok, can you try using a `publish_binary` target for the generator? That way I think we can separate the  TFM graph for the generator and the rest
+    [2023-04-11 13:18:00] simonstewart: What does `publish_binary` do?
+    [2023-04-11 13:19:21] Daníel P. Purkhús: The `publish_binary`  only takes in a single target framework and we transition the binary that is to be published to that TFM no matter what other external factors (e.g. the default tfm) say.
+      | 
+      | It's meant to be used to publish either framework dependent or standalone binaries.
+    [2023-04-11 13:20:29] Daníel P. Purkhús: You will have to publish a standalone binary since the wrapper script that is part of `csharp_binary` will no longer be there to find the dotnet SDK
+    [2023-04-11 13:20:53] simonstewart: “Publish”? Like to a central repo somewhere?
+    [2023-04-11 13:20:58] simonstewart: It can’t just be part of the build?
+    [2023-04-11 13:23:32] Daníel P. Purkhús: No, it's supposed to be analogus to `dotnet publish` for binaries. `dotnet publish` outputs the executable with all it's dependencies so that it can either be executed using the `dotnet`  toolchain on the host or you can publish it in standalone fashion which makes it possible to run the binary without a `dotnet`  toolchain on the host.
+      | 
+      | It's useful for when you want to get the output executable out of Bazel and e.g. put it in a tar/docker/whatever
+    [2023-04-11 13:23:58] simonstewart: Hmmm… that’s nearly what we want
+    [2023-04-11 13:23:59] Daníel P. Purkhús: But the target is also executable in bael
+    [2023-04-11 13:24:13] Daníel P. Purkhús: so you can depend on it in your custom rule
+    [2023-04-11 13:24:49] Daníel P. Purkhús: Example here: https://github.com/bazelbuild/rules_dotnet/blob/master/examples/publish_self_contained/BUILD.bazel BUILD.bazel (https://github.com/bazelbuild/rules_dotnet/blob/master/examples/publish_self_contained/BUILD.bazel )
+    [2023-04-11 13:25:20] Daníel P. Purkhús: It might be a solution to your issue and should be easy to test at least
+    [2023-04-11 13:25:42] simonstewart: OK: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/third_party/dotnet/devtools/src/generator/BUILD.bazel BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/third_party/dotnet/devtools/src/generator/BUILD.bazel )
+    [2023-04-11 13:26:06] Daníel P. Purkhús: I just checked out the branch, can you give me the exact bazel invocation that is failing for you?
+    [2023-04-11 13:26:18] simonstewart: `bazel build dotnet/src/webdriver:publish-webdriver-net6.0`
+    [2023-04-11 13:26:42] simonstewart: I’m not going to try to get the `net5.0` version building until I can get the 6.0 version working properly
+    [2023-04-11 13:27:16] simonstewart: This is what I see when I run the build: https://gist.github.com/shs96c/1a507652ccf643b4d46250ae344af43e
+    [2023-04-11 13:27:33] simonstewart: Which looks like it’s trying to use the system version of .net, and not the hermetic one
+    [2023-04-11 13:27:53] Daníel P. Purkhús: You will need to add
+      | ```    runtime_packs = select({
+      |         "@rules_dotnet//dotnet:rid_linux-x64": ["@example_deps//microsoft.netcore.app.runtime.linux-x64"],
+      |         "@rules_dotnet//dotnet:rid_osx-x64": ["@example_deps//microsoft.netcore.app.runtime.osx-x64"],
+      |         "@rules_dotnet//dotnet:rid_win-x64": ["@example_deps//microsoft.netcore.app.runtime.win-x64"],
+      |     }),
+      |     self_contained = True,```
+    [2023-04-11 13:28:03] Daníel P. Purkhús: And the deps that are in the runtime_packs
+    [2023-04-11 13:28:09] Daníel P. Purkhús: to your paket.dependencies
+    [2023-04-11 13:28:37] simonstewart: ```INFO: Invocation ID: 50f341e4-cd19-44c4-a0b9-5f9ad4adbe72
+      | ERROR: /Volumes/Dev/src/github.com/SeleniumHQ/selenium/third_party/dotnet/devtools/src/generator/BUILD.bazel:4:15: configurable attribute "runtime_packs" in //third_party/dotnet/devtools/src/generator:generator_wrapped doesn't match this configuration. Would a default condition help?
+      | 
+      | Conditions checked:
+      |  @rules_dotnet//dotnet:rid_linux-x64
+      |  @rules_dotnet//dotnet:rid_osx-x64
+      |  @rules_dotnet//dotnet:rid_win-x64
+      | 
+      | To see a condition's definition, run: bazel query --output=build <condition label>.
+      | 
+      | This instance of //third_party/dotnet/devtools/src/generator:generator_wrapped has configuration identifier 2c7511b. To inspect its configuration, run: bazel config 2c7511b.
+      | 
+      | For more help, see https://bazel.build/docs/configurable-attributes#faq-select-choose-condition.
+      | 
+      | ERROR: Analysis of target '//dotnet/src/webdriver:publish-webdriver-net6.0' failed; build aborted: ```
+    [2023-04-11 13:29:30] simonstewart: Oh. Of course. I need the arm64 version for os x
+    [2023-04-11 13:32:10] simonstewart: Any idea which version of `Microsoft.NETCore.App.Runtime.linux-x64` I need for .net 6?
+    [2023-04-11 13:32:17] jimevans: Remind me to add a task to remove Paket. There are those in the community that feel stepping outside the provided .NET build/test infrastructure is unnecessary and confusing, and that Bazel is overkill, and forcing the use of Paket just reinforces that belief.
+    [2023-04-11 13:32:50] Daníel P. Purkhús: The latest 6.0.xxx versions
+    [2023-04-11 13:35:25] simonstewart: Thanks
+    [2023-04-11 13:36:02] simonstewart: @jimevans Can you remember the incantations to update these deps?
+    [2023-04-11 13:36:54] jimevans: I’m mobile at the moment and not in front of a machine.
+    [2023-04-11 13:37:01] simonstewart: OK
+    [2023-04-11 13:37:06] simonstewart: I’ll figure it out :slightly_smiling_face:
+    [2023-04-11 13:37:09] Daníel P. Purkhús: I see you have a script under `./dotnet/update-deps.sh`
+    [2023-04-11 13:37:31] Daníel P. Purkhús: Which is invoking the paket2bazel tool
+    [2023-04-11 13:37:51] simonstewart: There’s the missing step of updating the lock file
+    [2023-04-11 13:38:06] Daníel P. Purkhús: paket install
+    [2023-04-11 13:38:12] simonstewart: That’s the one
+    [2023-04-11 13:38:59] simonstewart: ```A fatal error was encountered. The library 'libhostpolicy.dylib' required to execute the application was not found in '/usr/local/share/dotnet'.
+      | Failed to run as a self-contained app.
+      |   - The application was run as a self-contained app because '/private/var/tmp/_bazel_shs/07bf086e43a2745da2726dbccdbf6ae7/execroot/selenium/bazel-out/darwin_arm64-opt-exec-2B5CBBC6-ST-19c30ace4401/bin/third_party/dotnet/devtools/src/generator/generator/publish/osx-arm64/generator-bin.runtimeconfig.json' did not specify a framework.```
+    [2023-04-11 13:39:27] simonstewart: It looks like it’s trying to run the binary with the system `dotnet` and not the hermetic one
+    [2023-04-11 13:47:16] simonstewart: *sigh*
+    [2023-04-11 13:48:08] simonstewart: (BIAB)
+    [2023-04-11 13:48:10] Daníel P. Purkhús: That is strange, do you have strict action env enabled?
+    [2023-04-11 13:52:31] Daníel P. Purkhús: Ok, I'm thinking I need to do some changes to rules_dotnet to fix this. I got the bazel invocation further along and am now getting:
+      | 
+      | ```/home/gitpod/.cache/bazel/_bazel_gitpod/e8f3b57c0d470074d49215edbb468f5b/external/nuget.microsoft.netcore.app.ref.v6.0.8/BUILD.bazel:5:14: configurable attribute "actual" in @nuget.microsoft.netcore.app.ref.v6.0.8//:refs doesn't match this configuration. Would a default condition help?
+      | 
+      | Conditions checked:
+      |  @rules_dotnet//dotnet:tfm_net6.0
+      | 
+      | To see a condition's definition, run: bazel query --output=build <condition label>.
+      | 
+      | This instance of @nuget.microsoft.netcore.app.ref.v6.0.8//:refs has configuration identifier a840c84. To inspect its configuration, run: bazel config a840c84.
+      | 
+      | For more help, see https://bazel.build/docs/configurable-attributes#faq-select-choose-condition.```
+    [2023-04-11 13:53:01] Daníel P. Purkhús: Because the `runtime_packs`  is also transitioning from the 5.0
+    [2023-04-11 13:56:43] Daníel P. Purkhús: I think you can also work around this until then by adding a transition to the `generator`  attribute in the `generate_devtools` and read the TFM from the provider that comes out of the `generator`  target and then just always transition to the TFM that is configured for the `generator`
+    [2023-04-11 14:02:53] Daníel P. Purkhús: I'll see if I can create a minimal repro later and try to find a solution to this.
+    [2023-04-11 14:17:00] simonstewart: Thanks
+    [2023-04-11 15:29:39] simonstewart: I’ve made a little progress by creating a new `dotnet_tool` and forcing the framework via a transition in that: https://github.com/SeleniumHQ/selenium/blob/dotnet-bazel/dotnet/private/dotnet_tool.bzl
+    [2023-04-11 15:30:44] simonstewart: However, I think the approach of using a symlink isn’t going to do the trick
+    [2023-04-11 15:30:54] simonstewart: ```Error:
+      |   An assembly specified in the application dependencies manifest (generator-bin.deps.json) was not found:
+      |     package: 'CommandLineParser', version: '2.8.0'
+      |     path: 'nuget.commandlineparser.v2.8.0/lib/netstandard2.0/CommandLine.dll'```
+    [2023-04-11 16:58:11] simonstewart: @Daníel P. Purkhús and @jimevans, I’m stopping for the day, but I’ve pushed my current WIP.
+    [2023-04-11 16:58:51] simonstewart: I am wondering whether we’ve set things up right in the `dotnet_tool`, but we’re not using it correctly in the `generate_devtools` rule
+    [2023-04-11 22:21:20] Daníel P. Purkhús: Unfortunately didn't get any more time to look into this today. Hopefully I'll get some time to add a failing test tomorrow and see how we can fix this in rules_dotnet.
+    [2023-04-12 09:10:18] simonstewart: That would be amazing. Thank you.
+[2023-04-11 17:58:57] titusfortner: this isn't weird at all:
+  | ```irb(main):003:0> driver = Selenium::WebDriver.for :chrome, options: Selenium::WebDriver::Options.chrome(binary: "C:\chrome-win\chrome.exe")
+  | 2023-04-11 12:57:50 WARN Selenium applicable driver not found; attempting to install with Selenium Manager
+  | 2023-04-11 12:57:50 DEBUG Selenium Selenium Manager found at C:/Ruby31-x64/lib/ruby/gems/3.1.0/gems/selenium-webdriver-4.8.6/bin/windows/selenium-manager.exe
+  | 2023-04-11 12:57:50 DEBUG Selenium Executing Process ["C:/Ruby31-x64/lib/ruby/gems/3.1.0/gems/selenium-webdriver-4.8.6/bin/windows/selenium-manager.exe", "--browser", "chrome", "--output", "json", "--browser-path", "C:\brome-win\brome.exe", "--debug"]```
+  | How is it changing `Ch` to `b` time to debug on Windows...
+[2023-04-11 18:14:39] AutomatedTester: Some bro-grammer made that mistake
+[2023-04-11 18:53:02] titusfortner: oh, right, not escaping the slash makes things weird
+[2023-04-11 20:12:31] Nikolay Borisenko: is there any space where we can discuss .net related topics? I want to ask help/opinions/advices before actual implementation.
+[2023-04-11 20:13:30] titusfortner: for doing dev in .net bindings, this is the place :slightly_smiling_face:
+[2023-04-11 20:13:54] titusfortner: for using selenium in .net there is #c-sharp
+[2023-04-11 20:17:48] Nikolay Borisenko: ok, simple question here abot internal logging for .net
+  | ```var d = new ChromeDriver(ILogger logger);```
+  | or
+  | ```Selenium.Logger.OnAnyEvent += () => {// invoked each time globally}```
+  | please skip your attention on naming. We should make a decision how user consumes our logger capabilities.
+    [2023-04-11 20:53:26] simonstewart: I prefer event based logging: those constructors will get chunky.
+    [2023-04-11 20:53:45] titusfortner: .NET has optional parameters at least
+    [2023-04-11 20:54:23] titusfortner: but I agree, the other languages are doing the global approach, which I prefer
+[2023-04-11 20:19:07] Nikolay Borisenko: injecting, or statically global
+[2023-04-11 20:19:40] Nikolay Borisenko: injecting looks better, this is best practice
+[2023-04-11 20:47:46] Nikolay Borisenko: sorry, I am annoying probably. Just building .net binding, it takes 9GB disk space [file: file]
+[2023-04-11 20:48:46] Nikolay Borisenko: this is something strange for me, it forces to not contribute
+[2023-04-11 20:51:58] Nikolay Borisenko: despite a fact that I should clone ~2GB git repo
+[2023-04-11 20:52:46] titusfortner: and at about a quarter a GB, that's $1.80 of storage. That's equivalent to what, 5 minutes of your time?
+[2023-04-11 20:53:15] titusfortner: HDD space is cheap, I'm more interested in easy to use
+[2023-04-11 20:53:18] titusfortner: which we're working on
+[2023-04-11 20:55:17] titusfortner: I'm excited about the .NET bazel progress we're making. Really hoping that everything at some point "just works" and the average dev doesn't have to do anything more than install bazelisk :smile:
+[2023-04-11 20:56:58] Nikolay Borisenko: I am not  excited, I don't see big difference between previous implementation
+[2023-04-11 21:01:09] Nikolay Borisenko: big problem in bazel for .net, that it tries to compile/build projects by himself. Hm, he is 3rd party tool we are depend on. And our abilities are limited by that tool.
+[2023-04-11 21:02:21] titusfortner: well, it doesn't really make sense to complain about it at this point. It's what we've chosen to do, and we think overall for the project it is a net positive
+[2023-04-11 21:02:22] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/10371
+  | just an example #10371 [:bug: Bug]: Missing .NET documentation comments
+[2023-04-11 21:02:28] titusfortner: and it has its issues and we are working on it
+[2023-04-11 21:02:54] titusfortner: being able to move the xml file where it needs to be should be much easier with the new rules
+[2023-04-11 21:03:06] titusfortner: maybe that's something we should address as a quick win?
+[2023-04-11 21:04:45] Nikolay Borisenko: quick win: keep dependencies as already compiled.
+[2023-04-11 21:19:07] Nikolay Borisenko: like selenium manager, which is already compiled
+[2023-04-11 23:16:06] titusfortner: We do not want to check in compiled artifacts unless we have to. If we figure out cross compiling with rust, we'll get rid of that as well.
+    [2023-04-12 09:09:43] simonstewart: The cross-compiling Rust thing is tricky. Cross-compiling Go is trivial….
+    [2023-04-12 11:50:15] titusfortner: What was the advantage of using rust, ooc?
+    [2023-04-12 12:22:41] diemol: Why don’t we publish Selenium Manager as a release in GitHub and configure bazel to download it?
+    [2023-04-12 12:24:51] simonstewart: Because we’d like to make changes to Selenium Manager at the same time as changes to our own code?
+      + :+1: titusfortner
+    [2023-04-12 12:59:54] titusfortner: And I don't want to implement the http calls in all the bindings
+    [2023-04-12 13:00:10] titusfortner: That's the whole point of the manager to do that part in one place
+    [2023-04-12 13:00:39] titusfortner: Oh bazel
+    [2023-04-12 13:02:07] titusfortner: That's a more interesting idea
+    [2023-04-12 13:03:17] titusfortner: I rarely think of bazel as a solution to a problem :stuck_out_tongue_winking_eye:
+    [2023-04-12 13:09:03] titusfortner: I really don't like selenium manager as a separate download because it's confusing. Our blog post about it made it sound like you have to do something to use it.
+    [2023-04-12 13:09:15] titusfortner: Everyone asks how to download it
+    [2023-04-12 13:09:43] titusfortner: I keep needing to say, just delete the drivers on your machine and use the latest selenium and it will just work
+    [2023-04-12 13:10:53] titusfortner: But... If we had a "private" wip release that we publish to github packages? And bazel grabs the latest from there?
+    [2023-04-12 13:11:38] titusfortner: Trunk would use latest and we'd ensure we are in sync and it's in a place where people don't think they need to download it
+    [2023-04-12 13:15:44] diemol: Yeah, that would be the ideal world, build Selenium Manager when we run tests or package a build… but in the meantime, avoiding the manual check in to the repo would be nice.
+    [2023-04-12 13:16:47] diemol: One of the feedbacks from Boni’s talk is people who are working in infrastructure and other private frameworks. They’d like to be able to download Selenium Manager to use it directly.
+    [2023-04-12 13:17:28] simonstewart: We could include it as one of the assets for each release
+      + :heavy_plus_sign: diemol, James Mortensen
+    [2023-04-12 13:19:34] diemol: By private frameworks I meant people who built it inside their companies or other open source projects.
+    [2023-04-12 13:24:48] titusfortner: That's exactly the thing I don't want
+    [2023-04-12 13:25:19] titusfortner: If you are a dev, you know where to find it. If you are a user, we don't want you to think of it as a separate thing
+    [2023-04-12 13:25:40] titusfortner: The whole point of this is supposed to be to make it easy to get started
+    [2023-04-12 13:25:54] titusfortner: And we're making it confusing for too many people
+    [2023-04-12 13:26:03] titusfortner: With the way we've messaged it
+    [2023-04-12 13:26:39] diemol: We are not deciding here, this should e part of a TLC agenda probably
+    [2023-04-12 13:27:14] diemol: But it is indeed a growing segment of users who see Selenium manager as a way to remove a bunch of their own code to maintain drivers
+    [2023-04-12 13:27:48] titusfortner: they shouldn't need to do anything to maintain their own drivers
+    [2023-04-12 13:27:50] titusfortner: that's the point
+    [2023-04-12 13:27:58] titusfortner: they shouldn't need it, and if they do we need to better understand why
+    [2023-04-12 13:28:49] titusfortner: Either way we need better messaging about it
+    [2023-04-12 13:29:24] titusfortner: private frameworks that use Selenium won't need to do anything different, and if they do, we need to better understand how we can make it better in the bindings
+    [2023-04-12 13:29:44] diemol: A framework that is not based on Selenium cannot use Selenium Manager, and people who maintain infrastructure, like building docker images
+    [2023-04-12 13:29:56] titusfortner: which are these frameworks?
+    [2023-04-12 13:30:28] diemol: Ok then we won’t do it. Back to my vacation.
+    [2023-04-12 13:30:30] titusfortner: and why can't we tell both of them where to download or compile it?
+    [2023-04-12 13:30:50] diemol: I’m just passing feedback we got from the talk
+    [2023-04-12 13:30:52] titusfortner: I think the way we've communicated this has made people think there are use cases that aren't there
+    [2023-04-12 13:31:17] titusfortner: I want to understand the feedback better, not dismiss it
+    [2023-04-12 13:31:32] titusfortner: I don't think publishing the manager makes things better overall
+    [2023-04-12 13:31:55] titusfortner: but if we can communicate it (better), then we can make it work
+    [2023-04-12 13:32:08] titusfortner: but I don't think we for sure have a stable API
+    [2023-04-12 13:33:22] titusfortner: Which is to say, I think putting it here might be a good first step - https://github.com/orgs/SeleniumHQ/packages?repo_name=selenium
+    [2023-04-12 13:33:36] titusfortner: devs can find it if they need and users won't be looking there to get confused by things
+    [2023-04-12 13:34:08] titusfortner: (and maybe the confusion is only a very temporary issue for a brief period as people learn about this new thing)
+    [2023-04-12 13:38:32] simonstewart: We could just stop talking about it, and let it be “selenium now manages your drivers and browsers”
+    [2023-04-12 13:42:04] titusfortner: tbh, that's my preference, but we are devs and we like to get excited about the cool things we build and share it with the world.
+    [2023-04-13 03:47:29] James Mortensen: Might be a silly idea, but could we include a warning message in the next Selenium release that explains how to use Selenium Manager in a few bullet points, perhaps with a link to the blog post?
+      | 
+      | I guess that will only help folks who are staying up to date with the latest version.
+    [2023-04-13 04:03:21] titusfortner: This is my frustration. Explaining "how to use a feature" implies you have to do something special to get the feature, which is confusing.
+    [2023-04-13 04:03:36] titusfortner: I wish we never named it
+    [2023-04-13 04:03:57] titusfortner: Delete your drivers and third party driver managers, and Selenium will just work

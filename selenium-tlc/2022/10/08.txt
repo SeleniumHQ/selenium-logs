@@ -1,0 +1,26 @@
+[2022-10-08 07:50:16] symonk: I did bump dependency versions a while ago, will check shortly, I'm in the process of revamping the whole thing
+[2022-10-08 08:58:42] symonk: Theres 404s happening on: https://mirror.bazel.build/github.com/bazelbuild/rules_rust/releases/download/0.10.0/rules_rust-v0.10.0.tar.gz (https://mirror.bazel.build/github.com/bazelbuild/rules_rust/releases/download/0.10.0/rules_rust-v0.10.0.tar.gz) at the minute in CI
+[2022-10-08 17:36:34] titusfortner: Looks like we might need to authenticate for our github API calls in Selenium tests - https://github.com/SeleniumHQ/selenium/actions/runs/3209902734/jobs/5247011119#step:7:42
+[2022-10-08 17:43:47] James Mortensen: I have something here that may be helpful:  https://github.com/seleniumhq-community/docker-seleniarm/blob/7967dbb21e28450f366d157d48bf49699e69a5ce/.circleci/config.yml#L181 config.yml (https://github.com/seleniumhq-community/docker-seleniarm/blob/7967dbb21e28450f366d157d48bf49699e69a5ce/.circleci/config.yml )
+[2022-10-08 17:43:51] titusfortner: hmm, the rules_rust bits shouldn't be causing Python failures...
+[2022-10-08 17:44:52] James Mortensen: This script authenticates as a GitHub App.
+[2022-10-08 17:46:31] titusfortner: yeah, we set it in seleniumhq.github.io (http://seleniumhq.github.io) repo as well in the repo `secrets`. Just didn't realize we might need it for selenium tests
+[2022-10-08 17:48:10] James Mortensen: Ah, I think I saw that there's a GitHub bot user that is used for things like that.  That setup is a lot simpler than GitHub Apps.
+[2022-10-08 17:54:37] titusfortner: actually I think all we need to do is add
+  | ```        with:
+  |           repo-token: ${{ secrets.GITHUB_TOKEN }}```
+  | and github does everything for us
+[2022-10-08 17:55:06] titusfortner: looks like it auto creates something for the scope of the run
+[2022-10-08 17:57:42] symonk: running a script to fetch a token seems odd? should we not just store it as a secret in the repo
+[2022-10-08 18:10:22] James Mortensen: @symonk for GitHub Apps, there is an SSH key that's used to get short lived access tokens from GitHub. They work similar to personal access tokens but are shorter lived and have tighter access controls.  The script uses values stored in secrets to create a JWT token and exchange that for an access token.  I do think it's a bit overkill when using GitHub Actions as you can usually just get by with the GITHUB_TOKEN.
+[2022-10-08 18:20:42] symonk: ah gotcha I have only ever delt with relatively simple actions to be honest :+1:
+[2022-10-08 19:19:20] symonk: Q: is the selenium python docstrings feeding directly into anything on `https://selenium.dev`? (I think no? and they are all manually done) - Are we happy enough to use sphinx style docstrings throughout our code?
+[2022-10-08 23:52:13] titusfortner: @symonk on release we do:
+  | ```tox -c py/tox.ini -e docs```
+  | then copy the output of
+  | ```build/docs/api/py```
+  | to the documentation branch - https://github.com/SeleniumHQ/selenium/tree/gh-pages/docs/api/py
+  | Which ends up on https://www.selenium.dev/selenium/docs/api/py/
+[2022-10-08 23:53:08] titusfortner: looks like when I ran this last time it deleted a bunch of things it probably shouldn't have
+[2022-10-08 23:53:09] titusfortner: https://github.com/SeleniumHQ/selenium/commit/7a06167a802076bd38bc268f088a0b5dd87d46ca
+[2022-10-08 23:54:38] titusfortner: I can try to figure out what changed between 4.4 & 4.5 for the results to be different (or if it is something weird on my local machine)

@@ -1,0 +1,55 @@
+[2024-03-01 09:43:09] -> AutomatedTester replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 09:45:37] -> AutomatedTester replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:12:08] -> Ygor Pontelo replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:21:53] -> AutomatedTester replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:23:42] -> Ygor Pontelo replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:23:52] -> Ygor Pontelo replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:24:08] -> Ygor Pontelo replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:24:15] -> Ygor Pontelo replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 15:24:29] -> AutomatedTester replied in thread started 2024-02-29 15:39:46 (see 2024/02/29.txt)
+[2024-03-01 18:56:43] Nikolay Borisenko: again BiDi related interview question: "what is result of the following code?"
+  | ```context.NavigationStarted += args => { throw new Exception("Unexpected exception in user code"); };
+  | 
+  | await context.NavigateAsync("https://selenium.dev");```
+[2024-03-01 18:58:40] jimevans: @Nikolay Borisenko As currently written, the user will never see that exception. Or rather won't see it until the app context endsl
+[2024-03-01 18:59:12] jimevans: Which is why I suggested a helper class (https://gist.github.com/jimevans/da633ab80c3d55b7b08fd83890675655).
+[2024-03-01 19:01:14] Nikolay Borisenko: I don't like this approach because it is inconvenient from user side perspective
+[2024-03-01 19:02:09] Nikolay Borisenko: this is the same as `context.SubscribeAsync("some event", async args => await DoSomethingAsync());`
+[2024-03-01 19:02:42] Nikolay Borisenko: the latest even closer to be native
+[2024-03-01 19:04:18] jimevans: I don't understand the `SubscribeAsync` proposal.
+[2024-03-01 19:04:44] jimevans: I've missed something, somewhere, I guess.
+[2024-03-01 19:04:57] Nikolay Borisenko: I don't propose it, just compared that it looks unfamiliar for users
+[2024-03-01 19:06:18] Nikolay Borisenko: we really want to use `event += handler` syntax
+[2024-03-01 19:07:17] Nikolay Borisenko: where `handler` is user-defined type
+[2024-03-01 19:07:48] Nikolay Borisenko: user should be not be aware about any helper classes
+[2024-03-01 19:07:54] jimevans: Sure. And having a helper class doesn't prevent that. A user _can_ just add a raw event handler delegate if they want to. The helper stuff just gives you synchronization and exception handling.
+[2024-03-01 19:10:10] Nikolay Borisenko: let's consider for now that helper class is implementation details, let's skip it
+  | the question is still the same: "what happens in the following code?"
+[2024-03-01 19:10:47] Nikolay Borisenko: should we raise the exception somewhere in user's code?
+[2024-03-01 19:10:48] jimevans: The problem is that even if you define a custom delegate type that supports `async` event handlers and that returns a `Task` rather than `void`, if the delegate throws an exception, there's still nowhere to catch it.
+  + :white_check_mark: Nikolay Borisenko
+[2024-03-01 19:12:22] Nikolay Borisenko: absolutely - server may send any event at any time, even if user does nothing
+[2024-03-01 19:12:51] jimevans: Right. There are two distinct use cases here.
+[2024-03-01 19:13:21] Nikolay Borisenko: I am trying to think in the direction how we can reveal the exceptions in handlers...
+[2024-03-01 19:13:24] jimevans: One is that a user is running tests, where they want to do something in the event handler.
+[2024-03-01 19:14:17] jimevans: The other use case is someone building a library on top of the implementation, and therefore needs a way to handle events, and what they want to do with the event
+[2024-03-01 19:15:05] jimevans: Surfacing the exception from an event handler, you _have_ to have something to `await`.
+  + :white_check_mark: Nikolay Borisenko
+[2024-03-01 19:18:37] Nikolay Borisenko: seems maximum, what we can do, is just log exceptions..
+[2024-03-01 19:19:59] jimevans: If you're not going to provide some scaffolding for people to know how to write "proper" event handlers that will let them capture exceptions, then yes, that's about all that can be done.
+[2024-03-01 21:00:31] Nikolay Borisenko: from other hand, what if we correlate events with commands? like:
+  | ```> start command
+  |   < event
+  |   < event
+  | < end command```
+  | if any event in this "command scope" was raised exception, then can we fail command?
+[2024-03-01 21:02:59] Nikolay Borisenko: but again, event from server can be raised at any time, there is no correlation with some specific command
+[2024-03-01 21:08:05] Nikolay Borisenko: seems so, "fire and forget" is pretty enough. We can just make sure that all event handlers are invoked at the end of application (Dispose method). I don't see any other approaches.
+[2024-03-01 21:10:57] Nikolay Borisenko: @Puja Jagani how do you handle BiDi events in java? Particularly what if event handler raises an exception, then what?
+    [2024-03-04 05:28:16] Puja Jagani: Java keeps a map of the events and its subscribers, which is nothing but a list of Java consumers. When an event is received on the WebSocket connection, the consumers for the events are called. So that makes it fire and forget.
+      + :+1: Nikolay Borisenko
+    [2024-03-04 05:29:29] Puja Jagani: What kind of exception are you referring to? I need to understand your question better to help you.
+    [2024-03-05 18:51:44] Nikolay Borisenko: this is exactly what I wanted to hear
+    [2024-03-05 18:51:52] Nikolay Borisenko: thank you @Puja Jagani
+    [2024-03-05 18:53:43] Nikolay Borisenko: last question here: what if user's code (event handler) throws exception? Does it stop processing of next "events"?
+    [2024-03-06 04:51:20] Puja Jagani: I now understand your question. Websocket processing for events and the handler for the event are both separate threads, so as far as I understand it does not stop processing next events.

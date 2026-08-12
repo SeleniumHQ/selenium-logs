@@ -1,0 +1,267 @@
+[2025-08-01 10:58:07] -> Swastik Baranwal replied in thread started 2025-07-30 20:19:21 (see 2025/07/30.txt)
+[2025-08-01 17:27:18] Corey Goldberg: @Nikolay Borisenko Can you do me a favor?  I'm trying to debug that issue that was raised about the `DevTools listening on <ws://127.0.0.1>` message always getting printed to the the console from the Python bindings on Windows. I think I might know what's going on, but I need a test program to help me figure it out.
+  | 
+  | I can't just use a script.. I need a binary/executable (and I suck at Windows programming)
+  | 
+  | I need an executable that just does 2 things:
+  | - writes "message to stdout" to stdout
+  | - writes "message to stderr" to stderr
+  | that's it!
+  | 
+  | When you have time, can you compile me an executable that does that?... just a Windows binary that doesn't require any setup to run.
+    [2025-08-01 17:38:10] Nikolay Borisenko: np, give me 5 mins
+    [2025-08-01 17:43:03] Nikolay Borisenko: Here it is [file: file]
+    [2025-08-01 17:47:38] Corey Goldberg: Actually, I need 2 programs... the bug has to do with how Python uses inherited file handles on Windows when calling a subprocess. Can you write a 2nd executable that spawns a child process that calls the 1st executable... and prints stderr/stdout from the first executable to its stderr/stdout?  Sorry  if this is complex :grin:  I'm trying to simulate how chromedriver calls chrome and how Python handles those streams.
+    [2025-08-01 17:47:57] Corey Goldberg: but thanks for the first one.. that's helpful
+    [2025-08-01 17:49:22] Nikolay Borisenko: when we start subprocess, we can "configure" how to handle its output
+    [2025-08-01 17:51:30] Corey Goldberg: I need the first program to spawn a subprocess and write the child process's stdout to the parent process stdout... and child process stderr to parent process stderr.
+    [2025-08-01 17:53:50] Corey Goldberg: Windows API `CreateProcess` and how it handles startup flags and file handles and output streams is infuriating btw.... On Linux, everything just works. This issue has to do with a pretty recent change in Python where they tried to improve this mess.
+    [2025-08-01 17:56:37] Corey Goldberg: Getting ahold of a spawned process's output streams is some kind of black magic where you have to pass 100 options to the Windows API.
+    [2025-08-01 17:57:49] Nikolay Borisenko: OK, let me try variants what I know how to deal with subprocess\s output
+    [2025-08-01 17:58:42] Corey Goldberg: You have to deal with file descriptor inheritance, creation flags, startup info, and all kinds of nonsense that doesn't exist on Linux :slightly_smiling_face:
+    [2025-08-01 17:58:45] Corey Goldberg: Thanks!
+    [2025-08-01 18:03:01] Corey Goldberg: This is part of the code that needs to fixed.. it doesn't inherit file descriptors from the parent... so even when we hide output from chromedriver, you still see standard error coming from chrome: https://github.com/SeleniumHQ/selenium/blob/8cf788f1dc07b6142072f71ae8fd22b8346ef1ef/py/selenium/webdriver/common/service.py#L210
+    [2025-08-01 18:26:35] Corey Goldberg: Hey @Nikolay Borisenko don't worry about making the 2nd executable for now.. I think I can do what I need in powershell. I'll let you know if I need assistance.. but thanks anyway!
+    [2025-08-01 18:33:56] Nikolay Borisenko: [file: file] [file: file]
+    [2025-08-01 18:34:03] Nikolay Borisenko: :slightly_smiling_face:
+    [2025-08-01 18:34:13] Corey Goldberg: thanks.. Ill try those
+    [2025-08-01 18:34:29] Nikolay Borisenko: start from `SayHello.Parent.exe --help`
+      + :+1: Corey Goldberg
+    [2025-08-01 18:58:16] Nikolay Borisenko: reading python code, and I don't see how you capture subprocess std
+    [2025-08-01 18:58:48] Nikolay Borisenko: > The `dwFlags` member is a bitmask that can contain various flags to control aspects of the new process. Common flags include:
+      | > • `STARTF_USESTDHANDLES` (0x00000100):
+      | > • Indicates that the `hStdInput`, `hStdOutput`, and `hStdError` members of the `STARTUPINFO` structure contain valid standard handles to be used by the child process.
+      | no mentions of this in code
+    [2025-08-01 19:09:20] Corey Goldberg: On "normal" operating systems, the `stdout` and `stderr` args to `subprocess.Popen`manage output streams and handles are inherited by child processes. On windows, this doesn't happen.. but you can set the `close_fds`arg and that sets the `bInheritHandles` flag on `CreateProcess`and then you can set `subprocess.STARTF_USESTDHANDLES`in `dwFlags` in `STARTUPINFO`... then you can set `hStdInput`, `hStdOutput`, `hStdError` and some other nonsense. It's a series of hoops to jump through to deal with Windows fuckery.  Some of how Python deals with it is here: https://peps.python.org/pep-0446/#inheritance-of-file-descriptors PEP 446 – Make newly created file descriptors non-inheritable | peps.python.org
+    [2025-08-01 19:10:00] Corey Goldberg: but I'm about to give up and just say we can't control browser messages to the console on Windows :)
+    [2025-08-01 19:10:47] Nikolay Borisenko: I should mention I am not python guy :smile:
+    [2025-08-01 19:10:57] Nikolay Borisenko: hopefully test app helps you
+    [2025-08-01 19:11:09] Corey Goldberg: I'm not a Windows guy... but I'm trying my best
+    [2025-08-01 19:12:14] Corey Goldberg: I actually worked as a C# developer briefly many many years ago.. when .NET first came out.  I basically would just pretended it was Java and hoped things worked
+    [2025-08-01 19:17:44] Nikolay Borisenko: asked AI...
+    [2025-08-01 19:18:05] Nikolay Borisenko: > You're correct: in the Selenium Python codebase, the Service class uses `subprocess` to launch drivers. On Windows, if you don't explicitly redirect `stderr=subprocess.DEVNULL` (or `stdout`), the console window may show error output from the driver process.
+    [2025-08-01 19:18:42] Nikolay Borisenko: > To capture stderr from a subprocess on Windows (so you can programmatically decide what to do with it), you should use subprocess.PIPE when launching the process. This way, you can read the stderr stream in your Python code and handle it however you like.
+      | > Here’s a minimal example:
+      | > Python
+      | > ```import subprocess
+      | > import sys
+      | > from platform import system
+      | > 
+      | > cmd = ["your_driver_executable", "--some", "args"]
+      | > 
+      | > # Only relevant part for Windows:
+      | > creationflags = 0
+      | > if system() == "Windows":
+      | >     creationflags = subprocess.CREATE_NO_WINDOW
+      | > 
+      | > process = subprocess.Popen(
+      | >     cmd,
+      | >     stdout=subprocess.PIPE,      # If you want to capture stdout as well
+      | >     stderr=subprocess.PIPE,      # This captures stderr for you to process
+      | >     stdin=subprocess.PIPE,
+      | >     creationflags=creationflags
+      | > )
+      | > 
+      | > stdout_data, stderr_data = process.communicate()
+      | > 
+      | > # Now you can decide what to do with stderr_data:
+      | > if stderr_data:
+      | >     print("Captured stderr:", stderr_data.decode(errors="replace"))
+      | >     # Or log, ignore, or process further as needed```
+      | > Summary:
+      | > • Use stderr=subprocess.PIPE when calling subprocess.Popen.
+      | > • After the process runs, use process.communicate() to get stderr.
+      | > • Decide in your code how to handle the stderr output (log, suppress, raise error, etc).
+      | > This approach works identically on Windows and other platforms.
+    [2025-08-01 19:22:01] Corey Goldberg: That's not quite the problem..  it's a little more complex. We already manage the subprocess (chromedriver) output just fine.  It's the output of Chrome, which is spawned by chromedriver... and its behavior depends on how you create the chromedriver subprocess.
+    [2025-08-01 19:23:03] Corey Goldberg: just managing a single subprocess and its output is simple.. but when subprocess has other child processes, managing those streams is difficult
+    [2025-08-01 19:23:45] Nikolay Borisenko: quickly reading this suggestion, and it is similar how in .NET we capture streams:
+      | ``` async Task<int> HandleCaptureAndRepeatAsync()
+      | {
+      |     var process = new Process();
+      | 
+      |     process.StartInfo.FileName = "SayHello.exe";
+      |     process.StartInfo.UseShellExecute = false;
+      |     process.StartInfo.RedirectStandardOutput = true;
+      |     process.StartInfo.RedirectStandardError = true;
+      | 
+      |     process.OutputDataReceived += (sender, e) =>
+      |     {
+      |         if (!string.IsNullOrEmpty(e.Data))
+      |         {
+      |             Console.WriteLine($"Output from child: {e.Data}");
+      |         }
+      |     };
+      | 
+      |     process.ErrorDataReceived += (sender, e) =>
+      |     {
+      |         if (!string.IsNullOrEmpty(e.Data))
+      |         {
+      |             Console.WriteLine($"Error from child: {e.Data}");
+      |         }
+      |     };
+      | 
+      |     process.Start();
+      | 
+      |     process.BeginOutputReadLine();
+      |     process.BeginErrorReadLine();
+      | 
+      |     await process.WaitForExitAsync();
+      | 
+      |     return process.ExitCode;
+      | }```
+    [2025-08-01 19:24:08] Nikolay Borisenko: AI suggests to use `
+      | ```process.communicate()```
+      | `
+    [2025-08-01 19:24:21] Nikolay Borisenko: you don't use it
+    [2025-08-01 19:24:53] Nikolay Borisenko: let me try to execute "SayHello.Parent.exe" and capture its output in .NET
+    [2025-08-01 19:25:49] Nikolay Borisenko: no, I don't want to do it, I know it will work
+    [2025-08-01 19:26:03] Corey Goldberg: We can't use `process.communicate()`It's a blocking call that returns when the subprocess terminates... we keep an open subprocess that we continuously send commands to
+    [2025-08-01 19:26:41] Corey Goldberg: it's not just a matter of calling a subprocess, waiting for it to complete, and handling the output... that would be very simple
+    [2025-08-01 19:28:00] Corey Goldberg: I've used Python's subprocess for many years and know most of its tricks and issues... but this particular one is specific to Windows and pretty difficult
+    [2025-08-01 19:28:21] Corey Goldberg: our logging works perfectly on Linux and Mac
+    [2025-08-01 19:28:38] Nikolay Borisenko: > You're correct: process.communicate() in Python will block until the subprocess finishes (i.e., after the process exits and all output is read). If you want to capture output (like stderr) without blocking your main thread or waiting for the process to fully exit, you have a few options:
+      | > 1. Use Threads to Read Streams Asynchronously
+      | > You can start a separate thread to read from the stderr (and/or stdout) pipe while your main program continues. Here’s a simple example:
+      | > Python
+      | > ```import subprocess
+      | > import threading
+      | > 
+      | > def read_stream(stream, buffer):
+      | >     for line in iter(stream.readline, b''):
+      | >         buffer.append(line)
+      | >     stream.close()
+      | > 
+      | > process = subprocess.Popen(
+      | >     cmd,
+      | >     stdout=subprocess.PIPE,
+      | >     stderr=subprocess.PIPE
+      | > )
+      | > 
+      | > stderr_lines = []
+      | > stderr_thread = threading.Thread(target=read_stream, args=(process.stderr, stderr_lines))
+      | > stderr_thread.start()
+      | > 
+      | > # Main thread can do other work here...
+      | > 
+      | > process.wait()  # Wait for process to finish
+      | > stderr_thread.join()  # Wait for reader thread to finish
+      | > 
+      | > # Now stderr_lines contains all lines from stderr```
+      | > 2. Use asyncio (Python 3.5+)
+      | > If your code is async-friendly, you can use asyncio's subprocess support for non-blocking I/O:
+      | > Python
+      | > ```import asyncio
+      | > 
+      | > async def run_command(cmd):
+      | >     process = await asyncio.create_subprocess_exec(
+      | >         *cmd,
+      | >         stdout=asyncio.subprocess.PIPE,
+      | >         stderr=asyncio.subprocess.PIPE
+      | >     )
+      | >     # Read lines as they arrive
+      | >     while True:
+      | >         line = await process.stderr.readline()
+      | >         if not line:
+      | >             break
+      | >         print("stderr:", line.decode().rstrip())
+      | >     await process.wait()
+      | > 
+      | > # Usage: asyncio.run(run_command(cmd))```
+      | > 3. Use select or selectors
+      | > On Unix, you can use select or selectors to read from the pipe without blocking. On Windows, using threads or asyncio is generally simpler and more portable.
+      | > 
+      | > Summary:
+      | > • `process.communicate()` blocks until the process exits.
+      | > • Use threads or asyncio to read process output without blocking your main program.
+      | > • Choose the approach that best fits your codebase (threads for sync code, asyncio for async).
+      | > Let me know if you want an example adapted for the Selenium code context or have a specific use case in mind!
+    [2025-08-01 19:29:35] Nikolay Borisenko: I don't believe python core functionality has issues in Windows.
+    [2025-08-01 19:30:00] Corey Goldberg: oh it very much does
+    [2025-08-01 19:31:05] Corey Goldberg: those AI suggestions aren't helpful... we can't use async, and threads aren't necessary to manage a subprocess.. that would just add more complexity and not solve the problem
+    [2025-08-01 19:34:46] Nikolay Borisenko: sorry, then good luck (
+    [2025-08-01 19:35:19] Corey Goldberg: There are dozens of open bugs in Python's issue tracker dealing with similar things on Windows. This was the changes in Python to address some of the issues: https://peps.python.org/pep-0446  But unfortunately, we were relying on some of the changed behavior, so our subprocess management on Windows doesn't work great (we leak error messages from the browser subprocess) PEP 446 – Make newly created file descriptors non-inheritable | peps.python.org
+    [2025-08-01 19:35:32] Corey Goldberg: I appreciate the help.. I'll keep looking into it
+      + :pray: Nikolay Borisenko
+    [2025-08-01 19:48:48] Nikolay Borisenko: BTW python binding wants to hide all output from subprocesses by default?
+    [2025-08-01 19:50:28] Corey Goldberg: We already do... except for this issue on Windows
+    [2025-08-01 19:51:41] Nikolay Borisenko: amazing... https://github.com/SeleniumHQ/selenium/issues/15785
+      | 
+      | in .NET it spams my application
+    [2025-08-01 19:52:30] Nikolay Borisenko: could you leave a comment about the behavior in python?
+    [2025-08-01 19:52:53] Corey Goldberg: like this one? :slightly_smiling_face: https://github.com/SeleniumHQ/selenium/issues/15785#issuecomment-2906268898
+    [2025-08-01 19:54:31] Corey Goldberg: and even just setting logging to DEBUG, you don't get the subprocess output.. you have to explicitly set the output by creating a `Service()`
+    [2025-08-01 19:55:16] Nikolay Borisenko: true, I am messing issues in GitHub. Seems I should be more strictly.
+    [2025-08-01 19:55:40] Nikolay Borisenko: > and even just setting logging to DEBUG, you don't get the subprocess output.. you have to explicitly set the output by creating a `Service()`
+      | wow, it is intersting
+    [2025-08-01 19:56:24] Corey Goldberg: but on Windows you can't stop the browser error output, no matter what log level you set, and even if you create a `Service` that silences output.  That's the issue I'm trying to fix now
+      + :raised_hands: Nikolay Borisenko
+    [2025-08-01 21:05:52] Corey Goldberg: HAH! I figure it out!
+    [2025-08-01 21:06:41] Corey Goldberg: @Nikolay Borisenko do you get the error output from Chrome in .NET bindings as well? stuff like:
+      | ```DevTools listening on <ws://127.0.0.1:56395/>```
+    [2025-08-01 21:07:46] Corey Goldberg: I'm convinced it's a chromedriver issue and not something we can fix. When chromedriver launches Chrome, it doesn't capture its stderr, so Chrome's stderr goes to the console. There's nothing we can do about that, since we only have access to the chromedriver process. This will happen in all language bindings.
+    [2025-08-01 21:08:40] Corey Goldberg: I spent the whole day thinking they DID capture the output, and we just couldn't get a hold of it (because that's what the Chromium team said was happening)
+    [2025-08-01 21:09:41] Corey Goldberg: oddly, it seems to only happen on WIndows.. I have no idea why
+    [2025-08-01 21:10:32] Nikolay Borisenko: be pity, in .NET we don't capture output (by default) - https://github.com/SeleniumHQ/selenium/issues/15785
+    [2025-08-01 21:11:18] Corey Goldberg: even if you did capture output and ignore it, you would still see these messages.. like what is happening in Python
+    [2025-08-01 21:13:11] Nikolay Borisenko: the cases are not related. In .NET there is no expected behour.. shoud we output or not.. this is a mess. In that issue I want to understand what is expected.
+    [2025-08-01 21:14:57] Corey Goldberg: right.. but I'm saying even if you fix .NET, and silence all output from selenium logging and from chromedriver... you will still get output
+    [2025-08-01 21:15:28] Corey Goldberg: there's no way to disable it completely unless they fix chromedriver
+    [2025-08-01 21:15:31] Nikolay Borisenko: using current code yes
+    [2025-08-01 21:15:55] Nikolay Borisenko: using improved I can decide
+    [2025-08-01 21:16:05] Corey Goldberg: with ANY code.. there is no possible way to silence it completely
+    [2025-08-01 21:16:27] Corey Goldberg: in any bindings.. with any code
+    [2025-08-01 21:17:52] Corey Goldberg: it's an issue with chromedriver
+    [2025-08-01 21:18:15] Nikolay Borisenko: I don't know what you want anymore, I am pretty sure parent process can handle subrocess output
+    [2025-08-01 21:19:01] Nikolay Borisenko: plase create an issue in githb, I will try to reproduce it
+    [2025-08-01 21:19:40] Corey Goldberg: You can easily reproduce this without selenium:
+      | 
+      | - open 2 terminals
+      | - in terminal 1, run chromedriver with stdout and stderr redirected to /dev/null
+      | ```./chromedriver.exe --port=9999 >/dev/null 2>&1```
+      | - in terminal 2, send a request to chromedriver to launch chrome
+      | ```curl \
+      |   --header "Content-Type: application/json" \
+      |   --request POST \
+      |   --data '{"capabilities": {"alwaysMatch": {"browserName": "chrome"}}}' \
+      |   http://localhost:9999/session```
+      | result:
+      | 
+      | terminal 1 now has error messages from Chrome:
+      | ```DevTools listening on <ws://127.0.0.1:56395/devtools/browser/58e197dc-60b2-4ed1-aabb-3baa37c34cea>
+      | WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+      | I0000 00:00:1754082170.211266    3796 voice_transcription.cc:58] Registering VoiceTranscriptionCapability
+      | [12064:7604:0801/170250.619:ERROR:google_apis\gcm\engine\registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT```
+    [2025-08-01 21:20:31] Corey Goldberg: We can control output from chromedriver.. we can't control output from Chrome that is not captured by chromedriver.. That's the problem
+    [2025-08-01 21:29:38] Nikolay Borisenko: your experiment is absolutely incorrect
+    [2025-08-01 21:29:54] Corey Goldberg: how?
+    [2025-08-01 21:30:51] Nikolay Borisenko: 2 processes, isolated
+    [2025-08-01 21:31:28] Corey Goldberg: right... but you have no access to Chrome's output stream.. only chromedriver does
+    [2025-08-01 21:31:57] Nikolay Borisenko: true!
+    [2025-08-01 21:33:22] Corey Goldberg: Anyway, here's my comment refuting Chromium team's response about the issue: https://github.com/SeleniumHQ/selenium/issues/16117#issuecomment-3144009056
+    [2025-08-01 21:33:34] Corey Goldberg: I'm done for the day :)
+    [2025-08-01 21:34:44] Nikolay Borisenko: I don't think it is chromium issue
+    [2025-08-01 21:35:04] Corey Goldberg: it's a chromedriver issue
+    [2025-08-01 21:35:20] Corey Goldberg: which is developed by Chromium team
+    [2025-08-01 21:35:40] Nikolay Borisenko: even no...
+    [2025-08-01 21:36:57] Corey Goldberg: they need to change however they launch chrome, so it captures the error output and forwards it to its own stderr
+    [2025-08-01 21:37:36] Nikolay Borisenko: when you execute `chrome.exe`  or `diver.exe` - everything works good? when you execute it programmatically?.. something is not very well
+    [2025-08-01 21:39:10] Corey Goldberg: no.. my example showed that if you execute `chromedriver.exe`, you have no control over `chrome.exe` error output.
+    [2025-08-01 21:40:06] Nikolay Borisenko: really please post it somewhere, interesting to reprouce in .net
+    [2025-08-01 21:40:15] Corey Goldberg: i was not using python or selenium.. just standard shell tools
+    [2025-08-01 21:40:32] Corey Goldberg: it's here: https://github.com/SeleniumHQ/selenium/issues/16117#issuecomment-3144009056
+    [2025-08-01 21:40:40] Nikolay Borisenko: fuck! you are lying
+    [2025-08-01 21:41:50] Corey Goldberg: my example just used curl to tell chromedriver to launch chrome... i had chromedriver's stdout/stderr silenced.. and there was still log output from chrome
+    [2025-08-01 21:41:57] Corey Goldberg: so this is their issue
+    [2025-08-01 21:43:14] Nikolay Borisenko: and stop here, `curl` is a program, who can decide what to do with std
+    [2025-08-01 21:44:59] Nikolay Borisenko: btw curl should redirect errors...
+    [2025-08-01 21:45:26] Corey Goldberg: the only way to have chromedriver launch chrome is via an HTTP request.. you could use any method you want and you would get the same result... wget, telnet + sockets, whatever.. anything that can send a POST. That's just how chromedriver works. It's doesn't appear in curls output.. it appears in the terminal where you launch chromedriver
+    [2025-08-01 21:47:20] Corey Goldberg: i was running curl in a completely different terminal.. the output appears in the terminal I executed chromedriver from.. even though I had its stdout/stderr silenced
+    [2025-08-01 21:49:16] Nikolay Borisenko: I am not stopping to be surprised. Just execute my `test app`  from python.
+    [2025-08-01 21:49:40] Corey Goldberg: Anyway, I gotta go for now.. comment on that issue if you have any further thoughts.  this was fun :)
+    [2025-08-01 21:51:23] Nikolay Borisenko: Bye
+    [2025-08-06 21:19:09] Nikolay Borisenko: Amazing, in dotnet we see the same issue. Just letting you know
+    [2025-08-06 21:20:47] Corey Goldberg: Thanks... doesn't surprise me :)
+[2025-08-01 17:54:57] -> Navin Chandra replied in thread started 2025-06-13 08:43:33 (see 2025/06/13.txt)
+[2025-08-01 20:21:20] Nikolay Borisenko: Important message for all us: in my opinion before introducing new public API, we should review it before actual implementation. Thanks.
+  + :eyes: simonstewart

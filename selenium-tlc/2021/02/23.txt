@@ -1,0 +1,216 @@
+[2021-02-23 08:37:24] simonstewart: I thought I wrote tests for the filters separately
+[2021-02-23 08:51:48] simonstewart: Now to figure out why I can't start sessions in Docker when the server is running on my mac
+[2021-02-23 08:52:06] diemol: do you need any help with that?
+[2021-02-23 08:52:34] diemol: I haven’t tried the docker stuff in a few weeks, maybe we did something that broke it?
+[2021-02-23 08:52:57] simonstewart: It's normally something trivial, but if I get stuck, I'll sing out
+[2021-02-23 08:53:01] simonstewart: Thank you :slightly_smiling_face:
+[2021-02-23 08:55:31] simonstewart: @AutomatedTester I think you broke `//javascript/selenium-atoms:fireEvent`
+[2021-02-23 08:55:48] simonstewart: ```javascript/selenium-atoms/events.js:180: ERROR - bot.userAgent.FIREFOX_EXTENSION is never defined```
+[2021-02-23 09:01:16] AutomatedTester: Works on my machine:tm:
+[2021-02-23 09:01:20] AutomatedTester: will fix it now
+[2021-02-23 09:01:29] simonstewart: Thanks
+[2021-02-23 09:01:45] AutomatedTester: but weird it passed locally
+[2021-02-23 09:02:49] simonstewart: The selenium atoms don't get compiled very often
+[2021-02-23 09:03:05] simonstewart: But I occasionally do a `bazel build //javascript/...` to make sure that things are fine
+[2021-02-23 09:04:09] AutomatedTester: I ran `bazel test --//common:pin_browsers //javascript/atoms:test`
+[2021-02-23 09:04:21] simonstewart: That's `atoms`, not `selenium-atoms`
+[2021-02-23 09:04:37] AutomatedTester: :man-facepalming:
+[2021-02-23 09:04:41] simonstewart: `bazel build //javascript/selenium-atoms/...` is the way to go
+[2021-02-23 09:05:00] simonstewart: But the specific target I pointed you at fails and doesn't cause you to rebuild The World
+[2021-02-23 09:08:57] AutomatedTester: fixed
+[2021-02-23 10:00:08] simonstewart: Thank you
+[2021-02-23 10:01:19] barancev: what's the roadmap to beta 2?
+[2021-02-23 10:01:49] simonstewart: My list:
+[2021-02-23 10:02:25] simonstewart: 1. Squash the leaks
+  | 2. Get Docker working reliably locally
+  | 3. Make sure that Firefox CDP is ready to go...
+  | 4. ... and works on the Grid
+[2021-02-23 10:02:32] simonstewart: The first two are most important
+[2021-02-23 10:03:18] barancev: btw, does chrome cdp works on the grid?
+[2021-02-23 10:03:33] simonstewart: If you use Selenium's server, yes
+[2021-02-23 10:03:44] barancev: if the node is not directly accessible
+[2021-02-23 10:03:50] simonstewart: It still works
+[2021-02-23 10:04:14] simonstewart: We use `se:options["cdp"]` to say where the endpoint is
+[2021-02-23 10:04:25] simonstewart: And we rewrite that as necessary
+[2021-02-23 10:04:58] barancev: aha, I should see this in action...
+[2021-02-23 10:05:01] simonstewart: I'm thinking of flattening that and just using `se:cdp` as the capability name
+[2021-02-23 10:05:09] simonstewart: It worked when I landed it :slightly_smiling_face:
+[2021-02-23 10:06:04] simonstewart: The horror of attempting to make `FirefoxOptions` merge neatly reminds me that flat namespaces are better for capabilities
+[2021-02-23 10:12:55] diemol: I might have found something related to the leak, I am running many tests in Standalone, Hub/Node, and Distributed before saying anything more concrete
+  + :+1: simonstewart
+  + :eyes: barancev, Puja Jagani
+    [2021-02-23 10:22:33] Puja Jagani: Let me know if there is anything I can look into/help with.
+    [2021-02-23 19:23:18] diemol: I will let you know if I need something, thanks :slightly_smiling_face:
+    [2021-02-23 22:14:30] diemol: My assumption was wrong, I did not find anything yet. I only had time until now to test what I changed. :confused:
+    [2021-02-24 05:05:56] Puja Jagani: Aah okay. I was poking around with the profiler and distributed mode yesterday, did not find anything concrete :see_no_evil:
+[2021-02-23 10:17:55] simonstewart: Oh dear. A change made in 2017 appears to be causing the problem here.
+[2021-02-23 10:23:57] barancev: @simonstewart nope, Chrome CDP does not work with a grid running in Docker
+[2021-02-23 10:24:18] barancev: it can't be augmented
+[2021-02-23 10:24:23] barancev: ```org.openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://172.18.0.5:5555/session/88fb5d715f970bbe0b7923b63d498202/se/cdp
+  | Build info: version: '4.0.0-beta-1', revision: '9c03156c2b'
+  | System info: host: 'ALEXEI-PC-9', ip: '192.168.1.70', os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '11.0.6'
+  | Driver info: driver.version: unknown
+  | 
+  | 	at org.openqa.selenium.remote.http.netty.NettyWebSocket.<init>(NettyWebSocket.java:101)
+  | 	at org.openqa.selenium.remote.http.netty.NettyWebSocket.lambda$create$3(NettyWebSocket.java:129)
+  | 	at org.openqa.selenium.remote.http.netty.NettyClient.openSocket(NettyClient.java:101)
+  | 	at org.openqa.selenium.devtools.Connection.<init>(Connection.java:73)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.<init>(SeleniumCdpConnection.java:35)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.lambda$create$0(SeleniumCdpConnection.java:57)
+  | 	at java.base/java.util.Optional.map(Optional.java:265)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.create(SeleniumCdpConnection.java:55)
+  | 	at org.openqa.selenium.devtools.SeleniumCdpConnection.create(SeleniumCdpConnection.java:48)
+  | 	at org.openqa.selenium.devtools.DevToolsProvider.getImplementation(DevToolsProvider.java:46)
+  | 	at org.openqa.selenium.devtools.DevToolsProvider.getImplementation(DevToolsProvider.java:30)
+  | 	at org.openqa.selenium.remote.Augmenter.augment(Augmenter.java:186)
+  | 	at Test1.test1(Test1.java:126)
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)
+  | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+  | 	at java.base/java.lang.reflect.Method.invoke(Method.java:566)
+  | 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:50)
+  | 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+  | 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:47)
+  | 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+  | 	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+  | 	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+  | 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:325)
+  | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:78)
+  | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:57)
+  | 	at org.junit.runners.ParentRunner$3.run(ParentRunner.java:290)
+  | 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:71)
+  | 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:288)
+  | 	at org.junit.runners.ParentRunner.access$000(ParentRunner.java:58)
+  | 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:268)
+  | 	at org.junit.runners.ParentRunner.run(ParentRunner.java:363)
+  | 	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+  | 	at com.intellij.junit4.JUnit4IdeaTestRunner.startRunnerWithArgs(JUnit4IdeaTestRunner.java:69)
+  | 	at com.intellij.rt.junit.IdeaTestRunner$Repeater.startRunnerWithArgs(IdeaTestRunner.java:33)
+  | 	at com.intellij.rt.junit.JUnitStarter.prepareStreamsAndStart(JUnitStarter.java:220)
+  | 	at com.intellij.rt.junit.JUnitStarter.main(JUnitStarter.java:53)```
+[2021-02-23 10:25:03] barancev: the address `http://172.18.0.5:5555/session/88fb5d715f970bbe0b7923b63d498202/se/cdp` looks like it is not substituted
+[2021-02-23 10:25:41] diemol: we need to return the IP of the hub/router, but not the internal docker one, the external that can be used by the host
+[2021-02-23 10:26:19] diemol: also, we need to find a way to replace that `5555` for a `4444`, or whatever the hub/router/standalone is listening to
+[2021-02-23 10:27:55] barancev: all right, I'll raise an issue as a reminder
+[2021-02-23 10:28:34] diemol: I think someone created one last evening for the `5555` port
+[2021-02-23 10:29:09] barancev: oh! that makes my life easier :slightly_smiling_face:
+[2021-02-23 10:30:06] simonstewart: @barancev I'll add that to my list
+[2021-02-23 10:32:12] simonstewart: I'm thinking of adding a `FirefoxOptions.configureFromEnv` method that reads all the system properties and sets things up properly (eg. the binary to use, legacy mode, etc)
+[2021-02-23 10:33:15] simonstewart: Mainly because I'm using browser pinning, yet don't want the binary to be set in a new `FirefoxOptions` instance: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/firefox/FirefoxOptions.java#L69-L72 java/client/src/org/openqa/selenium/firefox/FirefoxOptions.java:69-72
+[2021-02-23 10:33:26] simonstewart: @barancev, you may now say "I told you so"
+[2021-02-23 10:33:28] simonstewart: But only once
+[2021-02-23 10:33:30] simonstewart: :slightly_smiling_face:
+[2021-02-23 10:47:00] simonstewart: Good news, I can now start a session using the Grid and docker running on macOS.
+[2021-02-23 10:47:25] simonstewart: Only taken a day to get there
+[2021-02-23 10:49:11] simonstewart: The remaining places where create a new `HttpClient` and don't close it are going to be painful to fix
+    [2021-02-23 12:05:49] Puja Jagani: For the remote counterparts of the Grid, we create one instance and use it. Shouldn't that be okay? or do we want to refactor them to create a new client and close each time? Similar to GridStatusHandler
+    [2021-02-23 12:09:59] Puja Jagani: If so, I can take a stab at it :slightly_smiling_face:
+    [2021-02-23 12:51:13] simonstewart: I'm not sure of the best approach.
+    [2021-02-23 12:51:37] simonstewart: Because we're pretty sloppy about the lifecycles of objects in the system
+    [2021-02-23 12:52:17] simonstewart: Ideally, we'd create an httpclient per "blob of stuff" that needs it, and manage that as a single unit
+      + :heavy_plus_sign: Puja Jagani
+    [2021-02-23 12:52:32] simonstewart: Which implies that we should be closing things when we're done with them
+    [2021-02-23 12:52:50] simonstewart: Which we don't do either, because Java doesn't normally need that kind of active management of memory
+      + :+1: Puja Jagani
+[2021-02-23 11:08:34] AutomatedTester: There is a bug from the twitch folks saying that we return the node address directly instead of routing it via the hub
+[2021-02-23 11:08:57] AutomatedTester: https://github.com/SeleniumHQ/selenium/issues/9202 #9202 [Selenium 4] [Grid] Se:Options CDP Endpoint Points to Node
+[2021-02-23 11:10:17] diemol: yeah, that is what we mentioned above
+[2021-02-23 11:42:39] AutomatedTester: I didn't see the issue mentioned which is why I shared it
+  + :+1: diemol
+[2021-02-23 15:49:26] barancev: @simonstewart why `CapabilitiesFilter` returns null when the result is empty?
+[2021-02-23 15:57:17] simonstewart: To allow us to differentiate between an empty set of capabilities and no match at all
+[2021-02-23 15:57:26] simonstewart: (Probably -- I wrote that a while ago)
+[2021-02-23 15:58:05] barancev: but what we actually with the results is:
+  | ```        .filter(Objects::nonNull)
+  |         .filter(map -> !map.isEmpty())```
+[2021-02-23 15:58:17] barancev: *do with the results
+[2021-02-23 15:59:57] simonstewart: You can probably change it.
+[2021-02-23 16:00:04] simonstewart: I doubt many people are actually using that feature
+[2021-02-23 16:00:21] barancev: ```      List<Map<String, Object>> firsts = adapters.stream()
+  |         .map(adapter -> adapter.apply(oss))
+  |         .filter(Objects::nonNull)
+  |         .filter(map -> !map.isEmpty())```
+[2021-02-23 16:02:38] barancev: we use service loader to load filters, it's an external interface so we should be protective and expect that a filter can return null. but from what I see it's not a requirement, it's equivalent to an empty map
+[2021-02-23 16:03:28] simonstewart: Nothing wrong with a bit of paranoia.
+[2021-02-23 16:22:17] barancev: yes, I'm talking about the documentation:
+  | ```  /**
+  |    * Take a map of capabilities and extract those specific to a browser.
+  |    * @return a {@link Map} of capabilities if any match, or {@code null} otherwise.
+  |    */```
+  | it can return `null` or an empty map, no matter, `null` is not a requirement
+[2021-02-23 16:39:09] simonstewart: Then please feel free to update the docs
+[2021-02-23 16:39:10] simonstewart: :slightly_smiling_face:
+[2021-02-23 16:51:55] simonstewart: Heads up, @barancev, @diemol and @AutomatedTester: I'm about to move from a model where `se:options` is a dictionary to one where we have keys like `se:cdp` and `se:video`
+[2021-02-23 16:54:56] diemol: Does that mean that all bindings need to be updated to do CDP over Grid? @simonstewart
+[2021-02-23 16:55:22] simonstewart: I'll be making all drivers add `se:cdp` entries with their devtools uri
+[2021-02-23 16:55:39] simonstewart: I may also add a `se:cdpVersion` capability with the version of CDP to use
+[2021-02-23 16:56:11] diemol: I don’t understand, sorry
+[2021-02-23 16:57:14] diemol: I’d like to understand the reasoning behind the change and if the change requires changes in the bindings
+[2021-02-23 16:57:28] simonstewart: The only bindings that care are JS, Python, and Java
+[2021-02-23 16:57:46] simonstewart: The reason is that handling makes things like merging capabilities really painful
+[2021-02-23 16:58:17] simonstewart: If you naively merge two things with `se:options` set, right now only one of those options wins --- you lose all the others
+[2021-02-23 16:58:36] simonstewart: So we either need to add special handling for all instances of `Capabilities` for that
+[2021-02-23 16:58:54] simonstewart: Or do something way simpler, and use individual named capabilities
+[2021-02-23 16:59:09] simonstewart: The logic for merging FirefoxOptions made my head hurt
+[2021-02-23 16:59:10] diemol: I see, this is to avoid deep merging
+[2021-02-23 16:59:45] diemol: But why does Ruby and C# should not care?
+[2021-02-23 17:01:26] diemol: I’m just thinking that this change will demand changes on all bindings, so this would need to be done before beta 2
+[2021-02-23 17:01:56] simonstewart: Because I don't think they've implemented the feature yet
+[2021-02-23 17:02:06] diemol: But perhaps I’m missing something
+[2021-02-23 17:02:06] simonstewart: I'm doing it right now
+[2021-02-23 17:02:12] diemol: Ah, I see
+[2021-02-23 17:02:30] simonstewart: I was working on making sure the case of "dockerised node and public hub" worked with cdp
+[2021-02-23 17:02:35] simonstewart: and then it got gnarly
+[2021-02-23 17:02:48] simonstewart: So I'm now making life simple, so I can do the thing that's complicated in a way that's not complicated at all
+[2021-02-23 17:06:21] diemol: Ok
+[2021-02-23 17:08:24] simonstewart: @AutomatedTester do the python tests use browser pinning yet? Should they?
+[2021-02-23 17:12:02] titusfortner: is `se/cdp` supposed to replace `session/:session_id/goog/cdp/execute`?
+[2021-02-23 17:12:16] titusfortner: or is this not about endpoint
+[2021-02-23 17:12:18] simonstewart: Someone was asking the same question the other day
+[2021-02-23 17:12:24] simonstewart: This is not about an endpoint
+[2021-02-23 17:12:38] simonstewart: It's about the capability we return that contains the CDP endpoint URI
+[2021-02-23 17:13:09] simonstewart: Pushed the change. `DistributedCdpTest` still passes, so I don't think we've regressed capability
+[2021-02-23 17:15:10] titusfortner: hmm, I was using `
+  | ```capabilities['goog:chromeOptions']['debuggerAddress']```
+[2021-02-23 17:15:21] simonstewart: That's great if you're on localhost
+[2021-02-23 17:15:35] titusfortner: ahhh
+[2021-02-23 17:15:39] titusfortner: yes, yes it does :)
+[2021-02-23 17:15:55] simonstewart: We also set `capabilities['se:cdp']` which gives you a URI you can use with a remote instance too
+[2021-02-23 17:16:02] titusfortner: :thumbsup:
+[2021-02-23 17:16:19] simonstewart: The two values can be different, but it means we don't need to rewrite `goog:chromeOptions`
+  + :+1: titusfortner
+[2021-02-23 17:16:26] titusfortner: well, Ruby has been in a weird spot for a while where we don't allow browser specific features to be used in a Remote WebDriver instance, so that needs to be fixed first :-D
+[2021-02-23 17:16:29] simonstewart: Which is a PITA and not something I want to do :slightly_smiling_face:
+[2021-02-23 17:16:46] simonstewart: You're fine if you use `se:cdp`
+[2021-02-23 17:16:57] simonstewart: All the drivers that support CDP will give you that
+[2021-02-23 17:17:04] simonstewart: (Or they will once I finish futzing)
+[2021-02-23 17:19:07] titusfortner: oh, also meant to ask... What is "browser pinning?" We're calling several things "pinning" and I think I got confused :-D
+[2021-02-23 17:20:11] simonstewart: For the platforms I do dev work on (mainly macOS, but a little bit of linux), I've added a new feature to the bazel builds
+[2021-02-23 17:20:51] simonstewart: Run the java tests with `--pin_browsers` and you'll get browsers managed by the bazel build
+[2021-02-23 17:21:02] simonstewart: So the driver and the browser instance are pinned and kept in sync
+[2021-02-23 17:21:20] simonstewart: You can also run them with `--headless` and the test run will automatically be headless too
+[2021-02-23 17:21:41] simonstewart: We can extend that to other languages too, provided they're building using bazel
+[2021-02-23 17:21:53] simonstewart: The hard problem was the first one :slightly_smiling_face:
+[2021-02-23 17:22:53] simonstewart: The versions are pinned in //common:repositories.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/common/repositories.bzl) common/repositories.bzl
+[2021-02-23 17:23:47] simonstewart: And those are used in selenium_test.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/common/private/selenium_test.bzl#L19-L58) common/private/selenium_test.bzl:19-58
+[2021-02-23 17:24:17] simonstewart: My `.bazelrc` now looks like this:
+[2021-02-23 17:24:19] simonstewart: ```build --//common:pin_browsers
+  | build --//common:headless```
+[2021-02-23 17:24:46] titusfortner: ok, so this is just a feature for running our tests, not something user-facing
+[2021-02-23 17:24:51] simonstewart: (I have to use the long form of the parameters because the aliases don't work in .bazelrc.local. They're fine on the command line)
+[2021-02-23 17:24:55] simonstewart: Yeah. Just for us
+[2021-02-23 17:25:02] titusfortner: :thumbsup:
+[2021-02-23 17:25:14] titusfortner: That's kind of what I thought but then I second-guessed myself and thought I was missing something :-D
+[2021-02-23 17:25:25] simonstewart: Though at some point, I may make them more general. Browser pinning in bazel builds is damn helpful
+[2021-02-23 17:45:37] simonstewart: It bothers me endlessly that the `version` of CDP doesn't actually mean anything
+[2021-02-23 21:50:55] AutomatedTester: @simonstewart we can add it
+[2021-02-23 21:51:16] AutomatedTester: I will look at the java bazel files to see how its done
+[2021-02-23 22:06:55] titusfortner: @AutomatedTester do you know what might be different in Python bindings for property here? Ruby is sending `/session/{session id}/element/{element id}/property/{name}` I can't imagine Python is sending something different, but I'm not sure why there isn't an error.
+  | But the error is coming back via `webdriver::server` which is a geckodriver thing, not a Ruby bindings thing.
+  | https://github.com/mozilla/geckodriver/issues/1846
+[2021-02-23 22:25:57] AutomatedTester: I'm not usre
+[2021-02-23 22:25:59] AutomatedTester: sure*
+[2021-02-23 22:26:05] AutomatedTester: I can look tomorrow for you
+[2021-02-23 23:13:33] titusfortner: thanks, I'd appreciate it, it's causing a lot of failures in the Watir tests.
+[2021-02-23 23:49:17] diemol: the sessions tab in the Grid UI is broken
+[2021-02-23 23:49:45] diemol: Having a look [file: file]

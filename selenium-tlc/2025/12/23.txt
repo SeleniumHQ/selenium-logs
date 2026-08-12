@@ -1,0 +1,98 @@
+[2025-12-23 11:49:51] simonstewart: Can someone on Windows please do a pull of https://github.com/SeleniumHQ/selenium/pull/16757 and tell me whether or not the errors we see in some of the Windows builds actually happens? If you run the `bazel` command here (https://github.com/SeleniumHQ/selenium/actions/runs/20457220712/job/58782338974?pr=16757#step:19:3) you may (or may not) see this error (https://github.com/SeleniumHQ/selenium/actions/runs/20457220712/job/58782338974?pr=16757#step:19:155) about `minimatch` not being found.
+    [2025-12-23 11:50:26] simonstewart: If that happens, could you please run `bazel run -- @pnpm//:pnpm install --dir $PWD --lockfile-only` to regenerate the `pnpm` lock file and tell me if there are any differences?
+    [2025-12-23 11:50:47] simonstewart: If the build passes, please LMK so I can think of something new to try!
+    [2025-12-23 13:43:17] titusfortner: just finishing my windows setup...
+    [2025-12-23 13:58:42] titusfortner: running it now, except my VM is... underpowered
+    [2025-12-23 14:34:47] titusfortner: that command is passing without minimatch issue
+    [2025-12-23 14:35:02] simonstewart: Well, shoot. That makes life harder
+    [2025-12-23 14:37:25] titusfortner: This is arm, not intel
+    [2025-12-23 14:37:58] titusfortner: I probably should set up my old intel mac with a VM just for Selenium testing
+    [2025-12-23 14:39:14] simonstewart: I expect it's a Windows thing
+    [2026-01-05 21:58:54] Michael Render: I have a Windows machine, it's actually my main dev box. FWIW, since I've started contributing to Selenium, the bazel runs have given me this warning
+      | ```DEBUG: C:/users/owner/_bazel_owner/bxprnatt/external/aspect_rules_js+/npm/private/npm_translate_lock_state.bzl:27:14:
+      | WARNING: `update_pnpm_lock` attribute in `npm_translate_lock(name = "npm")` is not yet supported on Windows. This feature will be disabled for this build.```
+    [2026-01-06 09:47:20] simonstewart: They're likely to remove that functionality for everyone at some point. We should just remove that attribute entirely.
+    [2026-01-11 17:42:28] Michael Render: I have a non-vm Windows machine, and I'm getting `minimatch` issues [file: file]
+    [2026-01-11 21:34:46] Michael Render: > If that happens, could you please run `bazel run -- @pnpm//:pnpm install --dir $PWD --lockfile-only` to regenerate the `pnpm` lock file and tell me if there are any differences?
+      | Nope, no changes [file: file]
+    [2026-01-12 09:28:51] simonstewart: I've pushed what might be a fix. Would you mind pulling the branch again and seeing that helped?
+    [2026-01-12 09:29:01] simonstewart: It's really confusing why this error is happening
+    [2026-01-12 09:38:54] simonstewart: Digging deeper: https://github.com/bazelbuild/bazel/issues/26701 looks like a possible cause. I suspect the proper fix will either be in Bazel 8.5.1 or in the next `aspect_rules_js` release, but I think what I've added will help until then. Please LMK
+    [2026-01-15 04:59:22] Michael Render: That fixed it! I'm not sure if anyone else develops directly on a Windows machine, or if this fix helped me alone, but either way thank you. PR approved from my side.
+    [2026-01-15 11:40:36] simonstewart: Hurrah! Thank you for checking. That was the last blocker
+[2025-12-23 13:42:48] titusfortner: Well, I think I found the answer to "why not pin browsers by default"
+  | We're churning our 10GB of github cache every 30 minutes or so when we're in active development :joy:
+[2025-12-23 13:43:03] titusfortner: (I'm not actually sure the pinned browsers make much of a difference)
+    [2025-12-23 14:23:33] simonstewart: The browsers change infrequently. We do build a heck of a lot of stuff
+    [2025-12-23 14:24:35] titusfortner: It's probably just all the toolsets we need to pull down to build the stuff?
+    [2025-12-23 14:28:13] simonstewart: How much space do we have in the cache?
+    [2025-12-23 14:32:19] titusfortner: 10GB
+    [2025-12-23 14:34:36] titusfortner: we have a bunch of 1/2GB caches - https://github.com/SeleniumHQ/selenium/actions/caches?query=sort%3Asize-desc
+      | Oldest cache is like, an hour, so I think we're probably hurting ourselves more with this setup than if we didn't cache at all
+[2025-12-23 15:29:14] Corey Goldberg: @titusfortner is there a TLC meeting in a min? It's on my calendar
+[2025-12-23 15:31:49] titusfortner: yes, though I'm not sure who else is joining :smile:
+[2025-12-23 15:34:24] Corey Goldberg: 1 sec I'll join
+[2025-12-23 16:01:39] Andrei Solntsev: Now it’s the same moment: I would like to merge my PR, but the build is failing:
+  | https://github.com/SeleniumHQ/selenium/actions/runs/20437873787
+  | 
+  | And it seems to me that the failure *is not caused by my changes*.
+  | What should I do?
+    [2025-12-23 16:09:27] simonstewart: @titusfortner and I were just chatting about whether we may be running too many tests
+    [2025-12-23 16:12:01] titusfortner: Yeah, there's a lot we can do to make these more sane, I think
+    [2025-12-23 16:12:17] titusfortner: Like, just because it is Java, doesn't mean we need to run all the ruby unit tests, etc
+    [2025-12-23 16:12:42] titusfortner: Maybe we can run a subset of the remote targets or something
+    [2025-12-23 16:13:17] simonstewart: To be fair, lots of the tests depend on the java test server, and that has a lot of deps, so if you change something in the java tree you're likely to cause tests _everywhere_ to start running
+    [2025-12-23 16:13:43] titusfortner: but RBE should be sufficient to see if Java broke something
+    [2025-12-23 16:14:02] titusfortner: because we run all the tests in all the languages for that
+    [2025-12-23 16:14:17] titusfortner: We don't need to do a full run of all the bindings tests on GHA
+      + :this: simonstewart
+    [2025-12-23 16:17:24] titusfortner: I'm creating a testing strategy right now to make this all more sane
+    [2025-12-23 16:19:26] luke: @titusfortner maybe not that relevant but we have this issue in cucumber, primarily in the polyglot repos for the sub-frameworks. We use the github automation to only fire the relevant tests in relevant situaitons.
+    [2025-12-23 16:20:00] luke: So one example is: https://github.com/cucumber/messages/blob/main/.github/workflows/test-dotnet.yml
+      | 
+      | From https://github.com/cucumber/messages/tree/main/.github/workflows
+    [2025-12-23 16:20:25] luke: We use the github fuzzy match style
+      | 
+      | ```on:
+      |   push:
+      |     branches:
+      |       - main
+      |       - renovate/**
+      |     paths:
+      |       - ruby/**
+      |       - Makefile
+      |       - .github/**
+      |   pull_request:
+      |     branches:
+      |       - main
+      |     paths:
+      |       - ruby/**
+      |       - Makefile
+      |       - .github/**```
+    [2025-12-23 16:20:41] titusfortner: Oh, we're doing much more complicated things than that already
+    [2025-12-23 16:20:59] titusfortner: It's just not optimized enough
+    [2025-12-23 16:46:19] Andrei Solntsev: So what about my PR? Is the build failure caused by my changes?
+    [2025-12-23 17:05:05] simonstewart: You should be able to poke the builds to make them re-run
+      + :eyes: Andrei Solntsev
+[2025-12-23 16:15:38] Corey Goldberg: @Navin Chandra ^^ Do you know what might be causing this? We are getting a "element not interactable" error in window switching tests
+    [2025-12-23 16:27:50] Navin Chandra: does that happens on that PR only or was failing in other places too?
+    [2025-12-23 16:30:39] Corey Goldberg: I'm not sure.. I haven't looked into it much. But I merged a PR like an hour ago and everything passed in trunk: https://github.com/SeleniumHQ/selenium/actions/runs/20464551112
+    [2025-12-23 16:36:00] Navin Chandra: So Java changes does affects other test runs :thinking_face:
+    [2025-12-23 21:16:35] Andrei Solntsev: Yes, still, the build failure was caused by my PR changes. :slightly_smiling_face:
+      | Sorry for the hassle.
+[2025-12-23 22:18:48] Nikolay Borisenko: I am developing my own browser (joke), do you think it would be good advertisement? [file: file]
+[2025-12-23 22:54:49] Corey Goldberg: I think those workflow changes or bazel changes from earlier today messed something up ..  I have a PR branch that's getting hundreds of failures.. it can't import any modules: https://github.com/SeleniumHQ/selenium/actions/runs/20472965554/job/58832715796?pr=16786
+[2025-12-23 22:58:54] titusfortner: it's the permissions one
+[2025-12-23 22:58:58] titusfortner: that just got merged
+[2025-12-23 22:59:08] titusfortner: (probably)
+[2025-12-23 22:59:48] titusfortner: https://github.com/SeleniumHQ/selenium/pull/16774
+[2025-12-23 22:59:54] titusfortner: so, need more than just read :smile:
+[2025-12-23 23:00:30] Corey Goldberg: guess so :slightly_smiling_face:
+[2025-12-23 23:03:52] titusfortner: maybe not, actuially
+[2025-12-23 23:04:00] titusfortner: those errors do seem dependency related
+[2025-12-23 23:10:46] Corey Goldberg: I don't think anything in my PR could be causing it.. and my branch is updated with trunk. Even the docs won't build :see_no_evil:  I'll look at it later... about to grab dinner
+[2025-12-23 23:11:25] Corey Goldberg: this is the PR: https://github.com/SeleniumHQ/selenium/pull/16786
+[2025-12-23 23:17:24] titusfortner: I'll see if it affects the PR I just pushed
+[2025-12-23 23:21:48] titusfortner: looks Github related:
+  | > Error in download_and_extract: java.io.IOException: Error downloading [https://github.com/abseil/abseil-cpp/releases/download/20250127.0/abseil-cpp-20250127.0.tar.gz] to /home/runner/.bazel/external/abseil-cpp+/temp15391040623565401704/abseil-cpp-20250127.0.tar.gz: GET returned 504 Gateway Time-out
+[2025-12-23 23:55:08] Corey Goldberg: thanks.. I'll try to run it again

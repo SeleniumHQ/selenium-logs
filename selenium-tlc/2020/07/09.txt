@@ -1,0 +1,172 @@
+[2020-07-09 07:17:50] diemol: thanks for the instructions @rajendra
+  | I was able to check it works, I used a docker container for the Redis instance
+[2020-07-09 07:18:14] rajendra: THanks for the review and merge @diemol :smiley:
+  + :+1: diemol
+[2020-07-09 07:19:25] diemol: I thought, for documentation, you could add something here
+  | https://github.com/SeleniumHQ/selenium/tree/trunk/java/server/src/org/openqa/selenium/grid/commands
+  | like the info or security commands
+[2020-07-09 07:20:25] diemol: and then in the docs website, do an intro about the redis stuff, show how to get the information from the command line and probably show an example of the output
+[2020-07-09 07:40:42] rajendra: Yes, that is a good idea. I can take care of it. Today, I wanted to work on decoupling the node selection logic in a common place so that I can get the Redis Distributor going.
+[2020-07-09 08:03:29] AutomatedTester: @diemol thoughts on https://github.com/SeleniumHQ/selenium/issues/8377 since you're the docs expert? #8377 Javadoc pointed to should be for the same major version of Selenium as the primary code examples in documentation
+[2020-07-09 08:06:23] diemol: I don't have a solution for that, it would imply that we need to start versioning documentation and I think we do not have the bandwidth
+[2020-07-09 08:07:02] diemol: I think we should just let the issue there for a while, and when Se4 is released we reply that docs are for Se4 :slightly_smiling_face:
+[2020-07-09 08:09:03] AutomatedTester: sounds good
+[2020-07-09 08:17:40] AutomatedTester: Looks like IRC Cloud is dying again
+[2020-07-09 08:31:35] simonstewart: The client-facing docs should be okay between 3 and 4
+[2020-07-09 08:32:04] simonstewart: And we make the javadoc jars available which most IDEs make available
+[2020-07-09 08:33:11] simonstewart: So I agree with @diemol
+[2020-07-09 08:33:12] simonstewart: :slightly_smiling_face:
+[2020-07-09 08:33:32] diemol: That is always nice to read :slightly_smiling_face:
+[2020-07-09 08:33:55] simonstewart: Hahaha
+[2020-07-09 08:34:43] diemol: @Puja Jagani are you around? I am starting to review https://github.com/SeleniumHQ/selenium/pull/8470
+  | but I am missing some context, I see lots of changes between the 1st and 2nd commit
+  | also, I think should not at guava as dependency
+  | I will make comments in the PR as well
+    [2020-07-09 08:38:34] Puja Jagani: Sure, I am here. So the current tracing wrapper does not allow events to be added to spans. Events will help us log errors or important checkpoints. So 1st commit was adding a simple event with event name. 2nd commit was to add attributes to those events, these will help add more information to the events. Now attributes can be String, Number, Boolean.
+    [2020-07-09 08:39:41] Puja Jagani: Hence, interface was created for the EventAttributeValue and String, Number, Boolean implementations of the same. Essentially where using the API, we want to use one Hashmap<String,EventAttributeValue> , and provide attributes.
+    [2020-07-09 08:42:24] Puja Jagani: https://javadoc.io/static/io.opentelemetry/opentelemetry-api/0.5.0/io/opentelemetry/trace/Span.html#addEvent-io.opentelemetry.trace.Event-
+    [2020-07-09 08:42:31] Puja Jagani: It is wrapper around ^
+    [2020-07-09 08:43:04] Puja Jagani: Thank you for reviewing it :slightly_smiling_face:
+    [2020-07-09 09:07:47] diemol: Ok, I added a couple of comments
+    [2020-07-09 09:09:04] diemol: Two things, let's avoid guava since it we want to avoid that dependency
+      | and `AttributeValue` , maybe we do not need those wrappers, that class is extending `Object`
+    [2020-07-09 10:02:12] Puja Jagani: I did think of using a Map<String,Object> but since only String, Boolean, Number objects are accepted as attributes, I didn't think using Object is a good practise, hence the wrappers. Didn't want API calls to pass any object then we would need additional checks. What do you think would be better way to tackle this?
+    [2020-07-10 06:53:31] Puja Jagani: @diemol  I agree with the guava bit, used it because existing implementation was using it, will remove and update in both the places for primitive check. Not sure if there is a faster way to do it, will look into it.
+    [2020-07-10 07:21:41] diemol: After checking the code a bit more.
+      | Please disregard my comment about `guava`, I see it around in different places already.
+    [2020-07-10 07:21:52] diemol: so we can leave that for now
+    [2020-07-10 07:22:34] diemol: but then let's talk about `EventAttributeValue`
+    [2020-07-10 07:23:52] diemol: I see the intention why the approach was to wrap it in that way. But maybe we can do it shorter, do you think we can have only a wrapper for `AttributeValue` ?
+    [2020-07-10 07:36:35] Puja Jagani: Sure no worries. That would be a separate task to fix the guava bit entirely. Thank you! Let me look into how we can make the wrapper shorter as suggested.
+    [2020-07-10 07:37:22] diemol: Yeah, because I feel the classes the PR adds are somehow trying to achieve what the `AttributeValue` is doing
+    [2020-07-10 07:39:30] diemol: IIRC, the idea of the wrapper is to protect us from changes in the OpenTelemetry API. So, I'd be fine if we wrap the methods we need in a class, perhaps we can wrap these type of methods `AttributeValue.booleanAttributeValue`
+    [2020-07-10 07:43:23] diemol: does it make sense? what do you think?
+    [2020-07-10 07:48:11] Puja Jagani: I agree definitely. That would be a better way to it. If I understand correctly, it would be better to have an interface `EventAttributeValue` with overloaded method definitions for String , Boolean, Number. Then implementation of it as a wrapper around  methods like `AttributeValue.booleanAttributeValue` . Am I headed in the right direction?
+    [2020-07-10 07:51:14] Puja Jagani: You are right, now that look at it again, the classes are kind of doing what the AttributeValue class is doing and it is not a wrapper per say.
+    [2020-07-10 07:52:01] diemol: I am not sure if we need an interface and then an implementation, but maybe I am overlooking it
+    [2020-07-10 07:55:25] Puja Jagani: I am thinking we need an interface, since we have followed that pattern for rest of the tracing bits. So it will be easier in future if we want to swap the implementation. You think this makes sense?
+    [2020-07-10 08:06:36] diemol: Would this interface have only one implementation?
+    [2020-07-10 08:11:03] Puja Jagani: I think so.
+    [2020-07-10 08:40:40] diemol: That OpenTelemetry api is not straightforward, does not look simple to abstract it
+    [2020-07-10 08:43:56] Puja Jagani: Yep, hence the bunch of classes so one Map can be used to create the Event attribute. But, now I am trying to figure out a better way to do it.
+    [2020-07-10 08:47:37] Puja Jagani: I am rethinking the interface bit I mentioned earlier, sorry I am going in circles. Thanks a lot Diego for looking into the api.
+    [2020-07-10 12:06:45] diemol: @Puja Jagani
+      | What do you think about this?
+      | https://gist.github.com/diemol/b4590e1ca5aab4aa2d4bb97f244f8464
+    [2020-07-10 12:09:44] diemol: not sure how beautiful it is, but perhaps we can leave it in the `opentelemetry` package, and leave the `getAttributeValue()` visible only for the package
+    [2020-07-10 12:12:53] diemol: hm, but then we leak the `opentelemetry` package to the rest of the code base
+    [2020-07-10 12:16:43] Puja Jagani: Thanks Diego! I checked it out. I was actually thinking, we would still need something outside as an abstraction over the attribute wrapper. So far, I created a class `EventAttributeCreator`  , with methods like
+      | ```public static EventAttributeValue stringAttributeValue(String value) {
+      |   return new EventAttributeValue(value, AttributeType.STRING);
+      | }```
+      | `EventAttributeValue`  takes in object and type and that has a default constructor so no one else can instantiate it outside the package and only way to go about is the creator. Things in the opentelemetry package stays the same.
+    [2020-07-10 12:17:00] Puja Jagani: Sorry if it is not clear, I want to ensure I am not breaking anything before I push it out.
+    [2020-07-10 12:18:53] diemol: ok, maybe you should push and we can have a look, thankd!
+    [2020-07-10 12:18:56] diemol: thanks*
+    [2020-07-10 12:19:06] Puja Jagani: If it doesn't make sense even then, then let's reiterate ?  I like the wrapper you created but I am sensing we will need to expose something out to use it in rest of the code.
+    [2020-07-10 12:19:24] diemol: yeah, that is where I am now
+    [2020-07-10 12:19:46] diemol: we need to expose something to the rest of the code base which is not revealing the `opentracing` package
+    [2020-07-10 12:19:54] Puja Jagani: I maybe missing something. Let me push, and if we don't like it, we will do better :smile:
+    [2020-07-10 12:19:57] Puja Jagani: Sounds cool?
+    [2020-07-10 12:20:10] diemol: yeah, please push
+    [2020-07-10 12:57:32] Puja Jagani: @diemol I have made the changes. Please have a look if you have the bandwidth. Thank you! Added https://github.com/SeleniumHQ/selenium/blob/d53168b2293c2737899fb348d34d11f7e4bc248f/java/client/src/org/openqa/selenium/remote/tracing/EventAttributeCreator.java (to expose it), https://github.com/SeleniumHQ/selenium/blob/d53168b2293c2737899fb348d34d11f7e4bc248f/java/client/src/org/openqa/selenium/remote/tracing/EventAttributeValue.java (I have kept the constructor private so it can instantiated from within the package only) . Rest of the changes are updating the unit test and adding an enum of `EventAttributeType` . java/client/src/org/openqa/selenium/remote/tracing/EventAttributeCreator.java java/client/src/org/openqa/selenium/remote/tracing/EventAttributeValue.java
+    [2020-07-10 12:58:51] Puja Jagani: TODO: Need to remove the guava dependency since not using it in the above changes. Just realised. :see_no_evil:
+    [2020-07-10 13:01:52] diemol: thank you @Puja Jagani I will check that
+    [2020-07-10 13:10:36] Puja Jagani: Thank you! I am wrapping for today. Have a nice weekend. :slightly_smiling_face:
+    [2020-07-10 14:46:43] Puja Jagani: Hey @diemol , Thank you for the changes :slightly_smiling_face:
+    [2020-07-10 14:47:29] diemol: Oh, sorry for tweaking things a little bit, I just want to merge this and iterate if needed next week :slightly_smiling_face:
+    [2020-07-10 14:48:59] Puja Jagani: No worries at all! Thank you for contributing and helping out :slightly_smiling_face: Do the changes look okay? Let me know if  changes are required. I am online for a office meeting but can take a look.
+    [2020-07-10 14:53:07] diemol: I think the changes are making sense, I am not thinking if there is a way to avoid the casting done in the `OpenTelemetrySpan` class
+    [2020-07-10 14:53:13] diemol: I am now*
+    [2020-07-10 15:04:44] Puja Jagani: Okay cool. Though, I doubt if it can avoided in this case, since we use type as Object. Any solution I think of ends up circling back to the issues of exposing the `OpenTelemetry` package.
+    [2020-07-13 04:57:18] Puja Jagani: I was thinking on lines of reflection, but I think it is better to have an object with members variables and their default values. Keeps it simple. Thanks a lot for your time and changes :smile:
+[2020-07-09 08:34:50] simonstewart: One thing I’ve been thinking of is making the `info` command use the `ServiceLoader` to find extra documentation. That way things like the `jdbc` and `redis` bindings can include useful info in their jars and have a way of displaying it to the user
+    [2020-07-09 08:49:30] rajendra: Yes, i think for jdbc its the same, when we add the jar using `--ext` we see the url, username and password options
+    [2020-07-09 08:52:34] simonstewart: Indeed, but you don’t get any additional information about how to _use_ it
+    [2020-07-09 08:52:42] simonstewart: Which is what the `info` command is all about
+    [2020-07-09 09:01:37] rajendra: Yep
+[2020-07-09 08:36:10] diemol: btw, after testing last night the redis PR, I understood better how to overwrite the implementation of some parts of the grid
+  | which will be helpful when people want to customise their nodes
+[2020-07-09 08:37:40] simonstewart: Go for it
+[2020-07-09 12:36:57] AutomatedTester: Today appears to be another case of "Past David is an idiot"
+[2020-07-09 12:42:42] Puja Jagani: I am running Grid 4 in a fully distributed mode.
+  | 
+  | When a session is added I see the flow as :
+  | Router -> Remote Distributor -> Local Distributor -> Remote Node -> LocalNode -> Slot -> DriverService Factory to start driver -> Go back to the local distributor -> RemoteSession Map -> SessionsMap server -> AddToSessionMap
+  | 
+  | When the driver.quit() is called and a DELETE request is sent I see the flow as: 
+  | Router -> Handler Session -> Sessions server ( GET request to get the session). 
+  | Once the session is received DELETE request -> Node -> ForwardWebDriver Command -> LocalNode -> Slot -> Stop driver service -> Make the slot available -> Invalidate local cache 
+  | 
+  | However, I am not seeing a request made to the SessionMap server to remove the session. Am I understanding correct? I am curious to know when would be an entry removed from the session map if not when driver.quit() is called?  
+  | 
+  | TLDR: Why is the session map remove not executed when driver.quit() is called and only the local cache invalidated?
+    [2020-07-09 12:44:02] AutomatedTester: My initial guess is that it was overlooked as part of the flow
+    [2020-07-09 12:45:43] AutomatedTester: I can't think of a meaningful reason to constantly add to the sessionmap as over time that will make it very slow
+    [2020-07-09 12:45:50] AutomatedTester: @rajendra ?
+    [2020-07-09 12:55:03] rajendra: Yes, it is not removed when driver.quit is called, although I am not aware of the reason why. I can see the route present for it with `delete` verb.
+    [2020-07-09 12:56:32] Puja Jagani: Exactly, so `delete`  verb and routes are present. What situation would that be called then?
+    [2020-07-09 13:00:32] Puja Jagani: I am not sure if the sessions in the sessionmap are being reused. AFAIK a new session is created created every time, right?
+    [2020-07-09 13:02:23] rajendra: Yes, you are right. SessionMap is just a store of sessions and its caps
+    [2020-07-09 13:02:31] rajendra: What do you mean by reuse?
+    [2020-07-09 13:04:48] diemol: Right, you reminded me of this. I saw it last night and I was going to ask. I think we need to delete the session from the sessionMap
+      + :+1: rajendra, Puja Jagani
+    [2020-07-09 13:09:54] Puja Jagani: I meant, we are storing sessions but not deleting them. Not sure if this was intended as a functionality.
+    [2020-07-09 13:15:07] rajendra: Dont think it was intended, since it is of no use for further processing of any kind.
+    [2020-07-09 13:15:30] rajendra: SessionMap leaves a snapshot of running sessions at any point in time for a user to check.
+    [2020-07-09 13:18:04] Puja Jagani: Cool. Thought so. Thank you guys :slightly_smiling_face:
+    [2020-07-09 13:24:47] diemol: I thought the idea of the sessionMap was to keep the relation between session and node while the session was active
+    [2020-07-09 13:25:35] diemol: Were you thinking of showing all the executed sessions since the server started?
+    [2020-07-09 13:27:28] rajendra: No, I think we missed removing session from sessionmap maybe? :thinking_face:
+    [2020-07-09 13:48:34] diemol: yeah, I am checking the GraphQL doc and we are not going to show sessions that already finished
+    [2020-07-09 13:48:52] diemol: so we should delete it from the sessionMap
+      + :+1: Puja Jagani, rajendra
+    [2020-07-09 15:23:55] simonstewart: The Router maintains a short-lived cache of “session id” to “url”
+    [2020-07-09 15:24:48] simonstewart: The session is removed from the sessionmap when the node fires the event as the session closes
+    [2020-07-09 15:25:09] simonstewart: So closing the session appears fast to the user, even if it takes time to reclaim resources
+    [2020-07-09 15:25:48] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/router/HandleSession.java#L51 is the cache java/server/src/org/openqa/selenium/grid/router/HandleSession.java:51
+    [2020-07-09 15:26:04] simonstewart: So if you hit the same router repeatedly, we omit the lookup
+    [2020-07-09 15:26:14] simonstewart: because we already know the URL to send traffic to
+    [2020-07-09 15:26:45] simonstewart: And this is where sessions are removed from the sessionmap: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/sessionmap/local/LocalSessionMap.java#L50-L53 java/server/src/org/openqa/selenium/grid/sessionmap/local/LocalSessionMap.java:50-53
+    [2020-07-09 15:27:17] simonstewart: The graphql endpoint should mostly be using the model that the Distributor holds
+    [2020-07-09 15:27:38] simonstewart: If we find it’s making a ton of RPCs, then I suspect it’ll perform poorly at scale, and will make everything a little harder
+    [2020-07-09 15:28:15] simonstewart: Generally, we should avoid RPCs like the plague
+    [2020-07-10 05:48:39] Puja Jagani: Thanks Simon! So the `RemoteSessionMap`  remove method is called only cases when we store sessions using `RedisBackedSessionMap` and `JdbcBackedSessionMap` https://github.com/SeleniumHQ/selenium/blob/941dc9c6b2e2aa4f701c1b72be8de03d4b7e996a/java/server/src/org/openqa/selenium/grid/sessionmap/remote/RemoteSessionMap.java#L109  But when session is added the add method of the same is called by the Distributor when the using the `LocalSessionMap`  as well, in a fully distributed mode.  Am I headed in the right direction here?
+[2020-07-09 13:23:28] AutomatedTester: ahh so less "Past David is an idiot" and more Bazel bug
+[2020-07-09 14:34:22] luke: Future Luke is starting to get "some" of his issues either mitigated or fixed, which is good. He's also getting more and more of the tech problems fixed.
+[2020-07-09 14:35:32] AutomatedTester: @simonstewart quick bazel question. In https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel#L69-L87 we're failing to get a wheel generated because somehow the `wheelmaker.py` is passed `'--input_file=py/selenium/webdriver/common/devtools;bazel-out/darwin-fastbuild/bin/py/selenium/webdriver/common/devtools'` which is a directory and it doesnt like directories. Do you think it's coming from '--input_file=py/selenium/webdriver/common/devtools;bazel-out/darwin-fastbuild/bin/py/selenium/webdriver/common/devtools' which is used in the `:selenium` rule for `data` py/BUILD.bazel:69-87
+[2020-07-09 14:36:27] AutomatedTester: I am trying to understand where it's coming from to fix but tempted to just make wheelmaker warn if it hits a directory and skip over it
+[2020-07-09 14:37:04] AutomatedTester: since the contents of the directory are already pulled into the wheel as individual `--input_file` items
+    [2020-07-09 15:38:31] AutomatedTester: I've asked on the bazel slack as I may be in my own world here
+[2020-07-09 16:13:36] harsha509: Happy birthday @manoj9788, Thanks for all your work in JS bindings and thanks for inspiring me and supporting me in this OSS community. :slightly_smiling_face:
+  + :pray::skin-tone-4: manoj9788, AutomatedTester
+  + :confetti_ball: titusfortner, Saksham Gupta, rajendra, dude-x, deleted
+[2020-07-09 17:00:13] manoj9788: Thanks Harsha
+[2020-07-09 17:00:55] diemol: Happy birthday @manoj9788 !
+[2020-07-09 17:05:09] simonstewart: Oh! Happy birthday, @manoj9788! Have a particularly splendid day!
+[2020-07-09 17:19:26] manoj9788: Thanks Diego and Simon. The day is about to finish but  (had) having a splendid day with my family
+[2020-07-09 17:28:16] rajendra: Happy birthday @manoj9788 :tada::tada:
+  + :+1::skin-tone-4: manoj9788
+[2020-07-09 17:37:23] manoj9788: Thanks Rajendra!
+[2020-07-09 18:03:52] p0deje: Happy birthday @manoj9788! :partyparrot:
+[2020-07-09 18:07:29] manoj9788: Thanks Alex
+[2020-07-09 18:16:45] Saksham Gupta: Happy Birthday @manoj9788 :tada:
+[2020-07-09 20:31:53] Shengfa Lin: Hi,
+  | This is Shengfa from ChromeDriver team. I have some questions about building a jar for selenium (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6)/java (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6/java)/client (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6/java/client)/test (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6/java/client/test)/org (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6/java/client/test/org)/openqa (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6/java/client/test/org/openqa)/selenium (https://github.com/SeleniumHQ/selenium/tree/selenium-4.0.0-alpha-6/java/client/test/org/openqa/selenium)/chrome/ChromeDriverTests.java.
+  | Simon told me that
+  | "the build file for the chrome tests are here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/test/org/openqa/selenium/chrome/BUILD.bazel
+  | Our test suite macros shard out to a single `java_test` per test file
+  | But there are suites
+  | And IIRC we use a `chrome` bazel `tag` for the chrome tests, so you should be able to use `bazel test --test_tag_filters=chrome java/…` "
+  | and went on to Vacation.
+  | What does  test suite macros shard out to a single `java_test` per test file mean? Where do I see these `java_test` ?
+  | But there are suites, is ChromeDriverTests.java one of the suites?
+  | Also, in the BUILD.bazel file, I don't see it globbing Tests.*; but nonetheless, ChromeDriverTests.java seems to get build as we can see from the CI tests https://travis-ci.com/github/SeleniumHQ/selenium/jobs/353827429. How does that work? Travis CI - Test and Deploy with Confidence
+[2020-07-09 20:33:27] diemol: @barancev @AutomatedTester do you know :arrow_up:
+[2020-07-09 20:34:09] AutomatedTester: I don't know honestly
+[2020-07-09 20:40:16] Shengfa Lin: Another question
+  | bazel test --test_tag_filters=chrome java/… seems to be outputting information about each test file; is there a way to output each test case so we know how many test cases have run?
+[2020-07-09 21:51:13] AutomatedTester: @Shengfa Lin unfortunately that is way more bazel/java than I know
+[2020-07-09 21:51:33] AutomatedTester: I will try figure it out for you tomorrow (it's nearly 11pm here)
+[2020-07-09 21:51:49] AutomatedTester: and I have just been fixing the python build in https://github.com/bazelbuild/rules_python/pull/336 #336 Check if input_file is directory and ignore
+[2020-07-09 21:58:29] Shengfa Lin: Thanks David!

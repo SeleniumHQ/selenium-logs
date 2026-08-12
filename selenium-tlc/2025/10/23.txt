@@ -1,0 +1,146 @@
+[2025-10-23 08:10:03] Andrei Solntsev: I see lots of PRs adding *nullability annotations* in Java.
+  | 
+  | Just wanted to point that it’s not needed to put `@NullsMarked` on every single class.
+  | It’s *enough* to put `@NullsMarked` on the whole *package* (in file “package-info.java”.
+  | 
+  | See https://github.com/SeleniumHQ/selenium/pull/16494 for example.
+[2025-10-23 08:14:32] diemol: Can you share that feedback in the PR, please?
+[2025-10-23 13:02:26] Andrei Solntsev: this is my PR :slightly_smiling_face:
+[2025-10-23 13:07:55] diemol: I meant in the other ones
+[2025-10-23 13:08:23] diemol: And maybe in the issue, so if we just need the annotation there, then we do not need to keep doing so many PRs for it.
+[2025-10-23 13:45:39] titusfortner: @diemol are you already planning to work on release today?
+[2025-10-23 13:48:00] diemol: I was waiting on you to tell me if you want to do it of if I should
+[2025-10-23 13:55:02] titusfortner: I'm fixing the browser update PR test failure right now
+[2025-10-23 13:56:30] diemol: Does it mean you want to do the release?
+[2025-10-23 13:56:36] diemol: Or should I?
+[2025-10-23 14:17:24] titusfortner: I'll do it
+[2025-10-23 14:17:38] titusfortner: didn't want to step on your toes if you were already underway or something :joy:
+[2025-10-23 14:18:12] diemol: all good, go for it
+[2025-10-23 14:19:00] titusfortner: @simonstewart what are we using `requires-network` tag for?
+  | We have it in the `COMMON_TAGS` definition so almost all of our tests are inheriting it
+    [2025-10-23 14:25:51] simonstewart: Without it, the bazel sandbox won't allow you to access anything off localhost
+    [2025-10-23 14:26:02] simonstewart: You can try removing it and see what breaks :slightly_smiling_face:
+      + :joy: titusfortner
+    [2025-10-23 14:26:11] simonstewart: (The browser-based tests will break)
+    [2025-10-23 14:26:46] simonstewart: FWIW, the sandbox on Linux is better than on macOS, so you may want to see the carnage by putting up a PR and letting EngFlow show you the failing tests
+    [2025-10-23 14:27:15] titusfortner: I thought Engflow didn't have internet access, though? or is it internet access only for bazel builds and not for testing?
+    [2025-10-23 14:31:58] simonstewart: I suspect we might be able to reach out from the worker where the test is running to the Web
+    [2025-10-23 14:32:03] simonstewart: "One way to find out"
+    [2025-10-23 14:33:00] titusfortner: That part isn't really important, just trying to consolidate all the "I thought I heard that"s in my brain
+    [2025-10-23 14:39:08] titusfortner: We also need to figure out the exclusive-if-local bits for RBE
+      | https://github.com/bazelbuild/bazel/issues/17834 #17834 tags=["exclusive-if-local"] limits concurrency when running remotely
+    [2025-10-23 14:48:24] simonstewart: I've written some fancy stuff that figures out whether you're running in the RBE and then modifies the tags accordingly.
+    [2025-10-23 14:48:37] simonstewart: You need to be using a macro, but we do, so that's okay
+[2025-10-23 14:20:41] titusfortner: (I went down a bazel rabbit hole last night, because of hairy yaks or something)
+    [2025-10-23 14:27:08] simonstewart: One of the best reasons for going down rabbit holes is hairy yaks
+[2025-10-23 14:32:04] titusfortner: TLC meeting in 30 minutes. Diego can't make it, but I can; will anyone else around?
+[2025-10-23 14:49:22] titusfortner: I love that the side effect of the all commits are PRs approach is that my PR descriptions are much longer than some of the code changes I'm making
+[2025-10-23 14:52:54] Corey Goldberg: I'm around for the meeting
+  + :+1: titusfortner
+[2025-10-23 14:54:24] titusfortner: might just be you and me at this point :smile:
+[2025-10-23 14:54:36] Corey Goldberg: @titusfortner I tend to write verbose PR cover letters too... I think it's good for people to be able to look back at your reasoning and description of changes
+[2025-10-23 14:57:06] -> titusfortner replied in thread started 2025-10-15 14:39:23 (see 2025/10/15.txt)
+[2025-10-23 14:57:35] titusfortner: I agree, which is why I'm doing it, I just find it really amusing
+[2025-10-23 14:58:40] -> Corey Goldberg replied in thread started 2025-10-15 14:39:23 (see 2025/10/15.txt)
+[2025-10-23 15:03:18] titusfortner: lol, and then I immediately get pulled into another call
+[2025-10-23 16:51:47] titusfortner: @p0deje I'm trying to figure out why the bazel lint command is doing something different than when I run rubocop locally.
+  | Is it different versions? If so, how do I update the checksums in Module file?
+[2025-10-23 17:28:23] titusfortner: something is weird in the ruby linter
+  | I get very different results doing
+  | ```bazel run @bundle//bin:rubocop -- "$(pwd)" --config="$(pwd)/.rubocop.yml" --autocorrect```
+  | vs
+  | ```bazel test //rb:lint```
+  | which should be doing the above?
+[2025-10-23 19:18:02] titusfortner: Who are the multi-threaded experts here?
+  | 
+  | Do we want errors in child threads bubbling up to main thread when the main thread _isn't_ blocked for the child thread?
+[2025-10-23 19:22:46] titusfortner: like, it seems to make sense to throw an error in the test if there's an exception in the intercepted request or whatever; depending on other implementation factors that could hang indefinitely?
+  | 
+  | But I would think the average observer if code you use has an exception that isn't handled, maybe it gets ignored without quitting the test also erroring?
+[2025-10-23 20:38:06] Corey Goldberg: I don't know what should happen or to best handle that. We don't have a good solution for this in Python yet. Right now, for example, if a request handler (in a separate thread) raises an exception... it just dies and the main thread doesn't know about it. You can pass a reference to the handler and capture exceptions yourself if you want the stacktraces or error messages, or to take some action after each request when an exception occurs in the handler.. but we don't have anything built-in for that.
+[2025-10-23 20:39:47] Corey Goldberg: And yes, a handler can hang your main thread (in Python at least).. i have a PR to deal with that, but it isn't merged yet... I think if the main thread dies or exits, threads should get killed.
+[2025-10-23 20:40:26] Corey Goldberg: https://github.com/SeleniumHQ/selenium/pull/16298
+[2025-10-23 20:41:50] titusfortner: apparently playwright python manages it with pyee? (according to my LLM)
+[2025-10-23 20:43:09] Corey Goldberg: never heard of it.. I'll check it out
+[2025-10-23 20:45:53] Corey Goldberg: here's an example of capturing exceptions from a handler: https://github.com/SeleniumHQ/selenium/blob/0ecbd47f7eea1d9b0c7142e2f03c820228863093/py/test/selenium/webdriver/common/bidi_network_tests.py#L75
+[2025-10-23 20:53:18] dude-x: Seems like demon threads may not be a good solution.
+[2025-10-23 20:55:00] Corey Goldberg: @dude-x why not?
+[2025-10-23 20:57:45] dude-x: I don’t have the full context but are these threads suppose to be short lived and return responses to the
+  | Handler?
+[2025-10-23 20:58:05] titusfortner: doesn't have to be a response, and it depends
+[2025-10-23 20:58:11] dude-x: Or are they suppose to be independent
+[2025-10-23 21:00:20] Corey Goldberg: they aren't necessarily short-lived... but they aren't totally independent. There is no situation where they would be of any use if the thread with the driver dies
+[2025-10-23 21:00:27] titusfortner: Current ruby implementation is completely async/independent, but it sounds like playwright is managing to have more control
+[2025-10-23 21:01:38] titusfortner: Like, you can crate an array, then create a function that adds events to that array then set it to listen to events.
+  | the function is called over and over again (once per event), so each execution is short lived
+[2025-10-23 21:01:51] Nikolay Borisenko: hard topic. In .NET events are synchronous by design. But it is not suitable for us:
+  | ```bidi.Network.OnRequest += async req => throw Exception();```
+  | it crash entire application, not only one test. Because of `async void` . Microsoft explicitly says "you can use `async void` , but please try/catch". I don't think this is our way, we cannot dictate users to use recommended patterns. (PW doesn't support async event handlers).
+  | 
+  | So the question is why we need handler to be async. Hm, because handler might do next async operation:
+  | ```bidi.Network.OnRequest(async req => await req.ContinueAsync());```
+  | In this case Selenium is safe. BTW Selenium/.NET just logs exceptions, nothing more special.
+  | 
+  | And moreover, we can "wait until all handlers are completed" before termination bidi connection.
+    [2025-10-23 21:03:14] Nikolay Borisenko: > And moreover, we can "wait until all handlers are completed" before termination bidi connection.
+      | This is very goo use case: I want to capture network traffic, so I subscribe, Navigate, Quit. Who guarantees all my event handlers are completed?
+[2025-10-23 21:02:18] Corey Goldberg: daemon threads just make sure if the main thread dies, the callbacks die also and don't hang your process
+[2025-10-23 21:03:05] titusfortner: @Nikolay Borisenko, so in .NET implementation, an error in either an observer or interceptor only logs the errors, doesn't fail the test?
+[2025-10-23 21:03:59] Nikolay Borisenko: yes, never fails - just log error
+[2025-10-23 21:05:02] Corey Goldberg: in Python we don't fail or log an error :slightly_smiling_face: That's up to the user right now
+[2025-10-23 21:05:32] titusfortner: This is all about an unhandled exception
+  + :white_check_mark: Nikolay Borisenko
+[2025-10-23 21:05:53] titusfortner: you can handle whatever inside your lambda, but if it leaves the lambda what's the behavior
+[2025-10-23 21:06:03] titusfortner: silently ignore is probably not what we want
+[2025-10-23 21:07:14] titusfortner: Because Ruby is completely async right now, I'm thinking observers will log errors and interceptors will raise the exception. Because when it is blocking, we know the main thread is waiting for something, and if it isn't blocking, we don't want a child thread killing its daddy when it's in the middle of something else
+[2025-10-23 21:07:18] Corey Goldberg: That's what Python currently does.. unhandled exception will dump a stacktrace to stderr, but the main thread doesn't care and nothing is logged unless you handle it and log it yourself
+[2025-10-23 21:11:49] Corey Goldberg: I don't think a child thread raising an exception should kill the main thread.. but I do think the main thread dying should kill child threads
+[2025-10-23 21:15:42] dude-x: Child thread can kill parent if “raise exception” is unhandled.  Main thread should just capture it and log it. Or maybe users decide.
+[2025-10-23 21:16:56] Corey Goldberg: child thread raising an unhandled exception doesn't kill the parent
+[2025-10-23 21:16:59] dude-x: If we want something a bit more framework-y maybe we can use a thread pool executor so that the user can iterate on the responses and is forced to deal with exceptions
+[2025-10-23 21:17:41] titusfortner: We could implement it so the child thread can call quit on the parent? (or maybe not, haven't done much testing)
+[2025-10-23 21:20:17] Corey Goldberg: In Python, child threads have access to the parent scope, so they could call quit. I don't know what happens if you do that though
+[2025-10-23 21:20:44] Nikolay Borisenko: easy to verify: `bidi.network.intercept_request(req => req.continue())` - there is a bug when we cannot continue `data://` schema requests, remote end raises exception.
+  | What is our expectation? Fail test or log error?
+    [2025-10-23 21:30:28] titusfortner: we need to pass a pattern to limit to http/https by default
+    [2025-10-23 21:30:58] titusfortner: (which is the playwright behavior)
+    [2025-10-23 21:31:12] titusfortner: if user wants to intentionally mess with another protocol, they can pass that in with the urlPattern explicitly
+    [2025-10-23 21:32:23] Corey Goldberg: BiDi just doesn't handle `data://` requests... it's an open issue
+    [2025-10-23 21:35:59] Nikolay Borisenko: user wants to continue 100 requests... and 1 handler fails... is it termination of the chain?
+    [2025-10-23 21:37:49] Nikolay Borisenko: couple years ago I "fixed" .net cdp implementation via "fire and forget", not ideal, but it doesn't stop user's main flow (just log)
+    [2025-10-23 21:39:05] titusfortner: I wonder what BiDi does with the `chrome://` scheme
+    [2025-10-23 21:40:52] Nikolay Borisenko: for me it is obvious: just log if something unsuccessful in handler
+    [2025-10-23 21:41:33] Nikolay Borisenko: OMG Selenium/.Net (http://Selenium.Net) has internal logging mechanism
+    [2025-10-23 21:42:07] Nikolay Borisenko: 10$ to those, who implemented it.
+    [2025-10-23 21:42:23] titusfortner: ?
+    [2025-10-23 21:42:54] Nikolay Borisenko: joke
+[2025-10-23 21:27:23] dude-x: To answer Titus’s question, if a child thread that isn’t blocking the main throws, then we should fail the test. It means we did something unexpected.
+[2025-10-23 21:29:16] dude-x: The trick though is noticing that exception. So maybe the test runner checks logs at the end or something. Or we write to a file.
+[2025-10-23 21:30:14] dude-x: We should be aware of lift time issues
+[2025-10-23 21:33:23] titusfortner: I'm trying to think of examples...
+  | A user has some logging software that stores data in a file based on what the event has, and something comes in malformed and causes the logging software to fail
+[2025-10-23 21:33:32] titusfortner: the user should handle that error themselves
+[2025-10-23 21:33:45] titusfortner: but does it need to fail the test if the logging doesn't work as expected?
+[2025-10-23 21:38:09] Corey Goldberg: it depends on what you mean bhy "fail the test". I don't think the main thread with the driver should die if a child thread doesn't handle an exception. The user can handle exceptions and fail the test or kill the driver or kill the main thread or do whatever they want. I'm imagining a big test suite where you re-use a driver between tests. I don't think 1 test with a bad handler should tank your entire test suite.
+[2025-10-23 21:40:37] titusfortner: I guess what is the parent thread even. If I'm running a bunch of tests with pytest, and inside the test method something errors, pytest will fail that test and move on to the next test. Does killing the parent kill all of pytest? the whole python thread?
+[2025-10-23 21:41:18] titusfortner: If there's a way for us to throw an error that fails the test that spawned the failing function that seems much more reasonable
+[2025-10-23 21:42:52] Corey Goldberg: if a test raises an unhandled exception, it doesn't kill the test runner.. it just fails that test
+  + :raised_hands: Nikolay Borisenko, dude-x
+[2025-10-23 21:45:09] Corey Goldberg: in that case, it's all one process, but pytest handles any exception raised so the whole interpreter doesn't die
+[2025-10-23 21:46:37] titusfortner: but can a child process send an exception to the parent, or does it have to exit the thread or something drastic?
+[2025-10-23 21:46:44] Corey Goldberg: but if you have threads you spawned yourself, and the main thread finishes, pytest won't wait around for child threads.. so that's a messy situation if you don't clean up handlers
+[2025-10-23 21:47:27] titusfortner: Well, presumably to implement the high level API we've discussed we're going to need a single "dispatcher" for all network handlers
+[2025-10-23 21:48:10] titusfortner: still trying to work through which level of which thread needs what info :lolsob:
+[2025-10-23 21:51:06] Corey Goldberg: you can override `join` in a thread so an exception is re-raised in the parent. We don't do that right now
+  + :thinking_face: titusfortner
+[2025-10-23 21:56:15] Corey Goldberg: you wouldn't see it until you try to close the websocket
+[2025-10-23 21:57:28] titusfortner: yeah by then it's too late I think
+[2025-10-23 22:00:31] Corey Goldberg: probably. I don't know how else to get an exception from a thread.. there might be something with exit handlers, but I'd have to look
+[2025-10-23 22:01:32] titusfortner: I can't wait for LLMs to get smarter :joy:
+  + :smile: Corey Goldberg
+[2025-10-23 22:01:39] Corey Goldberg: well..besides passing a reference and explicitly catching every exception
+[2025-10-23 22:01:47] titusfortner: I feel like it should know the question I'm trying to ask at this point :slightly_smiling_face:
+[2025-10-23 22:21:58] Nikolay Borisenko: When we squash merge PR, is it better to see description rather then list of commits? (just github setting)
+[2025-10-23 22:36:10] titusfortner: The link to the PR is there if someone needs
+[2025-10-23 22:36:32] titusfortner: but I always tidy up the squash merge commit message as well
+[2025-10-23 22:36:39] titusfortner: no way to enforce that :confused:

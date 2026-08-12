@@ -1,0 +1,67 @@
+[2025-06-29 17:51:30] Corey Goldberg: What's going on with 4.34 release? It's marked as "Draft", but assets look built and new Python bindings are already live on PyPI.
+[2025-06-29 18:06:01] Corey Goldberg: @diemol ^^
+[2025-06-29 18:07:15] titusfortner: I need to improve our automation and maybe have some kind of status indication
+[2025-06-29 18:08:06] Corey Goldberg: Also related: https://github.com/SeleniumHQ/selenium/issues/15976  Is there a reason we don't tag releases anymore? Last tag was `selenium-3.9.1`
+[2025-06-29 18:08:36] titusfortner: That's not possible
+[2025-06-29 18:08:59] titusfortner: But it's an automation issue
+[2025-06-29 18:09:08] titusfortner: We have automation, but we don't always use all of it
+[2025-06-29 18:09:24] Corey Goldberg: Why can't it a be tagged?
+[2025-06-29 18:09:32] titusfortner: So we need a way to make it more seamless and verifiable
+[2025-06-29 18:10:10] titusfortner: https://github.com/SeleniumHQ/selenium/tags (https://github.com/SeleniumHQ/selenium/tags)
+[2025-06-29 18:10:32] titusfortner: Not possible that 3.9 is the last one
+[2025-06-29 18:11:04] Corey Goldberg: ahh.. I was looking locally.. That must have been when I made my fork and I haven't pulled upstream tags
+  + :+1: titusfortner
+[2025-06-29 18:28:03] diemol: I published the release
+[2025-06-29 18:28:13] diemol: I am having issues with Java but at some point it will work
+[2025-06-29 18:43:20] MichaelMintz: `selenium 4.34.0 requires urllib3[socks]~=2.4.0, but you have urllib3 2.5.0 which is incompatible.`
+  | So we're not yet supporting the latest `urllib3`, @diemol?
+[2025-06-29 18:45:33] titusfortner: Can someone please tell Python to figure out it's dependency management, it's kind of embarrassing.
+[2025-06-29 18:47:21] MichaelMintz: Python doesn't allow multiple versions of the same dependency in the same virtual environment.
+[2025-06-29 18:49:53] MichaelMintz: We'll likely need a `selenium` `4.34.1` once the `urllib3` dependency update is in.
+[2025-06-29 18:56:55] Corey Goldberg: @MichaelMintz https://github.com/SeleniumHQ/selenium/pull/15977
+  + :white_check_mark: MichaelMintz
+[2025-06-29 18:59:04] MichaelMintz: Once that's reviewed and merged, we can probably get `4.34.1` shipped pretty quickly.
+[2025-06-29 19:02:35] titusfortner: The ideal is to update dependencies in one place and have it work everywhere. Does bazel use the requirements file, or is that only when running with a local dev environment?
+[2025-06-29 19:09:03] Corey Goldberg: It was news to me that bazel doesn't use `pyproject.toml`. That is the canonical place for declaring dependencies for distribution.  Bazel creates a lock file from `requirements.txt` , so that is what's used for local dev, but not what we build the package with.  We also have some dev dependencies in `tox.ini`  We should really get rid of `requirements.txt` (and test dependencies in `tox.ini` and list all dependencies for both distribution and local development in `pyproject.toml` (using dependency groups).
+    [2025-06-30 09:47:08] simonstewart: Probably worth filing a feature request at https://github.com/bazel-contrib/rules_python if you want dependencies resolved from the `pyproject.toml` file
+    [2025-06-30 09:51:02] simonstewart: Also, reading this (https://packaging.python.org/en/latest/discussions/install-requires-vs-requirements/), I think we still need `requirements.txt`. The `pyproject.toml` will define the abstract deps for the project, but the `requirements.txt` describes the "concrete" dependencies we need at build time.
+    [2025-06-30 09:52:28] simonstewart: Also, `bazel build py:selenium-wheel` should build a wheel we can deploy....
+    [2025-06-30 10:03:38] simonstewart: Looks like `rules_uv` can do some of the heavy lifting for us with the `pyproject.toml` deps: https://github.com/theoremlp/rules_uv?tab=readme-ov-file#pip_compile
+    [2025-06-30 12:56:35] simonstewart: Done some more digging. We can pass the `pyproject.toml` file as one of the `srcs` for `compile_pip_requirements` (which is here (https://github.com/SeleniumHQ/selenium/blob/trunk/py/BUILD.bazel#L56-L64))
+    [2025-06-30 13:00:51] Corey Goldberg: nice. Will adding that allow us to remove the `requires` here?: https://github.com/SeleniumHQ/selenium/blob/fa3817c9e87abcb6115821a9de462dabe925b611/py/BUILD.bazel#L310
+    [2025-06-30 13:01:29] Corey Goldberg: and it will get those from `pyproject.toml` ?
+    [2025-06-30 13:03:10] simonstewart: I think you'll still need the requires there. I've not looked into how the `py_wheel` rule works
+    [2025-06-30 13:03:33] simonstewart: But at least you can also get deps from the `pyproject.toml`
+    [2025-06-30 13:04:02] Corey Goldberg: That's where the duplication is.  Everything in `py_wheel` is also declared in `pyproject.toml`
+    [2025-06-30 13:05:59] simonstewart: I'm sure we can figure out how to fix that
+    [2025-06-30 13:06:40] simonstewart: The simplest thing would be a test in `py/BUILD.bazel` that took the `pyproject.toml` and the list of deps and complained if they got out of sync
+[2025-06-29 19:09:47] Corey Goldberg: I can do all the work to clean that up and get it documented, but I'm not sure how to get bazel to work with that
+[2025-06-29 19:10:16] titusfortner: Do we need to file an issue with the bazel python rules project?
+[2025-06-29 19:10:54] titusfortner: We shouldn't be the only ones with this issue
+[2025-06-29 19:13:45] Swastik Baranwal: Can we consider using `uv` and drop pip in the later releases?
+[2025-06-29 19:13:55] Corey Goldberg: Maybe. I don't know if they support dependency groups ... it's a pretty new feature in Python packaging: https://packaging.python.org/en/latest/specifications/dependency-groups/ .... but it seems weird to be specifying our packaging dependencies in a Bazel config file instead of a standard Python configuration file
+[2025-06-29 19:17:08] Corey Goldberg: `uv` might be worth considering... I think the ideal situation would be to have a setup that doesn't depend on any specific packaging tools and configuration. Have everything declared in one place that bazel can use for building, and developers can use either `pip` or `uv` for local development without bazel.
+[2025-06-29 19:21:30] Swastik Baranwal: Yes
+[2025-06-29 19:22:05] Corey Goldberg: Once we get it figured out and cleaned up, I have a new project for keeping packages up to date: https://github.com/cgoldberg/bump-dependencies
+[2025-06-29 19:22:20] Swastik Baranwal: I realised we need to support `pip` anyhow because it's officially recognised
+[2025-06-29 19:25:35] diemol: @Ronald Brill what changes did you do to publish on central.sonatype.org (http://central.sonatype.org)? Did you also used to use staging when publishing to oss.sonatype.org (http://oss.sonatype.org)?
+    [2025-06-29 19:31:01] VietND96: can this work? https://s01.oss.sonatype.org
+    [2025-06-29 19:36:11] diemol: No, also deprecated
+    [2025-07-01 16:08:10] Ronald Brill: more or less simply what the docu says -https://central.sonatype.org/register/central-portal/
+      | • using the maven plugin
+    [2025-07-01 16:08:46] diemol: I finally figure it out. Since we go through a staging repository I had to do an extra call to an API.
+    [2025-07-01 16:08:55] diemol: Thanks for replying.
+    [2025-07-01 16:08:58] Ronald Brill: • logged in to the new protal using the username/password from the old
+      | • ....
+    [2025-07-01 16:09:23] Ronald Brill: ah ok, sorry for being that late... was not at home
+    [2025-07-01 16:09:54] diemol: No problem. If we used the maven plugin it would have been an easier change.
+[2025-06-29 19:25:56] diemol: I am pushing the release to staging but I don’t see anything in the UI.
+[2025-06-29 19:26:18] diemol: I wrote them an email but I guess they will reply tomorrow.
+[2025-06-29 19:30:18] MichaelMintz: All checks have passed on https://github.com/SeleniumHQ/selenium/pull/15977
+[2025-06-29 20:04:41] Ofek Amsalem: hey guys, I'm new to selanium and as part of my job as data analyst in football club I need to scratch data from a website this website: https://www.football.org.il/team-details/?season_id=26&team_id=1338
+  | and I don't know if selanium can help me. I think that this website using dynamic js but I don't sure. I think yes otherwise I'll use bs4 no? thank for help!
+    [2025-06-29 20:19:36] Corey Goldberg: Yes it can probably be used. Have a look at the documentation to get started. If you have further questions, please ask in the regular #selenium channel.
+      | https://www.selenium.dev/documentation/webdriver/getting_started/ (https://www.selenium.dev/documentation/webdriver/getting_started/) Getting started
+    [2025-06-29 20:39:01] MichaelMintz: For web-scraping with anti-bot bypass, I just created a new YouTube video on that: https://www.youtube.com/watch?v=q71J_DbgU9E Web-Scrapers vs Anti-Scrapers
+    [2025-06-29 20:42:39] MichaelMintz: @Ofek Amsalem and coincidentally, I mention the Netanya football team in the video.
+    [2025-06-30 06:02:52] Ofek Amsalem: thank you very much for both of you guys!

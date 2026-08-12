@@ -1,0 +1,148 @@
+[2025-10-11 00:39:09] titusfortner: Ok, I've spent a bunch of time the past 2 days working through the specifics for how the high-level BiDi implementation would need to look like.
+  | This is just for requests, and just java right now.
+  | 
+  | There are 2 approaches.
+  | 
+  | 1. LIFO (Last In First Out) - the one that playwright takes where requests are processed in the reverse order in which they were registered, and all functions require return statements, some of which may prevent other handlers from executing. This annoys some people in Playwright that the order is out of their control.
+  | 2. RAE (Reconcile At End) - The approach that Alex suggested is a cool idea; it would process each request through all of the handlers, and then use an algorithm to decide what action is to be taken (fail/abort > respond/fulfill > continueRequest (if implemented) > next/fallback). The thought is that there are more wrapper libraries for Selenium so there is a higher likelihood of handlers getting added at arbitrary times without being obvious to the end user.
+  | Example code and some descriptions for each is here: https://gist.github.com/titusfortner/ca01d5d242acea27baf9093e2152f372
+  | I haven't done full implementations (I sketched out a bunch of things), but everything seems straightforward to implement either of these in a maintainable way
+    [2025-10-11 14:14:45] dude-x: Can you explain how LIFO can fail people? Is it because it can block the idea of a concurrent handler that is independent of a set of actions?
+    [2025-10-11 14:17:42] dude-x: This reverse sequence of actions  reminds me of how Python can process decorators. 
+      | But if you think about the actual syntax it does translate to fail(process(do()))
+    [2025-10-11 14:19:44] titusfortner: I think the idea is that you don't always know what order things get loaded in when you are calling different libraries that may lazy load interceptions.
+      | You want things to be handled the way you designated in your before hook, but you called a method in a library that add its own hook and it did something different to the request?
+      | I didn't dig too deep into playwright complaints.
+    [2025-10-11 14:22:03] dude-x: I see so by forcing a structure you can at least figure out what gets done and when. But that may make it harder to have something running concurrently.
+    [2025-10-11 14:22:28] titusfortner: They process sequentially either way
+    [2025-10-11 14:23:29] dude-x: So it affects the writing style then
+    [2025-10-11 14:23:33] titusfortner: LIFO can shortcut out
+      | DAE processes everything and figures out which mutation/mock/abort to proceed with for that request
+    [2025-10-11 14:24:38] titusfortner: The impact on user facing api is LIFO requires you explicitly return the action you want for that request
+      | Even if it is to pass it along to the next handler
+    [2025-10-11 14:25:16] titusfortner: RAE is less wordy because there are no returns, just side effects
+    [2025-10-11 14:25:27] dude-x: So it’s extra boilerplate
+    [2025-10-11 14:25:50] titusfortner: And we evaluate which side effect wins at the end of the loop
+    [2025-10-11 14:27:17] titusfortner: Honestly not as much extra as I thought it would be, but still more
+    [2025-10-11 14:27:36] titusfortner: I've gone back and forth on which I prefer
+    [2025-10-11 14:34:49] dude-x: Python has a plugin module called `pluggy` that works similarly. You have to always return, but you can somewhat control the order of things by stating place
+      | At front or place at back
+      + :thinking_face: titusfortner
+    [2025-10-11 14:45:08] titusfortner: We could have an options class argument that sets placement, or priorities. Theoretically we could allow reordering the handler list even
+[2025-10-11 03:55:20] titusfortner: and executable code with what is working now (playwright & Selenium; java only, network requests only)
+  | https://github.com/titusfortner/bidi_examples/tree/main/java
+[2025-10-11 14:34:09] diemol: Without checking the code examples, RAE sounds more like magic and LIFO sounds more deterministic for the user.
+[2025-10-11 14:35:58] titusfortner: To be clear they are both equally deterministic
+  | Let me think an example
+[2025-10-11 14:37:34] titusfortner: You want to abort all images
+  | But some library adds a handler that modifies a specific image.
+  | Since it was loaded later, with LIFO that image gets modified and everything else is aborted
+[2025-10-11 14:37:56] titusfortner: RAE all is aborted as presumably desired
+[2025-10-11 14:38:32] titusfortner: LIFO you have to figure out how to load yours later or remove theirs or deal with it
+[2025-10-11 14:40:12] titusfortner: The intent of each lambda should be pretty clear either way as well
+[2025-10-11 18:08:11] Nikolay Borisenko: Both approaches are magic for me. Though I don't have good proposals. RAE is good in scope of supporting multiple handlers (the 1st adds request header, the 2nd adds more request handlers), and at the end we send finally built request (but we need to resolve conflicts!). LIFO flips my mind, my traditional mind expects the first registered handler is executed first. But again, there might be conflicts we should resolve.
+[2025-10-11 18:11:40] Nikolay Borisenko: I strongly believe that all conflicts should be resolved by user, conflicts resolution should not be silent.
+[2025-10-11 18:13:07] Nikolay Borisenko: > But some library adds a handler that modifies a specific image.
+  | it is user's responsibility when to add this handler, so it is still deterministic
+[2025-10-11 18:17:20] Nikolay Borisenko: (plan B for conflicts resolution: just log a warning revealed to user)
+[2025-10-11 18:21:00] titusfortner: I guess that's one issue with RAE, how it works if the same request is modified differently by different handlers. @p0deje what was your idea here?
+  | With LIFO, the modified request is getting passed to the next handler, not the original request
+[2025-10-11 18:21:37] titusfortner: LIFO is what Playwright does, though, so it is theoretically what testers expect at this point as far as order of operations
+[2025-10-11 18:23:14] titusfortner: @Nikolay Borisenko the issue is what if the user adds a handler in their before hook test, but they are using Selinide, which has decided to lazy load their own handlers for certain features, and then you put in your base page another handler when something else gets called. There are lots of places things can get added that aren't necessarily obvious to the user, so saying it is their responsibility isn't necessarily fair
+[2025-10-11 18:24:03] titusfortner: It's the lazy loading I think that trips people up (if you call one method before another in your test it could have different results in ways that are confusing)
+[2025-10-11 18:24:26] titusfortner: Yes, it is deterministic, it is just possibly confusing
+[2025-10-11 18:26:29] titusfortner: but in practice I would expect those conflicts to be pretty rare?
+  | Rare enough in Playwright that Microsoft hasn't "fixed" it
+  | but maybe more an issue in Selenium with more frameworks wrapping it
+[2025-10-11 18:28:29] Manuel Blanco: From a developer’s perspective, LIFO seems more natural, since it allows the latest handler to make the final adjustments. It also gives more flexibility and explicit control compared to RAE
+[2025-10-11 18:31:45] Nikolay Borisenko: > but in practice I would expect those conflicts to be pretty rare?
+  | yeah, this is key statement! Specifically only for interception! So,  I am OK with any approach, just reveal conflicts to end users.
+[2025-10-11 18:33:06] titusfortner: Yeah, good logging and errors will be super important :smile:
+[2025-10-11 18:39:56] Nikolay Borisenko: > From a developer’s perspective, LIFO seems more natural
+  | Not sure.
+  | ```bidi.AddIntercept("**/*.(jpeg|png)") => fail()
+  | bidi.AddIntercept("**/*.png") => continue(file.read("sile.png"))```
+  | who is winner?
+[2025-10-11 18:44:35] Manuel Blanco: Using LIFO the last registered handler wins
+[2025-10-11 18:46:05] Nikolay Borisenko: and for me it is silent, even silent magic
+[2025-10-11 18:47:36] Nikolay Borisenko: this situation over interception reminds me pipelines: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-9.0
+[2025-10-11 18:51:22] Nikolay Borisenko: > Each middleware component in the request pipeline is responsible for invoking the next component in the pipeline or short-circuiting the pipeline. When a middleware short-circuits, it's called a _terminal middleware_ because it prevents further middleware from processing the request.
+  | probably not ideal for us, but it looks "very deterministic"
+  | but there are conflicts still.
+[2025-10-11 19:19:42] Nikolay Borisenko: BTW: what is a problem with this PR? https://github.com/SeleniumHQ/selenium/pull/16338 - is it tricky to decide?
+  + :eyes: Andrei Solntsev
+[2025-10-11 20:21:12] titusfortner: It should be toggled by capabilities
+[2025-10-11 20:22:55] titusfortner: I have not looked at the code, but the concern @joerg1985 raised was that it meant handling these augmentations differently than the others
+[2025-10-11 20:24:54] Nikolay Borisenko: the others... so bindings are not aligned?
+[2025-10-11 20:25:14] titusfortner: the other augmentations, no one else needs to do augmentations like java :smile:
+[2025-10-11 20:25:31] titusfortner: If you don't want the augmentation, change the capabilities to prevent them
+  + :-1: Nikolay Borisenko, Andrei Solntsev
+    [2025-10-11 20:58:11] Andrei Solntsev: Wrong.
+      | I need the augmentation. I just don’t need CDP.
+      | 
+      | So I have to call `new Augmenter.augment(webdriver)`. And it fails (because of CDP connectivity).
+      | But I don’t want to use CDP.
+      | 
+      | @titusfortner
+      | *Option 1* (your suggestion): user who doesn’t need CDP has to find out which capabilities to add to disable CDP.
+      | 
+      | *Option 2* (my suggestion): user who doesn’t need CDP just doesn’t get any exceptions (until he actually calls some CDP method).
+    [2025-10-11 20:59:57] titusfortner: Doesn't Selenide start the browser for users? Can't you turn it off by default if it is a concern?
+    [2025-10-11 21:01:02] Andrei Solntsev: Yes, I can do it in Selenide. But
+      | 
+      | 1. no, I don’t have to disable CDP by default because CDP works for most users.
+    [2025-10-11 21:01:13] Andrei Solntsev: 2. Users can create their own webdriver instance as well.
+    [2025-10-11 21:03:35] titusfortner: You can also try/catch/fix?
+    [2025-10-11 21:04:18] titusfortner: this isn't unique to Selenide; if anyone has an issue with socket connections; I'm definitely ok with providing a better error message
+    [2025-10-11 21:06:05] titusfortner: and I'm willing to be overridden on this, but neither Diego nor Joerg seemed to like this idea.
+      | I do disagree with Diego, either it makes sense to lazy load both or neither
+    [2025-10-11 21:06:20] titusfortner: because at some point we will be turning on bidi by default
+    [2025-10-11 21:06:32] titusfortner: and it makes sense to have the same mechanism for both
+    [2025-10-11 21:06:50] titusfortner: I'll take a more thorough look, but I have a lot going on right now
+    [2025-10-11 21:07:47] Andrei Solntsev: Sorry, I don’t understand what are you talking about. :disappointed: :disappointed:  Why should we catch anything? It’s nonce for me.
+      | 
+      | It’s easy: while CDP methods are not called, let’s NOT open any CDP connections. Simple.
+    [2025-10-11 21:11:01] titusfortner: Ah, the big issue is the grid
+    [2025-10-11 21:15:23] titusfortner: it can't be completely set in test code because the grid must have the value set. will look more
+[2025-10-11 20:25:45] titusfortner: otherwise the capabilities say yes, but the behavior says no
+[2025-10-11 20:26:38] Nikolay Borisenko: let me step in.. chromium supports cdp via pipes (not websockets)
+[2025-10-11 20:28:20] Nikolay Borisenko: .net doesn't establish a network connection until explicitly required
+[2025-10-11 20:29:28] Nikolay Borisenko: "explicitly required" means "first use"
+[2025-10-11 20:35:03] titusfortner: Capabilities should define functionality.
+  | If you need to avoid functionality, set the appropriate capabilities
+  | I don't understand why that's not a sufficient solution here, and why we need to add the extra code.
+  | If that part can be explained to me
+  | 
+  | ~I would be more ok making the connection on first use instead of on construction, but that's not what this PR does~
+[2025-10-11 20:35:52] titusfortner: ok, ok, I see it does that, which is why it has to deal with synchronization things
+  + :mega: Nikolay Borisenko
+[2025-10-11 20:36:36] titusfortner: I don't think this is the right way to do that though?
+    [2025-10-11 20:48:36] Andrei Solntsev: Yes, this PR does exactly that:
+      | 
+      | make the connection on first use instead of on construction. (PR title says the same: “make … *lazy-loaded*”)
+      | 
+      | And yes, this is the right way to do that.
+    [2025-10-11 23:18:52] titusfortner: Updated the review with code specifics
+[2025-10-11 20:36:45] titusfortner: again, I'd have to spend time thinking through the implications
+[2025-10-11 20:38:08] titusfortner: I'm almost done implementing some .NET examples for BiDi. So far the only issue I see is that it doesn't support multiple handlers, but everything else I can get working
+[2025-10-11 20:38:20] titusfortner: Still have a few more examples to implement
+[2025-10-11 20:39:12] Nikolay Borisenko: interesting how you jumped into .net bidi :slightly_smiling_face:
+[2025-10-11 20:40:59] Nikolay Borisenko: I can prevent you: https://github.com/SeleniumHQ/selenium/issues/16095
+[2025-10-11 20:41:39] Nikolay Borisenko: but again, guys, let's review this PR about Java augmention
+[2025-10-11 20:51:03] titusfortner: I'm just trying to see what we have working in BiDi right now to catch up on the work people have been doing
+[2025-10-11 20:51:12] titusfortner: I reviewed it and said no, is everyone happy now? :smile:
+[2025-10-11 20:52:19] titusfortner: Thanks for the link to your proposal. Like I said, I'm trying to see which use cases are working right now in the first place before we dig into what we think they should look like
+[2025-10-11 20:53:56] MichaelMintz: Hey guys. I read somewhere that Selenium doesn't officially support ARM64 Linux?
+  | I mention this because I figured out how to make SeleniumBase run in ARM64 Linux GitHub Actions:
+  | https://github.com/mdmintz/seleniumbase-examples/actions/runs/18430082304/job/52516246347
+[2025-10-11 20:55:58] MichaelMintz: That GitHub Actions job also uploaded an artifact with the HTML page of the Copilot query that was made.
+[2025-10-11 20:57:13] titusfortner: The issue is official driver support, right?
+[2025-10-11 20:58:20] titusfortner: Selenium supports ARM64 Linux, Google does not
+  + :heavy_check_mark: MichaelMintz
+[2025-10-11 20:59:18] MichaelMintz: Not Chrome, but Chromium
+[2025-10-11 20:59:49] MichaelMintz: `sudo apt-get install chromium-browser` works on ARM64 Linux
+[2025-10-11 21:02:23] titusfortner: yes, so if the user installs the browser and driver in their package, selenium should automatically detect it and use it just fine
+[2025-10-11 21:03:08] titusfortner: My current take is that Selenium Manager should only automatically provide browsers and drivers released by the browser vendors
+[2025-10-11 21:04:25] MichaelMintz: Understood. Thought there were GitHub tickets implying we didn’t support it.
+[2025-10-11 21:04:57] titusfortner: I haven't looked at github in a while, but typically: "Selenium doesn't support it" means anything in the WebDriver ecosystem could have a problem
+  + :+1: MichaelMintz

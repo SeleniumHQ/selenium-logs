@@ -1,0 +1,154 @@
+[2020-12-03 10:56:08] badeball: Hi! I'm using new relic to regularly perform some tests against our environment using what they call synthetic tests [1], which essentially are scripts where you are provided a $browser variable, which is selenium. Now, what I wish is to be able to run the same script in CI for extra security, but I'm having some trouble. What I don't understand, given the asynchronous nature of a nodejs-selenium-script, is
+[2020-12-03 10:56:10] badeball: how would they determine when the test is done? how would new relic know when to invoke close() in the browser and show the results, when you're not even required to return anything from the scripts one provides them? [1] https://docs.newrelic.com/docs/synthetics/synthetic-monitoring/scripting-monitors/introduction-scripted-browser-monitors
+[2020-12-03 10:56:50] badeball: I realize that this isn't a NR support channel, but I figured if they're using something provided in the API, you might know about it
+[2020-12-03 10:57:50] badeball: Like, is there some callback invoked when there's no more selenium-tasks scheduled or something?
+[2020-12-03 11:59:11] grant: i don't know what new relic is, but typically batching and CI tools from the beginning of time have known how to wait for a process to end before moving on.  nothign to do with selenium specifically.
+[2020-12-03 12:00:13] badeball: grant: sure, but if you start selenium in node, the process won't close until all event-handlers are gone, which isn't going to happen until something invokes close() on the browser
+[2020-12-03 12:01:46] grant: That's done by the script which is executing the selenium commands.
+[2020-12-03 12:02:13] grant: the script instantiates browser window(s), does its stuff, and then closes them when it's done.
+[2020-12-03 12:03:00] badeball: I would assume so, but what you're typically providing to NR is just a script which accesses the already initiated browser and you are *not* required to invoke close yourself or even instruct NR to tell it that you're finished
+[2020-12-03 12:03:18] badeball: I don't understand when NR know when to invoke close()
+[2020-12-03 12:03:54] grant: if there's a test script which uses selenium, then that script would use the driver.close() function
+[2020-12-03 12:05:13] badeball: indeed, but what you provide to NR is a script which does not invoke driver.close(), yet NR knows when your test is finished and does that for you, somehow
+[2020-12-03 12:06:22] grant: Yep, i suppose if it sees the script has completed, then it could react on its own somehow
+[2020-12-03 12:06:53] grant: but if a person isn't including the basic resource cleanup of calling driver.close() in their script, then i don't think it's likely they are expected to make API callbacks
+[2020-12-03 12:08:53] grant: i normally use python.  When i run my scripts manually, i start by calling 'python script' or equivalent.  And inside the script i may instantiate 1 or more browser windows.  And even if I don't close those windows within the script, i could force them to remain open but still receive results in the console.
+[2020-12-03 12:57:40] badeball: I downloaded new relic's docker image for running scripts locally, extracted and decompiled the jar, and found that they seem to hook into the driver's controlFlow, to make sure to cleanup when the script appears to be finished
+[2020-12-03 13:00:06] badeball: NR is using selenium-webdriver 3.6.0 and I guess they will never be able to upgrade since controlFlow is no longer exposed in v4?
+[2020-12-03 13:03:49] Salmon Mode: @Ram Gaur to answer your earlier question, I recommend avoiding focusing on including several steps at the end-to-end (and especially browser) level. I find things become significantly less complex if you focus on the individual steps, the initial state they're expected to work from, the state they're expected to result in, and how that resulting state aligns with what the "next" step is expected to work from.
+  | 
+  | This may help explain a bit better https://salmonmode.github.io/2020/06/07/grey-box-less-is-more.html (https://salmonmode.github.io/2020/06/07/grey-box-less-is-more.html) Grey Box Testing: Less Is More
+[2020-12-03 13:06:57] Salmon Mode: @badeball just FYI, but it should be calling quit(), not close ().
+[2020-12-03 13:07:56] Salmon Mode: If NR is using an old version of Selenium, I would recommend against using NR.
+[2020-12-03 13:10:18] Salmon Mode: That said, typically, in JavaScript, when an asynchronous function is called, it returns a "Promise". NR could be collecting these promises in some way, and waiting for them to resolve once your script is over. When they resolve, and your script is finished, it may be calling driver.quit() then. I'm not sure if that answers your question though
+[2020-12-03 13:11:46] badeball: @Salmon Mode: that could be the case, but you're just providing NR with a text file that doesn't export anything, not needs to return anything, so NR would have hard time determining what exactly is the main promise
+[2020-12-03 13:11:57] badeball: s/not needs/nor needs/
+[2020-12-03 13:13:02] Salmon Mode: It could be running the text file itself, or modifying it
+[2020-12-03 13:13:55] badeball: yup, but I found that it hooks into the control flow and some kind of internal scheduler
+[2020-12-03 13:14:42] Salmon Mode: A quick Google search suggests that's something from selenium IDE
+[2020-12-03 13:16:01] Salmon Mode: That still wouldn't prevent it from seeing the promises from that runtime
+[2020-12-03 13:16:09] Salmon Mode: What is the problem you're trying to solve?
+[2020-12-03 13:19:19] badeball: we're storing the NR-scripts under version control and deploying them to NR upon changes. NR helps us to create SLA-reports using these scripts which just tests some stupid stuff and acts as smoke tests. Now we want to run the same scripts in CI, to more catch changes that would interfer with the SLA-tests, thus we need to replicate in CI what it is that NR is doing
+[2020-12-03 13:20:29] badeball: we could prepend each script with a chunk that initialized a driver, but it's not as simple as prepending `driver.quit()`, because it would execute synchronously
+[2020-12-03 13:20:40] badeball: ur, appending `driver.quit()`
+[2020-12-03 13:21:17] badeball: thus I was interested in know how NR determines that the script is finished and it turns out that it uses the promise schedule to do so
+[2020-12-03 13:25:14] Salmon Mode: What is SLA in this context?
+[2020-12-03 13:26:36] badeball: it's really just a measurement of uptime determined by new relic running these scripts regularly. if the scripts run successfully, then the application is determined to be "up" in that N-minute window
+[2020-12-03 13:27:09] badeball: based on these regular execution, NR provides a number, like 99.7% uptime this month
+[2020-12-03 13:27:16] Salmon Mode: Wouldn't a health check be able to tell you that?
+[2020-12-03 13:27:48] badeball: to some degree, yes
+[2020-12-03 13:29:17] badeball: we depend on externally hosted, 3rd party libraries though, such as google maps api, which just introduced a change causing our app to crumble in the browser runtime. this wouldn't have been picked up by a simple ping
+[2020-12-03 13:30:06] badeball: thus using an actual browser to mimic user behavior gives us some extra confidence
+[2020-12-03 13:30:39] badeball: but we have both
+[2020-12-03 13:30:42] Salmon Mode: couldn't that be determined by a JS unit/component test in Node.js loading up your frontend's JS in your CI?
+[2020-12-03 13:31:53] badeball: it could be determined using eg. jsdom, but the error that we just saw had to have a browser environment to reveal itself
+[2020-12-03 13:33:50] Salmon Mode: What about a browser environment was required to spot that issue?
+[2020-12-03 13:39:12] Salmon Mode: Setting that aside for a moment, though. It sounds like you can spot your issues in your CI, whether it's a browser-based test, or a unit/component one. That would free you up to just use normal health checks instead of NR's selenium thing
+[2020-12-03 13:39:35] Salmon Mode: Would it be easier to skip NR for that, and just get those scripts working in your CI?
+[2020-12-03 13:41:06] badeball: this is besides the point, but not, that wouldn't be a replacement. we desire to have a test micking a real user to periodically attempt to interact with our production environment
+[2020-12-03 13:41:39] badeball: we feel like this gives us a higher confidence in determining application-uptime than simply pinging periodically
+[2020-12-03 13:41:46] Salmon Mode: That can't be automated though
+[2020-12-03 13:42:15] Salmon Mode: Selenium/WebDriver can help identify what is available to users though
+[2020-12-03 13:43:13] badeball: I suspect we're talking past each other now. we're using selenium-scripts to do exactly that and NR is what actually runs them and records the results
+[2020-12-03 13:43:42] Salmon Mode: Would it be easier to have your app produce errors when things go wrong for real users, and then send you an alert?
+[2020-12-03 13:44:07] badeball: we do that as well
+[2020-12-03 13:45:15] Salmon Mode: Did it tell you when the Google API stuff went wrong?
+[2020-12-03 13:47:04] badeball: it did
+[2020-12-03 13:48:23] badeball: the reason for wanting to run our NR-scripts in CI is to be able to catch eg. changes to markup that would make the NR-scripts fail, gives false negatives and report an "unfair" SLA-number when our application was really up
+[2020-12-03 13:48:50] Salmon Mode: Right, that part makes sense
+[2020-12-03 13:50:37] Salmon Mode: I think I'm still missing something, because, to me, it sounds like running those scripts through NR doesn't tell you anything you wouldn't be able to know if you were instead running them in CI with NR only doing health checks, because you have other things in place that fill in the those gaps
+[2020-12-03 13:52:42] badeball: I don't strictly disagree with that, but it does give me some more confort knowing that there's multiple checks in place
+[2020-12-03 13:53:12] badeball: with different approaches
+[2020-12-03 14:34:18] Lucas: Hi @todos ! It's my first time here and I'm looking for an answer... How can I block chrome location "alert"?
+  | I tried 2 options to solve this:
+  | *1*:
+  | ```ChromeOptions chromeProfile = new ChromeOptions();
+  | chromeProfile.AddArguments("--disable-popup-blocking");
+  | chromeProfile.AddArguments("--disable-infobars");
+  | driver = new ChromeDriver(ConfigurationManager.AppSettings["driverChrome"], chromeProfile);```
+  | *2: Using AlertIsPresent()*
+  | ```bool presenceOfAlert = false;
+  |             WebDriverWait wait = new WebDriverWait(driver, TimeSpan.FromSeconds(5) /*timeout in seconds*/);
+  |             try
+  |             {
+  |                 wait.Until(ExpectedConditions.AlertIsPresent());
+  |                 presenceOfAlert = true;
+  |             }
+  |             catch (TimeoutException e)
+  |             {
+  |                 presenceOfAlert = false;
+  |             }
+  |             return presenceOfAlert;```
+  | Nothing of this works... Can you help me? [file: file]
+[2020-12-03 14:59:27] Salmon Mode: @badeball I hear you. But it sounds like you'd be doing the same check/approach twice, no? Once in CI and again in NR?
+[2020-12-03 15:00:16] Salmon Mode: also, something that concerns me is that doing so would increase overall complexity, and that stands out as a risk to me
+[2020-12-03 15:10:08] Parker Hubbard: I run into a strange problem. When selecting links occasionally one button/link is highlighted as though the mouse is over it, but acts as though I never clicked it.
+[2020-12-03 15:12:57] Salmon Mode: are they actual anchor/link tags?
+[2020-12-03 15:13:26] Salmon Mode: and do they actually point anywhere with an href? Or are they using JS in some way?
+[2020-12-03 15:15:17] Parker Hubbard: Links on the heading of the page directing the user to another page of the website
+[2020-12-03 15:17:34] Parker Hubbard: Could it be the page is doing one last last (not shown to the user) and so the mouse is simply placed over the button?
+[2020-12-03 15:18:12] Salmon Mode: possibly. If you inspect it, does it have an href attribute?
+[2020-12-03 15:22:12] Parker Hubbard: each button/li has an attribute like "data-link-path="/explorer"" where I believe they add that text to the home http and then go to the site
+[2020-12-03 15:24:31] Parker Hubbard: [file: file]
+[2020-12-03 15:24:48] Salmon Mode: @Lucas I think this may be what you're looking for https://www.browserstack.com/docs/automate/selenium/handle-permission-pop-ups Handle permission pop-ups in Selenium tests | BrowserStack Docs
+[2020-12-03 15:25:38] Salmon Mode: @Parker Hubbard ah, ok that makes sense. It looks like your script is trying to click the link before JS has attached the appropriate click event listener to that link
+[2020-12-03 15:25:54] Lucas: @Salmon Mode thanks! I'm going to watch it!
+[2020-12-03 15:26:24] Salmon Mode: or at least _may_ be clicking it before that happens
+[2020-12-03 15:26:30] Salmon Mode: @Lucas no problem
+[2020-12-03 15:26:58] Parker Hubbard: Strange, I wait for page to be in "readystate" before any task. Is there a 2nd thing to wait for to confirm the page is ready to be acted on?
+[2020-12-03 15:28:33] Salmon Mode: @Parker Hubbard that's exactly why trying to do things through the browser is incredibly complex and can often be quite difficult. The readystate being "complete" only means the browser has downloaded all the necessary resources for things like scripts and external CSS, but it has not finished executing them (or technically even begun executing them necessarily)
+[2020-12-03 15:29:17] Salmon Mode: webdriver, by default, will wait for the readystate to be complete, but additional waits are needed beyond that if your site uses AJAX, or usually JS in general
+[2020-12-03 15:30:03] Parker Hubbard: So add a cautioned 2 second sleep to make sure it is ready for use
+[2020-12-03 15:30:22] Salmon Mode: the test will still be nondeterministic at that point
+[2020-12-03 15:30:47] Salmon Mode: "wait" as in explicit wait, which means waiting for specific criteria to be met before proceeding
+[2020-12-03 15:32:03] Parker Hubbard: Understood. Regretfully nothing to compare on for page being ready. At this testcase moment user clicks between all side links, 3 times over. At least once between the 21 clicks a page will not be in ready state.
+[2020-12-03 15:32:24] Salmon Mode: there's always something
+[2020-12-03 15:32:29] Salmon Mode: sometimes it's just a bit harder to find
+[2020-12-03 15:32:52] Salmon Mode: in this case, you can probably wait for a click event listener to be attached to the link
+[2020-12-03 15:34:09] Parker Hubbard: @Salmon Mode thanks
+[2020-12-03 15:35:28] Salmon Mode: or maybe more than one, since it's an anchor tag. I forget if they techncially have one already attached
+[2020-12-03 15:37:08] Parker Hubbard: What do you mean by "click event listener" how is this task done?
+[2020-12-03 15:38:56] Lucas: @Salmon Mode I implemented docs solution but not working for me, still showing "alert" pending from an action
+  | ```Dictionary<string, object> locationOption = new Dictionary<string, object>();
+  |                 // 0 - Default, 1 - Allow, 2 - Block
+  |                 locationOption.Add("profile.default_content_setting_values.geolocation", 2);
+  |                 // INIT CHROME OPTIONS
+  |                 Dictionary<string, object> chromeOptions = new Dictionary<string, object>();
+  |                 // SET CHROME OPTIONS
+  |                 chromeOptions.Add("prefs", locationOption);
+  |                 chromeProfile.AddAdditionalCapability("chromeOptions", chromeOptions, true);
+  | 
+  | driver = new ChromeDriver(ConfigurationManager.AppSettings["driverChrome"], chromeProfile);```
+[2020-12-03 15:50:34] Salmon Mode: @Parker Hubbard this is how you can get all event listeners on the page https://www.sqlpac.com/referentiel/docs-en/javascript-listing-active-event-listeners.html Javascript - How to list all active event listeners on a Web page
+[2020-12-03 15:51:50] Salmon Mode: you can iterate through the list it returns to see if the element you want is present (keep in mind, you'll have to be doing this via executeScript), and when the element is present in that list, with the appropriate listener, then you can know the event listener was attached to it
+[2020-12-03 15:52:41] Salmon Mode: @Lucas then I'm not sure. I've never had to mess around with that stuff
+[2020-12-03 16:27:12] matthew: Hey all :slightly_smiling_face: am having a play around with selenium 4 :slightly_smiling_face: with S3, I could pass an applicationName via the startup command,
+  | 
+  | ```-browser browserName=chrome,maxInstances=5,applicationName=someArbitraryTestString```
+  | How can I set an applicationName with selenium 4?
+[2020-12-03 18:27:21] Tiders: Is there a way to manually de-register a specific node from the hub with selenium grid 3 to avoid situations where a request is made, 1 node is being shut down, hub sends request to that node and then request fails?  Or alternatively is it possible to configure the hub to retry sending the request to a different node if one fails?
+[2020-12-03 20:28:42] amilus: ```setCapability("idleTimeout", 150);```
+[2020-12-03 20:28:51] amilus: why we use this capability ?
+[2020-12-03 20:29:08] amilus: what was the meaning of this ?
+[2020-12-03 20:29:11] amilus: I forgot it.
+[2020-12-03 21:03:59] titusfortner: @amilus that looks like a Sauce Labs setting?
+[2020-12-03 21:10:29] amilus: I dont have any saucelabs setting but its gonna be :slightly_smiling_face:
+[2020-12-03 21:13:23] titusfortner: @amilus it looks like SL, Browser Stack & Zalenium all use that capability, not sure if it is applicable outside of that
+[2020-12-03 21:15:25] amilus: @titusfortner thank you so much
+[2020-12-03 21:16:03] amilus: zalenium capability I got it. :slightly_smiling_face:
+[2020-12-03 21:17:46] titusfortner: so it's the length of time the service will wait to see a new command before it assumes that there was a problem on your end and will never hear back from the test
+[2020-12-03 23:30:19] amilus: Mates, this can be a bug : https://github.com/SeleniumHQ/selenium/issues/8935
+[2020-12-03 23:33:30] dude-x_: that bug report is pretty sparse with details
+[2020-12-03 23:42:57] amilus: @dude-x I also added a script.
+[2020-12-03 23:43:50] dude-x: I believe that issue is fixed in the main trunk but you will have to wait for a new release.
+[2020-12-03 23:45:52] amilus: @dude-x are you sure?
+[2020-12-03 23:46:31] dude-x: I think I saw discussion of it in the commiters discussion today
+[2020-12-03 23:47:55] Salmon Mode: Hard to say without the information requested in the issue template, though
+[2020-12-03 23:51:58] amilus: what  kind of info you need.
+[2020-12-03 23:52:15] amilus: You want a script, I added into comment
+[2020-12-03 23:52:29] amilus: anything else ? @Salmon Mode
+[2020-12-03 23:55:05] Salmon Mode: When you made the issue on GitHub, there was a template
+[2020-12-03 23:55:15] Salmon Mode: The information needed is in that template
+[2020-12-03 23:57:02] amilus: I checked that template and I filled with that template. so what is a problem ? I didnt understand you.
+[2020-12-03 23:58:56] Salmon Mode: No error was included, nor the os, browser, browser version, browser driver version, language binding version, or grid version (if applicable)
+[2020-12-03 23:59:57] amilus: did you carefully check it ?

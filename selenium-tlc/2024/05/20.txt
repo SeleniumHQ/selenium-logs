@@ -1,0 +1,153 @@
+[2024-05-20 02:47:10] -> Philip Becker replied in thread started 2024-05-18 18:56:08 (see 2024/05/18.txt)
+[2024-05-20 03:02:01] -> titusfortner replied in thread started 2024-05-18 18:56:08 (see 2024/05/18.txt)
+[2024-05-20 10:38:03] diemol: @Puja Jagani do you know why these JS tests are failing?
+  | https://github.com/SeleniumHQ/selenium/actions/runs/9155384511/job/25168073635#step:18:2012
+  | I can reproduce locally but I am not able to understand from the stacktrace what I need to check
+  | I also executed the same Java tests, and they are passing. This is with Firefox 126.
+[2024-05-20 13:30:14] diemol: @p0deje @titusfortner do you have a moment to check this test? It is the only one failing in RBE. I could not figure out what was wrong. @titusfortner @p0deje https://github.com/SeleniumHQ/selenium/actions/runs/9120875472/job/25079073245?pr=13414#step:18:2497
+  | is there something wrong with the extensions used for that test?
+[2024-05-20 14:21:23] p0deje: @diemol Since it’s passing in Firefox 124 and fails in Firefox 125 - could it simply be a regression in Firefox?
+[2024-05-20 14:22:49] diemol: What version do we have in RBE?
+[2024-05-20 14:23:48] diemol: When I run the test locally with FF 126 it passes
+[2024-05-20 14:26:59] diemol: this says 126 @p0deje https://github.com/SeleniumHQ/selenium/blob/79ed462ef4f0af15fa7cb6c163898721c87d97a3/common/repositories.bzl#L14 repositories.bzl (https://github.com/SeleniumHQ/selenium/blob/79ed462ef4f0af15fa7cb6c163898721c87d97a3/common/repositories.bzl )
+    [2024-05-20 14:41:39] p0deje: that’s not beta, you should be looking at
+      | https://github.com/SeleniumHQ/selenium/blob/79ed462ef4f0af15fa7cb6c163898721c87d97a3/common/repositories.bzl#L53
+    [2024-05-20 14:45:31] diemol: Yeah , so 127
+[2024-05-20 14:27:08] diemol: and beta is 127
+[2024-05-20 14:27:13] diemol: obviously :smile:
+[2024-05-20 14:39:18] p0deje: `bazel test --pin_browsers //rb/spec/integration/selenium/webdriver/firefox:driver-firefox-beta` fails for me locally
+[2024-05-20 14:39:30] p0deje: indeed, it uses 127
+[2024-05-20 14:39:56] p0deje: so, regression in 127?
+[2024-05-20 14:46:53] diemol: whimboo: are there any changes related to add ons in Firefox 127?
+[2024-05-20 15:55:56] -> Mostafa Agamy replied in thread started 2024-05-11 14:37:00 (see 2024/05/11.txt)
+[2024-05-20 15:57:30] titusfortner: Well, shoot. I should have tried to run this last week...
+  | @jimevans when trying to run .NET Selenium tests in the IDE, I'm getting:
+  | ```Cannot find runfiles: $RUNFILES_DIR and $JAVA_RUNFILES are both unset or empty. argv0 was: /usr/local/...```
+  | I don't remember when was the last time that I ran tests in my IDE successfully
+[2024-05-20 15:57:44] titusfortner: So I have no idea what might have changed between then and now
+[2024-05-20 15:58:14] titusfortner: I don't know what this code is trying to do so I can work around it, even
+[2024-05-20 16:11:05] diemol: That is the issue I faced some weeks ago.
+[2024-05-20 16:11:27] diemol: And I was told that running tests in the IDE for .NET was not working. That’s it.
+[2024-05-20 16:24:24] Scott Babcock: I have a working remote-capable version of *HtmlUnitDriver* that's able to perform all of the functions required by my Selenium client framework unit tests. I need to add unit tests in the *HtmlUnitDriver* project for the new functionality. and I just discovered that the Selenium project itself lacks unit tests for its own *TemplateGridServerCommand* class. Does anyone remember why this class ended up with no unit tests?
+[2024-05-20 16:24:58] diemol: ¯\_(ツ)_/¯
+[2024-05-20 16:25:12] diemol: Probably lack of time
+[2024-05-20 16:40:49] simonstewart: ISTR we extracted that from other commands, and the assumption was that the e2e tests would exercise it sufficiently
+[2024-05-20 16:53:14] Scott Babcock: There is a set of tests for SessionMap. I may be able to glean some ideas from that in regard to setup/teardown/mocking/etc.
+[2024-05-20 17:16:20] titusfortner: @diemol things were working for running with IDE in 4.17, so I guess I'll bisect, but this is going to take forever :smile:
+[2024-05-20 17:27:48] titusfortner: This might be what finally kills my old laptop
+[2024-05-20 18:11:23] titusfortner: @Nikolay Borisenko this commit is what broke running in the IDE: https://github.com/seleniumhq/selenium/commit/c7fdd50901fdd25241c54dfd24173717e5c76e43
+[2024-05-20 18:11:54] titusfortner: with that commit we get:
+  | > OneTimeSetUp: System.TimeoutException : Could not start the test web server in 30 seconds.
+  | > Working directory: /Users/titusfortner/code/selenium/bazel-bin
+  | > Process Args:  56917
+  | > stdout: 
+  | > stderr: /Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver: Cannot locate runfiles directory. (Set $JAVA_RUNFILES to inhibit searching.)
+[2024-05-20 18:13:30] Nikolay Borisenko: this commit does nothing, just renamed class, and seems it is not related to your issue
+[2024-05-20 18:13:42] Nikolay Borisenko: BTW I am able to execute tests in IDE (Windoows)
+[2024-05-20 18:13:47] titusfortner: I bisected. Works with the previous commit, breaks on that commit ¯\_(ツ)_/¯
+[2024-05-20 18:14:07] titusfortner: hmm
+[2024-05-20 18:14:50] titusfortner: Full stack trace:
+  | > System.TimeoutException : Could not start the test web server in 30 seconds.
+  | > Working directory: /Users/titusfortner/code/selenium/bazel-bin
+  | > Process Args:  56917
+  | > stdout: 
+  | > stderr: /Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver: Cannot locate runfiles directory. (Set $JAVA_RUNFILES to inhibit searching.)
+  | > 
+  | > TearDown : System.Net (http://System.Net).Http.HttpRequestException : Connection refused (localhost:56917)
+  | >   ----> System.Net (http://System.Net).Sockets.SocketException : Connection refused
+  | >    at OpenQA.Selenium.Environment.TestWebServer.Start() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/TestWebServer.cs:line 153
+  | >    at OpenQA.Selenium.AssemblyFixture.RunBeforeAnyTest() in /Users/titusfortner/code/selenium/dotnet/test/common/AssemblyFixture.cs:line 17
+  | >    at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+  | >    at System.Reflection.MethodInvoker.Invoke(Object obj, IntPtr* args, BindingFlags invokeAttr)
+  | > --TearDown
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.CreateHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.AddHttp11ConnectionAsync(QueueItem queueItem)
+  | >    at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.HttpConnectionWaiter`1.WaitForConnectionAsync(Boolean async, CancellationToken requestCancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+  | >    at OpenQA.Selenium.Environment.TestWebServer.Stop() in /Users/titusfortner/code/selenium/dotnet/test/common/Environment/TestWebServer.cs:line 164
+  | >    at OpenQA.Selenium.AssemblyFixture.RunAfterAnyTests() in /Users/titusfortner/code/selenium/dotnet/test/common/AssemblyFixture.cs:line 28
+  | >    at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+  | >    at System.Reflection.MethodInvoker.Invoke(Object obj, IntPtr* args, BindingFlags invokeAttr)
+  | > --SocketException
+  | >    at System.Net (http://System.Net).Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Sockets.Socket.AwaitableSocketAsyncEventArgs.System.Threading.Tasks.Sources.IValueTaskSource.GetResult(Int16 token)
+  | >    at System.Net (http://System.Net).Sockets.Socket.<ConnectAsync>g__WaitForConnectWithCancellation|281_0(AwaitableSocketAsyncEventArgs saea, ValueTask connectTask, CancellationToken cancellationToken)
+  | >    at System.Net (http://System.Net).Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+  | > 
+  | > Standalone jar is /Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver 56917
+[2024-05-20 18:15:11] Nikolay Borisenko: ```/Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net7.0/../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver```
+  | try to run this manually (this is test web server)
+[2024-05-20 18:16:26] Nikolay Borisenko: works on Windows (because of `appserver.exe`)
+[2024-05-20 18:17:44] titusfortner: from that command I get:
+  | > ../bazel-bin/java/test/org/openqa/selenium/environment/appserver: Cannot locate runfiles directory. (Set $JAVA_RUNFILES to inhibit searching.)
+[2024-05-20 18:19:04] titusfortner: is there something that needs to get built or a dependency to add for this to work as intended?
+[2024-05-20 18:19:40] titusfortner: let me try something else. So many weird things
+[2024-05-20 18:20:07] Nikolay Borisenko: it is automatically should be built
+[2024-05-20 18:21:43] Nikolay Borisenko: ```bazel build //java/test/org/openqa/selenium/environment:appserver_deploy.jar```
+  | .net delegates building of the test server as this command
+[2024-05-20 18:24:40] titusfortner: it takes me forever to try to reset the environment to make sure there are no conflating factors
+[2024-05-20 18:25:04] titusfortner: ok, yeah, looks like I'm getting the commit before yours to fail now, so it isn't your fault :smile:
+[2024-05-20 18:26:02] titusfortner: let me see what I can get working again
+[2024-05-20 18:26:59] titusfortner: I'm manually killing all the java/dotent/rider processes between executions now :slightly_frowning_face:
+[2024-05-20 19:58:13] diemol: Probably this is related to the failing test in Firefox beta https://www.reddit.com/r/firefox/comments/1c4y8ey/upgraded_addon_signatures_required_for_firefox_127/
+[2024-05-20 20:03:02] diemol: @titusfortner do you remember how you created the extension?
+[2024-05-20 20:07:51] titusfortner: Someone created those for us
+[2024-05-20 20:12:57] diemol: I’ll try to submit them to mozilla and see if they get resigned
+  + :+1: titusfortner
+[2024-05-20 20:16:22] p0deje: the test fails on firebug, can we just download any other XPI extension?
+    [2024-05-20 20:33:53] titusfortner: we shouldn't be using firebug any more, we should be using an extension that was custom built for us? Or was that just in Chrome?
+    [2024-05-20 20:34:40] p0deje: :shrug:
+[2024-05-20 20:22:31] titusfortner: Ok, @Nikolay Borisenko you were right it wasn't your commit.
+  | This is the one that broke things for .NET — https://github.com/seleniumhq/selenium/commit/12344fe74af55ee6731ccda860b63fd77e6ffd96
+[2024-05-20 20:23:05] titusfortner: @simonstewart / @p0deje any ideas why updating Java things to Bazel 7.1 might have broken my ability to start the test server in .NET?
+[2024-05-20 20:24:07] titusfortner: The server is there:
+  | > INFO: Analyzed target //java/test/org/openqa/selenium/environment:appserver_deploy.jar (1 packages loaded, 2 targets configured).
+  | > INFO: Found 1 target...
+  | > Target //java/test/org/openqa/selenium/environment:appserver_deploy.jar up-to-date:
+  | >   bazel-bin/java/test/org/openqa/selenium/environment/appserver_deploy.jar
+[2024-05-20 20:27:05] p0deje: How do you run it?
+[2024-05-20 20:27:21] p0deje: It’s a JAR so I assume you’d need to run `java -jar …`
+[2024-05-20 20:29:39] titusfortner: code is here - https://github.com/SeleniumHQ/selenium/blob/5a7272eec98dfc5c4bc542956076804de8690056/dotnet/test/common/Environment/TestWebServer.cs TestWebServer.cs (https://github.com/SeleniumHQ/selenium/blob/5a7272eec98dfc5c4bc542956076804de8690056/dotnet/test/common/Environment/TestWebServer.cs )
+[2024-05-20 20:30:33] titusfortner: let me rerun from trunk to make sure I have the right line numbers
+[2024-05-20 20:32:32] p0deje: it’s not being run as jar as far as I can see (https://github.com/SeleniumHQ/selenium/blob/5a7272eec98dfc5c4bc542956076804de8690056/dotnet/test/common/Environment/TestWebServer.cs#L84) TestWebServer.cs (https://github.com/SeleniumHQ/selenium/blob/5a7272eec98dfc5c4bc542956076804de8690056/dotnet/test/common/Environment/TestWebServer.cs )
+[2024-05-20 20:33:48] p0deje: It’s a built java_binary which I guess doesn’t work w/o runfiles anymore. @simonstewart Do you know what is the best way around it?
+[2024-05-20 20:34:33] p0deje: For now you can change the code to run `java -jar` and pass `../../../../../../bazel-bin/java/test/org/openqa/selenium/environment/appserver.jar` to it
+[2024-05-20 20:34:46] titusfortner: it's interesting that it apparently works on windows
+[2024-05-20 20:42:41] titusfortner: it appears to be failing way before it is trying to start the server
+[2024-05-20 20:46:07] titusfortner: it's failing trying to create Runfiles, and I'm not sure where that code lives or what it is doing :smile:
+[2024-05-20 20:46:51] titusfortner: ah, that's the bazel package
+[2024-05-20 20:47:07] p0deje: so there is jar which you can run
+[2024-05-20 20:47:32] p0deje: appserver -> a shell script that attempts to location Bazel JDK + jar in runfiles tree and run them together
+[2024-05-20 20:47:34] diemol: Just a heads up, the build is broken because I updated https://github.com/bazel-contrib/setup-bazel/releases and they removed 0.8.3
+[2024-05-20 20:47:40] p0deje: appserver.jar -> just the jar
+[2024-05-20 20:47:53] p0deje: @diemol that’s on me!
+[2024-05-20 20:48:12] p0deje: I removed 0.8.3 as it was corrupted, but it only lived for like 20 minutes!
+[2024-05-20 20:48:22] p0deje: 0.8.4 should be correct
+[2024-05-20 20:49:03] diemol: pushed 0.8.4
+[2024-05-20 20:49:23] diemol: Renovate created the PR and I merged it :smile:
+[2024-05-20 20:52:43] titusfortner: @p0deje it's failing before anything jar related is defined:
+  | https://github.com/SeleniumHQ/selenium/blob/6978ea8c9d69c31431d1f10ac3892619eb7ce557/dotnet/test/common/Environment/EnvironmentManager.cs#L27 EnvironmentManager.cs (https://github.com/SeleniumHQ/selenium/blob/6978ea8c9d69c31431d1f10ac3892619eb7ce557/dotnet/test/common/Environment/EnvironmentManager.cs )
+[2024-05-20 20:53:36] titusfortner: like in `getManifestPath` I think, and I'm not sure what that is, or if it's supposed to be set
+[2024-05-20 20:53:57] titusfortner: Oh, hmm, no it's `getRunfilesDir`
+[2024-05-20 20:54:03] titusfortner: ```      string runfilesDir;
+  |       env.TryGetValue("RUNFILES_DIR", out runfilesDir);
+  |       if (string.IsNullOrEmpty(runfilesDir))
+  |         env.TryGetValue("JAVA_RUNFILES", out runfilesDir);
+  |       return runfilesDir;```
+[2024-05-20 20:54:17] titusfortner: are there ENV that need to be set now?
+[2024-05-20 21:05:41] Nikolay Borisenko: I remember there are 2 variants of bazel: within jar included and without. Probably it is related.
+[2024-05-20 22:41:26] p0deje: @titusfortner How is this related to dotnet actually? I can reproduce your error by running this:
+  | ``` selenium trunk bazel build //java/test/org/openqa/selenium/environment:appserver_deploy.jar
+  |  selenium trunk bazel-bin/java/test/org/openqa/selenium/environment/appserver
+  | bazel-bin/java/test/org/openqa/selenium/environment/appserver: Cannot locate runfiles directory. (Set $JAVA_RUNFILES to inhibit searching.)```
+[2024-05-20 22:42:09] p0deje: So the issue is not with .NET code, it’s with the appserver launcher
+[2024-05-20 22:47:20] titusfortner: It's related to .NET because I want to be able to run the tests outside of bazel :slightly_smiling_face:
+  | So you're saying the issue is with this: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/BUILD.bazel#L64-L75 BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/BUILD.bazel )
+[2024-05-20 23:02:42] p0deje: Yes, looks like the launcher start working differently after upgrade, but I don’t know how to fix it, maybe Simon could help as he definitely knows the Java ruleset better
+[2024-05-20 23:03:32] p0deje: I could suggest not using launcher (`appserver` ) and use system java instead (`java -jar …/appserver_deploy.jar`) but it breaks hermeticity
+    [2024-05-21 07:42:14] simonstewart: And you can’t find `java` correctly.

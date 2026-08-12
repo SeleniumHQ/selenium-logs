@@ -1,0 +1,65 @@
+[2023-06-14 06:21:55] Santhosh Shetty: Hello All,
+  | I am currently utilizing Selenium-Java version 4.8.2. In the process of upgrading to version 4.5.0, we incorporated the following property before launching the browser, as recommended in a Selenium blog, to enable support for AsyncHttpClient. I am curious whether it is necessary to retain this property after the upgrade to version 4.8.2. The reason for my inquiry is that it is causing an issue when attempting to bring the Remote WebDriver to a new URL. Thank you
+  | 
+  | ```System.setProperty("webdriver.http.factory", "jdk-http-client");```
+  | https://www.selenium.dev/blog/2022/using-java11-httpclient/ Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond
+[2023-06-14 06:52:30] -> Szalisznyi Tamás replied in thread started 2023-06-10 11:15:21 (see 2023/06/10.txt)
+[2023-06-14 07:36:17] diemol: Yes, it is. We are not defaulting to the Java 11 HTTP client yet
+[2023-06-14 08:43:07] Santhosh Shetty: @diemol Then we are facing an issue maintaining the jdk-http-client. Below are the details.
+  | 
+  | 1) Tests are run on GitLab runner spinning up selenium standalone chrome container (selenium/standalone-chrome:112.0) (no grid)
+  | 
+  | 2) selenium, selenium-http-jdk-client on version 4.8.2
+  | 3) Below is the code snippet where exception observed while launching the remote web driver establishing a session with chrome container
+  | 
+  | *Code snippet:*
+  | System.setProperty("webdriver.http.factory", "jdk-http-client");
+  | WebDriver driver=new RemoteWebDriver(new URL("http://selenium__standalone-chrome:4444/wd/hub/"),options);
+  | 
+  | *Exception:* 
+  | Caused by: java.lang.IllegalArgumentException: unsupported URI http://selenium__standalone-chrome:4444/wd/hub/session
+  | 
+  | -It works when the setProperty is disabled.
+  | 
+  | Any one faced the similar issue and know the fix, or should we log a ticket for this?
+[2023-06-14 08:58:18] diemol: Standalone is one of the Grid roles, so it is also Grid
+[2023-06-14 08:58:33] diemol: Can you upgrade to 4.10.0 and see if it still happens?
+[2023-06-14 08:58:38] diemol: If so, please create an issue
+[2023-06-14 09:15:59] Santhosh Shetty: yes, I tried with 4.10.0 too and the issue exists. I shall create an issue and share the details
+[2023-06-14 11:09:22] vmonteco_: Hello ! Newbie here. I'm trying to discover pytest-selenium and I'd like to understand the following : if I want to use chrome for my test, does pytest-selenium use the broser (chromium)? The driver (webdriver)? Both?
+[2023-06-14 11:32:04] elgatov: i have not used python to run selenium but as i understand it there always must be a webdriver to "drive" the browser. each browser has it's own webdriver
+[2023-06-14 11:32:12] elgatov: you can check that part in https://pytest-selenium.readthedocs.io/en/latest/user_guide.html#specifying-a-browser
+[2023-06-14 11:33:41] elgatov: there's the `GeckoDriver` to drive `Firefox`, the `ChromeDriver` to drive the `Chrome`  family, `Edge WebDriver` for `Edge` , etc.
+[2023-06-14 11:41:55] titusfortner: The latest versions of Selenium download the drivers for you. You just need to have a browser installed in a normal place for your operating system.
+    [2023-06-15 05:30:08] Arquillos: No need for “webdriver_manager” anymore?
+    [2023-06-15 05:38:38] titusfortner: right, Selenium does it for yout
+    [2023-06-16 05:37:03] Arquillos: Thanks! Anything should I code to get it doe? Besides getting rid of the “webdriver_manager” related stuff? Any example?
+    [2023-06-16 06:26:28] titusfortner: nope, should just work in the background — https://www.selenium.dev/documentation/webdriver/getting_started/first_script/ Write your first Selenium script
+      + :+1: Arquillos
+[2023-06-14 11:45:50] vmonteco_: So I don't even need to install a webdriver ? Just the browser itself ?
+[2023-06-14 11:54:31] vmonteco_: I'm also trying tu understand the error I currently get with the most basic test I tried : https://pastebin.com/2wzrNaM4 What could I have got wrong ? >>>> pip freeze|grep selenium             pytest-selenium==4.0.1selenium==4. - Pastebin.com
+[2023-06-14 11:55:10] vmonteco_: (I also tried without the --driver parameter, but with the same result)
+[2023-06-14 11:58:30] vmonteco_: (Also, I have pytest 7.3.2)
+[2023-06-14 12:12:45] titusfortner: that's right, you don't need to download drivers
+  | Your error is coming from the mocking class, which I don't know
+[2023-06-14 12:14:49] vmonteco_: @titusfortner: I thought the same, but what in my own code causes it to happen? ^^'
+[2023-06-14 12:16:14] titusfortner: I haven't used pytest-selenium
+[2023-06-14 12:16:43] titusfortner: is MagicMock something in your code or in pytest-selenium?
+[2023-06-14 12:17:15] titusfortner: it looks like the code wants a string and the mock instance is provided instead
+[2023-06-14 12:17:32] vmonteco_: I guess it's from pytest-selenium. My own code is only the very simple test file I provided a `cat` of.
+[2023-06-14 12:35:44] vmonteco_: I finally created an issue : https://github.com/pytest-dev/pytest-selenium/issues/311 urllib : TypeError: Cannot mix str and non-str arguments · Issue #311 · pytest-dev/pytest-selenium
+[2023-06-14 14:16:31] MichaelMintz: @vmonteco_ for a minimalist pytest + selenium test, you could try the `seleniumbase` `sb` pytest fixture.
+  | ```def test_base(sb):
+  |     sb.open("https://www.saucedemo.com")
+  |     sb.type("#user-name", "standard_user")
+  |     sb.type("#password", "secret_sauce")
+  |     sb.click('input[type="submit"]')
+  |     sb.sleep(3)```
+  | Run with `pytest` after `pip install seleniumbase`. More info: https://github.com/seleniumbase/SeleniumBase
+  | The default browser is `chrome`, but you can change options from the command-line. Eg. `pytest --firefox`
+  | You can also active headless mode and many more options from the command-line. Eg. `pytest --headless`
+[2023-06-14 14:52:58] Stanislav Kharchenko: Hi there! Could someone help with documentation regarding ability to extract all pending http requests which application send? As far as I understand it was implemented in Selenium 4 as BiDi functionality, but I can't find useful documentation with relevant examples. It is about Javascript binding. Perhaps @harsha509 could help with this?
+[2023-06-14 18:19:42] libsys: hello people... how could I know where is a firefox profile being created when using selenium? I'm using watir (ruby)
+[2023-06-14 18:19:46] libsys: I need to change the handlers.json file for firefox
+[2023-06-14 19:43:14] titusfortner: It gets created in the temp directory, but you can specify the directory to put it in. Or you can create a profile and point to it.
+[2023-06-14 20:29:26] libsys: @titusfortner: how could I specify the directory?

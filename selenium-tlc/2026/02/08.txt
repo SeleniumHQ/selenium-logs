@@ -1,0 +1,100 @@
+[2026-02-08 11:59:08] Andrei Solntsev: Hi.
+  | May I ask why we don’t use some standard JSON parser (e.g. Jackson)? Why we re-invented the wheel?
+  | 
+  | Selenium code (at least Java part) contains quite a lot of similar boilerplate code for parsing JSON. Why?
+  | E.g. compare `GenericLogEntry#fromJson`, `JavascriptLogEntry#fromJson`  and `ConsoleLogEntry#fromJson` .
+  + :+1: Krishnan
+    [2026-02-09 10:20:37] simonstewart: That's easy. Because there are always version clashes with popular libraries. If we'd gone with any of the popular libraries, we'd have to deal with incompatible version reports. It's also why we use JUL instead of any of the million logging libraries out there.
+    [2026-02-09 10:21:16] simonstewart: You should have seen what happened when guava (which has a strong backward compatibility contract) changed their `Function` interface.
+    [2026-02-09 10:21:53] simonstewart: We could likely improve the `fromJson` pieces now....
+    [2026-02-09 11:22:28] Andrei Solntsev: I think it’s quite the opposite situation.
+      | 
+      | Behaviour of JSON parser doesn’t change in time (since it works according to JSON spec). Users can easily use newer versions of Jackson, for example. No problems here.
+      | 
+      | P.S. Anyway, it’s possible to create “shaded jar” for jackson to avoid conflicts (Unpack jackson.jar and move class classes from "com (http://jackson.com).fasterxml.jackson” → “org.selenium.shaded.jackson”). It’s a common solution in Java world. There are Maven Shade Plugin or Gradle Shadow plugin for this job.
+    [2026-02-09 11:43:17] simonstewart: We also fought hard to keep the jar size down too. The json parser is properly tiny compared to the others.
+    [2026-02-09 15:10:33] Andrei Solntsev: Em…
+      | Some numbers:
+      | 
+      | • “selenium-java” brings: 55M of jars
+      | • “selenium-java” + “jackson-core” brings: 56M of jars
+      | Is it really some significant difference to re-invent the whole json parsing?
+    [2026-02-09 15:53:37] titusfortner: I don't understand the need to pick at previous decisions. This is a 20 year old project and lots of decisions have been made by a lot of different people with a lot of different priorities and time demands.
+    [2026-02-09 15:53:56] titusfortner: what is the point?
+    [2026-02-09 15:54:24] Andrei Solntsev: The point is to simplify the code and remove boilerplate code and duplication.
+    [2026-02-09 15:55:19] Andrei Solntsev: P.S. I don’t understand the need to stick to old decisions. The time flies, technologies evolve; new tools are coming… It’s a progress!
+    [2026-02-09 15:56:48] titusfortner: Of all the things we can do with our time, why is that the priority?
+    [2026-02-09 15:57:17] titusfortner: Like, you're asking, can you rip out our JSON implementation and replace it with Jackson?
+    [2026-02-09 15:58:18] titusfortner: My point is that we don't need to stick to old decisions, but we shouldn't fix things that aren't broken when there are a bunch of broken things to work on?
+    [2026-02-09 16:00:14] titusfortner: I do think we need to acknowledge that the decisions have been made, appreciate they were made by people who devoted a lot of time and themselves into the project, and be respectful of them and the decision even if you would have made a different choice.
+    [2026-02-09 16:00:52] Andrei Solntsev: Why you think they aren't broken? There have been bugs in Json parsing code.
+      | We have wasted time to fixing them. Etc.
+    [2026-02-09 16:01:10] titusfortner: And you think we would waste less time converting?
+    [2026-02-09 16:01:20] Andrei Solntsev: No-no, I didn't suggest to disrespect anything
+    [2026-02-09 16:02:01] titusfortner: It comes across a bit confrontational
+    [2026-02-09 16:03:39] Andrei Solntsev: No, it doesn't. 
+      | Any doctor who changes some medicine routines - doesn't show disrespect to all the previous doctors.
+    [2026-02-09 16:04:06] simonstewart: I heard it as a question about why we do things the way we do, and I'm happy to explain the rationale behind the decisions I made. But then, I've been doing OSS for a long time, and I'm sure I'm somewhere on the spectrum, so I don't tend to pick up confrontation sometimes :slightly_smiling_face:
+    [2026-02-09 16:04:43] simonstewart: It's one of the reasons I'm still here; I can provide some of the "oral history" of the project when needed.
+      + :heart: titusfortner
+    [2026-02-09 16:06:18] titusfortner: wrt JSON, I think you'd find that even re-implementing it with jackson there would be a lot of weird backwards compatibility issues since the Selenium coercion does a lot of things.
+    [2026-02-09 16:06:50] titusfortner: So I question whether it actually makes it easier or just kicks over an anthill and causes a bunch of other problems we don't currently have :slightly_smiling_face:
+    [2026-02-09 16:09:54] Andrei Solntsev: This is theory right question,  of course: is it worth to replace home-made json parser by "standard" one.
+      | 
+      | I don't know.
+      | Well, I didn't even say we should do it.
+      | 
+      | I just wondered _why_ such a decision was made.
+      | 
+      | And I encountered quite harsh reaction... :( :(
+    [2026-02-09 16:15:13] titusfortner: Sorry if my reaction seemed harsh. I think having conversations about why we've done things is useful
+    [2026-02-09 16:18:51] titusfortner: The distinction to me is when it seems to move from finding out the reason to arguing about the reason, and I think that line is less obvious in some conversations than others
+    [2026-02-09 16:20:43] simonstewart: Not directly related to this conversation, but I don't really mind what happens to the code I wrote. If it'd be easier to throw it away and do something else, go for it. If it's easier to keep and patch (particularly with the help of AI :slightly_smiling_face: ), keep it.
+      + :+1: Andrei Solntsev
+    [2026-02-09 16:20:52] simonstewart: My ego and my code are two very different things
+    [2026-02-09 16:34:11] Andrei Solntsev: Some people think that it’s good idea to ask few additional questions to get a better understanding. The principles of “5 whys” etc.
+    [2026-02-09 16:34:27] Andrei Solntsev: In the company where I work,
+      | we regularly switch people between projects. We value a lot when a fresh pair of eyes comes to the project and starts asking questions and challenging our choices. We _value_ it. We believe it helps projects to improve.
+    [2026-02-09 16:34:47] simonstewart: I agree. I'm always happy to explain things I know about
+      + :+1: Andrei Solntsev
+    [2026-02-09 16:44:16] Andrei Solntsev: One pattern that might be useful is “ADR” - Architectural decision records.
+      | 
+      | Shortly, every time when some decision is made, it’s written to a text file (with the reasoning and considered alternatives) and committed. Then everyone can read the history of decisions. Later decisions can be changed, but the whole history is preserved - as any other valueable knowledge in the source code.
+    [2026-02-09 16:44:50] simonstewart: Sounds like a great topic for the next TLC meeting....
+    [2026-02-09 16:45:32] titusfortner: Isn't that what we're trying to do with issues and pull requests? There's useful info in commit history about why we moved from gson, etc
+    [2026-02-09 16:46:52] simonstewart: You can do it there, but ADRs are typically easy to find. We could store them in a repo, and then an LLM could read them an understand _why_ things are the way they are (as an off-the-wall example)
+    [2026-02-09 16:51:28] Andrei Solntsev: >  There’s useful info in commit history about why we moved from gson, etc
+      | Yes, I personally love commit messages. I prefer to find all the needed information from git history.
+      | But at least in this case, it’s not easy. At least I failed to find the reason.
+    [2026-02-09 16:53:06] titusfortner: Yeah, having everything be a PR should help with this kind of thing quite a bit, I think.
+    [2026-02-09 16:53:13] titusfortner: This is what I found when I looked
+      | https://github.com/SeleniumHQ/selenium/commit/6104872dc1424838466bfa065ad69121ad1f8bb8
+      + :+1: Andrei Solntsev
+    [2026-02-09 16:55:08] titusfortner: Yeah, I guess with everything a PR you also get into too much stuff as well, so I see your point
+[2026-02-08 14:54:32] titusfortner: It's always a balance between re-implementing something and adopting a new dependency.
+    [2026-02-08 16:11:59] Andrei Solntsev: Sure.
+      | And?…
+      | 
+      | In this case, it’s obvious for me that re-implementing is a bad idea.
+      | 
+      | Parsing JSON is a big challenge with tons of hidden caveats. Encoding, escaping, corner cases, null values…
+      | 
+      | Definitely, it’s the thing that should be outsorced.
+    [2026-02-08 16:18:36] Nikolay Borisenko: in .NET this part is outsourced. Json serialization is not trivial task to implement it from scratch.
+      + :+1: Andrei Solntsev
+[2026-02-08 15:36:29] MichaelMintz: SeleniumBase is the top trending Python repo on GitHub today!
+  | (for the English spoken language)
+  | https://github.com/trending/python?since=daily&spoken_language_code=en [file: file]
+  + :+1: dude-x, Mike V
+  + :muscle: Andrei Solntsev
+  + :clap::skin-tone-2: Pallavi
+[2026-02-08 18:43:02] Nikolay Borisenko: Is Selenium in Java world the single big package (jar)?
+    [2026-02-08 18:44:46] Nikolay Borisenko: Most likely in .NET world I want to see the following packages (probably):
+      | • `Selenium.WebDriver`
+      | • `Selenium.WebDriver.DevTools` 
+      | • `Selenium.WebDriver.BiDi`
+    [2026-02-08 18:45:11] Nikolay Borisenko: ah and `Selenium.WebDriver.Manager`
+    [2026-02-08 18:47:54] Nikolay Borisenko: Why: better responsibility! Recently we introduced `DriverFinder` class, one more layer to detect driver binaries. It is better than before. I wanna make this responsibility *strict*.
+    [2026-02-08 22:08:45] Andrei Solntsev: No, Selenium in Java world is a bunch of jar files. Maybe even too many, I would say. :slightly_smiling_face: [file: file]
+[2026-02-08 18:51:59] Nikolay Borisenko: I remember hot discussions of Selenium major v5. Silence for now. Are we still wanting to deliver it (except bazel internal improvements)?
+    [2026-02-08 18:53:36] Nikolay Borisenko: .NET: I am asking because we cannot do a preparation in `trunk` .

@@ -1,0 +1,84 @@
+[2025-07-26 07:33:04] Andrei Solntsev: Hi. Is this a known problem that *BiDi works very slowly in Chrome* (and much faster in Firefox)?
+  | At least for taking screenshots.
+  | 
+  | I crated a simple test that takes 100 screenshots using 1) the standard `WebDriver.getScreenshotAs` and 2) BiDi method `BrowsingContext.captureScreenshot`.
+  | 
+  | 1. Results in Firefox (very fast):
+  | 2. Results in Chrome (bidi is much slower):
+  | https://github.com/asolntsev/selenium-labs/blob/main/src/test/java/labs/screenshots/ScreenshotPerformanceTest.java [file: file] [file: file]
+[2025-07-26 10:51:31] Nikolay Borisenko: Chrome:
+  | ```| Method            | Mean      | Error    | StdDev   |
+  | |------------------ |----------:|---------:|---------:|
+  | | ClassicScreenshot | 142.18 ms | 2.830 ms | 5.175 ms |
+  | | BiDiScreenshot    | 177.44 ms | 3.543 ms | 6.206 ms |
+  | | ClassicFindAll    |  17.16 ms | 0.160 ms | 0.142 ms |
+  | | BiDiFindAll       |  18.86 ms | 0.239 ms | 0.200 ms |```
+  | Firefox:
+  | ```| Method            | Mean      | Error     | StdDev    |
+  | |------------------ |----------:|----------:|----------:|
+  | | ClassicScreenshot | 41.949 ms | 0.8355 ms | 0.9622 ms |
+  | | BiDiScreenshot    | 38.074 ms | 0.4829 ms | 0.4280 ms |
+  | | ClassicFindAll    |  5.310 ms | 0.1040 ms | 0.1767 ms |
+  | | BiDiFindAll       |  8.537 ms | 0.1691 ms | 0.1581 ms |```
+  | FF is 4x faster.
+  + :+1: Andrei Solntsev
+    [2025-07-26 15:51:24] Andrei Solntsev: Hm... On my machine, Chrome BiDi is 8x slower... 
+      | 
+      | Did you use `new BrowsingContext(webdriver).captureScreenshot()`, or there is some better API?
+    [2025-07-26 15:54:31] Nikolay Borisenko: I am from .net world
+    [2025-07-26 15:58:55] Andrei Solntsev: Oh god! Feel for you... ;)
+    [2025-07-26 16:18:48] Nikolay Borisenko: :D
+    [2025-07-26 19:27:29] Nikolay Borisenko: > Did you use `new BrowsingContext(webdriver).captureScreenshot()`, or there is some better API?
+      | Hm, this API is not very good. Is `webDriver` classic ChromeDriver?
+    [2025-07-26 19:28:42] Nikolay Borisenko: if yes, then it might make an additional classic api call to get the current browsing context id.
+    [2025-07-26 19:33:59] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/blob/08507ee11854db2a2d885634e692cc16f9e1f4[…]c/org/openqa/selenium/bidi/browsingcontext/BrowsingContext.java (https://github.com/SeleniumHQ/selenium/blob/08507ee11854db2a2d885634e692cc16f9e1f493/java/src/org/openqa/selenium/bidi/browsingcontext/BrowsingContext.java#L77)
+    [2025-07-26 19:34:20] Nikolay Borisenko: ```public BrowsingContext(WebDriver driver, String id)```
+    [2025-07-26 19:34:31] Nikolay Borisenko: you should provide `id` param
+    [2025-07-27 00:01:19] Andrei Solntsev: Yes, I am providing ID as can be seen from the source (https://github.com/asolntsev/selenium-labs/blob/main/src/test/java/labs/screenshots/ScreenshotPerformanceTest.java):
+      | 
+      | ```String windowHandle = webDriver.getWindowHandle();
+      | BrowsingContext browsingContext = new BrowsingContext(webDriver, windowHandle);
+      | String screenshotBase64 = browsingContext.captureScreenshot();
+      | byte[] screenshot = BYTES.convertFromBase64Png(screenshotBase64);```
+      | @Nikolay Borisenko Is this is the right ID?
+      | 
+      | (It would be nice to see in javadoc an explanation what ID is needed instead of just “Browsing Context id”… )
+[2025-07-26 16:37:14] Corey Goldberg: I just figured out a really sneaky way to steal GitHub Actions Secrets (passwords, tokens, keys, etc) via malicious workflow YAML hidden in a Pull Request. I'll publish a blog post later with how it works and what to watch out for... but definitely be careful approving any CI runs from outside contributors!
+  + :eyes: p0deje, shbenzer
+[2025-07-26 16:42:01] Corey Goldberg: I'm not sure if it's a security bug GitHub can fix, or just something for maintainers to be aware of (there is also a setting to auto-approve workflows, which leaves you wide open to attack). Workflows need Secrets to run, but they aren't supposed to be visible to users (i.e they are masked in logs or if you try to echo them in a workflow).
+[2025-07-26 16:47:21] titusfortner: We can/should flag PRs that make changes to github actions
+[2025-07-26 17:42:51] Corey Goldberg: That would be a good idea
+[2025-07-26 18:01:32] Ed Manlove: Just a thought but might be worth reporting that first to the security team at GitHub first. Admittedly not sure how to do that as they don't seem to make it obvious where to send such reports. there is their general contact page (https://support.github.com/request) but nothing stands out the to reach GitHub security team.
+[2025-07-26 18:13:30] diemol: Any pr coming from a non member needs a member to approve the execution of the workflows. Also, in theory, PRs coming from forks don’t have access to secrets.
+[2025-07-26 19:13:10] Corey Goldberg: I usually blindly approve workflows... especially if it's like the 10th commit on a PR :grin:  I have to test my exploit to see if it works when the PR comes from a fork ... I only tried it from a branch in the same repo. If that's the case, it's much less dangerous.
+[2025-07-26 19:13:56] titusfortner: Yeah, it's why I stopped using my fork
+[2025-07-26 19:14:29] titusfortner: It would only be an issue if something were accidentally merged, not just approved I think
+[2025-07-26 19:17:24] Corey Goldberg: That's not that bad then... I was imagining an open source project that has the Actions setting to only require approval for new contributors. The attacker submits a harmless PR that gets approved, then does a follow-up commit with the malicious configuration and it gets auto-approved and leaks all the secrets. That would be pretty bad.
+[2025-07-26 19:21:20] Corey Goldberg: Anyway, it was a cool hack, and I was kind of proud of myself for figuring it out. Basically you create a workflow step that writes all the secrets to a file and another step that uploads it as a build asset... and once you download the archive of build assets, you get the secrets in clear-text instead of masked.
+[2025-07-26 19:51:12] Corey Goldberg: Damn.. GitHub doesn't let you fork your own repo and if you create a repo from a local fork, it doesn't let you create a Pull Request
+[2025-07-26 19:54:09] Corey Goldberg: Anyone wanna test this? Fork this repo and make a Pull Request: https://github.com/cgoldberg/secrets-leaker  ... and we will see if it exposes the secrets when I approve the workflow.
+    [2025-07-26 20:06:45] Nikolay Borisenko: seems legible
+      | let me try
+    [2025-07-26 20:08:51] Nikolay Borisenko: done
+    [2025-07-26 20:08:58] Nikolay Borisenko: https://github.com/cgoldberg/secrets-leaker/pull/1
+    [2025-07-26 20:11:14] Nikolay Borisenko: ```run: |
+      |           echo $SECRETS >> secrets.txt```
+    [2025-07-26 20:11:30] Nikolay Borisenko: it will expose secrets
+    [2025-07-26 20:12:10] Nikolay Borisenko: not in logs, but for sure in artifacts
+    [2025-07-26 20:13:32] Nikolay Borisenko: and it is OK, because you (as maintainer) approved workflow to run
+    [2025-07-26 20:16:21] Nikolay Borisenko: and moreover you intentionally expose your secrets
+    [2025-07-26 20:18:38] Nikolay Borisenko: in terms of Selenium git repo, if external member makes PR, then workflow should be approved for running. I am not external member (I have permissions to push), thus my PRs are executed automatically
+    [2025-07-26 20:51:36] Corey Goldberg: Thanks. I just approved it and it only leaks the GitHub token , which expires when the run terminates... so not a big deal. The attacker has to be a contributor to the repo (who probably already has access to secrets).  So the only way to exploit it is for someone with access to unwittingly merge the PR. Still kind of sneaky.
+    [2025-07-26 22:14:42] p0deje: GHA does not expose secrets to PRs from forks, so this would only happen in branches of the same repo. Assuming you have access to create branches, you are likely a collaborator already. Also, GitHub token is going to be generated for the fork, not main repo.
+    [2025-07-27 00:22:26] Corey Goldberg: Yea, but you can obfuscate it pretty well and make it look like a very innocuous or useful PR to update the tests or build... and if someone merges it, your secrets are all publicly available. You could also encode them so they like an innocent binary sitting in the build assets that might go unnoticed.
+    [2025-07-27 07:43:59] baflQA: it is also possible to just print the reversed secret, it won't be obfuscated in the build logs
+    [2025-07-28 00:06:16] Corey Goldberg: How do you do that? GitHub masks it if you just echo/print the secret.
+    [2025-07-28 09:04:07] baflQA: ```- name: Print rev secret
+      |   run: |
+      |     STRING="Hello World"
+      |     echo "$STRING" | rev```
+      | try something like this :wink: useful for debugging. Or stealing secrets :wink:
+    [2025-07-28 09:04:48] baflQA: at least it used to work few months ago
+    [2025-07-28 11:38:59] Corey Goldberg: If you do that with a secret, GitHub masks it and it will show up as ****** in logs. That's why I write it to a file and upload it to build assets where it shows in clear text.
+    [2025-07-28 12:13:31] baflQA: ok... maybe they've fixed that already. too bad
+[2025-07-26 22:35:39] Nikolay Borisenko: I need guys with deep knowledge in C# here: https://github.com/SeleniumHQ/selenium/issues/16094. Please invite somebody.

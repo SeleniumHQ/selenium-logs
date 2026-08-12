@@ -1,0 +1,190 @@
+[2022-12-20 05:08:42] -> Puja Jagani replied in thread started 2022-12-16 13:48:16 (see 2022/12/16.txt)
+[2022-12-20 05:14:39] -> Puja Jagani replied in thread started 2022-12-19 09:27:42 (see 2022/12/19.txt)
+[2022-12-20 06:43:53] -> Tamsil Amani replied in thread started 2022-12-19 09:27:42 (see 2022/12/19.txt)
+[2022-12-20 06:44:12] -> Puja Jagani replied in thread started 2022-12-19 09:27:42 (see 2022/12/19.txt)
+[2022-12-20 09:59:59] Puja Jagani: Any idea why CI is facing  error while building?
+    [2022-12-20 10:17:08] simonstewart: Maybe it’s compiling `ruby`?
+    [2022-12-20 10:44:25] Puja Jagani: :woman-shrugging:  It might be related to https://github.com/SeleniumHQ/selenium/commit/e8e57714adc23d5cc31a3059427f0cdf0327f87a
+    [2022-12-20 11:01:13] simonstewart: A cache miss or failure shouldn’t be failing a build….
+    [2022-12-20 11:25:57] Puja Jagani: That is a fair point
+[2022-12-20 10:00:01] Puja Jagani: ```Starting local Bazel server and connecting to it...
+  | Error: Process completed with exit code 37.```
+[2022-12-20 10:00:20] Puja Jagani: ^ is seen
+[2022-12-20 10:02:27] diemol: Just saw it, no clue. Seems to be working fine locally.
+  + :+1: Puja Jagani
+[2022-12-20 10:09:46] diemol: Locally works well. I am clueless why it fails in GitHub CI. An hour ago it seemed to pass on `trunk`
+[2022-12-20 10:13:54] Puja Jagani: Locally all looks good. I am seeing failure on PRs since yesterday.
+[2022-12-20 10:14:11] Puja Jagani: Just speculating here, any chance https://github.com/SeleniumHQ/selenium/commit/e8e57714adc23d5cc31a3059427f0cdf0327f87a caused it?
+[2022-12-20 10:14:53] Krishnan: The bazel docs say `37` - Unhandled Exception / Internal Bazel Error.
+[2022-12-20 10:15:06] diemol: Might be that remote cache
+  + :+1: Puja Jagani
+[2022-12-20 10:16:44] diemol: I will revert that and try again
+[2022-12-20 10:22:01] diemol: GitPod works as well, so might be indeed that change.
+[2022-12-20 10:35:29] diemol: OK, more findings, GitHub CI build does not fail in `trunk` , but for PRs
+  | could you please help us to have a look, @p0deje?
+  + :heavy_plus_sign: Puja Jagani
+[2022-12-20 10:35:41] diemol: So I will review a couple of PRs locally and merge them
+    [2022-12-20 10:42:37] Puja Jagani: Thank you so much for looking into this. I will merge a PR I reviewed and tested locally yesterday.
+[2022-12-20 10:39:50] simonstewart: @bonigarcia I’ve fixed the Rust build.
+[2022-12-20 10:40:58] bonigarcia: great, thanks a lot, Simon!
+[2022-12-20 11:00:12] simonstewart: Now on to cross-compilation. “How hard can it be?”
+  + :grin: bonigarcia
+    [2022-12-20 11:40:15] simonstewart: I’ve set up the simplest “cross-compilation” example I can think of: macOS AS -> macOS AS.
+    [2022-12-20 11:41:14] simonstewart: I’ve had to futz with some dependencies, since they depend on native code that, in turn, depends on `libiconv`, which isn’t present since we don’t have a portable sysroot
+    [2022-12-20 11:41:56] simonstewart: (Notably, I’ve removed `bzip2` and `zstd` support from the `zip` library. The latter shouldn’t be a problem. I hope the former isn’t)
+    [2022-12-20 11:43:28] simonstewart: Though I’m stalled with the final link of the `selenium-manager` target, I’m going to do a quick check to make sure that cross-compiling from macOS AS -> macOS x86_64 works as expected
+    [2022-12-20 11:43:42] simonstewart: (And then the Linux and Windows flavours)
+    [2022-12-20 11:44:01] simonstewart: If we get as far as the final link for all of those, then we’re in pretty good shape already.
+    [2022-12-20 11:54:15] simonstewart: In theory, this would be a lot easy in Go
+    [2022-12-20 12:22:53] simonstewart: Alright. Looks like we can cross-compile the Linux binary. Anyone want to try it out?
+    [2022-12-20 12:23:35] simonstewart: If you’re not running an M1 Mac, could someone please checkout https://github.com/shs96c/selenium/tree/cross-compile2 and then `bazel build bazel build java/src/org/openqa/selenium/manager` ?
+    [2022-12-20 12:23:59] simonstewart: If everything goes according to plan, you should have a nice Linux x86_64 version of `selenium-manager`
+    [2022-12-20 12:24:04] simonstewart: @bonigarcia ^^
+    [2022-12-20 12:37:16] simonstewart: I’m not particularly happy with the way that’s working, since an update to zig-cc v4 causes the build to fail. That seems a little fragile
+    [2022-12-20 12:39:13] bonigarcia: I have just executed it in a Windows machine, and I have the following:
+    [2022-12-20 12:39:37] bonigarcia: ```C:\Users\boni\Documents\dev\simon-selenium-fork\selenium>bazel build bazel build java/src/org/openqa/selenium/manager
+      | Starting local Bazel server and connecting to it...
+      | DEBUG: C:/users/boni/_bazel_boni/big7xjpl/external/rules_python/python/pip.bzl:47:10: pip_install is deprecated. Please switch to pip_parse. pip_install will be removed in a future release.
+      | ERROR: Skipping 'bazel': no such target '//:bazel': target 'bazel' not declared in package '' defined by C:/users/boni/documents/dev/simon-selenium-fork/selenium/BUILD.bazel
+      | ERROR: no such target '//:bazel': target 'bazel' not declared in package '' defined by C:/users/boni/documents/dev/simon-selenium-fork/selenium/BUILD.bazel
+      | INFO: Elapsed time: 73.342s
+      | INFO: 0 processes.
+      | FAILED: Build did NOT complete successfully (2 packages loaded)```
+    [2022-12-20 12:45:04] simonstewart: There isn’t any target in there that’s called `//:bazel`
+    [2022-12-20 12:45:14] simonstewart: Can you do another `pull` ?
+    [2022-12-20 12:46:09] bonigarcia: sorry, what `pull`?
+    [2022-12-20 13:27:09] simonstewart: `git pull`
+    [2022-12-20 13:30:43] bonigarcia: it seems it's already up to date:
+    [2022-12-20 13:30:56] bonigarcia: ```C:\Users\boni\Documents\dev\simon-selenium-fork\selenium>git pull origin cross-compile2
+      | From https://github.com/shs96c/selenium
+      |  * branch                  cross-compile2 -> FETCH_HEAD
+      | Already up to date.```
+    [2022-12-20 13:31:25] bonigarcia: ```C:\Users\boni\Documents\dev\simon-selenium-fork\selenium>git log --oneline
+      | 95a0f6970a (HEAD, origin/cross-compile2) [rust] Enable cross-compiling `selenium-manager`
+      | 5e3b2d2efc [bazel] Fix the Rust build and bump `rules_rust`
+      | 476dc6b912 [java][bidi] Refine filtering logs test
+      | 26dd4de923 [java][bidi] Add filter parameter to LogInspector methods
+      | 12f0d19266 [ruby][bidi] Add LogInspector (#11368)
+      | ...```
+    [2022-12-20 13:32:26] simonstewart: OK. That looks good
+    [2022-12-20 13:46:49] simonstewart: I’m going to focus on getting things working on macOS on Apple Silicon first, then I’ll  switch to a Docker container and look at the Linux side of things
+    [2022-12-20 14:00:40] bonigarcia: FYI, I executed the same in a Linux system, with a similar result:
+    [2022-12-20 14:00:50] bonigarcia: ```boni@slimbook:~/dev/simon-selenium-fork/selenium$ git log --oneline
+      | 95a0f6970a (HEAD, origin/cross-compile2) [rust] Enable cross-compiling `selenium-manager`
+      | 5e3b2d2efc [bazel] Fix the Rust build and bump `rules_rust`
+      | 476dc6b912 [java][bidi] Refine filtering logs test
+      | ...```
+    [2022-12-20 14:01:22] bonigarcia: ```boni@slimbook:~/dev/simon-selenium-fork/selenium$ bazel build bazel build java/src/org/openqa/selenium/manager
+      | Starting local Bazel server and connecting to it...
+      | DEBUG: /home/boni/.cache/bazel/_bazel_boni/d932c92bf737f8ee02a1ca98224bb349/external/rules_python/python/pip.bzl:47:10: pip_install is deprecated. Please switch to pip_parse. pip_install will be removed in a future release.
+      | ERROR: Skipping 'build': no such target '//:build': target 'build' not declared in package '' defined by /home/boni/dev/simon-selenium-fork/selenium/BUILD.bazel
+      | ERROR: no such target '//:build': target 'build' not declared in package '' defined by /home/boni/dev/simon-selenium-fork/selenium/BUILD.bazel
+      | INFO: Elapsed time: 60.948s
+      | INFO: 0 processes.
+      | FAILED: Build did NOT complete successfully (2 packages loaded)```
+    [2022-12-20 14:10:39] simonstewart: Thanks. I’ll keep digging
+      + :+1: bonigarcia
+    [2022-12-20 14:10:56] simonstewart: Current challenge is how to pass a C sysroot to the rust compiler when linking
+    [2022-12-20 14:11:13] simonstewart: @AutomatedTester, do you happen to know how to do that?
+    [2022-12-20 16:32:50] simonstewart: Locally, with a non-portable patch to the zig cc stuff, I’m now able to cross-compile selenium manager for Linux and both flavours of macOS.
+    [2022-12-20 16:33:00] simonstewart: On my M1 mac
+    [2022-12-20 16:33:20] simonstewart: Now trying to back out the non-portable hack
+    [2022-12-20 17:04:54] AutomatedTester: I don't know... my knowledge of cross compiling is simply adding a target to cargo and away we go
+    [2022-12-20 17:27:45] simonstewart: Right then. Moving from my work machine to my personal machine to see whether the build works on more than one machine (but the same OS and same architecture)
+    [2022-12-20 17:27:53] simonstewart: Wish me luck, folks
+    [2022-12-20 17:52:08] simonstewart: It... it seems to be working
+    [2022-12-20 17:55:27] simonstewart: The one minor hiccup is that we need to set up a sysroot for the macOS stuff, and I'm not sure we're legally allowed to distribute that
+    [2022-12-20 17:56:09] simonstewart: I'm going to whip up a script so that people can run it themselves on a handy Mac
+    [2022-12-20 17:56:15] simonstewart: It's not ideal, but it'll help
+    [2022-12-20 18:23:50] simonstewart: Alright then.
+    [2022-12-20 18:23:53] simonstewart: Works on my machine
+    [2022-12-20 18:24:37] simonstewart: Steps:
+      | 1. `./scripts/create-macos-sysroot.sh`
+      | 2. `bazel build java/src/org/openqa/selenium/manager`
+    [2022-12-20 18:25:02] simonstewart: The binaries are a little larger than the Cargo ones, because I've not figured out how to strip the symbols yet
+    [2022-12-20 18:25:23] simonstewart: And I've not built a Windows sysroot yet, so that's still using the pre-compiled version
+    [2022-12-20 18:25:34] simonstewart: Currently prepping a Docker image to see if this works on Linux
+[2022-12-20 14:36:25] p0deje: @Puja Jagani @diemol Sorry folks, PRs are failing because the GitHub Actions running for from forks don’t have access to the Google Cloud Storage key secret.
+[2022-12-20 14:36:56] p0deje: I think the fix is to replace `pull_request` with `pull_request_target` event in workflows
+[2022-12-20 14:42:14] p0deje: Actually, it would pose a security problem as PRs would be able to steal the key or do other malicious actions
+[2022-12-20 14:42:35] p0deje: I am going to explicitly disable the cache in PRs for now
+    [2022-12-21 05:17:52] Puja Jagani: Thank you for looking into it promptly!
+[2022-12-20 15:10:26] simonstewart: Since Rosetta2 is going away at some point, we need to ship the Apple silicon version of Selenium Manager in our binaries. Do we also want to include the ARM version for Linux too?
+[2022-12-20 16:42:16] MichaelMintz: @simonstewart I already have the ARM logic baked into seleniumbase:
+  | ```if "darwin" in sys.platform:
+  |     if (
+  |         (
+  |             "arm" in platform.processor().lower()
+  |             or "arm64" in platform.version().lower()
+  |         )
+  |         and int(browser_version.split(".")[0]) > 105
+  |     ):
+  |         file_name = "chromedriver_mac_arm64.zip"
+  |     else:
+  |         file_name = "chromedriver_mac64.zip"```
+  | (inside the seleniumbase driver manager)
+[2022-12-20 16:43:56] MichaelMintz: Note that earlier browsers don't have an ARM driver available, so a version check is important
+[2022-12-20 16:44:54] simonstewart: @MichaelMintz, I’m sure you do, but my question was about how to handle _Selenium Manager_ and not just the drivers
+[2022-12-20 16:45:45] simonstewart: Right now we pack the binaries for x86 versions of Linux, Windows, and macOS. In the future, we may also want the arm64 versions too
+[2022-12-20 16:46:30] simonstewart: At the very least we should also be bundling the Apple silicon version of Selenium Manager
+[2022-12-20 16:47:16] MichaelMintz: Definitely would be good to bundle that in.
+[2022-12-20 16:50:56] MichaelMintz: I'm not sure how common the ARM Linux is. If there are multiple versions out there, then either I haven't encountered the ARM Linux, or the current Linux driver is working well enough.
+[2022-12-20 16:51:36] simonstewart: The problem is that Selenium Manager weighs in at about 3-4MB per platform, so if we wanted the full matrix of `{x86_64, arm64}` and `{linux, macOS, window}` we’d be look at (6*3.5) ~21MB extra mass
+[2022-12-20 16:52:59] jimevans: I've definitely seen people wanting to run Selenium on a Raspberry Pi or similar, which would run an ARM-based Linux.
+[2022-12-20 16:55:50] titusfortner: I made chart of what drivers exist - https://github.com/SeleniumHQ/selenium/issues/11357 #11357 [:rocket: Feature]: Selenium Manager support more architectures
+    [2022-12-21 06:25:43] James Mortensen: Hi Titus, just a quick update on the list of drivers. I've been working on the docker-seleniarm container images and wanted to update that chromedriver arm64 is available for Linux ARM.  I see it's not listed in 11357.  The below output is from a Debian ARM64 VM.
+      | 
+      | ```debian@debian:~$ file chromedriver 
+      | chromedriver: ELF 64-bit LSB shared object, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=5726993dde0f93f965de73aad715c59a629eba6e, stripped
+      | debian@debian:~$ ```
+    [2022-12-21 06:27:10] James Mortensen: ```seluser@74ffc0426659:/$ chromedriver --version
+      | ChromeDriver 107.0.5304.87 (f59ffb32abf8c01e9aa298400314bfdf0221b02f-refs/branch-heads/5304@{#1093})
+      | seluser@74ffc0426659:/$```
+    [2022-12-21 06:27:15] James Mortensen: Hope this helps!
+    [2022-12-21 06:32:07] James Mortensen: Also, for linux-armv7l, we support this architecture in docker-seleniarm for both Chromium and Firefox.  There's official support for chromedriver armv7l.  However, for geckodriver, we use unofficial binaries in docker-seleniarm which I built here: https://github.com/jamesmortensen/geckodriver-arm-binaries/releases
+      | 
+      | Not sure if you want Selenium Manager to pull unofficial geckodriver binaries, but that information is here for you so you can make whatever the best decision is for Selenium.  Let me know if I can answer any questions.
+    [2022-12-21 15:15:25] titusfortner: I'm going off of what Google makes available in their standard download location - https://chromedriver.storage.googleapis.com/index.html?path=109.0.5414.25/
+    [2022-12-21 15:16:22] titusfortner: I should have added links. Electron releases a bunch of chromedriver things here - https://github.com/electron/electron/releases/tag/v21.3.3
+    [2022-12-21 15:17:21] titusfortner: but the official  chromedriver / edgedriver / geckodriver are the ones we are currently pulling from right now. Electron stuff is a possible future feature
+[2022-12-20 16:56:08] MichaelMintz: The 3-4MB seems high for a driver manager. The SeleniumBase Python one is split between two files, https://github.com/seleniumbase/SeleniumBase/blob/master/seleniumbase/core/browser_launcher.py and https://github.com/seleniumbase/SeleniumBase/blob/master/seleniumbase/console_scripts/sb_install.py, which take up 117 KB and 36.2 KB, respectively. browser_launcher.py (https://github.com/seleniumbase/SeleniumBase/blob/master/seleniumbase/core/browser_launcher.py ) sb_install.py (https://github.com/seleniumbase/SeleniumBase/blob/master/seleniumbase/console_scripts/sb_install.py )
+[2022-12-20 16:56:45] titusfortner: @MichaelMintz you aren't providing cross-compiled binaries, of course python files will be small
+[2022-12-20 16:57:41] titusfortner: One idea we had for adding more architectures was to have a "Selenium Manager Manager" where what gets packaged is minimal required to download the actual Selenium Manager; adding one step to the process, but keeping sizes down
+[2022-12-20 16:57:49] MichaelMintz: The SeleniumBase driver manager grabs the binaries from the web:
+  | ```*** chromedriver version for download = 108.0.5359.71 (Latest)
+  | 
+  | Downloading chromedriver_mac_arm64.zip from:
+  | https://chromedriver.storage.googleapis.com/108.0.5359.71/chromedriver_mac_arm64.zip ...
+  | Download Complete!
+  | 
+  | Extracting ['chromedriver'] from chromedriver_mac_arm64.zip ...
+  | Unzip Complete!
+  | 
+  | The file [chromedriver] was saved to:
+  | /Users/michael/github/SeleniumBase/seleniumbase/drivers/chromedriver
+  | 
+  | Making [chromedriver 108.0.5359.71] executable ...
+  | [chromedriver 108.0.5359.71] is now ready for use!```
+[2022-12-20 17:02:00] titusfortner: hmm, my chart is wrong in a couple spots; I think I copy/pasted too many times
+[2022-12-20 17:03:28] MichaelMintz: I'm saying that the manager itself doesn't need to be that big if it knows to grab the binaries from elsewhere.
+[2022-12-20 17:05:15] titusfortner: right, we need to be able to do that for all bindings regardless of what else is on the system
+[2022-12-20 17:05:24] titusfortner: we can't assume they have python, so we can't use python
+[2022-12-20 17:05:38] titusfortner: so we are building a command line tool that will work with any OS regardless of language
+[2022-12-20 17:06:14] titusfortner: Ok, fixed the chart
+[2022-12-20 17:06:41] titusfortner: had the `armv7l` in the wrong spot. Geckodriver promises it can be compiled to it, but doesn't offer download for it
+[2022-12-20 17:07:28] titusfortner: wait, geckoriver says `arm7hf` and I guess I don't know if that's the same thing
+    [2022-12-21 06:37:27] James Mortensen: From what I understand, armhf and armv7l are synonymous.  Different platforms, such as BSD (or Apple) and Linux, use different identifiers for that architecture.  It's similar to how arm64 and  aarch64 are essentially the same thing.  In docker-seleniarm, there are places where I had to use armhf and places where I had to specify armv7l.  Hope this helps.
+    [2022-12-21 14:24:06] titusfortner: That's kind of what I figured based on context, thanks for clarifying!
+      + :+1: James Mortensen
+[2022-12-20 17:09:10] titusfortner: Seems like the only one we *need to add for sure is arm64 for mac, since that's the only one every driver supports
+[2022-12-20 18:42:08] titusfortner: @whimboo we're constantly fielding bug reports for driver inability to drag and drop html5 elements - https://bugzilla.mozilla.org/show_bug.cgi?id=1515879
+  | This is one of the more consistent bug reports we get since it doesn't work on Chrome or Firefox. Do we even know why it is so hard to do this with the browsers?
+  | 
+  | The methods themselves work in the sense that when we use JavaScript drag/drop implementation in our specs everything passes, it appears to be specific to the html5 `draggable` and `droppable` attribute elements for some reason 1515879 - HTML5 drag and drop doesn't work
+[2022-12-20 18:52:04] whimboo: @titusfortner: would you mind adding a comment stating that it fails way often for users? We won't get to it next quarter but maybe in Q2 next year if it's important
+[2022-12-20 19:00:35] jimevans: There's even a WPT test for it, so it'll be easy to track the status.
+[2022-12-20 19:04:17] titusfortner: Ah, yeah there it is - https://wpt.fyi/results/webdriver/tests/perform_actions/pointer_mouse.py?label=experimental&label=master&aligned
+[2022-12-20 19:04:31] titusfortner: I didn't actually see that the last time I looked
+[2022-12-20 19:05:55] titusfortner: And yeah, we get one every month or so - https://github.com/SeleniumHQ/selenium/issues?q=is%3Aissue+drag
+[2022-12-20 19:27:19] whimboo: @titusfortner: please comment that. We can then schedule it for a triage. please mention the wdspec tests as well that are failing. so it's easier to investigate and fix
+  + :+1: titusfortner

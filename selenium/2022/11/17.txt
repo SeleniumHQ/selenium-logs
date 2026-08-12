@@ -1,0 +1,230 @@
+[2022-11-17 00:25:41] Miguel Barbosa: @diemol Posting all the data you requested for the error we keep running into in creating a distributed grid. We have read the selenium-grid documentation and played around with various configurations in the docker file. But we still keep failing to get chrome worker nodes to register with the selenium hub manager node.
+[2022-11-17 00:25:58] Miguel Barbosa: @diemol I prepared as much detail as possible and we very much appreciate your help
+[2022-11-17 00:30:02] Miguel Barbosa: ```Part 1. Background
+  | 
+  | We have a docker swarm of 6 Servers
+  | 1. 1 server should be the selenium hub manager
+  | 2. 6 severs should be chrome-nodes workers
+  | Swarm Stats:
+  | * All servers are hosted on Digital Ocean 
+  | * All servers run Ubuntu 22.04.1 LTS
+  |     * 1 Selenium Hub Server Stats
+  |         * 4cpus 8gb Ram 50gb Disk
+  |     * 6 Chrome Nodes - Servers Stats (for each server)
+  |         * 2cpus 4gb Ram 80Gb Disk 
+  | Swarm Details
+  | * Docker Swarm has been initialize and is active and all nodes are up and ready
+  | * All nodes have ports 22, 4444,4442,4443,5555 open and also accept ssh/sftp etc
+  | 
+  | We created the following docker compose file with 2 services (selenium-hub, chrome-node)
+  | version: '3'
+  | services:
+  | 
+  |   selenium-hub:
+  |     image: selenium/hub:4.5.3-20221024
+  |     ports:
+  |       - 4442:4442
+  |       - 4443:4443
+  |       - 4444:4444
+  |     environment:
+  |       - GRID_MAX_SESSION=25
+  |       - GRID_BROWSER_TIMEOUT=40
+  |       - GRID_TIMEOUT=2000
+  |       - SE_OPTS=--log /home/seluser/gridlog.log
+  |       - SE_OPTS=--log-level FINE
+  |     volumes:
+  |       - /home/citizenaudit/logs:/home/seluser
+  |     deploy:
+  |       mode: replicated
+  |       replicas: 1
+  |       placement:
+  |         constraints:
+  |           - node.role == manager
+  | 
+  |   chrome-node:
+  |     image: selenium/node-chrome:4.5.3-20221024
+  |     ports:
+  |       - 5555:5555
+  |     depends_on:
+  |       - selenium-hub
+  |     environment:
+  |       - SE_EVENT_BUS_HOST=138.197.146.19
+  |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+  |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+  |       - SE_NODE_MAX_SESSION=2
+  |       - SE_NODE_MAX_INSTANCES=2
+  |       - SE_JAVA_OPTS=-Dwebdriver.chrome.logfile=/home/seluser/chrome.log
+  |       - SE_OPTS=--log-level FINE
+  |     volumes:
+  |       - /dev/shm:/dev/shm
+  |     entrypoint: bash -c 'SE_OPTS="--host $$HOSTNAME" /opt/bin/entry_point.sh'
+  |     deploy:
+  |       replicas: 1
+  |       placement:
+  |         constraints:
+  |           - node.role == worker
+  | 
+  | Part 2. ERRORS
+  | 
+  | The selenium-hub service has the following error
+  | * selenium-grid-swarm_selenium-hub.1.qqld0tkwxhml@state-search-backened-tor1    | 00:17:48.026 DEBUG [LocalDistributor.add] - Exception while adding Node http://3c4843a1f68f:5555
+  | The Chrome- Nodes have the following error log
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:53,060 INFO Included extra file "/etc/supervisor/conf.d/selenium.conf" during parsing
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:53,065 INFO RPC interface 'supervisor' initialized
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:53,065 CRIT Server 'unix_http_server' running without any HTTP authentication checking
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:53,066 INFO supervisord started with pid 8
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:54,070 INFO spawned: 'xvfb' with pid 10
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:54,073 INFO spawned: 'vnc' with pid 11
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:54,076 INFO spawned: 'novnc' with pid 12
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:54,081 INFO spawned: 'selenium-node' with pid 13
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:54,143 INFO success: selenium-node entered RUNNING state, process has stayed up for > than 0 seconds (startsecs)
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Appending Selenium options: --host 3c4843a1f68f
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Generating Selenium Config
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Configuring server...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Setting up SE_NODE_HOST...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Setting up SE_NODE_PORT...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Setting up SE_NODE_GRID_URL...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Selenium Grid Node configuration:
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | [events]
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | publish = "<tcp://138.197.146.19:4442>"
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | subscribe = "<tcp://138.197.146.19:4443>"
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    |
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | [node]
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | session-timeout = "300"
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | override-max-sessions = false
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | detect-drivers = false
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | drain-after-session-count = 0
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | max-sessions = 1
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    |
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | [[node.driver-configuration]]
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | display-name = "chrome"
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | stereotype = '{"browserName": "chrome", "browserVersion": "106.0", "platformName": "Linux"}'
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | max-sessions = 1
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    |
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | Starting Selenium Grid Node...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:55,166 INFO success: xvfb entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:55,166 INFO success: vnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 2022-11-17 00:16:55,167 INFO success: novnc entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:55.468 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:55.478 INFO [OpenTelemetryTracer.createTracer] - Using OpenTelemetry for tracing
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:55.859 INFO [UnboundZmqEventBus.<init>] - Connecting to <tcp://138.197.146.19:4442> and <tcp://138.197.146.19:4443>
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:56.069 INFO [UnboundZmqEventBus.<init>] - Sockets created
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.086 INFO [UnboundZmqEventBus.<init>] - Event bus ready
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.345 INFO [NodeServer.createHandlers] - Reporting self as: http://3c4843a1f68f:5555
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.395 INFO [NodeOptions.getSessionFactories] - Detected 2 available processors
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.511 INFO [NodeOptions.report] - Adding chrome for {"browserVersion": "106.0","se:noVncPort": 7900,"browserName": "chrome","platformName": "LINUX","se:vncEnabled": true} 1 times
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.537 INFO [Node.<init>] - Binding additional locator mechanisms: name, relative, id
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.936 INFO [NodeServer$1.start] - Starting registration process for Node http://3c4843a1f68f:5555
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.938 INFO [NodeServer.execute] - Started Selenium node 4.5.3 (revision 4b786a1e430): http://3c4843a1f68f:5555
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:16:57.956 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:17:07.965 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:17:17.971 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:17:27.976 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:17:37.981 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:17:47.986 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:17:57.993 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:18:07.998 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:18:18.003 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:18:28.009 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:18:38.013 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:18:48.018 INFO [NodeServer$1.lambda$start$1] - Sending registration event...
+  | selenium-grid-swarm_chrome-node.1.45ert4qq1et6@node-1    | 00:18:57.942 INFO [NodeServer$1.lambda$start$1] - Sending registration event...```
+    [2022-11-17 17:00:49] diemol: A few things
+    [2022-11-17 17:01:13] diemol: ```      - GRID_MAX_SESSION=25
+      |       - GRID_BROWSER_TIMEOUT=40
+      |       - GRID_TIMEOUT=2000```
+      | those env vars do not exist anymore, not sure if you have checked the current instructions for the readme
+    [2022-11-17 17:02:20] diemol: `SE_NODE_MAX_SESSION=2` does not exist, the correct is with an `S` at the end https://github.com/SeleniumHQ/docker-selenium#increasing-session-concurrency-per-container
+    [2022-11-17 17:02:34] diemol: this does not exist either `SE_NODE_MAX_INSTANCES=2`
+    [2022-11-17 17:03:27] diemol: The node is reporting itself as `http://3c4843a1f68f:5555`, which is likely an internal host id the Hub cannot reach.
+    [2022-11-17 17:04:01] diemol: You need to check what is the value you need to use in DigitalOcean to get the correct `hostname` and use it `entrypoint: bash -c 'SE_OPTS="--host $$HOSTNAME" /opt/bin/entry_point.sh'`
+    [2022-11-17 17:04:43] diemol: I am also not sure if setting `- SE_OPTS=--log-level FINE` overrides what you are doing at the `entrypoint`
+    [2022-11-17 17:05:01] diemol: What happens if you use the plain docker compose example from the repository?
+    [2022-11-19 04:38:38] Miguel Barbosa: Thanks for all of your help
+    [2022-11-19 04:38:58] Miguel Barbosa: I did modify the docker composefile with your suggestions and it didn't work
+    [2022-11-19 04:39:21] Miguel Barbosa: I then created a very simple docker-compose file using the sample from the selenium grid repository. I hard-coded the ip address of the hub and node. It still wont work
+    [2022-11-19 04:39:25] Miguel Barbosa: version: '3.7'
+      | 
+      | services:
+      |   chrome-node:
+      |     image: selenium/node-chrome:4.6.0-20221104
+      |     shm_size: 2gb
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=143.198.38.61
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |     deploy:
+      |       replicas: 1
+      |     entrypoint: bash -c 'SE_OPTS="--host 138.197.146.19" /opt/bin/entry_point.sh'
+      | 
+      |   selenium-hub:
+      |     image: selenium/hub:4.6.0-20221104
+      |     ports:
+      |       - "4442:4442"
+      |       - "4443:4443"
+      |       - "4444:4444"
+    [2022-11-19 06:52:47] diemol: Maybe add debug logging to the SE OPTS, next to the host flag
+[2022-11-17 00:30:18] Miguel Barbosa: @diemol This is the screenshot of error via the grid ui
+[2022-11-17 00:30:51] Miguel Barbosa: [file: file]
+[2022-11-17 00:31:22] Miguel Barbosa: @diemol let me know if you need any additional information from us and again thank you for your help.
+[2022-11-17 04:18:05] Krishnan: @Miguel Barbosa - I think the problem could maybe this line in your docker compose file
+  | 
+  | ```entrypoint: bash -c 'SE_OPTS="--host $$HOSTNAME" /opt/bin/entry_point.sh'```
+  | Can you please use this docker compose file as a starting point and append the extra stuff to it and see if that helps ?
+  | 
+  | https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3.yml docker-compose-v3.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3.yml )
+[2022-11-17 05:11:18] Miguel Barbosa: @Krishnan Thanks for the feedback. Going to bed soon will try first thing in morning. I will keep you posted on results.
+[2022-11-17 05:26:31] Miguel Barbosa: @Krishnan Tried your suggestions, still not working. Same error.
+    [2022-11-17 06:08:48] Krishnan: @Miguel Barbosa Can you please share the logs ? Maybe you can post it on gist.github.com (http://gist.github.com) and share the link.. that way its easier to read through...
+[2022-11-17 05:34:51] Dor Blayzer: Hi.
+  | I'm trying to set up the selenium Repo on my local.
+  | but while running the `bazel build //dotnet/test/common:chrome command .`
+  | I get this error: `FileNotFoundError: [WinError 2] The system cannot find the file specified: 'C:/Python310/python.exe'`
+  | when in fact I have python 311 installed
+[2022-11-17 05:34:56] selbot2: Wiki: https://github.com/SeleniumHQ/selenium/wiki/ChromeDriver | Info: https://goo.gl/D2sZsH | Download: https://goo.gl/gQyZy4 ChromeDriver · SeleniumHQ/selenium Wiki ChromeDriver - WebDriver for Chrome
+[2022-11-17 05:52:23] ArSingh: I have windows server machines registered as Jenkins node where I am building Automation tests jobs to run the tests which has selenium Grid setup in some other windows machine. Do I really need to have Chrome installed on Jenkins node for this?
+    [2022-11-17 06:10:48] Krishnan: Chrome (browser binary) and ChromeDriver ( the interface between selenium and the actual browser) both need to be installed and available on the PATH on the machine on which the selenium node runs..
+      | 
+      | The Jenkins node (Am assuming u are talking about a Jenkins slave) is just going to be a worker node that would run the tests.. the browser wont be opened on the Jenkins node. It would be opened on the Selenium node.
+      + :+1: ArSingh
+[2022-11-17 08:28:26] Tamsil Amani: Hello, I want to know how to start `chrome_beta` in selenium-ruby.
+  | 
+  | ```require 'selenium-webdriver'
+  | 
+  | options = Selenium::WebDriver::Options.chrome
+  | driver = Selenium::WebDriver.for :chrome, options: options
+  | driver.get "https://selenium.dev"
+  | driver.quit```
+  | This code works perfectly for chrome. What changes shall I make to start chrome_beta?
+    [2022-11-17 13:35:22] titusfortner: You need to set options.binary = 'path/to/chrome_beta'
+[2022-11-17 08:59:27] Srishti: Hi all, is there is a functionality to drag and drop from one window to another window.
+[2022-11-17 08:59:27] Srishti: Ithere no method for it and i tried to write a code but it just clicks but doesn't drag and drop the item from Window A to Wrindow B
+[2022-11-17 08:59:47] Srishti: Is there any way to do that ?
+[2022-11-17 09:28:10] otisolsen70: I get this exception "selenium.common.exceptions.InvalidSelectorException: Message: invalid selector: An invalid or illegal selector was specified" on this selector: elem_locator=(By.CSS_SELECTOR, "#784b1475-cf59-27a8-5065-8691938afeb5-title")
+[2022-11-17 09:28:17] otisolsen70: The code that fails is this: WebDriverWait(driver, timeout).until(EC.visibility_of_element_located(elem_locator))
+[2022-11-17 09:29:05] otisolsen70: Shouldnt this work? I dont get why the selector is illegal or invalid? I mean, I could understand that it does not find anything, but the selector isself should be perfectly valid
+    [2022-11-17 09:33:31] Luis Correia: the selector may not be present at the time you're looking for it
+    [2022-11-17 09:37:11] Luis Correia: a typical use case is,
+      | wait until page is fully rendered
+      | check for any UI blocker
+      | wait for element presence
+      | wait for element's "interactability"
+      | Do stuff with element
+[2022-11-17 09:29:11] otisolsen70: What am I missing here?
+[2022-11-17 09:29:41] otisolsen70: Is it something about the ID starting with a number? E.g. #7... ?
+[2022-11-17 09:29:43] selbot2: usultis closed Fixing issue #5079 (FluentWait.until(Predicate) method does not propagate predicate message) - https://github.com/SeleniumHQ/selenium/pull/7 [] Fixing issue #5079 (FluentWait.until(Predicate) method does not propagate predicate message) by usultis · Pull Request #7 · SeleniumHQ/selenium
+[2022-11-17 09:44:29] otisolsen70: How do I chek for any UI blocker?
+[2022-11-17 09:45:25] otisolsen70: Would you show me an example of what a normal use case looks like? The checks, etc?
+[2022-11-17 10:02:18] Luis Correia: sorry, can't share my code
+[2022-11-17 11:33:11] Pradeep: getAttribute is not present in SearchContext but it was present in WebElement... Now I am changing the WebElement to SearchContext for Shadow Root how can I getAttribute?? The Attribute that I need is innerHTML
+[2022-11-17 11:46:11] otisolsen70: The problem seems to be that IDs cannot start with a number. So #foo is a valid CSS selector, but #42foo is not. So the question is how to actually select an element with such an ID. I have tried (By.CSS_SELECTOR, "#\\784b1475-cf59-27a8-5065-8691938afeb5-content") and it does seem to stop complaining about invalid selector. However, it does not actually find the element...
+    [2022-11-17 16:10:08] Corina Pip: Try to find it relative to another element. E.g. if a parent element has id1, and the 'unfindable' element is the only input that is child to id1, the css selector should be '#id1 input'
+[2022-11-17 11:46:11] selbot2: jayakumarc closed [Python] Allow finding firefox binary at ProgramFiles(x86) on windows(64 bit) - https://github.com/SeleniumHQ/selenium/pull/42 [] [Python] Allow finding firefox binary at ProgramFiles(x86) on windows(64 bit) by jayakumarc · Pull Request #42 · SeleniumHQ/selenium
+    [2022-11-17 19:33:43] Mike Lane: So I have a personal request for a 2.0 feature for this fix.  My organization is in the process of migrating our Selenium scripts.  It would be nice if python looked for the firefox binaries of RSelenium.  If I provided you the common file paths for R 4.0.1 and R 4.2.2 (current), could the Selenium team do this same fix for python?
+    [2022-11-17 19:37:52] Mike Lane: I just really thing is awesome :slightly_smiling_face:
+[2022-11-17 11:47:40] Pradeep: [JAVA] getAttribute is not present in SearchContext but it was present in WebElement... Now I am changing the WebElement to SearchContext for Shadow Root how can I getAttribute?? The Attribute that I need is innerHTML
+[2022-11-17 13:55:27] otisolsen70: titusfortner, was that for me?
+[2022-11-17 17:52:24] humanBird: https://snipboard.io/IfMsdN.jpg  i don't understand the meaning of this.  the value is there in innerhtml snipboard.io/jdfXiD.jpg (http://snipboard.io/jdfXiD.jpg) 808x64px image
+[2022-11-17 17:55:51] humanBird: nvm selecting wrong elem
+[2022-11-17 20:10:56] gayu: Hi
+[2022-11-17 20:11:24] gayu: Hello

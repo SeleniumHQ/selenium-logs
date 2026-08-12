@@ -1,0 +1,68 @@
+[2021-07-06 07:18:00] -> diemol replied in thread started 2021-07-05 09:30:46 (see 2021/07/05.txt)
+[2021-07-06 07:18:57] -> diemol replied in thread started 2021-07-05 09:31:55 (see 2021/07/05.txt)
+[2021-07-06 08:12:37] -> Puja Jagani replied in thread started 2021-07-05 09:31:55 (see 2021/07/05.txt)
+[2021-07-06 08:49:35] -> simonstewart replied in thread started 2021-07-05 09:30:46 (see 2021/07/05.txt)
+[2021-07-06 08:50:07] -> simonstewart replied in thread started 2021-07-05 09:31:55 (see 2021/07/05.txt)
+[2021-07-06 11:33:35] simonstewart: OK. This makes sense now.
+[2021-07-06 11:34:06] simonstewart: Figured out why the session creation requests are completely serialised.
+[2021-07-06 11:39:19] simonstewart: There’s a few places in the `LocalDistributor` where we’re single threaded. Time to fix that
+[2021-07-06 11:53:26] -> AutomatedTester replied in thread started 2021-07-05 17:12:13 (see 2021/07/05.txt)
+[2021-07-06 11:56:19] -> simonstewart replied in thread started 2021-07-05 17:12:13 (see 2021/07/05.txt)
+[2021-07-06 11:57:11] -> AutomatedTester replied in thread started 2021-07-05 17:12:13 (see 2021/07/05.txt)
+[2021-07-06 11:58:06] -> AutomatedTester replied in thread started 2021-07-05 17:12:13 (see 2021/07/05.txt)
+[2021-07-06 11:58:13] -> AutomatedTester replied in thread started 2021-07-05 17:12:13 (see 2021/07/05.txt)
+[2021-07-06 15:14:45] simonstewart: Starting to look into the problem of nodes timing out of the Grid
+[2021-07-06 15:15:16] simonstewart: I think I need to solve that before I can get too far into seeing whether the recent change to the distributor has helped fix the throughput issue.
+[2021-07-06 15:16:00] simonstewart: Reflecting, the Distributor should start trying to assign a new slot as soon as one has been reserved, right?
+[2021-07-06 15:20:11] * AutomatedTester is annoyed
+[2021-07-06 15:20:21] AutomatedTester: looks like I really foobared browser manager
+[2021-07-06 15:20:27] AutomatedTester: but... not all is lost
+[2021-07-06 15:21:36] AutomatedTester: and it doesn't help that Chrome Enterprise has put a signup page now
+[2021-07-06 15:29:23] simonstewart: “Enterprise”?
+[2021-07-06 15:30:16] AutomatedTester: yea, when I looked before that was the best way to get the browser easily
+[2021-07-06 15:30:40] AutomatedTester: stable URLs
+[2021-07-06 15:30:56] simonstewart: Gotta love the stable URLs
+[2021-07-06 15:30:57] AutomatedTester: because enterprises will run a script to update machines
+[2021-07-06 15:31:27] simonstewart: The bazel build lifts the chrome from the same place as puppeteer does
+[2021-07-06 15:31:33] simonstewart: https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/856583/chrome-linux.zip
+[2021-07-06 15:40:33] simonstewart: Looks like the timing out of nodes only happens in a fully distributed mode.
+[2021-07-06 15:40:34] simonstewart: Time to dig
+[2021-07-06 15:45:29] AutomatedTester: right... firefox downloads are working again
+[2021-07-06 15:45:34] AutomatedTester: and we have more tests
+[2021-07-06 15:46:07] AutomatedTester: well... they are downloading again, I need to write a test or two around extracting the download
+[2021-07-06 15:46:18] AutomatedTester: geckodriver definitely works
+[2021-07-06 15:47:50] simonstewart: That’s progress!
+[2021-07-06 15:47:54] simonstewart: On which OSs?
+[2021-07-06 15:48:28] AutomatedTester: I've only tested on mac
+[2021-07-06 15:48:32] AutomatedTester: I haven't committed
+[2021-07-06 15:48:37] AutomatedTester: I am cleaning up my mess
+[2021-07-06 15:51:05] AutomatedTester: no... browser is silently failing
+[2021-07-06 15:54:29] simonstewart: Bloody browsers
+[2021-07-06 15:55:05] Luis Correia: _how do they work?_
+[2021-07-06 15:55:50] simonstewart: https://www.youtube.com/watch?v=Kh0Y2hVe_bw WHAT ARE BIRDS
+[2021-07-06 16:37:22] simonstewart: Well, that’s a damn silly bug
+[2021-07-06 17:13:51] simonstewart: Landed a few fixes:
+  | • Hopefully better usage of the distributor and queue when starting sessions
+  | • A distributed grid now won’t deregister nodes unnecessarily (because the heartbeat check is run more frequently)
+  + :+1: titusfortner
+[2021-07-06 17:30:34] simonstewart: Now I need to puzzle out why the Grid UI throws an exception on `toLowerCase` in `OsLogo.tsx`
+[2021-07-06 17:31:34] diemol: My concern with a frequent heartbeat is overloading the distributor when the event is processed, this when many nodes are registered.
+    [2021-07-07 05:18:11] Puja Jagani: Based on my observation so far, even a single node is purged eventually, even for Standalone mode. I have eliminated that it has anything to do with any of the external libraries we use and background tasks.
+    [2021-07-07 07:26:42] simonstewart: I think that this has been fixed by https://github.com/SeleniumHQ/selenium/commit/0795e78559924be1b69b4c8051f5185f289a4268
+    [2021-07-07 07:27:11] simonstewart: But I’ve been wrong before….
+    [2021-07-07 07:48:31] Puja Jagani: Ahh I saw the change but missed realising it might fix this. I will check if it solves the purging problem. Thank you Simon!
+    [2021-07-07 08:26:24] simonstewart: I added some debug logging to the health check and saw it want firing
+    [2021-07-07 12:23:55] Puja Jagani: The problem that node stops sending the heartbeat still persists :disappointed: Left the grid running for a bit and the Node was eventually removed
+    [2021-07-07 12:35:46] simonstewart: Try running the grid with `-Dwebdriver.debug=true` or with the JVM debugger flags, and you _should_ get some better logging.
+    [2021-07-07 12:35:59] simonstewart: You may went to check how often the healthcheck is being run
+    [2021-07-07 14:15:57] Puja Jagani: Thank you! I will do that
+[2021-07-06 17:33:54] simonstewart: I’ve not changed how often the heartbeat is sent
+[2021-07-06 17:34:07] simonstewart: Though I have made sending it unconditional on whether or not the node has been registered
+[2021-07-06 17:34:27] simonstewart: I’ve dropped the default healthcheck timeout from 5 minutes to 2 minutes
+[2021-07-06 17:36:45] simonstewart: Fix for the NPE in the Grid UI pushed
+[2021-07-06 17:49:05] simonstewart: So, concurrency is great now, but we really need to put things back on the queue if there’s no capacity.
+[2021-07-06 17:51:39] diemol: I misread, you are right. Thanks, @simonstewart !
+[2021-07-06 17:52:12] simonstewart: There’s a lot of interacting pieces here.
+[2021-07-06 17:52:27] simonstewart: I don’t like how complicated it is. There has to be a simpler model underneath all this.
+[2021-07-06 18:21:52] simonstewart: That’s me done for the day
+[2021-07-06 18:21:57] simonstewart: See y’all tomorrow

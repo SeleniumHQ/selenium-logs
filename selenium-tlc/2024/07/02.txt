@@ -1,0 +1,266 @@
+[2024-07-02 11:22:16] Nikolay Borisenko: The latest v4.22 .Net bindings were built in DEBUG, but expected is in RELEASE mode as previous v4.21. Something has been changed.
+    [2024-07-02 14:14:45] titusfortner: The command is automated, so it should be the same
+    [2024-07-02 14:14:53] titusfortner: What is the difference in command?
+    [2024-07-02 14:22:37] Nikolay Borisenko: https://github.com/bazelbuild/rules_dotnet/tree/master/docs#debugrelease-configurations it is DEBUG by default
+    [2024-07-02 14:22:52] Nikolay Borisenko: seems we should set it to RELEASE somewhere
+    [2024-07-02 14:24:09] titusfortner: Ah I upgraded to latest rules, I bet the default changed
+    [2024-07-02 14:24:21] titusfortner: Do we need to do a patch release?
+    [2024-07-02 14:24:50] Nikolay Borisenko: no, it is minor issue (small performance impact)
+      + :+1: titusfortner, dude-x
+    [2024-07-02 14:28:17] titusfortner: The bazel command arguments are in the rakefile at root, I'll try to remember to add it when I'm back at laptop
+      + :+1: Nikolay Borisenko
+    [2024-07-02 19:05:57] Nikolay Borisenko: just a reminder :slightly_smiling_face: I guess we can stay with defaults, but explicitly set it to RELEASE when we do a release
+    [2024-07-02 19:29:31] titusfortner: Right, we can pass specific arguments for build from the release task
+    [2024-08-10 18:00:36] Nikolay Borisenko: @simonstewart may be you know how to change default values to build artifacts in `release` mode when we release selenium?
+    [2024-08-12 08:47:03] simonstewart: Off the top of my head, I’m not sure, but perhaps @Daníel P. Purkhús does
+    [2024-08-12 08:47:27] simonstewart: If you’re still struggling with it after today, ping me and I’ll try and help. Right now I’m on-call at work, and things are pretty busy
+    [2024-08-12 18:10:39] Nikolay Borisenko: ping you Simon. This bazel flag should be put somewhere during release process https://github.com/bazelbuild/rules_dotnet/tree/master/docs#debugrelease-configurations
+    [2024-08-12 18:11:47] Nikolay Borisenko: Titus said it might be a part of rakefile https://github.com/SeleniumHQ/selenium/blob/trunk/Rakefile but I am not sure I will do it properly. Plz help.
+    [2024-08-12 18:12:55] Nikolay Borisenko: I can help with verifying whether artifacts were built in Release mode, just give me artifacts
+    [2024-08-13 09:22:02] simonstewart: I’ll try and make some for this today
+      + :raised_hands: Nikolay Borisenko
+    [2024-08-13 09:23:02] Daníel P. Purkhús: The docs that Nikolay linked are the current way to set the release mode. The `--compilation_mode=opt`  flag would just have to be set during the release build
+    [2024-08-18 18:20:46] Nikolay Borisenko: I've created issue to track it: https://github.com/SeleniumHQ/selenium/issues/14405 #14405 [:bug: Bug]: [dotnet] The latest 2 releases were built with DEBUG compilation configuration instead of RELEASE
+    [2024-08-21 17:25:02] simonstewart: @Nikolay Borisenko, isn’t this all you need to do?
+      | ```diff --git a/Rakefile b/Rakefile
+      | index 0dc22a2ebe..5210405375 100644
+      | --- a/Rakefile
+      | +++ b/Rakefile
+      | @@ -753,7 +753,7 @@ namespace :dotnet do
+      |      args = arguments.to_a.compact
+      |      nightly = args.delete('nightly')
+      |      Rake::Task['dotnet:version'].invoke('nightly') if nightly
+      | -    Rake::Task['dotnet:package'].invoke('--stamp')
+      | +    Rake::Task['dotnet:package'].invoke('--stamp', "--compilation_mode=opt")
+      |  
+      |      api_key = ENV.fetch('NUGET_API_KEY', nil)
+      |      push_destination = 'https://api.nuget.org/v3/index.json'```
+    [2024-08-21 17:27:56] Nikolay Borisenko: seems so, I don't know how to verify that actually helps
+    [2024-08-21 17:29:33] Nikolay Borisenko: and I am not sure whether new argument should be applied for dotnet only. Seems it is global bazel configuration
+    [2024-08-22 09:22:15] simonstewart: So you have a few options here. You could specify a new `release` config for the release builds, and that would enable stamping and optimised builds. You can then build the targets with that config and make sure the flag is set in the `Rakefile`. Or, you could just do what I did there and set the flag where the artifacts we want to deploy are built.
+    [2024-08-22 09:22:31] simonstewart: Creating a config is easy, as you just need to edit the `.bazelrc`
+    [2024-08-22 09:23:26] simonstewart: Looking, it seems we already have a  (https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc#L105-L106)`release` config (https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc#L105-L106), so I’d be tempted to run with that approach. .bazelrc (https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc )
+    [2024-08-22 09:23:45] simonstewart: To invoke a bazel build with that config, use `--config release` on the command line
+    [2024-08-22 19:26:09] Nikolay Borisenko: I tested your PR. Something is different with it.
+      | 
+      | @Daníel P. Purkhús "traditionally" this is what I see for binary from Microsoft: [file: file]
+    [2024-08-22 19:27:09] Nikolay Borisenko: with `--compilation_mode=opt` flag I see: [file: file]
+    [2024-08-22 19:28:23] Nikolay Borisenko: personally for me I cannot guarantee we compiled everything correctly :disappointed:
+    [2024-08-22 20:46:46] Daníel P. Purkhús: I'm not sure where this metadata comes from but it's at least not set automatically by the C# compiler.
+      | 
+      | I created a  small program to verify that the assembly is optimzed:
+      | 
+      | ```using System;
+      | using System.ComponentModel;
+      | using System.Diagnostics;
+      | using System.Reflection;
+      | 
+      | namespace Hello
+      | {
+      |   internal static class AssemblyExtensions
+      |   {
+      |     public static bool IsOptimized(this Assembly asm)
+      |     {
+      |       var att = asm.GetCustomAttribute<DebuggableAttribute>();
+      |       return att == null || att.IsJITOptimizerDisabled == false;
+      |     }
+      |   }
+      | 
+      |   public static class Program
+      |   {
+      |     public static void Main()
+      |     {
+      |       Console.WriteLine("Is optmized: " + typeof(Program).Assembly.IsOptimized());
+      |     }
+      |   }
+      | }```
+      | and I ran it with `--compilation_mode=opt`  and without and the flag does work as expected
+    [2024-08-22 22:00:58] Nikolay Borisenko: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/code-generation#debugtype - may be this one?
+    [2024-08-22 22:06:05] Nikolay Borisenko: seems `embedded` option is our friend
+    [2024-08-22 22:07:52] Nikolay Borisenko: or `portable` ! I am not sure which one
+    [2024-08-22 22:48:02] Nikolay Borisenko: figured out: this is what I see as expected default compiler options in `Release` mode: `/debug- /debug:portable /filealign:512 /optimize+  /warnaserror- /utf8output /deterministic+ /langversion:12.0`
+    [2024-08-22 22:56:07] Nikolay Borisenko: I believe `/debug- /debug:portable /optimize+` is under our interest to build in Release mode
+    [2024-08-22 22:58:19] Nikolay Borisenko: BTW: `/deterministic+` is also useful to get the following: [file: file]
+    [2024-08-23 08:33:47] Daníel P. Purkhús: All of these flags are set during the compilation. I think the stuff you see in the NuGet viewer must be set specifically using some MSBuild stuff. E.g. here is a NuGet package that does not have this metadata: https://nuget.info/packages/Paket.Core/8.1.0-alpha004
+    [2024-08-23 11:32:15] Nikolay Borisenko: Selenium 4.20 was built in release mode correctly: https://nuget.info/packages/Selenium.WebDriver/4.20.0 - we see compilers flags
+    [2024-08-28 17:52:13] Nikolay Borisenko: @Daníel P. Purkhús our new package is released in Release mode, everything is OK!
+      + :white_check_mark: Daníel P. Purkhús
+    [2024-08-28 17:53:01] Nikolay Borisenko: Cannot say what is diff between my local bazel and system who built the package for release.
+    [2024-08-28 17:53:30] Nikolay Borisenko: anyway thanks for your attention
+[2024-07-02 14:14:09] antoinebrunet: I had never worked with Bazel before. I did a lot of research online but I am not able to understand how it works. Can someone please help?
+    [2024-07-02 14:16:00] titusfortner: It's a build system that creates all the components that need to be built into the release packages. It's also very useful for ruining tests at scale
+      | What do you need help with
+    [2024-07-02 14:16:21] titusfortner: The instructions on readme should provide all required info
+[2024-07-02 14:19:11] simonstewart: If you’ve got a specific problem, just ask :slightly_smiling_face:
+[2024-07-02 14:19:46] simonstewart: As @titusfortner said, the readme has some instructions on getting started, but if you need help, just shout
+  + :100: titusfortner
+[2024-07-02 14:48:33] Miki Tebeka: Hi all. A while back I wrote selenium Go SDK (https://github.com/tebeka/selenium/). After a few year Eric Garrido from Google took over and did a wonderful job. The project 2.5 stars on GitHub and many users.
+  | In the last years, both Eric and me don't have the time and I thought the project will benefit from moving under the selenium repo in GitHub. @simonstewart suggested I'll bring the subject here.
+  | I'd love to hear your thoughts. tebeka/selenium
+    [2024-07-02 14:51:30] titusfortner: We don't have as much bandwidth as would be nice for existing bindings. If adding this project includes active developers to work with the rest of the project, that's a lot different than handing over existing code for us to incorporate into our build system and maintain.
+    [2024-07-02 15:10:34] Miki Tebeka: I'll check with Eric
+    [2024-07-02 16:44:59] Ed Manlove: Just a thought here but maybe instead of integrating the repo into the core moving it into the seleniumhq github group instead. This gives a place to park the project while in unmaintained state but not lose it and keep it in an active parent group. I can understand that might introduce expectations which might need explanations. But keeping an ecosystem project in the hands of a group of people who can hand it over is easier than reaching out to old maintainers and getting access.
+      | 
+      | I should also note that more important in such a transfers is to hand over the rights and permissions on the distribution channel. Its generally easy/easier for someone to clone code than it is get access to a distribution channel. This reduces confusion on which "package" to get and install and reduces security issues with old separate packages.
+    [2024-07-02 19:14:08] Eric Garrido: First, thanks for all of y'all's work on Selenium and web testing! For some background, I had once been working in this space in ${dayjob}, prior to getting sucked into being a TL again, getting into distance running, having a kid, and owning a house. Life is good, but it has left little time for hacking on this project.
+      | 
+      | I've sent some feelers out into our internal community to see if anyone is interested in contributing. I'll let you know if I hear back from anyone. I have some aspiration to reengage if nothing pans out, but actions speak louder than words. (Honestly, having contacts within Selenium might make enough community and peer pressure for me to do so!)
+      + :+1: titusfortner, Miki Tebeka
+    [2024-07-03 08:34:09] * simonstewart waves at @Eric Garrido
+[2024-07-02 15:06:27] antoinebrunet: I read the documentation at https://github.com/SeleniumHQ/selenium/blob/trunk/CONTRIBUTING.md and https://github.com/SeleniumHQ/selenium but I still have the following question:
+  | When do we need to sync "Sync Project with BUILD Files"?
+  | I am also wondering if there is any way at all run a browser test for Chrome (since I am working the bug at https://github.com/SeleniumHQ/selenium/issues/13642 which occured in Chrome).
+    [2024-07-02 15:07:34] simonstewart: You need to sync the project with build files when:
+      | 1. You’ve changed a build file
+      | 2. You’ve added a new dependency to the project
+    [2024-07-02 15:08:14] simonstewart: In most other cases, you probably don’t need to, though if you’re seeing a lot of “red squiggles” in IJ it suggests the the symlinks it’s using are out of date, and a sync might be helpful
+    [2024-07-02 15:09:25] titusfortner: Are you referring to the intellij plugin that requires partial sync?
+    [2024-07-02 15:09:58] antoinebrunet: I don't know what partial sync is
+    [2024-07-02 15:11:31] titusfortner: Even if I've built grid locally, intellij wants me to right click and partially build the file to execute it
+    [2024-07-02 15:12:04] titusfortner: To run chrome instead of Firefox you gave to edit the configuration and add -chrome to the end, it should autocomplete
+    [2024-07-02 15:21:08] simonstewart: Quick question: have you installed IntelliJ and the Bazel plugin?
+    [2024-07-02 16:30:25] antoinebrunet: Yes
+[2024-07-02 15:09:16] simonstewart: @antoinebrunet running a test is pretty easy. Let’s take a worked example :slightly_smiling_face:
+    [2024-07-02 15:09:22] simonstewart: In this thread :slightly_smiling_face:
+    [2024-07-02 15:10:48] antoinebrunet: I did run a test but I was getting an error that seemed related to the chromedriver
+    [2024-07-02 15:11:06] antoinebrunet: ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: Chrome failed to start: exited normally.
+      |   (session not created: DevToolsActivePort file doesn't exist)```
+    [2024-07-02 15:11:22] simonstewart: OK. Let’s take it from the top
+    [2024-07-02 15:11:34] simonstewart: Let’s say you want to run the RelativeLocatorTest (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/support/locators/RelativeLocatorTest.java)
+    [2024-07-02 15:11:51] simonstewart: The first thing to do is to find the `BUILD.bazel` file that contains that
+    [2024-07-02 15:12:05] simonstewart: Which happens to be in the same directory (https://github.com/SeleniumHQ/selenium/tree/trunk/java/test/org/openqa/selenium/support/locators)
+    [2024-07-02 15:12:41] simonstewart: Open the `BUILD.bazel` file, and we see that it declares something called a “test suite”: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/support/locators/BUILD.bazel
+    [2024-07-02 15:13:43] simonstewart: In Bazel, each of the things you want to build or execute are called “targets”, and they’re identified by strings that look like `//java/test/org/openqa/selenium/support/locators:LargeTests`
+    [2024-07-02 15:13:53] titusfortner: https://issues.chromium.org/issues/42323434 (https://issues.chromium.org/issues/42323434#comment51)
+    [2024-07-02 15:14:04] titusfortner: It's a chromedriver bug
+    [2024-07-02 15:14:45] simonstewart: Breaking _that_ down is easy enough. I read them like this `//` means “from the root of the repository” or “from the directory where the `MODULE.bazel` file is”
+    [2024-07-02 15:15:38] simonstewart: After that, we have a regular directory structure ending with a `:`. I read that as “there is a directory called … that contains a build file. Within that build file is…”
+    [2024-07-02 15:16:18] simonstewart: The final bit of the target is `:LargeTests` (or, strictly speaking `LargeTests`), which I read as “a target with `name` set to `LargeTests`”
+    [2024-07-02 15:17:09] simonstewart: So `//java/test/org/openqa/selenium/support/locators:LargeTests` can be read as “from the root of the repository, there is a directory called java/test/org/openqa/selenium/support/locators that contains a build file. Within that build file is a target with `name` set to `LargeTests`”
+    [2024-07-02 15:17:22] simonstewart: But how do you run a single test?
+    [2024-07-02 15:17:59] simonstewart: Let’s ask Bazel what tests might be available to run: `bazel query //java/test/org/openqa/selenium/support/locators:all`
+    [2024-07-02 15:18:24] simonstewart: That `:all` at the end is an implicit target that Bazel adds. It allows us to list every target declared within a package
+    [2024-07-02 15:18:44] simonstewart: I end up with:
+      | ```//java/test/org/openqa/selenium/support/locators:LargeTests
+      | //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest
+      | //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-all-browsers
+      | //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-chrome
+      | //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-remote
+      | //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-spotbugs```
+    [2024-07-02 15:19:05] simonstewart: So to run the Chrome version: `bazel test //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-chrome`
+    [2024-07-02 15:19:34] simonstewart: But what if you don’t have Chrome installed on your machine? Assuming you’re on macOS or Linux, that’s no problem, because the Selenium build can “pin” the browser we’re using.
+    [2024-07-02 15:20:05] simonstewart: `bazel test //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-chrome --pin_browsers` enables that feature
+    [2024-07-02 15:20:41] simonstewart: With `--pin_browsers`, you’ll use whatever is on your `PATH`, but with it, you’ll use the version of Chrome (and the chromedriver) which is pinned in the bazel builds
+    [2024-07-02 15:21:43] antoinebrunet: I didn't know that test class existed, I wanted to create a new test class for relative locators in the context of a bug fix, can I just add a test method or test methods to that method or do I have to user another class?
+    [2024-07-02 15:22:00] antoinebrunet: to that class I mean
+    [2024-07-02 15:22:03] simonstewart: If there’s a relevant test, feel free to add to it
+    [2024-07-02 15:22:28] simonstewart: Creating a new test requires a bit more work, because you can’t just call `new ChromeDriver()` and have things work
+    [2024-07-02 15:30:42] antoinebrunet: When I run `bazel test //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-chrome` , I am getting this error: `ERROR: No test targets were found, yet testing was requested`
+    [2024-07-02 15:43:03] simonstewart: Let me have a quick look
+    [2024-07-02 15:43:44] simonstewart: `bazel query --output=build //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest-chrome`
+    [2024-07-02 15:43:56] simonstewart: ```alias(
+      |   name = "RelativeLocatorTest-chrome",
+      |   generator_name = "LargeTests",
+      |   generator_function = "java_selenium_test_suite",
+      |   generator_location = "java/test/org/openqa/selenium/support/locators/BUILD.bazel:5:25",
+      |   actual = "//java/test/org/openqa/selenium/support/locators:RelativeLocatorTest",
+      | )```
+    [2024-07-02 15:44:17] simonstewart: Furrfu, it’s an `alias` to a test
+    [2024-07-02 15:44:24] simonstewart: The `actual` is the thing we want to run.
+    [2024-07-02 15:44:26] simonstewart: *sigh*
+    [2024-07-02 15:44:40] simonstewart: `bazel test //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest`
+    [2024-07-02 15:44:51] simonstewart: I should shuffle things around so that’s not a surprise
+    [2024-07-02 15:52:31] antoinebrunet: I am getting the same error as before:
+      | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: session not created: Chrome failed to start: exited normally.
+      |   (session not created: DevToolsActivePort file doesn't exist)```
+    [2024-07-02 15:53:05] antoinebrunet: When running `bazel test //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest`
+    [2024-07-02 15:56:05] simonstewart: Now try with the `--pin_browser` flag
+    [2024-07-02 16:02:27] antoinebrunet: I am still getting the same error
+    [2024-07-02 16:03:07] simonstewart: I think you’re likely running into the problem that @titusfortner linked to above
+    [2024-07-02 16:03:13] simonstewart: Which OS are you using?
+    [2024-07-02 16:03:35] antoinebrunet: Linux
+    [2024-07-02 16:10:29] simonstewart: That should be okay. Running as a regular user?
+    [2024-07-02 16:13:59] antoinebrunet: I am not sure if I am a regular user but am the only user and I am using Ubuntu on a virtual machine called VMware Workstation 17 Player
+    [2024-07-02 16:20:42] antoinebrunet: That virtual machine is installed on Windows 11
+    [2024-07-02 16:20:59] simonstewart: The fact it’s a VM shouldn’t matter
+    [2024-07-02 16:21:42] simonstewart: In the build file, can you change `browsers = ["chrome"]` to `browsers = ["firefox"]` and then try and run the test again?
+    [2024-07-02 16:34:34] antoinebrunet: When I click on "Sync Project with BUILD Files", it takes at least 10 minutes, is there a faster way to go?
+    [2024-07-02 16:36:05] simonstewart: Not to begin with, since it’s building _everything_ in the repo.
+    [2024-07-02 16:36:21] simonstewart: You can limit the directories in the project view, which might help
+    [2024-07-02 16:38:29] antoinebrunet: Let's say I make a change to BUILD file, let's say the one for the relative locators test class, what would be a fast way to sync? How should I limit directories in the project view?
+    [2024-07-02 16:39:05] titusfortner: IntelliJ bazel plugin is smart enough to do that
+    [2024-07-02 16:39:54] simonstewart: You can right click in a file and sync only for that target
+    [2024-07-02 16:39:59] antoinebrunet: I have that plugin installed. Do you mean that it would sync automatically meaning I don't need to do anything after modifying a BUILD file?
+    [2024-07-02 16:40:23] titusfortner: Right click and select partial sync
+    [2024-07-02 16:40:35] titusfortner: Or whatever it is called
+    [2024-07-02 16:41:11] antoinebrunet: [file: file]
+    [2024-07-02 16:44:24] antoinebrunet: I tried the command `bazel test //java/test/org/openqa/selenium/support/locators:RelativeLocatorTest --pin_browsers` after changing `browsers = ["chrome"]` to `browsers = ["firefox"]`  in the BUILD file and got this error: `org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Process unexpectedly closed with status 1`
+[2024-07-02 16:31:20] MichaelMintz: It's a lot of work to be a GitHub repo maintainer these days... [file: file]
+  + :100: titusfortner, simonstewart
+    [2024-07-02 16:33:26] simonstewart: The pain of success
+      + :100: MichaelMintz
+    [2024-07-02 16:49:19] Ed Manlove: .. and the value of community.
+      | 
+      | It helps when you have such a successful and useful project such as yours Michael.
+      + :pray: MichaelMintz
+    [2024-07-02 16:55:30] Ed Manlove: It also takes a lot of work to build community. But there are ways of doing it that becomes more of a force multiply than a drain on already short "resources" (for lack of a better word).
+    [2024-07-02 17:06:09] MichaelMintz: Yeah, I create YouTube videos to showcase new features. That's a lot of work too.
+[2024-07-02 18:59:28] Nikolay Borisenko: Basic question about BiDi Spec: what if spec is changed, it might be a breaking change... Are we going to consider this case?
+    [2024-07-02 19:27:12] titusfortner: The spec is in flux until it becomes a final recommendation
+    [2024-07-02 19:27:50] titusfortner: Theoretically would be a change to our implementation and not to user code
+    [2024-07-02 19:29:57] Nikolay Borisenko: let's say:
+      | • required parameter has been deleted
+      | • new optional parameter has been added
+    [2024-07-02 19:30:37] Nikolay Borisenko: the first one is a breaking change, the second one depends on ... (we can mitigate)
+    [2024-07-02 19:31:36] titusfortner: Harder for Java. Can theoretically use optional parameters in C#?
+    [2024-07-02 19:42:04] Nikolay Borisenko: it depends on how we want to affect user code
+    [2024-07-02 19:42:36] Nikolay Borisenko: in case of obvious breaking change we can do nothing, just change and breake
+    [2024-07-02 19:44:11] Nikolay Borisenko: in cases where we have options like "break and doesn't matter" and "deprecate with warning" what is our preference?
+    [2024-07-02 19:44:41] titusfortner: In general the devtools features are beta until the spec is in recommended status
+    [2024-07-02 19:44:54] Nikolay Borisenko: (given that spec is under development)
+    [2024-07-02 19:45:32] Nikolay Borisenko: "recommended status" is kind of stable version
+    [2024-07-02 19:45:45] titusfortner: Yes
+    [2024-07-02 19:46:20] Nikolay Borisenko: so selenium should support only recommended spec version?
+    [2024-07-02 19:46:55] Nikolay Borisenko: or we are targeting on "beta" spec?
+    [2024-07-02 19:47:35] Nikolay Borisenko: if beta spec, then why selenium is stable
+    [2024-07-02 19:47:47] titusfortner: https://www.w3.org/TR/2018/REC-webdriver1-20180605/ (https://www.w3.org/TR/2018/REC-webdriver1-20180605/) WebDriver
+    [2024-07-02 19:48:00] titusfortner: This is the stable rec
+    [2024-07-02 19:51:17] titusfortner: That was webdriver 1
+      | @AutomatedTester am I right that there are no plans to finalize webdriver 2?
+    [2024-07-02 19:54:11] Nikolay Borisenko: simpler question: will be selenium releases aligned with bidi spec recommendations?
+    [2024-07-02 19:55:23] titusfortner: Webdriver spec recommendation was right before we froze code for selenium 4
+    [2024-07-02 19:55:36] titusfortner: Selenium 6 might be similar
+    [2024-07-02 19:55:37] Nikolay Borisenko: or I am overthinking about backward compatibility...
+    [2024-07-02 19:55:43] titusfortner: A little
+      + :white_check_mark: Nikolay Borisenko
+    [2024-07-02 19:58:00] Nikolay Borisenko: I am treating it as "go forward and don't loop back"
+    [2024-07-02 19:58:17] Nikolay Borisenko: thanks
+    [2024-07-02 19:59:18] AutomatedTester: The spec is a living document forever more.
+      + :+1: titusfortner
+    [2024-07-02 20:00:09] AutomatedTester: They won’t want to make breaking changes all the time only as necessary as it will cause problems with browsers getting out of sync
+    [2024-07-03 08:28:24] simonstewart: In the java tree, we have a `@Beta` annotation we can (and do) apply to classes and interfaces as a warning, and I think the more mature parts of the spec are probably stable now
+    [2024-07-03 08:29:31] AutomatedTester: My current feeling, especially since this is all riding the trains at Google and Mozilla that if it's in their Beta branches or Production branches we're probably safe to go
+[2024-07-02 21:24:17] AutomatedTester: The old GitHub CEO is creating a new browser and it’s already got a WebDriver directory 
+  | 
+  | https://github.com/LadybirdBrowser/ladybird/tree/master/Ladybird/WebDriver (https://github.com/LadybirdBrowser/ladybird/tree/master/Ladybird/WebDriver)
+  + :star: MichaelMintz, Pallavi, Velo
+  + :parrotbeer: titusfortner
+    [2024-07-02 21:31:15] MichaelMintz: Wow, I hope we can automate it soon!
+    [2024-07-02 21:32:09] MichaelMintz: They've already earned a GitHub Star from me for that.
+    [2024-07-02 21:39:19] titusfortner: https://ladybird.org (https://ladybird.org)
+      | Interesting Ladybird
+    [2024-07-02 21:39:55] titusfortner: Is there a reason for this rather than Firefox? Sounds a lot like Firefox?
+    [2024-07-02 21:40:13] AutomatedTester: https://x.com/defunkt/status/1807779408092234134 (https://x.com/defunkt/status/1807779408092234134) defunkt (@defunkt) on X
+      + :+1: titusfortner
+    [2024-07-02 21:40:35] AutomatedTester: Mozilla has corporate interests…
+    [2024-07-02 21:41:54] titusfortner: So donation based nfp instead of corporate deals
+    [2024-07-02 21:42:28] titusfortner: Are they going to have someone at the working group at tpac?
+    [2024-07-02 21:42:32] MichaelMintz: Isn't raw Chromium just Chrome without the corporate interests?
+    [2024-07-02 21:44:46] MichaelMintz: https://www.chromium.org/Home/
+    [2024-07-02 21:45:39] MichaelMintz: Any company can build off of it. Eg. Chrome, Edge, Opera, Brave, Yandex, etc.
+    [2024-07-02 21:57:35] Philip Becker: How's this different than Brave?
+    [2024-07-02 21:59:41] MichaelMintz: Any fork of Chromium has corporate interests. Eg. Chrome, Edge, Opera, Brave, Yandex, etc.
+    [2024-07-02 22:00:30] Philip Becker: Ahh I thought brave was forked from Firefox
+    [2024-07-02 22:01:11] Philip Becker: Man rebuilding a browser from scratch is expensive and not fun. Good luck to them.
+    [2024-07-02 22:02:10] MichaelMintz: If they created a WebDriver for it, I would certainly help test with it.
+    [2024-07-02 22:57:10] Ed Manlove: I wish them the best but their FAQ (https://ladybird.org/index.html#about) says that Windows and more important maybe mobile that neither are "priority at the moment". Given current stats (https://daringfireball.net/2023/05/browser_and_os_market_share_trends_in_the_mobile_age) that would seem to put them in a disadvantage for any significant market share. I understand that is not their motivation but .. well I would like to hear more on why (or maybe why not).

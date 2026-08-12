@@ -1,0 +1,243 @@
+[2023-08-04 01:24:10] Scott Babcock: Should I be able to create a Selenium 4 Grid node that supports *HtmlUnitDriver*? It seems not, because *NodeOptions* requires registration of a *WebDriverInfo* service provider for each supported driver. There doesn't appear to be an *HtmlUnitDriverInfo* service provider defined anywhere.
+    [2023-08-04 02:32:27] Scott Babcock: I'll attempt to define an *HtmlUnitDriverInfo* service provider to see where that gets me.
+    [2023-08-04 08:37:37] simonstewart: Yeah. Defining a `WebDriverInfo` for the `HtmlUnitDriver` should get things working.
+    [2023-08-04 15:14:39] Scott Babcock: Still not working... Time to dust off my remote debugging skills.
+    [2023-08-05 23:39:11] Scott Babcock: @simonstewart I stopped the launch on the Grid node in `NodeOptions.addDriverConfigs()`, and I discovered that this line...
+      | ```ServiceLoader.load(WebDriverInfo.class).forEach(infos::add);```
+      | … isn't finding any service provider implementations at all. What do I need to do so that the service provider declarations are in scope for my Node server processes?
+    [2023-08-05 23:43:02] Scott Babcock: I know about `META-INF/services/org.openqa.selenium.WebDriverInfo`, but it seems odd that I'd need to define this in my own project to get Grid nodes to launch successfully. In my own Java applications, I allow specification of service providers on the command line as an adjunct to the standard *ServiceLoader* facility.
+    [2023-08-06 05:18:13] Scott Babcock: Google Bard indicates that there's a `java.service.providers` System property that sounds promising. I'll give this a go.
+    [2023-08-06 06:42:27] Scott Babcock: That arrears to get me past that hurdle, but the node isn't successfully registering with the hub.
+    [2023-08-07 17:20:49] simonstewart: Ah! You may need just a little more sugar.
+    [2023-08-07 17:21:09] simonstewart: We use `AutoService` to create the files that the `ServiceLoader` uses
+    [2023-08-07 17:21:13] simonstewart: You can see it in action here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/GeckoDriverInfo.java#L33 GeckoDriverInfo.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/firefox/GeckoDriverInfo.java )
+    [2023-08-07 17:21:55] simonstewart: If you're not doing this in the Selenium tree, you may need to look at the docs on how AutoService works, because it's an annotation processor
+    [2023-08-07 17:25:47] Scott Babcock: The `-Djava.service.providers` System property seems to do what I need for registering the *WebServiceInfo* providers.
+    [2023-08-07 17:27:01] simonstewart: If you've used AutoService, it should be wired up automatically.
+    [2023-08-07 17:27:35] simonstewart: Basically, `ServiceLoader` reads from properties files stored in a well-known location to figure out which classes implement the class it's looking to load
+    [2023-08-07 17:27:41] simonstewart: Without those files, it's useless
+    [2023-08-07 17:28:14] Scott Babcock: This is an issue of how to register the service providers in my spawned Grid server processes.
+    [2023-08-07 17:28:26] simonstewart: Right.
+    [2023-08-07 17:28:43] simonstewart: How are you compiling the HtmlUnitDriverInfo? Are you using bazel or something like maven or gradle?
+    [2023-08-07 17:36:01] Scott Babcock: My library is a Gradle project, but I'm currently just working with ChromeDriver to make sure the basics are functional. Setting the System property I indicated to the full name of the provider (ChromeDriverInfo) gets this specification transferred to ServiceLoader in the child process.
+    [2023-08-07 17:38:06] Scott Babcock: I need to open a PR for the HtmlUnitDriver project with my WebServiceInfo provider. I suspect that a few of the details aren't quite right, but it's a start.
+    [2023-08-07 17:40:08] simonstewart: Weird that the ChromeDriverInfo isn't being found.
+    [2023-08-07 17:40:39] Scott Babcock: In another thread, I reported that I figured out why the node registration wasn't working... I was missing a few items on my class path. Unfortunately, the server implementation was burying the ClassNotFoundException.
+    [2023-08-07 17:41:14] simonstewart: We should probably _not_ bury that
+    [2023-08-07 17:42:05] Scott Babcock: Where are the SPI declarations defined? Wherever they are, the child process wasn't seeing it.
+    [2023-08-07 17:43:30] Scott Babcock: I even tried setting the user directory of the child process to the root of the folder that contains my META-INF folder, but this didn't have any effect.
+    [2023-08-07 17:45:23] simonstewart: SPI declarations for what in particular? For the ServiceLoader?
+    [2023-08-07 17:45:25] Scott Babcock: Hunting down the ClassNotFoundException failures has given me a good bit of practice working with remote debugging in Eclipse, which is useful knowledge.
+    [2023-08-07 17:45:46] simonstewart: Still, we should log when that happens, since not everyone can hook up a debugger
+    [2023-08-07 17:46:41] Scott Babcock: Well, no one else is crazy enough to try managing the Grid servers that way I am :smirk:
+    [2023-08-07 17:47:31] simonstewart: Ha! :slightly_smiling_face:
+    [2023-08-07 17:47:33] Scott Babcock: Does Grid 4 support remote shutdown like Grid 3 does?
+    [2023-08-07 17:49:52] simonstewart: The `/quitquitquit` endpoint?
+    [2023-08-07 17:50:12] simonstewart: A quick grep of the code base suggests not
+    [2023-08-07 17:53:59] Scott Babcock: No, not familiar with `/quitquitquit`. The hub supported a `/lifecycle-manager` endpoint out-of-the-box, and nodes could be fitted with a *LifecycleServlet* to perform the same function.
+    [2023-08-07 17:54:25] simonstewart: We don't have an analogue now
+    [2023-08-07 17:54:42] simonstewart: Though you _can_ mark a node as "draining"
+    [2023-08-07 17:54:53] simonstewart: And then you can kill it when the session count goes to 0
+    [2023-08-07 17:55:01] Scott Babcock: I can just scare up the PIDs and kill them.
+    [2023-08-07 17:55:10] simonstewart: That'll work.
+    [2023-08-07 17:55:26] simonstewart: Our expectation was people would use k8s to manage a grid of any appreciable size
+    [2023-08-07 17:55:38] Scott Babcock: It's all local... my sandbox, my rules!
+    [2023-08-07 17:55:54] simonstewart: Hurrah!
+    [2023-08-07 17:56:06] simonstewart: Easy enough to add an `HttpHandler` that kills the process
+    [2023-08-07 17:56:25] simonstewart: Stepping away again. I'll be back tomorrow
+    [2023-08-07 17:56:43] Scott Babcock: Thanks for the convo!
+[2023-08-04 03:11:53] Yuri Iskandia: Hi there..
+  | I would like to ask something that related to session id in selenium.
+  | I also wrote it on stack overflow for more detail.
+  | 
+  | Could someone please look after it? tbh, I already frustrating to deal with this :joy:
+  | https://stackoverflow.com/questions/76832689/nosuchsessionerror-invalid-session-id-or-nosuchsessionerror-this-driver-instan
+[2023-08-04 06:16:51] Steve Doig: Hey!
+  | 
+  | Just discovered Selenium IDE today. Worked a charm.
+  | 
+  | Is there a way to slow down the tests and record them, as instructional videos?
+  | 
+  | If so, they would make my day, and save me a ton of work.
+[2023-08-04 07:15:46] Anand Bagmar: Hi all, I am unable to use NetworkInterceptor with RemoteWebDriver (Chrome running in docker).
+  | 
+  | `java.lang.IllegalArgumentException: WebDriver instance must implement HasDevTools`
+  | 
+  | Can you please suggest how I can fix this problem? Thanks!
+    [2023-08-04 11:36:49] titusfortner: Yes, you have to use the augmenter or the remote webdriver builder which uses the augmenter by default
+    [2023-08-04 11:37:23] titusfortner: I don't have link handy right now
+    [2023-08-04 11:47:40] Anand Bagmar: Hey @titusfortner - I have tried using the Augmenter. It didn’t work for me. I referred to the following:
+      | https://github.com/SeleniumHQ/selenium/issues/9277
+      | https://github.com/SeleniumHQ/selenium/issues/9803
+      | 
+      | I have created a reproducible test for this:
+      | https://github.com/anandbagmar/NetworkInterceptor
+      | 
+      | Steps to repo:
+      | 1. Clone the repo (https://github.com/anandbagmar/NetworkInterceptor)
+      | 2. ./dockerContainers.sh start
+      | 3. devtools=true browser=remote-chrome ./gradlew run 
+      | See the error in the console (also attached in the repo - https://github.com/anandbagmar/NetworkInterceptor#error-seen-when-enabling-devtools-for-remotewebdriver
+    [2023-08-04 12:28:05] titusfortner: Ah, it's failing during augmenting. I saw this error on sauce, and it failed because sauce doesn't provide network access via web sockets. Might be the same in your grid? Socket access is necessary, I don't know much more than that, unfortunately.
+    [2023-08-04 12:44:24] Anand Bagmar: Got it. Any idea how I can figure out what ports need access? Then I can try to figure out on to enable that in docker
+    [2023-08-04 12:45:28] titusfortner: @diemol would be the most knowledgable on this. Maybe we already have documentation on it that I don't know about.
+    [2023-08-04 12:53:07] titusfortner: Also, unrelated, but try the new http client since you're not on Java 8 — https://www.selenium.dev/blog/2022/using-java11-httpclient/
+      | That will be the default in October Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond
+      + :+1::skin-tone-3: Anand Bagmar
+    [2023-08-04 13:04:33] Anand Bagmar: Sure @titusfortner. I will check that out.
+    [2023-08-04 13:05:25] Anand Bagmar: @diemol - any help / guidance about what ports need to be enabled in docker to allow access via web sockets?
+    [2023-08-07 05:36:34] diemol: try setting the GRID_URL https://github.com/SeleniumHQ/docker-selenium#grid-url-and-session-timeout
+      + :pray::skin-tone-3: Anand Bagmar
+    [2023-08-07 08:06:45] Anand Bagmar: This did the trick. Thanks @diemol and @titusfortner for your help.
+      | I have updated the project here https://github.com/anandbagmar/NetworkInterceptor if anyone wants a working example (including docker setup) of how to use RemoteWebDriver with NetworkInterceptor.
+      | 
+      | There is another problem regarding unable to use with Firefox - but that may be with the version of the browser (I am on v116) and the Network package is available only till v115. anandbagmar/NetworkInterceptor
+      + :100: robin, diemol
+    [2023-08-07 09:28:44] titusfortner: Firefox always uses CDP v85, but it doesn't have support for network module. Mozilla implemented Network in bidi, but selenium hasn't added it yet.
+      + :+1::skin-tone-3: Anand Bagmar
+    [2023-08-07 11:22:29] Anand Bagmar: Also @titusfortner, I migrated to using the Java 11+ Http Client as pointed by you. No issues detected so far. Thanks for pointing me to it.
+      + :+1: titusfortner
+[2023-08-04 07:57:22] Paul St George: I am using
+  | seleniumbase
+  | def test_parameterized_search
+  | etc.
+  | 
+  |     # GAMUT CHECK
+  |     `try:`
+  |       `gamu = self.get_text("#gamutError", by="css selector", timeout=None)`
+  |       `self.append_data_to_file(gamu, filename, destination_folder='.')`
+  |     `except ElementNotVisibleException:`
+  |       `self.append_data_to_file(" ", filename, destination_folder='.')`
+  | 
+  | This works fine when there is some text (“Out of paint gamut”) in the element. The problem is the
+  |     `except ElementNotVisibleException:`
+  | 
+  | When there is no text in the element, the test Fails:
+  | The lengthy log includes
+  | `exception = <class 'selenium.common.exceptions.ElementNotVisibleException'>`
+  | `message = 'Element {#gamutError} was not visible after 7 seconds!'`
+  | 
+  | i just want to print ” ” when there is no “Out of paint gamut” to print.
+  | Help please!
+[2023-08-04 11:26:27] -> Paul St George replied in thread started 2023-07-31 10:23:57 (see 2023/07/31.txt)
+[2023-08-04 11:48:28] -> Leo Toledo replied in thread started 2023-08-01 22:10:05 (see 2023/08/01.txt)
+[2023-08-04 12:53:46] MichaelMintz: @Paul St George Clean up your selectors. Your scripts could look like this:
+  | ```from seleniumbase import BaseCase
+  | BaseCase.main(__name__, __file__)
+  | 
+  | class PaintTest(BaseCase):
+  |     def test_paints(self):
+  |         self.open("https://www.goldenpaints.com/mixer")
+  |         self.click('a[href="#image"]')
+  |         self.set_value("input#saturation", "65")
+  |         self.set_value("input#lightness", "55")
+  |         self.click('a[href="#palette"]')
+  |         self.select_option_by_text("select.form-control", "Fluid Colors")
+  |         self.click('div[id="Primary Yellow"] div')```
+  | Instead of using try/except blocks like that, use:
+  |  `if self.is_element_visible(selector):`
+  | "css selector" is the default, so you don't need to specify the selector type for that. If using default timeouts, you don't need to set that either.
+    [2023-08-04 18:18:55] Paul St George: Everything now works perfectly!! Thank you. There are no Fails, but there is one warning:
+      | 
+      | `PytestAssertRewriteWarning: Module already imported so cannot be rewritten: seleniumbase`
+      |   `self._mark_plugins_for_rewrite(hook)`
+      | 
+      | I have:
+      | `from parameterized import parameterized`
+      | `from seleniumbase import BaseCase`
+    [2023-08-04 18:23:59] MichaelMintz: That's great. I'm not sure where your warning is coming from (maybe you have an extra import somewhere), but add a `pytest.ini` file this this to prevent those warnings: https://github.com/seleniumbase/SeleniumBase/blob/master/pytest.ini pytest.ini (https://github.com/seleniumbase/SeleniumBase/blob/master/pytest.ini )
+    [2023-08-04 21:05:08] Paul St George: Do I download d a `pytest.ini` and add it to the site-packages folder? Or?
+      | If so, is that it? Or, do I configure it or define some options somehow?
+    [2023-08-04 21:09:08] MichaelMintz: That's the one for seleniumbase. It's already configured. Download that exact one, and put it in your top-level test folder.
+      + :white_check_mark: Paul St George
+[2023-08-04 15:40:40] Yuri Iskandia: Really, I did not meant to be annoying.. But sorry, could someone have a look this, pls.
+  | 
+  | I already search some suggestion and still, it is not bring the solution.
+  | Or you might want to give some reference that I could look after, pls Hi there..
+  | I would like to ask something that related to session id in selenium.
+  | I also wrote it on stack overflow for more detail.
+  | 
+  | Could someone please look after it? tbh, I already frustrating to deal with this :joy:
+  | https://stackoverflow.com/questions/76832689/nosuchsessionerror-invalid-session-id-or-nosuchsessionerror-this-driver-instan
+    [2023-08-04 15:58:57] Marek Dziekan: I've only dabbled in JS + Selenium recently, so I may be wrong here, but:
+      | ```let driver = new webdriver.Builder()
+      |  .withCapabilities(webdriver.Capabilities.chrome())
+      |  .setChromeOptions(options)
+      |  .build()```
+      | this is defined only once, in BasePage, then killed after the first test by `afterEach` via `driver.quit()`. After that, you're left with nothing.
+      | 
+      | So if you intend on killing the session in `afterEach`, then it might be a good idea to initialise the webdriver in `beforeEach`.
+      + :raised_hands: Yuri Iskandia
+    [2023-08-06 00:52:30] Yuri Iskandia: Thanks. I already made it!
+      | Though my patch is not a best practice, but I will modify it later on.
+    [2023-08-07 08:12:47] Marek Dziekan: Nice :ok_hand:
+[2023-08-04 15:45:55] titusfortner: it looks like a JavaScript synchronization issue? You're trying to use a session that has already been closed?
+[2023-08-04 15:46:41] titusfortner: I'm not a JS dev, so I can't help debug it, but this doesn't look like a Selenium issue as much as a JS issue
+[2023-08-04 16:37:54] Nic: Hello, I am using NetworkManager (c#), which is new to Selenium 4.8, as documentation on selenium.dev (http://selenium.dev) says to avoid using Chrome DevTools and instead use the WebDriver BiDirectional Protocol, as it is cross-browser.
+  | 
+  | I am able to utilize the NetworkRequest and NetworkResponseReceived events to monitor network requests, and it is very helpful as I can view multiple parts of the request, like the url, status code, body, resource type, etc.
+  | 
+  | I would like to be able to track the amount of time it took for the response to be received, similar to what you can view under the Time column of Chrome's Network tab. Currently to accomplish this, I am matching the IDs of the sent and received requests and using a Stopwatch and some math to see how long it took. It seems to be working (the difference is always positive), but I am concerned that it may not be accurate and that there is a better way.
+  | 
+  | It looks like in the past, DevToolsSession may have had a Timestamp event that was used for tracking this? Is there something similar for NetworkManager?
+    [2023-08-04 17:15:07] titusfortner: So, it's complicated. The documentation is written with a little too much "Java" focus. Right now, nothing in .NET is BiDi protocol. Everything that's there is still based on Chrome DevTools.
+    [2023-08-04 17:19:04] titusfortner: I'm not as familiar with all the functionality made available in the current Network Monitoring implementation in .NET or how people with more DevTools experience would implement it. Does what you have seem to be working well enough to get you the information you need?
+    [2023-08-04 17:19:35] titusfortner: We don't have anything specifically implemented for that right now, and the underlying implementation will be changing at some point.
+    [2023-08-04 17:48:32] Nic: Yes, the Stopwatch approach seems to be working pretty well. There are certain internal API calls in our app that sometimes take longer than expected. With this approach, I am able to log approximately how long the request took and then attach that in the event of a test failure.
+    [2023-08-04 17:58:49] titusfortner: Do you see the same thing from the neetwork tab when you do it manually?
+    [2023-08-04 17:59:11] titusfortner: should be somewhat straightforward to compare things
+    [2023-08-04 18:43:42] Nikolay Borisenko: Network manager is buggy in .net. I am trying to dive deeper into this area. What selenium version do you use? Interesting whether it is still working in the same way within the latest selenium.
+    [2023-08-04 18:45:54] Nikolay Borisenko: The latest version provides kind of asynchronous, which means your code doesn't block page downloading process.
+    [2023-08-04 18:47:26] Nikolay Borisenko: but it introduced new challenges for me, I have to understand internals of cdp communication to make NetworkManager straightforward :disappointed:
+    [2023-08-04 18:48:33] Nikolay Borisenko: but in any case (with BiDi or with CDP) `NetworkManager` should work like a charm (in future)
+    [2023-08-04 18:48:49] Nikolay Borisenko: trying my best when time allows
+      + :+1: titusfortner, Nic
+    [2023-08-04 18:52:10] titusfortner: Appreciate your work, I'm completely useless with this part :confused:
+    [2023-08-04 18:54:43] Nikolay Borisenko: actually I cannot understand whether WebSocket connection is multiplexed or not, when we send a request, then do we immediately get a response? or there is a chance to get a response on some another request made previously...
+    [2023-08-04 18:55:22] Nikolay Borisenko: if you know some guy who implemented this communication, please connect us
+    [2023-08-04 18:56:33] Nikolay Borisenko: this is core question where I have no answer
+    [2023-08-04 18:57:17] titusfortner: Jim implemented what we have, then moved to do something more low level with https://github.com/jimevans/webdriverbidi-net jimevans/webdriverbidi-net
+    [2023-08-04 18:57:55] titusfortner: I can't help you with the architecture pieces, I'm intentionally trying to focus on not learning those pieces, since there's so much else to do :joy:
+    [2023-08-04 19:13:10] Nikolay Borisenko: not in .net, in general
+    [2023-08-04 19:36:00] Nic: _What selenium version do you use?_ I'm using 4.10 atm, although I noticed you just released 4.11.
+    [2023-08-04 19:38:12] titusfortner: Yes, Nikolay made a fix in 4.11 that might help
+    [2023-08-04 21:14:01] Nikolay Borisenko: fix or bug...
+    [2023-08-04 21:54:34] Nic: I wasn't using OnResponsePaused (mainly because I have no idea what it does) so didn't encounter that error.
+    [2023-08-04 21:55:37] Nic: But as an update, I was able to get some pretty good logging set up as well as a comparison using the Stopwatch. Compared it to what was actually in the Network tab and it was pretty accurate, within a tenth of a second or closer.
+      + :+1: titusfortner
+    [2023-08-04 22:11:41] Nikolay Borisenko: with 4.11?
+    [2023-08-04 22:12:41] Nic: Yeah, using 4.11, but I am only looking at the NetworkResponseReceivedEventArgs and NetworkRequestSentEventArgs events
+    [2023-08-04 22:13:47] Nic: Because I was using those only, when I was on 4.10, I didn't have any issues
+    [2023-08-04 22:14:15] Nikolay Borisenko: ok, thank you, nice to see you are not affected with "bug".
+    [2023-08-04 22:15:07] Nikolay Borisenko: you are using `driver.Manage().Network` ?
+    [2023-08-04 22:17:09] Nic: No, `NetworkManager manager = new NetworkManager(driver); manager.NetworkRequestSent += ResponseHandler; manager.NetworkResponseReceive += ResponseHandler; Task monitoring = manager.StartMonitoring(); monitoring.Wait();`
+    [2023-08-04 22:17:39] Nikolay Borisenko: this is the same
+    [2023-08-04 22:20:08] Nikolay Borisenko: ok, wrapping up, you are happy, you got what you wanted.
+    [2023-08-04 22:21:25] Nikolay Borisenko: (actually CDP protocol provides more information about network timings, I suggest to post an issue on Github with your use case, most probably it will be resolved)
+    [2023-08-04 22:25:10] Nic: Thank you for checking into this. I'll definitely create a use case for that, as I think it would be useful information for many users.
+    [2023-08-04 22:26:09] Nic: Excited to use this more, especially across different browsers. Once there's more documentation online, it will surely be widely used.
+      + :pray: Nikolay Borisenko
+[2023-08-04 17:09:51] Scott Babcock: Since the release of Selenium 4, are the driver path System properties (e.g. - `webdriver.chrome.driver`) still used?
+[2023-08-04 17:19:46] titusfortner: yes
+[2023-08-04 19:14:17] Nicole E: Can anyone lead me to the proper way to set a proxy for Chrome in Ruby?  I am following directions on the Selenium page which says:
+  | ```proxy = Selenium::WebDriver::Proxy.new(http: '<HOST:PORT>')
+  | cap   = Selenium::WebDriver::Remote::Capabilities.chrome(proxy: proxy)
+  | 
+  | driver = Selenium::WebDriver.for(:chrome, capabilities: cap)
+  | driver.get('http://google.com')```
+[2023-08-04 19:14:59] Nicole E: But I am getting an error that .chrome is not a method on Selenium::WebDriver::Remote::Capabilities
+[2023-08-04 19:15:06] titusfortner: ```options = Selenium::WebDriver::Options.chrome(proxy: proxy)
+  | driver = Selenium::WebDriver.for(:chrome, options: options)```
+    [2023-08-04 19:25:57] Nicole E: Quick question - if you have an existing options var already, would syntax just be options.proxy = proxy?
+    [2023-08-04 19:27:40] titusfortner: yes
+    [2023-08-04 19:27:50] Nicole E: Great, ty!
+      + :+1: titusfortner
+[2023-08-04 19:15:19] titusfortner: Yeah Capabilities for local drivers has been deprecated for a while
+  + :+1: Nicole E
+[2023-08-04 19:15:35] Nicole E: Thank you!
+[2023-08-04 19:15:41] titusfortner: Options class is more strict in ensuring that all capabilities specified are allowed
+[2023-08-04 19:15:48] titusfortner: Capabilities let you do anything
+    [2023-08-04 19:39:28] Scott Babcock: They're only *desired* capabilities... You can't always get what you want. :wink:
+    [2023-08-04 19:39:56] titusfortner: "desired" is useless unless it tells you what you didn't get
+[2023-08-04 19:15:52] titusfortner: which caused problems :joy:
+  + :joy: Nicole E, Nikolay Borisenko, Todd Tarsi, Marek Dziekan

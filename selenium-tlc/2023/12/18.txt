@@ -1,0 +1,226 @@
+[2023-12-18 14:38:05] titusfortner: @p0deje our `./go` wrapper should respect namespaces, right?
+  | I have the same task in multiple namespaces and they seem to run the wrong ones...
+[2023-12-18 14:41:24] p0deje: does it work with pure rake?
+[2023-12-18 14:43:40] titusfortner: I get a telnet error when trying to run with rake :smile:
+[2023-12-18 14:44:29] titusfortner: let me retry with jruby actually
+[2023-12-18 14:45:23] titusfortner: Yeah
+  | ```titusfortner@SL-1837 selenium % rbenv local jruby-9.4.3.0 
+  | titusfortner@SL-1837 selenium % rake rb:build            
+  | rake aborted!
+  | LoadError: no such file to load -- net/telnet
+  | /Users/titusfortner/code/selenium/Rakefile:6:in `<main>'```
+[2023-12-18 14:45:38] titusfortner: how do I bundle install for root?
+[2023-12-18 14:49:33] titusfortner: hmm, chatgpt says I'm using rake wrong :joy:
+[2023-12-18 14:50:40] titusfortner: My thought was to namespace everything and allow/alias:
+  | ```./go rb:build
+  | ./go rb:deploy
+  | ./go java:build
+  | ./go java:deploy
+  | ./go dotnet:build
+  | ./go dotnet:deploy```
+[2023-12-18 14:50:41] p0deje: gem install net-telnet?
+[2023-12-18 14:50:48] p0deje: and then try again with rake
+[2023-12-18 14:51:04] titusfortner: oh, didn't do that after swithcing ruby lol
+[2023-12-18 14:51:33] p0deje: I mean `go` just passes argument to `rake` so if it works in Rake, it should in go
+[2023-12-18 14:52:06] titusfortner: right
+[2023-12-18 14:52:30] titusfortner: oh, interesting when I use rake it doesn't output what it is doing...
+[2023-12-18 14:52:34] titusfortner: but it works
+[2023-12-18 14:52:46] titusfortner: rather, it works after I changed things.
+[2023-12-18 14:53:09] titusfortner: I was told not to do this:
+  | ```namespace :py do
+  |   task build: [
+  |     Bazel::execute('build', [], '//py:selenium-wheel'),
+  |     Bazel::execute('build', [], '//py:selenium-sdist')
+  |   ]
+  | end```
+  | and to define each of those in separate tasks
+[2023-12-18 14:53:24] titusfortner: which isn't how we're doing the rest of the Rakefile
+[2023-12-18 14:53:42] titusfortner: but seems to make it work with namespaces for some reason ¯\_(ツ)_/¯
+[2023-12-18 14:55:51] titusfortner: or maybe I'm doing something else weird... sigh, I'll keep playing with it
+[2023-12-18 14:57:54] p0deje: ok, let me know if you need help
+[2023-12-18 14:58:07] p0deje: maybe `Bazel::execute` is doing something
+[2023-12-18 14:58:49] p0deje: Also, I haven’t seen anyone using class methods via `::`  for soooo long
+  + :joy: titusfortner
+    [2023-12-18 15:02:23] titusfortner: I mean, a lot of this is Jari's code from 10 years ago that hasn't been updated
+[2023-12-18 15:01:49] titusfortner: Does this stamp? Or does it need to?
+  | ```bazel run //rb:selenium-webdriver-release```
+[2023-12-18 15:03:52] p0deje: It doesn’t stamp, do we need to?
+[2023-12-18 15:05:31] titusfortner: ¯\_(ツ)_/¯
+[2023-12-18 15:05:37] titusfortner: I know it matters for jars
+[2023-12-18 15:10:46] p0deje: I think for any release task we need to use stamp
+[2023-12-18 15:10:57] p0deje: At least for SM to work properly
+[2023-12-18 15:11:19] titusfortner: So we should add stamping to gems?
+[2023-12-18 15:12:04] p0deje: Can we just `bazel run --stamp //rb:selenium-webdriver-release`?
+[2023-12-18 15:17:48] titusfortner: yes
+[2023-12-18 15:20:02] titusfortner: So I have: `./go prepare_release`
+  | Which stamps all deployment builds and runs on RBE and pulls down assets
+[2023-12-18 15:20:29] titusfortner: and then have: `./go <lang>:deploy` for each
+[2023-12-18 15:20:43] titusfortner: Make it easy for patch releases as well
+  + :+1: p0deje
+[2023-12-18 15:52:58] titusfortner: @simonstewart why did we want preserve: false for this command?
+  | ```cp Rake::Task['//java/server/src/org/openqa/selenium/grid:server-zip'].out, "build/dist/selenium-server-#{version}.zip", preserve: false```
+    [2024-01-08 15:42:39] simonstewart: I think we probably want to override files if the output of the zip has changed.
+      + :+1: titusfortner
+[2023-12-18 15:59:56] titusfortner: and... I guess I can't actually pre-build binaries if they are going to need to be stamped because any release task that requires stamping is going to rebuild them...
+[2023-12-18 16:02:56] p0deje: I think you can add `stamp = 1` in BUILD attribute
+  + :eyes: titusfortner
+[2023-12-18 16:05:42] titusfortner: oh interesting tidbit
+  | > For rules that set `stamp = 0` (the default for `*_test` rules), stamping is disabled regardless of `--[no]stamp`
+[2023-12-18 16:06:05] titusfortner: so when I forget that I have stamp in my local bazelrc it's not as bad
+[2023-12-18 16:06:18] titusfortner: > Specifying `--stamp` does not force targets to be rebuilt if their dependencies have not changed.
+[2023-12-18 16:06:34] titusfortner: So sounds like it's actually fine
+[2023-12-18 16:09:08] titusfortner: @diemol how does this work?
+  | ```read_m2_user_pass```
+[2023-12-18 16:09:19] titusfortner: I'm guessing that's so I don't have to enter my gpg mid-run?
+[2023-12-18 16:09:48] titusfortner: is username the email?
+  | are you using env or config file when you do it?
+[2023-12-18 16:10:02] titusfortner: I don't have this configured and need to
+[2023-12-18 16:10:07] diemol: Reads the password from the local repository file or environment variable
+[2023-12-18 16:10:51] titusfortner: which do you use? Do we need both if only a few of us are doing this? :smile:
+[2023-12-18 16:11:09] titusfortner: wait
+[2023-12-18 16:11:13] titusfortner: is this gpg or maven
+[2023-12-18 16:11:17] titusfortner: this is maven
+[2023-12-18 16:11:21] titusfortner: I have to have this already set
+[2023-12-18 16:11:31] diemol: I added the environment variables to do the nightly release in GitHub actions
+  + :+1: titusfortner
+[2023-12-18 16:11:42] titusfortner: that makes sense
+[2023-12-18 16:13:42] titusfortner: But this isn't gpg
+[2023-12-18 16:13:54] titusfortner: is there a way to authenticate gpg before doing the release?
+[2023-12-18 16:14:24] titusfortner: or how are we doing that in nightly... :eyes:
+[2023-12-18 16:15:45] diemol: We skip it
+[2023-12-18 16:15:58] diemol: We only use it for the actual release
+[2023-12-18 16:24:25] titusfortner: So should be able to add this to the `sonatype-nexus-staging` server?
+  | https://maven.apache.org/plugins/maven-gpg-plugin/usage.html#configure-passphrase-in-settings-xml
+    [2023-12-18 19:22:35] diemol: I think someone has to put their own key or the right way is to create a new user for releases in sonatype
+    [2023-12-18 19:24:09] titusfortner: yeah, that's what I mean, right now I have to manually enter the passkey in the middle of the execution
+    [2023-12-18 19:24:24] titusfortner: and I sometimes leave and come back and see everything has failed with timeouts :joy:
+    [2023-12-18 19:24:39] titusfortner: need to figure out how to do it ahead of time or get it automatic
+[2023-12-18 18:03:21] titusfortner: @AutomatedTester do you have any idea why I'm getting this while running python unit tests with Bazel?
+  | It's working when I run it on RBE :confused:
+  | ```py/test/unit/selenium/webdriver/remote/remote_connection_tests.py::test_get_remote_connection_headers_defaults ERROR [  3%]
+  | ________ ERROR at setup of test_get_remote_connection_headers_defaults _________
+  | 
+  |     @pytest.fixture(autouse=True, scope="session")
+  |     def webserver():
+  | >       webserver = SimpleWebServer(host=get_lan_ip())
+  | 
+  | py/conftest.py:293: 
+  | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+  | py/test/selenium/webdriver/common/webserver.py:145: in __init__
+  |     self.server = ThreadedHTTPServer((host, port), HtmlOnlyHandler)
+  | ../../../../../../../../../../../../../../../../execroot/selenium/external/python_3_8_x86_64-apple-darwin/lib/python3.8/socketserver.py:452: in __init__
+  |     self.server_bind()
+  | ../../../../../../../../../../../../../../../../execroot/selenium/external/python_3_8_x86_64-apple-darwin/lib/python3.8/http/server.py:138: in server_bind
+  |     socketserver.TCPServer.server_bind(self)
+  | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+  | 
+  | self = <test.selenium.webdriver.common.webserver.ThreadedHTTPServer object at 0x108ca27f0>
+  | 
+  |     def server_bind(self):
+  |         """Called by constructor to bind the socket.
+  |     
+  |         May be overridden.
+  |     
+  |         """
+  |         if self.allow_reuse_address:
+  |             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+  | >       self.socket.bind(self.server_address)
+  | E       OverflowError: bind(): port must be 0-65535.
+  | 
+  | ../../../../../../../../../../../../../../../../execroot/selenium/external/python_3_8_x86_64-apple-darwin/lib/python3.8/socketserver.py:466: OverflowError```
+[2023-12-18 18:03:40] titusfortner: @symonk if you're around, have you seen this one before? ^^
+[2023-12-18 18:17:51] symonk: Assume we are randomly generating a port? Sounds a bit buggy, the py tests have been flaky for a while for local executions I think
+[2023-12-18 18:28:38] titusfortner: oh
+  | ```        ip = socket.gethostbyname(socket.gethostname())```
+[2023-12-18 18:28:44] titusfortner: is not returning localhost
+    [2023-12-18 19:15:49] dude-x: Could be VPN software or edited hosts file
+    [2023-12-18 19:18:51] titusfortner: I want to blame the coffee shop wifi, but I'll try it again at home and see
+      + :+1: dude-x
+    [2023-12-18 20:29:32] Ed Manlove: [Not sure how much of this I write you know already .. but here are my quick thoughts ..]
+      | 
+      | Reading through these comments and code it looks like the python tests setup a webserver to use. The setup for this specific test fixture or webserver wants to use the lan ip. Why this over using localhost is a bit of a mystery. i could see  in some controlled network tests where one spins up machines you want the ip of the machine spun up.
+    [2023-12-18 20:34:36] Ed Manlove: The other part of this is that as it creates this webserver it tries to bind to an open port (https://github.com/SeleniumHQ/selenium/blob/trunk/py/test/selenium/webdriver/common/webserver.py#L143). It would appear from the error you got that all the ports on that ip you are using are closed to you. webserver.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/test/selenium/webdriver/common/webserver.py )
+    [2023-12-19 11:34:52] titusfortner: yeah, I added a logging statement, and it literally was viewing all ports on that ip as closed
+    [2023-12-19 11:36:39] titusfortner: Ah, here we go — https://github.com/SeleniumHQ/selenium/commit/4334d3826cfda9ea83dc79e144b5a59d84a4473f
+    [2023-12-19 11:36:55] titusfortner: > Making Python test webserver use host machines IP for testing instead of localhost. This will allow for remote devices to be used in testing
+    [2023-12-19 20:27:41] Ed Manlove: > This will allow for remote devices to be used in testing
+      | Curious as to what exact architecture and execution they are thinking here. And why in the situation you were in did this start to fail. I understand the specific of the failure but it seems like the situation you were in was outside of their planned test architecture.
+    [2023-12-19 20:52:51] titusfortner: I think they want to be able to run this fixture and then test from another machine in the network?
+    [2023-12-19 20:53:28] titusfortner: dunno, if someone wants that, they'll now have to run it with `--use-lan-ip`
+    [2023-12-19 20:53:35] titusfortner: it's going to default to localhost
+      + :+1: Ed Manlove
+[2023-12-18 18:29:10] titusfortner: it's returning `'143.244.220.150'` which doesn't work
+[2023-12-18 18:29:28] titusfortner: so something about the public wifi?
+[2023-12-18 18:30:06] titusfortner: I wonder why we don't just force '0.0.0.0'?
+[2023-12-18 18:39:50] titusfortner: @diemol do you know if the Java tests do something dynamically or just default to localhost?
+  | 1. Just use localhost
+  | 2. create fallback
+  | 3. create configuration
+  | Are the solutions in my order of preference
+    [2024-01-08 15:44:31] simonstewart: This is how java detects the hostname in tests: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/webserver/AppServer.java#L43-L46 AppServer.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/webserver/AppServer.java )
+    [2024-01-08 15:51:09] titusfortner: Hmm, using environment variable for it would work.
+      | I ended up creating an option to auto get host name if user adds `--use-lan-ip`
+[2023-12-18 19:23:54] diemol: I think they use localhost
+[2023-12-18 19:25:06] titusfortner: maybe I'll change it and see if anything complains :joy:
+[2023-12-18 19:25:49] diemol: What’s the need?
+[2023-12-18 19:51:23] titusfortner: tests were breaking for me and I couldn't figure out why
+[2023-12-18 19:54:59] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/tree/trunk/dotnet/src/webdriver/Internal - I am going to make internal classes as truly internal. Objections?
+    [2023-12-18 20:04:11] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/13331
+    [2023-12-18 20:09:35] Nikolay Borisenko: Leaving `ChromiumAndroidOptions` untouched. Interesting is it a part of selenium project? Do we want to be correlated with Android?
+    [2023-12-18 20:13:44] Nikolay Borisenko: it fails.
+      | > dotnet/test/common/Environment/EnvironmentManager.cs(50,24): error CS0122: 'PortUtilities' is inaccessible due to its protection level
+      | why?.. because of bazel
+    [2023-12-18 20:14:43] Nikolay Borisenko: bazel splits the project (*.csproj file in .net world) into 2 separate projects and produces 2 different assemlies (*.dll)
+    [2023-12-18 22:15:16] titusfortner: The test fails or the options class doesn't work as released?
+    [2023-12-18 22:17:15] titusfortner: and we've been inconsistent about how we have been handling mobile browser support in the different langauges
+    [2024-01-08 15:45:19] simonstewart: @Nikolay Borisenko I think we have one build target per `.csproj` file, no?
+    [2024-01-08 16:58:24] Nikolay Borisenko: I am not sure what term is hidden behind `target`
+    [2024-01-08 16:59:25] Nikolay Borisenko: in bazel several assemblies are produced based on the same csproj (project)
+    [2024-01-08 17:01:31] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/test/common/BUILD.bazel
+      | here bazel build splits files as compilation units, and produces a lot of assemblies BUILD.bazel (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/test/common/BUILD.bazel )
+    [2024-01-08 17:23:39] simonstewart: One way to think about it is that a target is “something with a `name` in a build file”
+    [2024-01-08 17:24:01] simonstewart: That test suite will put each test into its own dll, you’re right
+    [2024-01-08 17:24:13] simonstewart: That way we can easily parallelise them
+    [2024-01-08 17:49:49] Nikolay Borisenko: then I cannot specify that WebDriver assembly is internally visible for "which assembly?"
+    [2024-01-08 22:12:57] simonstewart: I think we can make anything in the test tree public without too much fuss. What needs to get access to the `Internal` package?
+    [2024-01-08 22:29:06] Nikolay Borisenko: I don't understand. I made this one as `internal` [file: file]
+    [2024-01-08 22:29:22] Nikolay Borisenko: bazel build is failing
+    [2024-01-08 22:35:04] simonstewart: Which target isn’t building?
+    [2024-01-08 22:36:55] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/actions/runs/7253202058/job/19759391512?pr=13331
+    [2024-01-08 22:37:09] Nikolay Borisenko: ```dotnet\test\common\Environment\EnvironmentManager.cs(50,24): error CS0122: 'PortUtilities' is inaccessible due to its protection level```
+    [2024-01-08 22:39:30] simonstewart: The equivalent class in Java is `PortProber`, and that’s `public`
+    [2024-01-08 22:40:14] simonstewart: So the question to answer now is should the `PortUtilities` be an internal class?
+    [2024-01-08 22:40:28] simonstewart: I’m guessing it was made that way because limiting visibility is a Good Thing.
+    [2024-01-08 22:41:45] Nikolay Borisenko: +
+    [2024-01-08 22:42:25] Nikolay Borisenko: I am hiding everything, what is not obviously related to selenium
+    [2024-01-08 22:43:10] simonstewart: The only usage is in `EnvironmentManager`. In the java world, this would be compiled into a support library, so we’d be able to easily identify the assembly we should be open to
+    [2024-01-08 22:43:15] simonstewart: Or friends of
+      + :tada: Nikolay Borisenko
+    [2024-01-08 22:43:25] simonstewart: Or whatever the .Net phrase is :slightly_smiling_face:
+    [2024-01-08 22:43:54] Nikolay Borisenko: [InternalVisibleTo]
+    [2024-01-08 22:44:00] simonstewart: That. Thank you
+    [2024-01-08 22:44:18] Nikolay Borisenko: I think of of you even didn't look my PR
+    [2024-01-08 22:45:08] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/13331 #13331 [dotnet] Make some classes in internal folder as really to be internal
+    [2024-01-08 22:45:12] simonstewart: It’s late at night and I got up early. I’m just trying to help
+    [2024-01-08 22:45:48] Nikolay Borisenko: 1:45am for me
+    [2024-01-08 22:46:05] simonstewart: In Java, we can always “force” a package open. Is there something similar in .Net?
+    [2024-01-08 22:46:56] simonstewart: That’s a late night too
+    [2024-01-08 22:51:59] Nikolay Borisenko: have a good night )
+    [2024-01-08 22:59:31] simonstewart: And you!
+    [2024-01-08 23:03:56] simonstewart: @Nikolay Borisenko having a look, one thing to explore is to compile a single assembly and then get a test target that makes NUnit only run one test within that assembly. It looks like NUnit has the hooks to do this
+    [2024-01-08 23:05:10] simonstewart: In java, we can tell the package name (which I guess is the namespace in C#) from the path. I don’t think there’s something like that in .Net, but maybe we can make the namespace an attribute of the bazel macro?
+    [2024-01-08 23:05:59] Nikolay Borisenko: it is possible
+    [2024-01-08 23:06:48] Nikolay Borisenko: we can specify a filter for tests what we want to run
+    [2024-01-08 23:10:16] Nikolay Borisenko: only one constraint I am concerning:
+      | if we have assembly located at `C:\\selenium\Tests.dll`
+      | and we execute many processes against this assembly, then what will be happened?
+    [2024-01-08 23:12:44] Nikolay Borisenko: theoretically it should be fine, but practically I see `nunit.seed` file in that directory, and I am not sure whether it is safe to be consumed in parallel
+    [2024-01-08 23:17:01] Nikolay Borisenko: https://docs.nunit.org/articles/nunit/running-tests/Test-Selection-Language.html
+    [2024-01-08 23:28:24] simonstewart: Each test should be in its own sandbox, so it should be fine.
+    [2024-01-08 23:32:38] Nikolay Borisenko: on remote end (RBE) yes
+    [2024-01-08 23:33:29] Nikolay Borisenko: even locally? (though I don't care, I never execute tests via bazel)
+    [2024-01-08 23:34:31] simonstewart: Locally too
+    [2024-01-08 23:34:55] Nikolay Borisenko: ok, let's see. Thank you
+[2023-12-18 21:07:06] Nikolay Borisenko: This is a provacation - https://github.com/SeleniumHQ/selenium/pull/13332, let's work together #13332 [dotnet] Specify the dll as nuget content explicitly
+    [2023-12-18 21:21:18] Nikolay Borisenko: @simonstewart hope you can help here, thank you
+    [2023-12-22 16:56:22] simonstewart: Better to page in @jimevans and @Daníel P. Purkhús, as my time off work is also family time, and I'm seldom at a machine.

@@ -1,0 +1,154 @@
+[2025-10-15 09:42:21] Ozen: Hi everyone, I use the Firefox Selenium IDE extension for my job about 1 year. But yesterday I encountered a problem. And for a year, I kept saving it to my desktop. I restarted my computer because it was running very slow. When I turned on the computer, I saw that the Selenium IDE project file I was working on was missing. I say "lost" because when I had it checked by the system team at the my company I work for, it didn't appear to have been deleted. Also, I don't have any files with the ".side" extension in the recycle bin. I tried to find it with programs like Recuva and Everything, but it is not found. Does anyone have ant ideas on how I can find my file?
+[2025-10-15 14:15:44] Mike Malandra: are there any plans for an official selenium mcp server?
+[2025-10-15 14:17:06] titusfortner: @diemol were we going to pull that repo into our org? What's the status currently?
+    [2025-10-15 14:34:10] Mike Malandra: @titusfortner which repo are you referring to?
+    [2025-10-15 14:38:15] p0deje: @Mike Malandra https://github.com/angiejones/mcp-selenium
+    [2025-10-15 16:16:33] Mike Malandra: sounds like its not super high on priority to get this into selenium atm?
+    [2025-10-15 16:23:00] titusfortner: Well, it's like a bunch of cool things right now. It mostly doesn't matter if we can't re-implement Selenium with the w3c bidi spec
+      | BiDi opens up cool things like accessibility locators and network events, and all kinds of things that would make the MCP useful, etc, etc
+    [2025-10-15 16:24:44] titusfortner: Angie said we could take ownership of that repo if we wanted; essentially we would need someone willing to actively maintain it, though
+[2025-10-15 14:21:32] diemol: No time to work on that
+  + :+1: titusfortner
+[2025-10-15 15:09:03] titusfortner: Ah, that one definitely needs a lot of love
+  + :100: Mike Malandra
+[2025-10-15 16:18:18] Jon Dean: hey all, i'm setting up a Selenium Grid Hub + Node (just Chrome + Edge for now) implementation in an Azure Container App Environment (not doing AKS for simplicity and $$$). Everything is working well there but I'm trying to tackle the scaling--specifically scale-to-zero--part with with the KEDA selenium-grid custom scaler and getting errors (below).
+  | 
+  | ```invalid metrics (1 invalid out of 5), first error is: failed to get s1-selenium-grid-microsoftedge external metric value: failed to get s1-selenium-grid-microsoftedge external metric: unable to get external metric selenium-grid-microsoftedge for selenium-node-edge: unable to fetch metrics from external metrics api: rpc error: code = unknown desc = error when getting metric values metric:s1-selenium-grid-microsoftedge encountered error```
+    [2025-10-15 16:21:47] Jon Dean: My metadata/scale parameters: [file: file]
+    [2025-10-15 16:24:02] VietND96: browserPerReplica, looks like this param not a standard support param as code here https://github.com/kedacore/keda/blob/main/pkg/scalers/selenium_grid_scaler.go
+    [2025-10-15 16:24:21] Jon Dean: ok, i'll drop that
+    [2025-10-15 16:25:47] Jon Dean: my scaling rules are set to this as well: [file: file]
+    [2025-10-15 16:29:47] Jon Dean: i'll also show my edge node's env vars if that helps
+    [2025-10-15 16:31:44] Jon Dean: here are the logs since i restarted that node/edited the scale params: [file: file]
+    [2025-10-15 16:31:58] VietND96: Did you read this once https://keda.sh/docs/latest/scalers/selenium-grid-scaler/?
+      | Looks like this UI config visualize mandatory config of KEDA and param need of scaler. Details what need to set mentioned in this docs, include env var of container KEDA | Selenium Grid Scaler
+    [2025-10-15 16:32:23] Jon Dean: yes, definitely been reading this several times
+    [2025-10-15 16:33:24] VietND96: In logs, I saw last message, unable to request Hub GraphQL endpoint
+    [2025-10-15 16:33:42] Jon Dean: i'll try setting these two:
+      | 
+      | ```          env:
+      |           - name: SE_NODE_BROWSER_VERSION
+      |             value: ''
+      |           - name: SE_NODE_PLATFORM_NAME
+      |             value: 'Linux'```
+    [2025-10-15 16:33:47] VietND96: KEDA and Grid in same namespace?
+    [2025-10-15 16:34:32] Jon Dean: its an Azure Container Apps Environment
+    [2025-10-15 16:34:32] VietND96: But might I know what is KEDA core version used here? Latest one?
+    [2025-10-15 16:34:56] Jon Dean: 2.17.2 [file: file]
+    [2025-10-15 16:35:37] VietND96: ok, is there container selenium-hub is running and expose at port 4444 also
+    [2025-10-15 16:36:36] Jon Dean: yes: [file: file]
+    [2025-10-15 16:36:41] VietND96: Applications: 3, can you click on that hyperlink, does it navigate to list containers?
+    [2025-10-15 16:37:14] Jon Dean: [file: file]
+    [2025-10-15 16:38:44] VietND96: Okay, so in Hub container, do you enable basic Auth there?
+    [2025-10-15 16:38:55] Jon Dean: no auth currently
+    [2025-10-15 16:39:07] Jon Dean: there is only a registration secret "secret"
+    [2025-10-15 16:39:50] Jon Dean: just trying to get this up and running first before adding that in
+    [2025-10-15 16:40:59] Jon Dean: hub env vars: [file: file]
+    [2025-10-15 16:42:53] VietND96: Okay, I see, with this, Node also provide the secret to able to register
+    [2025-10-15 16:43:11] Jon Dean: yes, they are currently registered and working fine
+    [2025-10-15 16:43:21] Jon Dean: the scaling is what is wrong
+    [2025-10-15 16:43:29] VietND96: In Hub, can you try to tick this also? [file: file]
+    [2025-10-15 16:44:37] Jon Dean: ok i just did
+    [2025-10-15 16:44:44] VietND96: GraphQL is the key endpoint for scaler to fetch metrics of Grid state...so try to solve that error first
+    [2025-10-15 16:45:22] Jon Dean: right, i was about to write my own scaler and saw luckily someone already did the work so trying to use this
+    [2025-10-15 16:46:27] VietND96: what is image tag of Hub and Node using in container? is it `latest` ?
+    [2025-10-15 16:46:42] Jon Dean: yes, all latest -- one sec, checking new logs
+    [2025-10-15 16:48:02] Jon Dean: https://selenium-hub.bluewater-cc3a41ca.southcentralus.azurecontainerapps.io/ui/
+    [2025-10-15 16:48:08] Jon Dean: this is the public URL if you want to see yourself
+    [2025-10-15 16:48:23] Jon Dean: just stuck at 1 and 1 since that's what i had it set to before configuring scaling
+    [2025-10-15 16:49:05] Jon Dean: node container props [file: file]
+    [2025-10-15 16:49:38] Jon Dean: the others are selenium/node-chrome:latest and selenium/hub:latest
+    [2025-10-15 16:49:57] VietND96: yes, that's fine, I am checking what are those 2 configs here in scale rule [file: file]
+    [2025-10-15 16:50:29] Jon Dean: in Azure, that lets you setup a KEDA scaler
+    [2025-10-15 16:50:55] Jon Dean: (if that type is defined, which i'm pretty sure selenium-grid is :))
+    [2025-10-15 16:54:23] VietND96: one moment, I am learning these service config too
+    [2025-10-15 16:55:18] Jon Dean: MS Learn article on that: https://learn.microsoft.com/en-us/azure/container-apps/scale-app?pivots=azure-portal#custom Scaling in Azure Container Apps
+    [2025-10-15 17:04:55] VietND96: As docs mention, type and custom type is correct
+    [2025-10-15 17:05:27] Jon Dean: yeah, looking at your scaler code, its obviously getting to line 144
+    [2025-10-15 17:07:23] Jon Dean: actually, slightly different error message, its "unable ..."
+    [2025-10-15 17:09:04] Jon Dean: what's with this name: failed to get s1-selenium-grid-microsoftedge external metric value
+    [2025-10-15 17:09:20] Jon Dean: s1- specifically
+    [2025-10-15 17:09:47] VietND96: internal name handle by KEDA core, I think
+    [2025-10-15 17:09:51] Jon Dean: ah ok
+    [2025-10-15 17:10:37] VietND96: in dialog Scale parameters, can you add
+      | platformName: Linux also
+      + :eyes: Jon Dean
+    [2025-10-15 17:11:43] Jon Dean: done: [file: file]
+    [2025-10-15 17:14:41] Jon Dean: looks like same error: [file: file]
+    [2025-10-15 17:15:05] Jon Dean: was thinking about going into the container console and trying to curl that selenium-hub url
+    [2025-10-15 17:16:37] VietND96: ok, I just realize one thing
+    [2025-10-15 17:17:36] Jon Dean: pretty sure this is just timing out: [file: file]
+    [2025-10-15 17:18:05] VietND96: for example this param config, it should be Edge scale, and assign this rule to Node-edge only
+      | For node-chrome, another rule [file: file]
+    [2025-10-15 17:18:34] Jon Dean: ah, so make them unique?
+    [2025-10-15 17:19:19] VietND96: yes, since parameters specify the browserName, so each Node type has a different rule
+    [2025-10-15 17:19:38] Jon Dean: each node container has its own scale rule
+    [2025-10-15 17:19:42] Jon Dean: if that matters
+    [2025-10-15 17:20:44] Jon Dean: ok this is what i have now: [file: file]
+    [2025-10-15 17:21:45] VietND96: how about selenium-node-chrome?
+    [2025-10-15 17:22:01] Jon Dean: i'll go fix it, one sec
+    [2025-10-15 17:22:12] Jon Dean: wanted to get one up and running first, i'll add Linux there too
+    [2025-10-15 17:22:44] Jon Dean: hmmm, no errors in log yet
+    [2025-10-15 17:23:09] Jon Dean: ha, they're back
+    [2025-10-15 17:23:12] Jon Dean: same error
+    [2025-10-15 17:23:17] Jon Dean: but i'll fix chrome too
+    [2025-10-15 17:28:13] VietND96: I tried hit to grid endpoint but looks like edge could not scale
+    [2025-10-15 17:28:40] Jon Dean: oh from the public ip?
+    [2025-10-15 17:28:47] VietND96: yes
+    [2025-10-15 17:29:02] Jon Dean: same errors in chrome and edge btw
+    [2025-10-15 17:29:47] VietND96: hmm what if using url
+      | `https://selenium-hub.bluewater-cc3a41ca.southcentralus.azurecontainerapps.io/graphql`?
+    [2025-10-15 17:32:02] Jon Dean: ah the public one in the scaler metadata?
+    [2025-10-15 17:32:56] Jon Dean: that could be it....wonder if Azure Container App KEDA doesn't live in that "network"?
+    [2025-10-15 17:33:48] Jon Dean: is that you right now using the 2 sessions? ha
+    [2025-10-15 17:34:08] Jon Dean: just applied url change to chrome-node
+    [2025-10-15 17:35:20] VietND96: I am not sure, just suspect on that
+    [2025-10-15 17:35:46] VietND96: multipe node chrome now but only one edge
+    [2025-10-15 17:36:07] Jon Dean: right, i think it does that for some reason when i apply a new revision for the container
+    [2025-10-15 17:36:14] Jon Dean: it'll settle down in a minute or two
+    [2025-10-15 17:36:19] Jon Dean: (unless it scaling properly)
+    [2025-10-15 17:36:51] Jon Dean: i'm checking chrome logs
+    [2025-10-15 17:37:51] Jon Dean: it may be working?
+    [2025-10-15 17:38:56] Jon Dean: not seeing any errors yet in historical or real-time logs
+    [2025-10-15 17:39:05] Jon Dean: i'll change edge's url too now
+    [2025-10-15 17:39:28] VietND96: I am not sure how Azure container handle KEDA under the hood, but looks like one rule work at a time
+      | since I expect there are 3 node chrome and 3 node edge
+    [2025-10-15 17:40:03] Jon Dean: yeah i was about to scrap it and use AKS since that would most likely work
+    [2025-10-15 17:40:26] Jon Dean: (or write my own scaler, eww)
+    [2025-10-15 17:40:54] Jon Dean: which would've involved using azure scaler api etc
+    [2025-10-15 17:41:45] Jon Dean: just saved new edge revision with new url
+    [2025-10-15 17:43:22] VietND96: can you adjust both to 6 also?
+      | I suspect 4 here is total of both rule, since I am seeing always 4 node at a time [file: file]
+    [2025-10-15 17:43:31] VietND96: ah no need
+    [2025-10-15 17:43:39] VietND96: it come up now
+    [2025-10-15 17:43:52] Jon Dean: ok, can you see if scale to zero works? that's my end goal hahaa
+    [2025-10-15 17:44:11] Jon Dean: i think each container is $30ish/month
+    [2025-10-15 17:44:25] Jon Dean: hub will always be on but the nodes obviously can be off
+    [2025-10-15 17:45:33] VietND96: it can be scaled from zero
+    [2025-10-15 17:45:59] Jon Dean: right, i'm just hoping once the sessions close in the nodes, the nodes themselves will stop
+    [2025-10-15 17:47:46] Jon Dean: 10/15/2025, 17:42:56
+      | selenium-node-edge has been scaled to 4 by the scaler: selenium-grid-microsoftedge-linux.
+    [2025-10-15 17:47:56] Jon Dean: seeing these kinda logs
+    [2025-10-15 17:48:04] Jon Dean: :raised_hands:
+    [2025-10-15 17:48:25] VietND96: for it stop after a run
+    [2025-10-15 17:48:31] VietND96: you need to set this env var
+    [2025-10-15 17:49:04] VietND96: `SE_DRAIN_AFTER_SESSION_COUNT` for example 1
+    [2025-10-15 17:49:44] VietND96: currently, it is using ScaledObject, where will be scaled down after Cool Down Period
+    [2025-10-15 17:49:57] VietND96: as you set it is 300
+    [2025-10-15 17:50:11] Jon Dean: i think that's fine but good to know, that's on the node i assume?
+    [2025-10-15 17:50:13] VietND96: it means when Queue = 0, wait until 300s to scale down
+    [2025-10-15 17:50:23] VietND96: yes, Node config
+    [2025-10-15 17:50:35] Jon Dean: i need to buy you a coffee!
+    [2025-10-15 17:50:38] Jon Dean: or something ha
+    [2025-10-15 17:51:50] VietND96: just 1 star for https://github.com/SeleniumHQ/docker-selenium is enough :smile:
+    [2025-10-15 17:52:06] Jon Dean: oh for sure haha
+    [2025-10-15 17:53:46] Jon Dean: need to add this to a wiki somewhere if using azure container app environments to use the public URL of the hub
+    [2025-10-15 17:54:12] Jon Dean: maybe here? https://keda.sh/docs/2.18/scalers/selenium-grid-scaler/ KEDA | Selenium Grid Scaler
+    [2025-10-15 17:54:40] Jon Dean: i really appreciate the assistance though :slightly_smiling_face: thanks so much
+    [2025-10-15 17:55:34] VietND96: Azure Container app also new to me, let me find a chance to explore it then document it officially
+    [2025-10-15 17:56:07] Jon Dean: yeah it was the recommended way to go about this for my company by our architects since we try to avoid crazy AKS stuff
+    [2025-10-15 17:56:37] Jon Dean: those are always the most expensive implementations etc
+    [2025-10-15 17:57:52] VietND96: I know, someone prefers K8s, someone feels scared its complexity :slightly_smiling_face:
+    [2025-10-15 18:02:28] VietND96: but the approach Azure Container utilizes KEDA here by using ScaledObject, scale down control by cool down period
+      | so, the case where random container termination and impact on-going session in container is still a problem that need to be considered too, in K8s has preStop to wait - https://github.com/SeleniumHQ/docker-selenium/tree/trunk/charts/selenium-grid#settings-when-scalingtype-with-deployment
+      | But container only, you can try enabling this env var in Node - `SE_NODE_GRACEFUL_SHUTDOWN=true` to see it can prevent the on-going session is stopped unexpectedly, avoid exception session not found in test if any

@@ -1,0 +1,195 @@
+[2021-10-12 04:23:11] titusfortner: @AutomatedTester I'm trying to write examples for relative locators, and I can't get Python to work...
+  | Based on https://www.selenium.dev/documentation/webdriver/locating_elements/#relative-locators
+  | 
+  | I would expect this to work, but I'm getting an error: `RelativeBy is not JSON serializable`
+  | 
+  | ```    driver.get('https://www.diemol.com/selenium-4-demo/relative-locators-demo.html')
+  |     berlin = driver.find_element(By.ID, 'berlin')
+  |     driver.find_element(locate_with(By.TAG_NAME, "li").to_left_of(berlin))``` Locating elements
+[2021-10-12 04:24:58] titusfortner: oh, it only works with `find_elements` ?
+[2021-10-12 04:44:13] titusfortner: https://github.com/SeleniumHQ/selenium/pull/9902 #9902 [py] implement relative locator for find_element (https://github.com/SeleniumHQ/selenium/pull/9902)
+[2021-10-12 04:55:15] titusfortner: Aha, figured out how to get it all in one go:
+  | ```    elements = driver.find_elements(locate_with(By.TAG_NAME, "li")
+  |                                     .to_left_of({By.ID: "berlin"})
+  |                                     .below({By.ID: "warsaw"}))```
+  | Would it be worth trying to get it to support something like:
+  | ```    elements = driver.find_elements(locate_with(By.TAG_NAME, "li")
+  |                                     .to_left_of(By.ID, "berlin")
+  |                                     .below(By.ID, "warsaw"))```
+[2021-10-12 05:18:59] titusfortner: Well, this is what I came up with. Looks nicer, but not sure it is worth it?
+  | https://github.com/SeleniumHQ/selenium/pull/9903 #9903 [py] allow relative locators to take by and value kwargs (https://github.com/SeleniumHQ/selenium/pull/9903)
+[2021-10-12 06:16:40] titusfortner: @jimevans when we pulled out the legacy edge support, can this code go away, or do we need to mark as obsolete before Se4?
+  | https://github.com/SeleniumHQ/selenium/blob/f10cb89fe14a3bb6bd29715f3e24a841b8c49ad5/dotnet/src/webdriver/Edge/EdgeOptions.cs#L84 EdgeOptions.cs (https://github.com/SeleniumHQ/selenium/blob/f10cb89fe14a3bb6bd29715f3e24a841b8c49ad5/dotnet/src/webdriver/Edge/EdgeOptions.cs )
+[2021-10-12 06:17:14] titusfortner: hmm, looks like Java & Python have that as well
+[2021-10-12 06:18:18] titusfortner: I seem to recall a conversation with MS Edge team that if people wanted to use EdgeHTML they could use Selenium 3 and we could go ahead and remove support in Se4. No idea where that conversation would have happened.
+  | I think we can pull all of these?
+[2021-10-12 06:55:08] diemol: there is a PR for that https://github.com/SeleniumHQ/selenium/pull/9882 #9882 [dotnet] Remove Edge Legacy options (https://github.com/SeleniumHQ/selenium/pull/9882)
+[2021-10-12 06:56:04] titusfortner: cool! Doesn't include Java or Python
+[2021-10-12 06:56:55] titusfortner: but since it's vestigial code, so it doesn't have to happen before Se4
+[2021-10-12 06:57:32] diemol: according to this, `https://github.com/SeleniumHQ/selenium/issues/9166` , Java removed it here `https://github.com/SeleniumHQ/selenium/commit/610b34ab992390da41ef4a170ee21eefc42ef3a7`
+[2021-10-12 06:58:05] diemol: C# and Python made Chromium Edge the default
+[2021-10-12 06:58:46] titusfortner: https://github.com/SeleniumHQ/selenium/search?q=use_chromium
+[2021-10-12 06:59:07] titusfortner: still stuff in there
+[2021-10-12 07:20:35] diemol: ah ok, we need to remove that from Java
+[2021-10-12 07:32:40] diemol: I am not super familiar with that code, so I will deprecate `USE_CHROMIUM` and remove it with care after the 4.0 release
+[2021-10-12 07:37:21] Luis Correia: oh weird, I was looking into the grid and it's totally unusable, with catatonic behaviour
+  | 
+  | it seems nodes can't reach the bus
+[2021-10-12 07:38:23] Luis Correia: log in the hub container (snippet)
+  | > 
+  | > 05:05:51.298 WARN [DefaultChannelPipeline.onUnhandledInboundException] - An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+  | > 
+  | > java.lang.IllegalArgumentException: invalid hex byte 'lo' at index 1 of '%login-config.xml'
+  | > 
+  | > 	at io.netty.util.internal.StringUtil.decodeHexByte(StringUtil.java:256)
+[2021-10-12 08:09:32] Luis Correia: meanwhile I've restarted the whole Stack and keeping an eye on it
+[2021-10-12 08:51:56] AutomatedTester: https://github.com/SeleniumHQ/selenium/pull/9884 #9884 Closes #9689 jcip for Apache 2 License into selenium source (https://github.com/SeleniumHQ/selenium/pull/9884)
+[2021-10-12 08:52:08] AutomatedTester: this feels like it would be good to get in before we release Se4 tomorrow
+[2021-10-12 09:35:17] simonstewart: Yes
+[2021-10-12 09:35:35] simonstewart: Can someone please ensure that gets merged?
+[2021-10-12 09:35:57] simonstewart: Looks like we need to do some futzing on the command line to make it happen properly
+[2021-10-12 09:36:16] simonstewart: We should also ensure that the we replace the references to jcip in our own code (if there are any)
+[2021-10-12 09:36:18] AutomatedTester: @Puja Jagani could you do this?^
+    [2021-10-12 09:55:02] Puja Jagani: Sure!
+[2021-10-12 09:36:28] AutomatedTester: I can help
+[2021-10-12 09:44:35] simonstewart: Alright folks. Here’s my plan for tomorrow, and I’d love to hear what you think about it:
+  | • Morning, UK time, I’ll either join a Zoom meeting or start a Google Hangout. We can use this to talk about issues as they arise
+  | • We’ll do a final pass through the open PRs together and land small but useful ones (nothing that will destabilise the build)
+  | • I’ll start a “Welcome to Selenium 4” post today for the blog
+  | • When @jimevans wakes up and says that .Net is ready to go, we’ll tag the tree
+  | • Then we release, tweet and cheer
+  | • Then we drink gin
+  | • 17:30 BST, there’s a SauceLabs webinar
+  | • 20:30 BST, I have a steak dinner with Pinar
+  | Obviously, we’ll also be here chatting too: there’s no need to hop on to video, but it’s great for really high bandwidth conversations
+  + :+1: Puja Jagani
+    [2021-10-12 10:36:08] AutomatedTester: do we know when @jimevans might join? Just asking about the webinar link and making sure we have that around the correct time and the team member who is helping with the hosting to make sure they are around.
+    [2021-10-12 10:36:27] AutomatedTester: same question for @p0deje and @titusfortner
+    [2021-10-12 11:26:58] jimevans: I would look for me around 15:00 BST.
+    [2021-10-12 11:29:12] simonstewart: Perfect timing
+    [2021-10-12 11:30:35] AutomatedTester: 10am EST?
+    [2021-10-12 11:32:28] AutomatedTester: so... if it's 3pm BST, when do we want to start the webinar? around then? (triple checking since we talked about 1pm BST yesterday :slightly_smiling_face: )
+    [2021-10-12 13:20:00] titusfortner: I have to go get my car seat fitted at 1500, hoping to be home by 1600.
+    [2021-10-12 14:00:10] p0deje: I should be around at 14:00 BST
+[2021-10-12 09:45:24] simonstewart: @AutomatedTester, I know that you were talking about a BrowserStack zoom too….
+[2021-10-12 09:51:40] AutomatedTester: The browserstack zoom is for community members to join when we start the tagging process and release process
+[2021-10-12 09:51:58] AutomatedTester: I can give a "team" zoom link for us to do the "prep" work before that
+[2021-10-12 10:00:47] simonstewart: That’d be very nifty, if the other folks here think it would be helpful
+[2021-10-12 10:02:46] Luis Correia: I would like to "see how it's done"
+    [2021-10-12 10:30:01] AutomatedTester: I am sure we can do that... I just want to do things to prevent zoom bombing (so not sharing it out on social media)
+    [2021-10-12 10:40:55] Luis Correia: agreed
+[2021-10-12 10:25:30] diemol: @simonstewart that plan sounds good
+[2021-10-12 10:53:07] diemol: ok, I think we are not marketing trumpets anymore, links preview should not be showing sponsors
+  | @AutomatedTester :troll:
+  + :tada: AutomatedTester, simonstewart
+[2021-10-12 11:07:04] diemol: @AutomatedTester I suspect this one can be closed? `https://github.com/SeleniumHQ/selenium/pull/9881`
+  + :eyes: AutomatedTester
+[2021-10-12 11:50:03] simonstewart: @AutomatedTester, @jimevans, @titusfortner, @p0deje, @harsha509, @diemol, @Puja Jagani are there any PRs or changes you’re planning on landing before 4.0.0?
+[2021-10-12 11:50:34] AutomatedTester: I think I am done with those PRs
+[2021-10-12 11:53:22] diemol: Not planning any changes either
+[2021-10-12 11:54:03] diemol: I only want to find time to improve the issue templates, but that is just administrative work
+[2021-10-12 11:58:07] jimevans: I already landed one change that’s transparent to end users but downstream projects (read: Appium) will use. I’m gonna make another pass later today, but I’m not anticipating any further changes.
+[2021-10-12 11:59:42] jimevans: Actually I don’t have mutation observation built into the library yet (I have a sample that uses it, so I know what the code looks like, I just need to know where in the API to put it.)
+[2021-10-12 12:04:25] Puja Jagani: Just getting started with closing this one https://github.com/SeleniumHQ/selenium/pull/9884 #9884 Closes #9689 jcip for Apache 2 License into selenium source (https://github.com/SeleniumHQ/selenium/pull/9884)
+[2021-10-12 12:05:15] Puja Jagani: I am looking into something CDP related in the JS bindings that I think does not work. But it also could be due to how I am using it, will dig into it asap.
+[2021-10-12 12:15:57] simonstewart: Those _should_ just be replacing some annotations, so I’d be surprised if that broke CDP in some way
+[2021-10-12 12:24:56] Puja Jagani: They are not related. I was just listing as to what potential changes might be coming in. Sorry, it should have been clearer.
+  + :+1: simonstewart
+[2021-10-12 12:25:07] Puja Jagani: I*
+[2021-10-12 13:28:03] titusfortner: I think the only thing I wanted to get to and didn't was code for setting timeouts in .NET capabilities
+[2021-10-12 13:28:53] simonstewart: Adding new methods and properties isn’t a breaking change, so I think it’d be okay if those waited until post 4.0.0
+[2021-10-12 13:31:49] titusfortner: And David dispatched my PRs from last night in the expected fashion. So I'm all good. Very excited.
+[2021-10-12 13:52:04] simonstewart: Also very excited
+[2021-10-12 13:54:17] AutomatedTester: nervously excited
+[2021-10-12 13:54:34] simonstewart: I expect all manner of bug reports in the first few days
+[2021-10-12 13:54:51] AutomatedTester: that I am weirdly looking forward to
+[2021-10-12 13:54:57] simonstewart: Notably, I expect people to be livid that `FindsElementByXXX` interfaces are gone
+[2021-10-12 13:55:23] AutomatedTester: people have complained in the python code about me deprecating them...
+[2021-10-12 13:55:27] AutomatedTester: YOLO
+[2021-10-12 13:55:49] simonstewart: I’ve already had people wonder where they are
+[2021-10-12 13:57:20] titusfortner: well, that's been marked as deprecated forever in Java. It's a more fundamental change for Python I think
+[2021-10-12 13:57:30] diemol: I am currently making changes to the bot so it closes most of the issues :troll:
+[2021-10-12 15:32:09] AutomatedTester: @harsha509 hey, I hear you have a patch for the JS cdp in the works?
+[2021-10-12 15:32:54] harsha509: Yes @AutomatedTester, Am working on it. Running tests to check changes
+[2021-10-12 15:33:52] AutomatedTester: ok, cool. Let me know when it's up
+[2021-10-12 15:34:20] AutomatedTester: looks like we have a couple issues in this area and I have a similar patch in the works
+[2021-10-12 15:34:37] Dennis Ryan: When changes are requested in a PR, who clicks the “Resolve” button, the person requesting the change or the person making the change?
+[2021-10-12 15:34:52] AutomatedTester: yes
+[2021-10-12 15:35:19] simonstewart: Whoever wants to, I guess
+  + :+1: Dennis Ryan
+[2021-10-12 15:35:26] AutomatedTester: ... I normally click resolve in this cases as a way of keeping track of items
+  + :+1: Dennis Ryan
+[2021-10-12 16:13:51] AutomatedTester: stupid CDP question for chrome... are we already attached to targets ?
+[2021-10-12 16:14:14] AutomatedTester: I just asked for target ids and got this
+  | ```{"id":0,"result":{"targetInfos":[{"targetId":"169379850D49B0738EDCD0148544AAFE","type":"page","title":"Echo","url":"http://127.0.0.1:63370/common/echo","attached":true,"canAccessOpener":false,"browserContextId":"2D1CA0C08CE58FB40337E68C027E479C"}]}}```
+[2021-10-12 16:14:31] AutomatedTester: notice the `attached: true`
+[2021-10-12 16:16:34] simonstewart: We ask to auto-attach to new targets
+[2021-10-12 16:18:38] AutomatedTester: I am fixing a JS CDP issue because it turned out we were swallowing errors and when it worked it worked by fluke
+[2021-10-12 16:18:51] AutomatedTester: so this is me asking for targets before I have created a session
+[2021-10-12 16:19:01] AutomatedTester: I mean, I have my webdriver session but not a cdp one
+[2021-10-12 16:57:31] jimevans: @diemol one last C# bidi example, DOM mutation: https://gist.github.com/jimevans/fbc33cc1682f90a1578f2c3f5f51bc85
+  + :+1: diemol
+[2021-10-12 17:39:04] titusfortner: @jimevans any chance we can make this public?
+  | https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/Chromium/ChromiumNetworkConditions.cs#L98
+  | I'm trying to do:
+  | ```            ChromiumNetworkConditions conditions = new ChromiumNetworkConditions();
+  |             conditions.IsOffline = true;
+  |             Dictionary<String, Object> conditionsDict = new Dictionary<string, object>();
+  |             conditionsDict.Add("network_conditions", conditions);```
+  | If I can't use `ToDictionary` I'm going to have to avoid `ChromiumNetworkConditions` entirely and just use a Dictionary :-/ ChromiumNetworkConditions.cs (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/Chromium/ChromiumNetworkConditions.cs )
+[2021-10-12 17:39:31] titusfortner: oops, missed the last line of code:
+  | ```            var setNetworkConditionsCommand = new Command(sessionId, "setNetworkConditions", conditionsDict);```
+[2021-10-12 17:43:30] jimevans: can i get come broader context, please, @titusfortner?
+[2021-10-12 17:43:54] jimevans: i’m in the middle of about 4 different other things right now, and context switching is expensive
+[2021-10-12 17:44:39] * jimevans is beginning to wonder what’s the point of having type-safe classes anymore if people aren’t going to freakin’ use them.
+[2021-10-12 17:44:57] * jimevans or rather try to find ways around using them.
+[2021-10-12 17:48:23] titusfortner: Context is trying to set network conditions on RemoteWebDriver with
+  | ```            hasCommandExecutor.CommandExecutor.TryAddCommand("setNetworkConditions", setNetworkConditionsCommandInfo);```
+[2021-10-12 17:49:40] titusfortner: I get that the implementation is already kind of hacky.
+[2021-10-12 17:49:48] jimevans: i’ll see if i can come up with a better way.
+[2021-10-12 17:49:53] titusfortner: it isn't urgent
+[2021-10-12 17:50:00] titusfortner: I'm just making examples
+[2021-10-12 17:50:09] titusfortner: and seeing what things happen :smile:
+[2021-10-12 17:50:51] jimevans: because exposing `ToDictionary` absolutely goes against _everything_ i want to do with regards to type safety.
+[2021-10-12 17:50:59] titusfortner: no, I completely get that
+[2021-10-12 17:51:37] jimevans: because once it’s a dictionary, people can then add arbitrary string/object pairs to it, and the rest is chaos.
+[2021-10-12 17:53:05] titusfortner: well, it's a getter not a setter in this case
+[2021-10-12 17:53:10] titusfortner: which is... better? :slightly_smiling_face:
+[2021-10-12 17:53:37] titusfortner: Or NetworkConditions could implement a `ParametersAsJsonString` method or something and TryAddCommand would try that first?
+  | But then NetworkConditions would need to know about the command key "network_conditions"
+[2021-10-12 17:53:50] titusfortner: but again, I have "working" code, so it isn't urgent
+[2021-10-12 17:54:05] titusfortner: and at some point, I'm hoping to abstract all of this away from the user, anyway
+[2021-10-12 19:33:38] titusfortner: Wait, when did IE get removed from wpt.fyi/results/webdriver/tests ?
+[2021-10-12 19:37:54] titusfortner: @jimevans info purposes only, does IE get an update for 4.0?
+[2021-10-12 19:38:57] titusfortner: does its removal from wpt indicate that it's effectively EOL?
+[2021-10-12 20:02:12] jimevans: IE was never in wpt.fyi, as far as i know.
+[2021-10-12 20:02:45] jimevans: i used to manually track its compliance in the webdriver herald site, but once things became more spec compliant i quit doing it.
+[2021-10-12 20:03:12] titusfortner: ah, ok, I guess I just remember the herald site, which was awesome
+[2021-10-12 20:03:13] jimevans: i’m not necessarily planning on releasing an IE driver 4.0, but i suppose i could.
+[2021-10-12 20:03:29] titusfortner: Seeing if `/print` was implemented was what made me look
+[2021-10-12 20:03:40] titusfortner: it's not really an issue either way, just curious
+[2021-10-12 20:04:16] jimevans: oh, and hey, gang, if you’ve not kept up with spec prose, the WebDriver spec (not bidi) includes a whole ton of other properties for interactions that i don’t think we’re setting, particularly for pointer and wheel interactions.
+[2021-10-12 20:05:05] jimevans: (like for pointer interactions, you can specify width and height of the pointer interaction with the canvas, tilt of a stylus both in x and y directions, pressure, and so on)
+[2021-10-12 20:05:14] titusfortner: I was going to write up a guide on interactions and just ran out of time
+[2021-10-12 20:05:23] titusfortner: I'm finding a bunch of little things with examples
+[2021-10-12 20:05:32] titusfortner: looking forward to adding them all to Selenium docs soon
+[2021-10-12 20:05:51] jimevans: i’ve no idea if remote end implementations actually implement all those properties, but they’re in the spec.
+[2021-10-12 20:09:11] titusfortner: oh, lol, I'm guessing this code will make you sad I'm not a great C# dev, but I got it working!
+  | https://github.com/saucelabs-training/demo-csharp/blob/a27d3e26afe669c74f4c10f5e5a[…]mo/Core.Selenium.Examples/Selenium4/NewFeatures/FirefoxAddon.cs (https://github.com/saucelabs-training/demo-csharp/blob/a27d3e26afe669c74f4c10f5e5a773fbe81b0349/DotnetCore/Sauce.Demo/Core.Selenium.Examples/Selenium4/NewFeatures/FirefoxAddon.cs) FirefoxAddon.cs (https://github.com/saucelabs-training/demo-csharp/blob/a27d3e26afe669c74f4c10f5e5a773fbe81b0349/DotnetCore/Sauce.Demo/Core.Selenium.Examples/Selenium4/NewFeatures/FirefoxAddon.cs )
+[2021-10-12 20:09:17] titusfortner: Hmm, I should add some links to the code I borrowed in these examples.
+[2021-10-12 20:14:46] jimevans: i _knew_ there was a reason the command executor was mostly hidden from users using base classes in the bindings.
+[2021-10-12 20:15:33] jimevans: directly calling the `Execute` method of the command executor is a code smell that can be detected many kilometers away.
+[2021-10-12 20:15:57] titusfortner: :smile:
+[2021-10-12 20:16:23] jimevans: (yes, i _know_ that’s what you have to do, but still, i hate it. like really, _really, *REALLY*_ hate it)
+[2021-10-12 20:16:23] titusfortner: I guess I could define the upload endpoint myself in the code :slightly_smiling_face:
+[2021-10-12 20:20:00] jimevans: a slightly less ugly approach, one that i’d dislike, but wouldn’t outright hate, would be to expose a constructor to the browser-specific drivers that would take a command executor…
+[2021-10-12 20:31:39] titusfortner: ah, interesting idea
+[2021-10-12 20:33:28] jimevans: i mean, the base class already has one, it’s just `protected`.
+[2021-10-12 20:51:28] titusfortner: Anyone know if shadow dom stuff works in Chrome 95 or 96? I'm guessing need support in relevant driver.
+[2021-10-12 21:13:31] jimevans: yes, you need support in the driver. no, i don’t think it works in chrome (they backed it out at one point)
+[2021-10-12 21:14:08] jimevans: in this case, wpt.fyi would be instructive (there are shadow DOM webdriver tests in that test suite)
+[2021-10-12 21:20:18] titusfortner: Yeah, it currently shows (partially?) working in Chrome 96
+[2021-10-12 21:20:40] titusfortner: I know they backed it out, but looks like they unbacked it out, but not really sure current status
+[2021-10-12 21:20:55] titusfortner: Maybe I'll see if I can get it to do anything with the beta driver just in case
+[2021-10-12 21:43:05] jimevans: @titusfortner if they re-added the code to chrome, then it should work, just not for `by.tagName` or `by.xpath`. the chromium driver developer has decided those cases “can’t be made to work.” :face_with_rolling_eyes:
+  + :thinking_face: titusfortner

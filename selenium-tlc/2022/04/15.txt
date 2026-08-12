@@ -1,0 +1,69 @@
+[2022-04-15 07:43:25] diemol: Upgrading those Grid UI dependencies has been a nightmare. Getting rid of technical debt
+[2022-04-15 13:58:50] titusfortner: I bet. Looks like a lot of work :slightly_smiling_face:
+[2022-04-15 17:56:48] titusfortner: Shouldn't we be defaulting keep alive to true? https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/remote_connection.py#L164 remote_connection.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/remote_connection.py )
+[2022-04-15 18:01:26] MichaelMintz: @titusfortner Probably. In SeleniumBase I overrode all the default values to be that.
+  | ```return webdriver.Remote(
+  |     command_executor=address,
+  |     options=chrome_options,
+  |     keep_alive=True,
+  | )```
+[2022-04-15 18:03:43] titusfortner: yeah, I know we updated for Ruby a few years ago, and I thought we did the same for Python. Especially when using SSL, a False value is much slower
+[2022-04-15 18:06:05] titusfortner: Also, in Python, how long will the connection wait for a response from the server before timing out. It looks like it is using this default: https://github.com/SeleniumHQ/selenium/blob/8b53734fd2bc97f7d084dc8326bf4b6c47b7052e/py/selenium/webdriver/remote/remote_connection.py#L45
+  | but the documentation I'm seeing says it defaults to not timing out remote_connection.py (https://github.com/SeleniumHQ/selenium/blob/8b53734fd2bc97f7d084dc8326bf4b6c47b7052e/py/selenium/webdriver/remote/remote_connection.py )
+[2022-04-15 18:07:08] titusfortner: Sauce does a weird thing with using redirects to keep clients from timing out when it takes a long time for a session to start (especially emulators & simulators) and it looks like we're getting some unexpected timeouts
+[2022-04-15 18:10:27] MichaelMintz: I can't figure out the default, but for the non-SeleniumBase Python Selenium users, there will certainly be some speed-ups once default values are changed.
+[2022-04-15 18:11:18] MichaelMintz: We override a bunch of the default values in multiple places. That's why it runs faster than standard Python Selenium.
+[2022-04-15 18:11:41] MichaelMintz: The "keep_alive" is just one of them.
+[2022-04-15 18:13:33] titusfortner: if you have any additional suggestions for changes to default Selenium, let us know
+[2022-04-15 18:14:06] MichaelMintz: I'll go through and take a look.
+[2022-04-15 18:17:24] titusfortner: Ah, looks like WebDriver constructor defaults to True, but it says it is deprecated and to use Service object, but I don't see it in Service Object, I think it's supposed to be referring to the RemoteConnection object
+[2022-04-15 18:19:33] MichaelMintz: I have this by default:
+  | ```chrome_options.add_experimental_option(
+  |     "excludeSwitches",
+  |     ["enable-automation", "enable-logging", "enable-blink-features"],
+  | )```
+  | (unless Chrome-sync is enabled)
+[2022-04-15 18:20:38] titusfortner: Man, I would love to have a hackfest where we get a group of people to build Selenium, then just add a boatload of tests to all the languages. Theoretically the functionality and behaviors should mostly match between everything, but each language has a different set of tests
+  + :white_check_mark: MichaelMintz
+[2022-04-15 18:23:29] titusfortner: I do not understand how this works
+[2022-04-15 18:27:01] titusfortner: it looks like you can create `FirefoxRemoteConnection`, but if you are starting a Firefox driver, it creates a default. I guess you override defaults with class methods before you initialize the driver?
+[2022-04-15 18:28:58] MichaelMintz: These are some of my Firefox defaults:
+  | ```options = webdriver.FirefoxOptions()
+  |     options.accept_untrusted_certs = True
+  |     options.set_preference("reader.parse-on-load.enabled", False)
+  |     options.set_preference("pdfjs.disabled", True)
+  |     options.set_preference("app.update.auto", False)
+  |     options.set_preference("app.update.enabled", False)
+  |     options.set_preference("app.update.silent", True)
+  |     options.set_preference("browser.formfill.enable", False)
+  |     options.set_preference("browser.privatebrowsing.autostart", False)
+  |     options.set_preference("devtools.errorconsole.enabled", True)
+  |     options.set_preference("dom.webnotifications.enabled", False)
+  |     options.set_preference("dom.disable_beforeunload", True)
+  |     options.set_preference("browser.contentblocking.database.enabled", True)
+  |     options.set_preference("extensions.allowPrivateBrowsingByDefault", True)
+  |     options.set_preference("extensions.PrivateBrowsing.notification", False)
+  |     options.set_preference("extensions.systemAddon.update.enabled", False)
+  |     options.set_preference("extensions.update.autoUpdateDefault", False)
+  |     options.set_preference("extensions.update.enabled", False)
+  |     options.set_preference("extensions.update.silent", True)
+  |     options.set_preference("datareporting.healthreport.service.enabled", False)
+  |     options.set_preference("datareporting.healthreport.uploadEnabled", False)
+  |     options.set_preference("datareporting.policy.dataSubmissionEnabled", False)
+  |     options.set_preference("toolkit.telemetry.unified", False)```
+    [2022-04-19 17:37:03] titusfortner: Do you have it in SeleniumBase docs what each of these are doing?
+    [2022-04-19 17:42:50] MichaelMintz: I haven't, but I spent a solid amount of time doing A/B testing of various combinations to figure out how to run tests at maximum speed on various browsers.
+    [2022-04-19 17:46:28] titusfortner: I'm not as concerned about speed as I would be about knowing what tradeoff I'm making vs what Mozilla thinks is best. Did you just A/B test everything? :slightly_smiling_face:
+    [2022-04-19 17:53:38] MichaelMintz: I did!
+    [2022-04-19 17:54:29] MichaelMintz: Not just for speed, but to avoid errors
+    [2022-04-19 17:56:04] MichaelMintz: Automatically filling out forms definitely leads to unwanted behavior when running automation
+    [2022-04-19 17:57:48] MichaelMintz: Or if not using `options.set_preference("dom.disable_beforeunload", True)` then there will be situations where a window stays open if you tried to close it, eg: "Are you sure you want to navigate away..."
+    [2022-04-19 17:58:46] MichaelMintz: The above isn't the full list, which is extensive.
+    [2022-04-19 18:25:42] titusfortner: you set it to private browsing by default?
+    [2022-04-19 18:25:56] titusfortner: oh just to allow it?
+    [2022-04-19 18:27:11] titusfortner: anyway, would be interesting to see a blog post or something walking through these (and whatever you're doing for Chrome)
+    [2022-04-19 18:36:24] MichaelMintz: Looks like to allow it, but not set it. (private browsing)
+    [2022-04-19 18:37:03] MichaelMintz: I could definitely create a blog post on it.
+[2022-04-15 18:31:55] MichaelMintz: With these, I'm getting at least a 20% speed boost compared to regular Python Selenium Firefox users.
+[2022-04-15 18:32:14] titusfortner: Would be cool to add a section to https://www.selenium.dev/documentation/webdriver/capabilities/firefox/ about common settings and what they do Capabilities specific to Firefox browser
+  + :white_check_mark: MichaelMintz

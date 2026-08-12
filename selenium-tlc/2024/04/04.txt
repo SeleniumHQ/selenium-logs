@@ -1,0 +1,157 @@
+[2024-04-04 15:02:25] elgatov: hi, everyone. since some time we have been experiencing a couple of errors regarding the serialization of commands in the WebDriver constructor:
+  | ```Error: System.IndexOutOfRangeException: Index was outside the bounds of the array..```
+  | ```at System.Collections.Generic.List`1.Enumerator.MoveNext()
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeList(JsonWriter writer, IEnumerable values, JsonArrayContract contract, JsonProperty member, JsonContainerContract collectionContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeValue(JsonWriter writer, Object value, JsonContract valueContract, JsonProperty member, JsonContainerContract containerContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeDictionary(JsonWriter writer, IDictionary values, JsonDictionaryContract contract, JsonProperty member, JsonContainerContract collectionContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeValue(JsonWriter writer, Object value, JsonContract valueContract, JsonProperty member, JsonContainerContract containerContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeDictionary(JsonWriter writer, IDictionary values, JsonDictionaryContract contract, JsonProperty member, JsonContainerContract collectionContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeValue(JsonWriter writer, Object value, JsonContract valueContract, JsonProperty member, JsonContainerContract containerContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeList(JsonWriter writer, IEnumerable values, JsonArrayContract contract, JsonProperty member, JsonContainerContract collectionContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeValue(JsonWriter writer, Object value, JsonContract valueContract, JsonProperty member, JsonContainerContract containerContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeDictionary(JsonWriter writer, IDictionary values, JsonDictionaryContract contract, JsonProperty member, JsonContainerContract collectionContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeValue(JsonWriter writer, Object value, JsonContract valueContract, JsonProperty member, JsonContainerContract containerContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeDictionary(JsonWriter writer, IDictionary values, JsonDictionaryContract contract, JsonProperty member, JsonContainerContract collectionContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.SerializeValue(JsonWriter writer, Object value, JsonContract valueContract, JsonProperty member, JsonContainerContract containerContract, JsonProperty containerProperty)
+  | at Newtonsoft.Json.Serialization.JsonSerializerInternalWriter.Serialize(JsonWriter jsonWriter, Object value, Type objectType)
+  | at Newtonsoft.Json.JsonSerializer.SerializeInternal(JsonWriter jsonWriter, Object value, Type objectType)
+  | at Newtonsoft.Json.JsonConvert.SerializeObjectInternal(Object value, Type type, JsonSerializer jsonSerializer)
+  | at OpenQA.Selenium.Command.get_ParametersAsJsonString()
+  | at OpenQA.Selenium.Remote.HttpCommandExecutor.HttpRequestInfo..ctor(Uri serverUri, Command commandToExecute, HttpCommandInfo commandInfo)
+  | at OpenQA.Selenium.Remote.HttpCommandExecutor.Execute(Command commandToExecute)
+  | at OpenQA.Selenium.Remote.DriverServiceCommandExecutor.Execute(Command commandToExecute)
+  | at OpenQA.Selenium.WebDriver.Execute(String driverCommandToExecute, Dictionary`2 parameters)
+  | at OpenQA.Selenium.WebDriver.StartSession(ICapabilities capabilities)
+  | at OpenQA.Selenium.WebDriver..ctor(ICommandExecutor executor, ICapabilities capabilities)
+  | at InfrastructureSelen```
+    [2024-04-04 15:06:46] titusfortner: do you have code that reproduces this?
+    [2024-04-04 15:08:01] elgatov: sadly the only code that i have right now is owned by the company. i could try creating a new solution and checking if it also fails this way
+    [2024-04-04 15:09:06] titusfortner: This looks like just the capabilities themselves, which shouldn't contain sensitive info?
+    [2024-04-04 15:16:52] elgatov: well the capabilities i can paste, yes:
+      | 
+      | ```using OpenQA.Selenium;
+      | using OpenQA.Selenium.Chrome;
+      | using OpenQA.Selenium.Remote;
+      | using System;
+      | using System.Collections;
+      | 
+      | namespace InfrastructureSelenium.Helper.drivers
+      | {
+      |     public static class Chrome
+      |     {
+      |         private const string userAgent =
+      |             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36";
+      | 
+      |         static ChromeOptions options = new();
+      | 
+      |         static Chrome()
+      |         {
+      |             options.AddArguments("enable-automation", "disable-infobars", "disable-notifications", "start-maximized");
+      |             options.AddUserProfilePreference("profile.default_content_settings.popups", 0);
+      |         }
+      | 
+      |         public static ChromeDriver LocalDriver()
+      |         {
+      |             var localOptions = options;
+      |             localOptions.AddArgument($"user-agent={userAgent} TestPlansQA");
+      |             localOptions.BinaryLocation = @"C:\Program Files\Chromium\Application\chrome.exe";
+      |             var chromeService = ChromeDriverService.CreateDefaultService();
+      | 
+      |             return new(chromeService, localOptions, TimeSpan.FromSeconds(120))
+      |             {
+      |                 FileDetector = new LocalFileDetector()
+      |             };
+      |         }        
+      |     }
+      | }```
+    [2024-04-04 15:27:28] titusfortner: and that code errors?
+    [2024-04-04 15:27:43] elgatov: sporadically
+    [2024-04-04 15:29:07] titusfortner: ah, intermittent is the worst. It started happening recently?
+    [2024-04-04 15:29:51] elgatov: we have been experiencing it since like half a year ago, but i supposed it was somehow related to using chromium v97 and that it would be fixed in recent versions
+    [2024-04-04 15:30:01] elgatov: today we updated to latest version and it still appears
+    [2024-04-04 15:30:15] titusfortner: ah, that makes it harder to investigate...
+    [2024-04-04 15:31:31] titusfortner: How sporadically?
+    [2024-04-04 15:31:36] titusfortner: You can turn on logging now: https://www.selenium.dev/documentation/webdriver/troubleshooting/logging/?tab=CSharp Logging Selenium commands
+    [2024-04-04 15:32:15] elgatov: ok i will check it out and try to debug it, i thought it maybe was already reported or something
+    [2024-04-04 15:32:17] elgatov: thanks Titus
+    [2024-04-04 15:32:42] titusfortner: I don't remember seeing it. Especially not if it's been happening for a year and a half
+    [2024-04-04 15:34:00] titusfortner: also, not everything in your arguments list is needed....
+    [2024-04-04 15:34:48] titusfortner: `disable-infobars` was removed several years ago, and `enable-automation` is turned on by default
+    [2024-04-04 15:35:41] elgatov: yes, this code is old
+    [2024-04-04 15:35:53] elgatov: i will try removing obsolete arguments too
+    [2024-04-04 15:41:09] titusfortner: popups are allowed by default because `--disable-popup-blocking` is turned on by default by chromedriver
+      | If you want to change that you can use `AddExcludedArgument()` method to exclude it
+    [2024-04-04 15:41:43] elgatov: oh, i did not know
+    [2024-04-04 15:42:17] titusfortner: yeah, it isn't obvious why they change the behavior from default chrome
+    [2024-04-04 15:42:23] titusfortner: ¯\_(ツ)_/¯
+    [2024-04-04 16:09:10] Nikolay Borisenko: what is your .net version?
+    [2024-04-04 16:09:34] elgatov: net6.0
+    [2024-04-04 16:13:30] Nikolay Borisenko: I would suggest to ask Newtonsoft.Json: https://github.com/JamesNK/Newtonsoft.Json
+      | What I see: selenium tries serialize object to json, pretty straightforward.
+    [2024-04-04 16:15:20] Nikolay Borisenko: Given that the input for serialization is always the same, and given that Newtonsoft.Json contains strange statement, I am pretty sure the issue is on theirs side
+      | > // make sure index is evaluated before accessing _entries, otherwise potential race condition causing IndexOutOfRangeException
+    [2024-04-04 16:16:48] Nikolay Borisenko: what we can do right now: just upgrade Newtonsoft.Json package to the latest version.
+    [2024-04-04 16:18:05] elgatov: i will take it to them
+    [2024-04-04 16:18:21] elgatov: however i am not sure how the options are serialized
+    [2024-04-04 16:31:22] Nikolay Borisenko: are you sure the code you provided above is correct?
+    [2024-04-04 16:32:08] Nikolay Borisenko: so we can rely on that with 100% assurance?
+    [2024-04-04 16:41:45] elgatov: yes
+    [2024-04-04 17:25:58] Nikolay Borisenko: ah, I see `static` keyword....
+    [2024-04-04 18:03:49] Nikolay Borisenko: ok, solved.
+      + :tada: titusfortner
+    [2024-04-04 18:34:52] elgatov: What was the problem?
+    [2024-04-04 18:39:18] Nikolay Borisenko: > var localOptions = options;
+      | `localOptions` is a reference to `options`
+    [2024-04-04 18:39:52] Nikolay Borisenko: when you modify `localOptions` , `options` is also modified
+    [2024-04-04 18:40:49] Nikolay Borisenko: moreover, this modification is not thread-safe
+    [2024-04-04 18:46:38] Nikolay Borisenko: quick fix:
+      | ```        public static ChromeDriver LocalDriver()
+      |         {
+      |             ChromeOptions options = new();
+      |             options.AddArguments("enable-automation", "disable-infobars", "disable-notifications", "start-maximized");
+      |             options.AddUserProfilePreference("profile.default_content_settings.popups", 0);
+      | 
+      |             options.AddArgument($"user-agent={userAgent} TestPlansQA");
+      |             options.BinaryLocation = @"C:\Program Files\Chromium\Application\chrome.exe";
+      |             var chromeService = ChromeDriverService.CreateDefaultService();
+      | 
+      |             return new(chromeService, options, TimeSpan.FromSeconds(120))
+      |             {
+      |                 FileDetector = new LocalFileDetector()
+      |             };
+      |         }```
+    [2024-04-25 13:33:20] elgatov: popped back in to clarify the problem doesn't seem to be appearing anymore
+      + :raised_hands: Nikolay Borisenko
+[2024-04-04 15:05:21] elgatov: and this other one:
+  | 
+  | ```Unable to create instance of class SeleniumTest.Test1. Error: OpenQA.Selenium.WebDriverArgumentException: invalid argument: entry 0 of 'firstMatch' is invalid
+  | from invalid argument: cannot parse capability: goog:chromeOptions
+  | from invalid argument: cannot parse args
+  | from invalid argument: each argument must be a string.```
+    [2024-04-04 16:17:59] Nikolay Borisenko: is this one also intermittent?
+    [2024-04-04 18:39:57] elgatov: Yes
+    [2024-04-04 18:50:55] Nikolay Borisenko: please return back if this issue is still reproducible after applying the fix from previous discussion, it is related
+    [2024-04-04 19:18:53] elgatov: Gotcha
+    [2024-04-04 19:18:58] elgatov: Thanks Nikolay
+[2024-04-04 20:04:49] p0deje: re: bzlmod - I’ve got CI green on https://github.com/SeleniumHQ/selenium/pull/13726, rules_rust now work fully, I’m only waiting for rules_jvm_external PR to be merged… #13726 Enable bzlmod in Bazel 7
+  + :+1: diemol
+[2024-04-04 21:01:29] titusfortner: What are we using rules rust for now?
+  | We're testing with pinned browsers and building with cargo
+[2024-04-04 21:01:51] titusfortner: I think we can pull it?
+[2024-04-04 21:02:50] titusfortner: And wait for Simon to do a rewrite in go? :stuck_out_tongue_winking_eye:
+[2024-04-04 21:15:13] p0deje: you can use rules_rust are used to build SM
+    [2024-04-04 21:17:18] titusfortner: Except it wasn't working the way we need it to
+    [2024-04-04 21:17:42] titusfortner: And we have to build it separately anyway so there's no reason to use bazel
+    [2024-04-04 21:21:14] p0deje: I suppose
+    [2024-04-04 21:21:31] p0deje: But maybe we’ll figure it out at some point
+      + :+1: titusfortner
+    [2024-04-04 21:21:55] p0deje: bzlmod doesn’t change anything in that regards, I just had to wait for new rules_rust release
+      + :+1: titusfortner
+    [2024-04-04 21:26:08] titusfortner: I'll add it to the agenda for SF
+[2024-04-04 21:15:28] diemol: Python folks, (@AutomatedTester @titusfortner @MichaelMintz @symonk @dude-x), any thoughts?
+  | https://github.com/SeleniumHQ/selenium/pull/13775 #13775 Add type hints for selenium.webdriver.remote.webdriver.WebDriver.__init__
+    [2024-04-04 21:25:05] MichaelMintz: Seems unnecessary, and could break backwards compatibility, assuming it was tested at all. The part with `command_executor: Union[str, RemoteConnection] = "http://127.0.0.1:4444",` doesn't make much sense to me, considering that all it took before was a string (and now ``RemoteConnection``)
+    [2024-04-04 21:26:37] titusfortner: It's always allowed a remote connection
+    [2024-04-04 21:28:26] dude-x: Looks good to me but I should review on the desktop instead of Github mobile.
+    [2024-04-04 21:28:46] MichaelMintz: I'll let you guys take care of it.
+    [2024-04-04 21:56:21] diemol: I appreciate your comments in the PR :slightly_smiling_face:

@@ -1,0 +1,284 @@
+[2023-06-06 00:08:10] p0deje: Thanks to @simonstewart, we now have bindings build Selenium-Manager instead of using prebuilt ones. However, this means that we need to disable this when making bindings releases - this is done by using `--stamp` flag for Bazel. When called with stamp, Bazel will not attempt to build SM and instead use prebuilt binaries. I’ve updated https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium to make sure it’s part of all the commands, but it’s important to mention this once again. // cc @AutomatedTester @diemol @jimevans @titusfortner @bonigarcia
+  + :tada: titusfortner, manoj9788, AutomatedTester, Tamsil Amani
+  + :clap: bonigarcia, Pallavi, Tamsil Amani
+    [2023-06-06 04:32:55] diemol: Thanks @simonstewart! Thanks @p0deje for updating the release docs!
+[2023-06-06 02:52:43] titusfortner: Worst case scenario, though, bazel builds from trunk the binary associated with its OS and overwrites what is checked in? Which should be what is built from trunk anyway?
+    [2023-06-06 13:22:32] p0deje: Worst case I release selenium-webdriver with arm64 version of selenium-manager :smile:
+      + :rolling_on_the_floor_laughing: titusfortner
+[2023-06-06 02:52:58] titusfortner: but `--stamp` is well documented in our release documentation
+[2023-06-06 03:09:23] titusfortner: Ok, I really wanted to get the Selenium Manager log/error logic updated in all the languages before 4.10; I got close, not sure I'll finish before release; not a blocker.
+  | It wasn't in the milestone, but it goes along with the Driver Locator documentation we have now and the idea that users need to have the best info we can give them in the exception, then link to the docs where it tells them to turn on logging and raise an issue.
+[2023-06-06 03:10:22] titusfortner: I'm pushing the Actions PRs I'm evaluating to 4.11 (but I promise I'll do them in 4.11 instead of continuing to kick it down the road)
+[2023-06-06 03:10:45] titusfortner: I'm traveling all day tomorrow, so more likely to be on my phone than on my computer
+[2023-06-06 06:05:24] diemol: Is there anything BiDi related implemented in Python?
+[2023-06-06 08:23:55] simonstewart: I’m starting to come round to the idea of defining a floor for network quiescence and saying “that’s the network activity done” when people ask about how to “wait for the downloads to be complete”
+  | 
+  | What that floor is depends entirely upon your browser and app, though.
+[2023-06-06 09:50:49] simonstewart: @AutomatedTester or someone familiar with the Python tests, got some time to help me get the large tests working on EngFlow?
+[2023-06-06 09:51:33] AutomatedTester: in meetings until 12
+[2023-06-06 09:52:26] simonstewart: kk
+[2023-06-06 09:52:36] simonstewart: I’ll have a poke around and see what I can do
+[2023-06-06 09:54:01] AutomatedTester: you can ask questions and I can answer async-ly @simonstewart
+[2023-06-06 09:56:15] simonstewart: I’ll definitely be asking questions :slightly_smiling_face:
+[2023-06-06 09:58:00] simonstewart: First: there’s the `auto` test suite, which correctly sets the browser and driver paths to the pinned versions that bazel uses, but the driver-specific test suites don’t. Is that deliberate or just a “didn’t have time” thing?
+[2023-06-06 10:08:54] simonstewart: Looks like we allow the driver binary to be set (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py#L54-L56), but I don’t see where we read that value. conftest.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py )
+[2023-06-06 10:09:44] simonstewart: Ah. I see: https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py#L112 conftest.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py )
+[2023-06-06 10:10:04] simonstewart: The value gets shovelled into the `executable` variable.
+[2023-06-06 10:20:27] simonstewart: I don’t think that this (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py#L130) is doing what we want it to: `E      TypeError: __init__() got an unexpected keyword argument 'executable_path'` conftest.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/conftest.py )
+[2023-06-06 10:21:14] simonstewart: I think what I need to do here is to create a `Service` instance
+[2023-06-06 10:31:05] titusfortner: We just removed a bunch of webdriver deprecations in python. Which may affect things
+    [2023-06-06 10:32:06] whimboo: oh cool. what does it include?
+    [2023-06-06 10:38:28] titusfortner: All those constructor parameters that have been warning people to move to service or option classes
+    [2023-06-06 10:52:33] whimboo: ah ok, so no special features
+    [2023-06-06 11:15:26] titusfortner: Actually, though, I'm working to get service class features to be the same across browsers and bindings. Big thing I want to see is ability to set driver logging to output to either file or console
+    [2023-06-06 11:16:10] titusfortner: This is in progress https://github.com/SeleniumHQ/selenium/pull/12103 (https://github.com/SeleniumHQ/selenium/pull/12103) #12103 [py] improve driver logging
+[2023-06-06 10:38:13] simonstewart: @AutomatedTester digging into this error. Any tips?
+    [2023-06-06 10:38:18] simonstewart: ```E       selenium.common.exceptions.WebDriverException: Message: unknown error: Chrome failed to start: crashed.
+      | E         (unknown error: DevToolsActivePort file doesn't exist)
+      | E         (The process started from chrome location external/linux_chrome/chrome-linux/chrome is no longer running, so ChromeDriver is assuming that Chrome has crashed.)```
+    [2023-06-06 10:39:28] simonstewart: Maybe this is the answer (https://stackoverflow.com/questions/50642308/webdriverexception-unknown-error-devtoolsactiveport-file-doesnt-exist-while-t)? Can’t remember if we’re running as root or not remotely. I didn’t think we were
+    [2023-06-06 10:39:52] titusfortner: We get a lot of users reporting this in all languages
+    [2023-06-06 10:42:42] simonstewart: That StackOverflow answer helped fix the problem
+      + :tada: titusfortner
+    [2023-07-01 05:55:50] Anand Bagmar: @simonstewart - what exactly did you do to get this resolved? I am still getting the same error. I am running on Mac M1. My CI is on Linux
+      | 
+      | This is how I am starting the RemoteWebDriver:
+      | ```            ChromeOptions options = new ChromeOptions();
+      |             options.addArguments("--disable-dev-shm-usage"); // overcome limited resource problems
+      |             options.addArguments("--no-sandbox"); // Bypass OS security model
+      | 
+      |             RemoteWebDriver remoteWebDriver = new RemoteWebDriver(new URL(remoteUrl), options);```
+      | This is my docker file:
+      | ```  chrome:
+      |     image: selenium/node-chrome:4.10.0-20230607
+      |     volumes:
+      |       - /dev/shm:/dev/shm
+      |       - ./src:/tmp/src/
+      |     shm_size: 2gb
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       - SE_NODE_MAX_SESSIONS=2```
+      | This is the error I see:
+      | ```      org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Could not start a new session. Could not start a new session. Error while creating session with the driver service. Stopping driver service: Could not start a new session. Response code 500. Message: unknown error: DevToolsActivePort file doesn't exist 
+      | Host info: host: '73f2fada2cb5', ip: '172.27.0.3'
+      | Build info: version: '4.10.0', revision: 'c14d967899'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.15.49-linuxkit', java.version: '11.0.19'
+      | Driver info: driver.version: unknown
+      | Build info: version: '4.10.0', revision: 'c14d967899'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.15.49-linuxkit', java.version: '11.0.19'
+      | Driver info: driver.version: unknown
+      | Build info: version: '4.10.0', revision: 'c14d967899'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.15.49-linuxkit', java.version: '11.0.19'
+      | Driver info: driver.version: unknown
+      | Build info: version: '4.10.0', revision: 'c14d967899'
+      | System info: os.name: 'Mac OS X', os.arch: 'aarch64', os.version: '13.4.1', java.version: '17.0.7'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: chrome, goog:chromeOptions: {args: [--remote-allow-origins=*, --disable-dev-shm-usage, --no-sandbox], extensions: []}}]}]
+      | Capabilities {browserName: chrome, goog:chromeOptions: {args: [--remote-allow-origins=*, --disable-dev-shm-usage, --no-sandbox], extensions: []}}
+      |         at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:140)
+      |         at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:96)
+      |         at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:68)
+      |         at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:163)
+      |         at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:51)
+      |         at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:531)
+      |         at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:227)
+      |         at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:154)
+      |         at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:134)
+      |         at com.znsio.teswiz.runner.BrowserDriverManager.createRemoteWebDriver(BrowserDriverManager.java:491)```
+    [2023-07-03 11:01:44] simonstewart: From memory, I think I created a regular user and made sure my container ran as them.
+    [2023-07-04 13:56:05] Anand Bagmar: Thanks @simonstewart. I will try it out
+    [2023-07-05 14:56:02] Anand Bagmar: Unfortunately didn’t work for me.
+[2023-06-06 10:41:50] Luis Correia: So, let me know if this is the intended behavior:
+  | a) macos on a macmini (intel) running Ventura
+  | b) manually installed Edge, Firefox and Chrome
+  | c) running Selenium Node without further options detects Safari (as it should)
+  | d) Adding --selenium-manager true detects and downloads drivers, and then tries to register them all (I also expected this)
+  | 
+  | but, if I run it again , only Safari is detected, which left me thinking if this is intended...
+    [2023-06-06 10:44:06] titusfortner: Yes, because the downloaded drivers are not on PATH
+    [2023-06-06 10:46:01] titusfortner: We'll need to tweak current logic somehow in next release or so, because I really want the binary to be handling locating things on PATH instead of bindings
+    [2023-06-06 10:46:17] titusfortner: What behavior makes most sense to you?
+    [2023-06-06 10:46:36] Luis Correia: but I was expecting that once downloaded, it would be part of "known drivers"
+    [2023-06-06 10:46:50] Luis Correia: and that no change is made to PATH
+    [2023-06-06 10:47:15] titusfortner: Right, current logic side steps selenium manager completely unless specified
+    [2023-06-06 10:47:47] Luis Correia: well, SM is downloading drivers somewhere
+    [2023-06-06 10:47:57] titusfortner: I think what we need to do for next version would do what you expect
+    [2023-06-06 10:48:28] Luis Correia: that somewhere would then be searched to see if something is there and use them
+    [2023-06-06 10:48:53] titusfortner: You enable SM, it downloads them
+      | You disable SM and you disable the thing that knows to look in that location for them
+    [2023-06-06 10:49:30] titusfortner: Disabling SM needs to be for downloads not the whole usage
+    [2023-06-06 10:49:36] Luis Correia: see, I'm not even being obnoxious about it :slightly_smiling_face:
+      | I'm just testing out the process to be able to help further
+      + :100: titusfortner
+    [2023-06-06 10:49:49] titusfortner: This is valid
+    [2023-06-06 10:50:30] Luis Correia: well, if SM is for downloads,  it has already done its thing
+      | but ok, we'll revisit this soom
+    [2023-06-06 10:50:30] titusfortner: Current behavior can be improved, but a couple blockers still
+    [2023-06-06 10:50:53] titusfortner: The toggle in grid is too crude
+    [2023-06-06 10:51:03] Luis Correia: 'tis a bit, yeah
+    [2023-06-06 10:51:07] titusfortner: We can improve it
+    [2023-06-06 10:51:52] titusfortner: We are trying to get Boni a contract to dedicate time to work on it, but nothing is fast or easy in this project
+    [2023-06-06 10:53:56] Luis Correia: same with my framework :slightly_smiling_face:
+      | we're all under... and I've lost one of my main lead devs
+    [2023-06-06 11:12:31] titusfortner: Tech is rough right now
+[2023-06-06 10:42:52] simonstewart: Nice. Got a python large test running on EngFlow: https://gypsum.cluster.engflow.com/invocation/2f9f1b01-fe9f-4fe0-8e8d-6e540e29bbde
+  + :tada: titusfortner
+[2023-06-06 10:56:15] simonstewart: @AutomatedTester there’s just one failing “auto” test: https://gypsum.cluster.engflow.com/invocation/aebd9fc6-bf63-43a4-843d-28c68efdcd9b It’s the Virtual Authenticator one, and it looks like it can’t connect to _something_
+    [2023-06-06 11:13:48] simonstewart: Ah ha! The domain is coded to be `localhost`, which isn’t always true
+      + :joy: titusfortner
+    [2023-06-06 11:19:38] simonstewart: Except in this test, it appears to be set properly to always assume localhost.
+[2023-06-06 11:34:13] simonstewart: Pro-tip: when figuring out whether a test works remotely, make sure it passes locally first.
+    [2023-06-06 11:34:52] simonstewart: @AutomatedTester `bazel test //py:auto-chrome-test/selenium/webdriver/common/virtual_authenticator_tests.py` doesn’t pass for me locally. My assumption is that when it works locally, it’ll work remotely too
+    [2023-06-06 11:35:04] simonstewart: Also, it hard-codes the URL to be `localhost`, which probably isn’t right
+    [2023-06-06 11:36:14] simonstewart: I’m not planning on being the one who figures out why that’s not working,
+[2023-06-06 11:36:33] simonstewart: @AutomatedTester first PR for the python tests on engflow: https://github.com/SeleniumHQ/selenium/pull/12159 #12159 [bazel] Get python large "auto" tests running on engflow
+  + :+1: titusfortner
+[2023-06-06 11:45:20] titusfortner: how long does it take to run the Java tests via engflow?
+[2023-06-06 12:02:02] simonstewart: Depends on the caching, but not too long.
+[2023-06-06 12:02:36] simonstewart: This execution ended in 20s https://gypsum.cluster.engflow.com/invocation/ad590626-97f7-4701-9218-77501e80f5fe
+  + :astonished: titusfortner
+[2023-06-06 12:03:05] simonstewart: This one (which is more typical) executed in 15 minutes: https://gypsum.cluster.engflow.com/invocation/6770fb2b-4e20-4e9d-a99a-026b333916a7
+[2023-06-06 12:12:12] titusfortner: @Nikolay Borisenko does this exception happen at run time or compile time? https://github.com/SeleniumHQ/selenium/blob/679fdb83ec187822439d721a1a48b824fda36b92/dotnet/src/webdriver/SeleniumManager.cs#L70 SeleniumManager.cs (https://github.com/SeleniumHQ/selenium/blob/679fdb83ec187822439d721a1a48b824fda36b92/dotnet/src/webdriver/SeleniumManager.cs )
+[2023-06-06 12:13:50] titusfortner: (If it's compile time, then we need to move the error)
+[2023-06-06 12:16:49] Nikolay Borisenko: Runtime
+[2023-06-06 12:17:11] titusfortner: Cool cool
+[2023-06-06 12:17:48] titusfortner: I'm making a custom DriverLocator error and trying to make sure the exception points are the same across the bindings again.
+[2023-06-06 12:18:30] titusfortner: This is step 1 - https://github.com/SeleniumHQ/selenium/pull/12157 #12157 [dotnet] link exceptions to documentation
+[2023-06-06 14:15:33] titusfortner: Hmm...
+  | >   Microsoft.Common.CurrentVersion.targets(5097, 5): [MSB3021] Unable to copy file "/Users/titusfortner/code/selenium/common/manager/macos/selenium-manager" to "bin/Debug/net6.0/selenium-manager/macos/selenium-manager". Access to the path '/Users/titusfortner/code/selenium/dotnet/test/common/bin/Debug/net6.0/selenium-manager/macos/selenium-manager' is denied.
+[2023-06-06 14:22:27] diemol: with or without stamp?
+[2023-06-06 14:27:35] simonstewart: First .Net build on EngFlow: https://gypsum.cluster.engflow.com/invocation/7b5b6b9a-e278-48ed-bd0c-a6964217a3e0
+[2023-06-06 14:28:31] simonstewart: Pushing the rebase to the branch
+[2023-06-06 14:28:44] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:30:14] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:30:20] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:33:06] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:33:19] titusfortner: I don't have it stamped, I'm just trying to run .NET tests locally
+[2023-06-06 14:33:39] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:37:06] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:37:36] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:38:00] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:38:21] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:39:02] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:43:50] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:45:15] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:45:20] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:47:41] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:51:04] simonstewart: @jimevans or @Nikolay Borisenko, I guess there’s a different exported package per framework?
+[2023-06-06 14:52:07] simonstewart: Or does a single nuget package support multiple different frameworks at the same time?
+[2023-06-06 14:52:31] simonstewart: Looking here (https://www.nuget.org/packages/Selenium.WebDriver#supportedframeworks-body-tab), it seems like “one nuget package, multiple frameworks”
+[2023-06-06 14:52:32] Nikolay Borisenko: single nuget package for all supported frameworks
+[2023-06-06 14:52:54] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:52:57] jimevans: Yes, that is correct, one package supports all frameworks.
+[2023-06-06 14:53:22] simonstewart: So how does one take the output from multiple frameworks and munge them into a single package?
+[2023-06-06 14:53:48] jimevans: The .nupkg file is simply a zip file.
+[2023-06-06 14:54:48] jimevans: The existing custom rule for packaging in `trunk` lays out the files in the appropriate tree format, and then calls `nuget pack` (on Windows)
+[2023-06-06 14:54:51] simonstewart: Do we have a `.nuspec` file anywhere?
+[2023-06-06 14:55:00] simonstewart: I’ll go look at the existing rule.
+[2023-06-06 14:55:06] simonstewart: “How hard can this be?” :slightly_smiling_face:
+[2023-06-06 14:55:27] jimevans: Yes, there's a `.nuspec` checked into the tree.
+  + :+1: simonstewart
+    [2023-06-06 14:55:53] simonstewart: Found it!
+[2023-06-06 14:55:29] jimevans: However!
+  + :cold_sweat: simonstewart
+[2023-06-06 14:56:10] jimevans: `nuget.exe` only runs on .NET Framework or Mono. It doesn't run on .NET Core/.NET 5/.NET 6/etc.
+[2023-06-06 14:56:17] simonstewart: Ahahahahahahahaha
+[2023-06-06 14:56:34] -> titusfortner replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:56:47] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:57:05] jimevans: You could use `dotnet pack`, but that requires using the `.csproj` file with the `dotnet` compiler building the project, and isn't Bazel-friendly.
+[2023-06-06 14:57:05] -> titusfortner replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 14:57:11] simonstewart: But it’s “just” a zip, right? No fancy signatures?
+[2023-06-06 14:57:48] jimevans: AFAIK, that's all it is. There are some other files that get laid out in the .zip, other than just the assemblies in the appropriate file strucuture.
+[2023-06-06 14:58:13] simonstewart: Hmmm… What’s `11512 05-08-2023 04:33  .signature.p7s`?
+[2023-06-06 14:58:51] simonstewart: Looks like nuget adds it for us: https://devblogs.microsoft.com/nuget/introducing-repository-signatures/
+[2023-06-06 14:58:52] jimevans: Well, I honestly don't know. That previous comment _did_ have an "AFAIK" disclaimer.
+  + :grinning: simonstewart
+[2023-06-06 14:59:34] simonstewart: OK. I don’t need to worry about that signature file by the looks of it
+[2023-06-06 15:01:32] jimevans: I can't imagine _why_ `nuget.exe` doesn't work with .NET Core, but it doesn't.
+[2023-06-06 15:01:51] jimevans: That would solve a ton of problems, if it did.
+[2023-06-06 15:02:08] simonstewart: OK. Looks like we can pass `--no-build` to `dotnet pack`, which may be a step forwards
+[2023-06-06 15:03:19] jimevans: You _could_, but as I recall, that doesn't let you specify what directory to use to build the package from.
+[2023-06-06 15:03:39] jimevans: It uses the "default output directory" of the `dotnet build`.
+[2023-06-06 15:03:45] jimevans: (or what it would be)
+[2023-06-06 15:03:45] simonstewart: I was thinking of laying files out _as if_ I’d done a build, `cd` ing to it, then running `dotnet pack`
+[2023-06-06 15:04:47] jimevans: I took a _very_ brief crack at it a couple of months ago, but was unsuccessful in getting it to work, so bon chance!
+[2023-06-06 15:04:58] simonstewart: Many thanks
+[2023-06-06 15:05:03] simonstewart: I may need it
+[2023-06-06 15:09:16] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:13:22] simonstewart: Well, this is filthy (https://github.com/NuGet/Home/issues/4254#issuecomment-1432851770), but it might just work. Comment on #4254 allow dotnet pack to pack nuspec file without needing a csproj file
+[2023-06-06 15:14:33] simonstewart: I guess the other thing we could try and do is generate a `.csproj` file from the inputs (useful for people who want to build Selenium in VS), and then use that, `dotnet pack` and `--nobuild` to move things along.
+[2023-06-06 15:14:45] simonstewart: One of these things is significantly easier to explore :slightly_smiling_face:
+[2023-06-06 15:21:03] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:21:20] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:21:46] simonstewart: @jimevans or @Nikolay Borisenko what are the `.targets` files in the nuget package used for? Feel free to tell me to RTFM
+    [2023-06-06 15:24:56] jimevans: Used when the package is referenced by consuming projects, to tell them how to use the dependency to build.
+    [2023-06-06 15:33:53] simonstewart: I shall take careful note of that and hope that `dotnet pack` creates it for me….
+    [2023-06-06 15:34:34] jimevans: :crossed_fingers:
+    [2023-06-06 15:41:27] Nikolay Borisenko: please share your results
+    [2023-06-06 15:43:15] Nikolay Borisenko: there are many ways how to create a package, using `nuspec` or `csproj` .Initially I considered only `nuspec + bazel``. It's easy fix to support `csproj` as well.
+    [2023-06-06 15:45:34] simonstewart: We want the source of truth to be in one place, and generate the other.
+    [2023-06-06 15:46:07] simonstewart: I don’t care whether the source of truth is `.csproj` files and we generate all the build files, but I suspect the other way will be more expressive since we want to do things that can’t be done in a `.csproj` file
+[2023-06-06 15:22:18] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:22:51] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:25:48] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:34:05] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:34:34] -> titusfortner replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:36:11] -> titusfortner replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:38:11] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:38:29] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:39:41] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:40:52] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:41:05] -> simonstewart replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:41:12] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 15:41:18] -> Christian Biesinger replied in thread started 2023-06-05 14:50:43 (see 2023/06/05.txt)
+[2023-06-06 17:12:50] simonstewart: @jimevans and @Nikolay Borisenko, this is as far as I got today: https://github.com/shs96c/selenium/commits/dotnet-bazel
+    [2023-06-06 17:13:18] simonstewart: My plan is to have a skeleton `.nuspec` file that I fill in the blanks for, then lay everything out the way we want it to be
+    [2023-06-06 17:14:07] simonstewart: The tricky bit will be that we may need to create the empty project and pack it in one command line, but I think that’ll be okay
+    [2023-06-06 17:16:52] simonstewart: Calling it a day. I’ve had flu and it’s really not helping me be productive
+      + :hug: titusfortner
+[2023-06-06 17:27:45] MichaelMintz: Anyone know how to disable these pop ups when running Edge on Windows? Only Guest Mode worked, but that disabled Chromium extensions. [file: file]
+[2023-06-06 17:51:13] AutomatedTester: Is the browser under automation control there? I can't see the usual tell tale signs
+[2023-06-06 17:51:51] AutomatedTester: There are probably preferences in `about:config` that allow you turn them off
+[2023-06-06 18:16:40] MichaelMintz: @AutomatedTester Selenium control
+[2023-06-06 18:41:46] whimboo: @jimevans: firefox 114 is out with performActions support and others... https://twitter.com/FirefoxDevTools/status/1666100275201884161. Firefox DevTools on Twitter
+  + :heart: jimevans, titusfortner
+[2023-06-06 21:58:41] Christian Biesinger: when running `bazel test`, is there an easy way to see stdout/stderr of chromedriver?
+[2023-06-06 22:07:23] Christian Biesinger: eh, I got what I wanted using `addArguments("log-file=/tmp/foo.log")`
+[2023-06-06 22:08:54] titusfortner: Just updated the code for this. Use service class and withLogOutput(DriverService.STDOUT)
+[2023-06-06 22:09:07] titusfortner: Typing from phone from memory
+[2023-06-06 22:09:17] Christian Biesinger: what does "use service class" mean?
+[2023-06-06 22:09:44] titusfortner: ChromeDriverService class, etc
+[2023-06-06 22:10:00] titusfortner: It's one of the driver constructor parameters
+[2023-06-06 22:10:14] titusfortner: Not sure how it works with bazel offhand
+[2023-06-06 22:10:23] Christian Biesinger: ah ok thanks
+[2023-06-06 22:38:43] p0deje: Not 100% related to Selenium, but I’ve just landed cross-platform support for JRuby in Bazel rules we use (https://github.com/p0deje/rules_ruby). This hopefully is a first step for being able to use Ruby remotely in EngFlow. p0deje/rules_ruby
+  + :tada: titusfortner, diemol, simonstewart
+[2023-06-06 22:42:40] titusfortner: Nice. Are we running JRuby cross platform in our tests?
+[2023-06-06 22:46:31] p0deje: No, but we might use it eventually
+[2023-06-06 22:46:35] p0deje: One step at a time :slightly_smiling_face:
+[2023-06-06 22:47:37] titusfortner: Right, just curious what if any blockers for running current ruby tests on engflow?
+[2023-06-06 22:48:57] p0deje: The main issue is that we need prebuilt Ruby installations
+[2023-06-06 22:49:24] p0deje: So you could download on mac, upload to linux (EngFlow) and it would still work
+[2023-06-06 22:49:29] titusfortner: So we could do it with jruby
+[2023-06-06 22:49:34] p0deje: Yes, now we could
+  + :+1: titusfortner
+[2023-06-06 22:49:39] titusfortner: But not representative
+[2023-06-06 22:49:54] p0deje: Well, not quite yet
+[2023-06-06 22:50:08] p0deje: I also need to avoid `bundle install` on host machine
+  + :+1: titusfortner
+[2023-06-06 22:50:45] p0deje: But at least toolchain is now simply downloaded vs compiled on host
+[2023-06-06 22:50:52] titusfortner: Engflow is just Linux?
+[2023-06-06 22:51:02] p0deje: Pretty much
+[2023-06-06 22:51:35] p0deje: We talked about using Windows, but they don’t have it yet
+[2023-06-06 22:52:13] titusfortner: Too many libraries to package to compile ruby?
+[2023-06-06 22:52:35] titusfortner: Yeah at least with windows there are compiled binaries :)
+[2023-06-06 22:53:02] p0deje: Yeah, libraries like openssl/libyaml are causing problems
+[2023-06-06 22:53:41] titusfortner: Can we pre compile on github and dynamically pull it?
+[2023-06-06 22:55:05] p0deje: It would work on GitHub only
+[2023-06-06 23:12:39] titusfortner: The Linux differences are that much?
+[2023-06-06 23:46:10] p0deje: The absolute paths to libraries would be hardcoded, so you need to have openssl at the known location
+[2023-06-06 23:47:09] titusfortner: ah, ok, that makes sense

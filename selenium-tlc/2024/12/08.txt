@@ -1,0 +1,81 @@
+[2024-12-08 11:41:03] -> Nikolay Borisenko replied in thread started 2024-12-07 11:33:48 (see 2024/12/07.txt)
+[2024-12-08 18:04:26] Nikolay Borisenko: Did we know that we don't use https://www.w3.org/TR/webdriver2/#get-named-cookie endpoint to get cookie? Instead we fetch all cookies and then filter it on client side.
+  + :see_no_evil: Scott Babcock, Michael Render
+    [2024-12-08 18:05:27] Nikolay Borisenko: It was implemented 12 years ago across all bindings.
+      | Do you think it is time to adjust?
+    [2024-12-08 18:56:48] Nikolay Borisenko: Yes, it is time to rework. Because:
+      | ```driver.Manage().Cookies.DeleteCookieNamed(null);```
+      | Can you image what does this code? No, you cannot: it deletes all cookies!!!
+    [2024-12-08 19:03:35] Nikolay Borisenko: ```using var driver = new FirefoxDriver();
+      | 
+      | driver.Url = "https://google.com";
+      | 
+      | Console.WriteLine(driver.Manage().Cookies.AllCookies.Count);
+      | 
+      | driver.Manage().Cookies.DeleteCookieNamed(null);
+      | 
+      | Console.WriteLine("Deleted some cookie");
+      | 
+      | Console.WriteLine(driver.Manage().Cookies.AllCookies.Count);```
+      | and output is:
+      | 
+      | ```2
+      | Deleted some cookie
+      | 0```
+    [2024-12-08 20:03:23] Scott Babcock: That's what we call a "feature" :smirk:
+    [2024-12-08 20:25:00] Nikolay Borisenko: I call it "critical mis-design"
+    [2024-12-08 20:54:51] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/14876
+    [2024-12-09 03:41:55] Philip Becker: So get named cookie deletes all cookies?
+    [2024-12-09 03:44:07] Scott Babcock: No, `DeleteCookieNamed` that specifies `null` as the cookie name deletes all cookies.
+    [2024-12-09 03:44:17] Philip Becker: Oh gotcha
+    [2024-12-09 03:44:27] Philip Becker: Thank you for the clarification
+    [2024-12-09 19:13:12] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/14883 - it will require alignment in all bindings. Silence is automatically considered as agreement, I will merge it soon if no objections.
+    [2024-12-09 19:50:27] jimevans: I object to unilateral merging without further, explicit buy-in from others in the group (CC @diemol, @AutomatedTester, @p0deje, @Puja Jagani @VietND96)
+      + :heart: Nikolay Borisenko
+    [2024-12-09 19:51:56] jimevans: (For a fundamental API change that affects multiple language bindings,  I do not believe "silence implies consent," is sufficient.)
+    [2024-12-09 19:53:17] Michael Render: I have used this method across many tests, and "cookie does not exist" has been a valid scenario where we can just verify that the cookie is null. Maybe that was the original thinking, to avoid making users assert that an exception is thrown?
+      | 
+      | Would it be alright to introduce new methods and obsoleting the current ones, instead of "fixing" the existing methods? Otherwise people would have a lot of fixing to do
+    [2024-12-09 19:56:06] p0deje: What do you think if we preserve current behavior (return null if cookie doesn’t exist) *and* switch to getCookie endpoint. This should be a backwards-compatible change.
+    [2024-12-09 19:58:39] jimevans: I don't really have an opinion on the internal plumbing. I _do_ think we have an obligation not to break backward compatibility (source, API, _or_ binary), and that a potential API change that would affect multiple language bindings should have affirmative comment from at least _some_ other language binding maintainers.
+    [2024-12-09 20:11:58] Nikolay Borisenko: API is introduced 12 years ago.
+      | Currently: `.GetCookieNamed()` returns `null` if not found. The question: is it correct? In C#, if a method might return `null` , then the better name for it would be `.TryGetCookieNamed()`
+    [2024-12-09 20:12:47] Nikolay Borisenko: or `GetCookieNamedOrDefault()`
+    [2024-12-09 20:13:40] Michael Render: Maybe the `GetCookieNamed` is obsoleted, and two new methods `GetCookie` (which throws) and `TryGetCookie` (which doesn't throw) are added
+      | 
+      | Either way, it would be nice if the existing method stayed the same and another one(s) get introduced
+    [2024-12-09 20:18:58] Nikolay Borisenko: thumb up for:
+      | • leave it as is (and mark it as deprecated)
+      | • new method `GetCookie(string name)` which throws if not found
+      | • new method `bool TryGetCookie(string name, out Cookie cookie)` which is known pattern in C#
+    [2024-12-09 20:35:41] diemol: This needs to be an issue first where we all comment our positions and then we call a vote. That gives the opportunity for everyone to read and understand the context before deciding. Can you please create that, @Nikolay Borisenko ?
+      + :heavy_plus_sign: Puja Jagani
+    [2024-12-09 21:12:24] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/14884
+    [2024-12-10 14:16:38] diemol: @Puja Jagani @AutomatedTester @jimevans @titusfortner @bonigarcia @harsha509 can you folks read the issue linked above and leave your thoughts in it?
+      | This would affect all bindings.
+      + :+1: Puja Jagani
+    [2024-12-10 14:38:35] diemol: and @p0deje
+      | (sorry for not tagging you)
+      + :eyes: p0deje
+    [2024-12-10 14:58:28] titusfortner: If all the bindings return null right now I kind of think it's OK to leave it. The Selenium API doesn't have to error everywhere the driver does
+    [2024-12-10 20:33:55] Nikolay Borisenko: I left big argument: https://github.com/SeleniumHQ/selenium/issues/14884 - please check out.
+    [2024-12-11 04:49:11] Puja Jagani: I left my thoughts
+    [2024-12-11 20:58:04] diemol: @Nikolay Borisenko I think I am not understanding this merged PR https://github.com/SeleniumHQ/selenium/pull/14874
+      | But it seems as if we are now throwing errors when `null` is passed to some cookie methods. Did I understand that correctly? #14874 [dotnet] Add nullability to `CookieJar`
+    [2024-12-11 21:22:35] Nikolay Borisenko: It is only about verifying bullshi it on client side, like null as a parameter
+      + :+1: diemol
+    [2024-12-11 21:33:42] Nikolay Borisenko: in java probably too ... I am not responsible, null is not acceptable.
+    [2024-12-12 02:03:08] Scott Babcock: It's not great if a `null` result is ambiguous. The behavior of `deleteCookieNamed(null)` is unexpected, especially given the availability of the `deleteAllCookies()` method. The problem is that this behavior has existed for a long time. In such cases, a staged deprecation/removal approach seems the least disruptive. The existing behavior could also be retained as an optional feature, throwing an exception by default.
+    [2024-12-12 05:52:34] Michael Render: The existing behavior for `DeleteCookieNamed(null)` in C# serialized as `DELETE /session/my-session/cookie/` where I can only assume the trailing slash is dropped by Firefox and interpreted as `DELETE /session/my-session/cookie`, the delete all cookies endpoint. This is pathological behavior and can only be interpreted as a bug.
+      | 
+      | I have great respect for ensuring that existing code does not break. I have plenty of code out there which I hope never needs to be serviced. However, anyone who passes in `null` to this method can only be doing so accidentally, and the existing behavior is not optimal (and divergent on different browsers!). It's worth noting that the above PR includes annotations for the newer `Nullable Reference Types` C# feature, so any user with the feature enabled will get a warning if a variable is potentially null. Additionally, the method now documents that it throws `ArgumentNullException` in the XMLDocs, so users will know about this at coding-time.
+      | 
+      | If we want to take a more conservative approach, I can make a follow-up to turn the behavior into a no-op. However, the changes are more in line with a `bug fix` than a `breaking change`  (technically every bug fix is a breaking change! :laughing:)
+    [2024-12-12 12:21:40] jimevans: Well, I don’t know how much I care for code I wrote being described as “pathological,” especially without recognizing that, at the time, it was a perfectly reasonable choice, and was made primarily as a nod toward consistency between language implementations. The change in the tone of discussion of such issues is one of the reasons I have reduced my participation in such conversations and largely abdicated responsibility for design decisions. I can’t seem to make people happy with the ones I’ve made in the past, no matter how well-intentioned, so y’all do what you want. I’ve been around this project a long time, and can offer historical perspective, but I don’t get the sense that people care.
+    [2024-12-12 12:48:05] diemol: I agree. I don’t see the need to use terms like that to refer to code. In the last months, I’ve gotten similar comments on some of the code I wrote in Grid. The written code is the one that makes sense at that point with the given context. No one makes those decisions intending to do something wrong.
+      + :heart: jimevans, Puja Jagani
+    [2024-12-12 18:36:15] Michael Render: I’m so sorry about the misunderstanding, please let me clarify. I considered passing in a `null` value to the method in the C# binding to be an edge case, with an unclear intended behavior and intuitive actual behavior. That’s the working definition I used for “pathological”, something like “an edge case that’s not the 99% use case and that doesn’t need much thought”. This is again just my interpretation of the scenario.
+      | 
+      | I have the greatest respect for Selenium’s capabilities (no pun intended) and what it enables, as well as the code style itself. Thank you.
+    [2024-12-12 20:40:28] jimevans: @Michael Render Thank you for the apology.
+    [2024-12-12 20:44:54] Nikolay Borisenko: I always blame code, not a person. And thanks all of you for your patience to me.

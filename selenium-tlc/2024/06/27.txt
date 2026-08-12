@@ -1,0 +1,50 @@
+[2024-06-27 08:54:44] -> simonstewart replied in thread started 2024-06-26 15:10:38 (see 2024/06/26.txt)
+[2024-06-27 11:26:15] simonstewart: Yaaaaaassssssss! https://gypsum.cluster.engflow.com/invocations/default/47332374-06f8-4ca0-b50b-b1c1037e239b#targets
+[2024-06-27 11:26:38] simonstewart: First time I’ve got a browser-based node test running in the RBE
+  + :tada: titusfortner, Ed Manlove, Puja Jagani, Velo, p0deje, diemol, Luis Correia
+[2024-06-27 13:52:33] simonstewart: OK. Got most of the JS Chrome tests running on the RBE, with 6 that need some TLC
+[2024-06-27 13:52:43] simonstewart: Once I get the firefox tests working, I’m going to get a PR out
+[2024-06-27 13:55:12] simonstewart: Weirdly can’t get them running locally, but I’m going to see if that’s a machine issue or something more serious by seeing what the GHA does
+[2024-06-27 14:09:43] simonstewart: Well, that’s a nice thing to happen. Got a Node firefox test running in the RBE: https://gypsum.cluster.engflow.com/invocations/default/d2932f66-2749-428c-afb5-83c09efd3686#targets
+[2024-06-27 14:30:59] jimevans: For what it's worth, I've experimented with a new event model for WebDriverBiDi.NET (http://WebDriverBiDi.NET) (not yet landed in `main`; it's in a PR (https://github.com/webdriverbidi-net/webdriverbidi-net/pull/8) from the `event-monitoring` branch at the moment). It foregoes the traditional .NET event model in favor of a custom implementation of the Observer pattern (https://en.wikipedia.org/wiki/Observer_pattern). A pro of this approach is that it removes the issue with `async void` that is a sticking point for .NET events with async code; a con of this approach is that it doesn't allow for the use of the built-in .NET event mechanism. I'm conflicted as to whether the approach is "correct" or not, because of the aforementioned pros/cons of it. Observer pattern #8 feat: Replace .NET events with implementation of Observer pattern
+[2024-06-27 14:34:42] simonstewart: Is this mismatch between `async/await` and .Net events a common problem in the .net ecosystem?
+[2024-06-27 14:42:43] jimevans: Yes. If you search in your favorite web search engine for ".net async events", you'll find a wealth of information about the problem, along with a number of proposed "solutions," each of which has trade-offs. Stephen Cleary is one of the acknowledged experts in the industry on all things ".NET async," and his answer to my question on StackOverflow (https://stackoverflow.com/a/78584234/374693) was particularly instructive. What is the current guidance for async/await APIs to replace .NET events?
+[2024-06-27 14:48:58] simonstewart: How lovely
+[2024-06-27 14:50:20] titusfortner: I'm not sure if it is a reason for or against the new model, but the .NET testing alternatives (Puppeteer & Playwright) both use the events approach
+[2024-06-27 14:50:42] titusfortner: (Assuming Selenium adopts this library)
+[2024-06-27 14:51:23] titusfortner: and I actually think @Nikolay Borisenko would appreciate the new approach more as well :joy:
+  | So maybe no one around here wants to focus on Events
+[2024-06-27 14:52:32] titusfortner: So essentially, play it safe with events, or strike out in a bold new direction with a more flexible observer pattern?
+[2024-06-27 14:52:46] simonstewart: That’s an incredibly carefully considered reply on SO
+  + :this: Velo
+[2024-06-27 14:59:50] jimevans: @titusfortner So do be aware that if the Selenium project wants to adopt WebDriver.NET (http://WebDriver.NET) as a library, that does not necessarily require Selenium to use the same API. Selenium could still decide to expose a .NET classic-style event model to end users.
+[2024-06-27 15:00:09] jimevans: @simonstewart You're right. But Stephen's a good chap from everything I can tell about him.
+[2024-06-27 15:25:54] titusfortner: Hmm, interesting; but I suspect doing the observer / event translation might be a challenge?
+[2024-06-27 15:27:16] titusfortner: My guess is that we'll end up going the same route, but we'll see
+[2024-06-27 15:27:20] jimevans: Not really. it's just a matter of calling the private method that raises the event in the observer.
+[2024-06-27 16:06:46] simonstewart: I think that the PR to get the Node browser-based tests running in the RBE (https://github.com/SeleniumHQ/selenium/pull/14194/files) is ready for review. It looks big, but there are only a few pieces that need looking at:
+  | 
+  | • testing/index.js (https://github.com/SeleniumHQ/selenium/pull/14194/files#diff-a73b91b68f7208515f860a1e2558954d2c8cfbb516a78bf0e272082da96f079f) now has code to sniff env vars to find the driver service and browser binary. @titusfortner, I think these are the ones we agreed on, but please LMK if I should change it
+  | • The browsers.bzl file (https://github.com/SeleniumHQ/selenium/pull/14194/files#diff-71a50c85deae0ea91255c9a62c8c06ed33e36954bdfeecdd2d522cb0baf69db7) doesn’t properly set up pinned browsers on macOS. There’s a comment at the top of the file explaining why.
+  | Most of the changes are to make the tests refer to the node library we create via its name, rather than assuming we’re all in the same directory. Apparently that’s needed because the tests and the actual artifact are in different targets, and no longer necessarily in the same directory once laid out by Bazel
+[2024-06-27 16:07:17] simonstewart: This adds a runtime dep on `@bazel/runfiles`, but given how we’ve set things up, I can’t think of how to avoid that
+[2024-06-27 16:23:24] simonstewart: I’m doing some work to make sure that a `pnpm` based workflow in the selenium-webdriver directory works as expected
+[2024-06-27 17:00:36] simonstewart: That work is done, and you can use `pnpm` as you’d expect in that directory now
+[2024-06-27 17:01:00] simonstewart: And because the work in `ci-javascript.yaml` is now being done on the RBE, I’ve deleted that workflow in this PR too
+[2024-06-27 17:01:07] simonstewart: Which, I should point out, is now green.
+[2024-06-27 17:12:57] simonstewart: Who’s up for reviewing it? I’m happy to just push this thing too
+[2024-06-27 17:20:48] p0deje: @simonstewart where are the spaces coming from in browsers.bzl?
+[2024-06-27 17:29:30] simonstewart: Which spaces, @p0deje?
+[2024-06-27 17:34:08] simonstewart: Landed the PR. Gosh, it feels good to have this in the tree :slightly_smiling_face:
+[2024-06-27 17:42:11] p0deje: @simonstewart you have a comment saying that “spaces” break things and you need symlinks flag enabled
+[2024-06-27 17:44:09] simonstewart: Ah! Yes, that: https://bazelbuild.slack.com/archives/CEZUUKQ6P/p1719510060613159
+[2024-06-27 17:45:08] simonstewart: The problem is that the macOS pinned browsers have paths that contain spaces, and that breaks the runfiles in some way. By using `--experimental_inprocess_symlink_creation`, it’s possible to have spaces in the runfiles, but that comes at the cost of the test not working
+[2024-06-27 17:45:29] p0deje: Do you know which particular browser breaks things?
+    [2024-06-27 22:08:52] simonstewart: Both of them, but start with chrome.
+[2024-06-27 17:45:46] p0deje: I mean which pinned browser has spaces on macOS
+[2024-06-27 18:51:00] titusfortner: I love this kind of documentation:
+  | Me, what do you mean "component name"
+  | docs:
+  | > *Component name¶ (https://docs.weblate.org/en/latest/admin/projects.html#component-name)*
+  | > Verbose component name, used to display the component name.
+  + :face_palm: Scott Babcock

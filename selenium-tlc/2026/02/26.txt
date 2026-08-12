@@ -1,0 +1,76 @@
+[2026-02-26 12:43:27] Swastik Baranwal: rbe is broken on trunk
+[2026-02-26 12:49:03] simonstewart: is there a link? What's failing?
+[2026-02-26 12:49:54] Swastik Baranwal: https://github.com/SeleniumHQ/selenium/actions/runs/22429903996/job/64946387756
+[2026-02-26 12:50:19] Swastik Baranwal: 12 tests failing remotely
+[2026-02-26 12:50:48] simonstewart: https://github.com/SeleniumHQ/selenium/actions/runs/22429903996/job/64946387756#step:22:20459 looks suspicious
+[2026-02-26 12:51:09] Swastik Baranwal: ya...
+[2026-02-26 12:51:16] simonstewart: Looks like the browser died
+[2026-02-26 12:51:24] simonstewart: Did you re-run the build?
+[2026-02-26 12:51:57] Swastik Baranwal: i tried on my PR and it also fails there
+[2026-02-26 12:53:39] simonstewart: Huh. Same thing with mine, but I thought that was an issue with my PR. Interesting
+[2026-02-26 12:54:33] Swastik Baranwal: also bazel sync build takes a lot of time
+[2026-02-26 12:56:45] simonstewart: Locally or remotely?
+[2026-02-26 12:56:49] Swastik Baranwal: locally
+[2026-02-26 12:57:01] simonstewart: Which command are you executing?
+[2026-02-26 12:58:30] Swastik Baranwal: via jetbrains ultimate bazel [file: Untitled]
+[2026-02-26 12:58:51] simonstewart: Using the Google IJ plugin or the new JetBrains one?
+[2026-02-26 12:59:22] simonstewart: FWIW, you're building a _lot_ of stuff there, so I'd expect it to take a while
+[2026-02-26 12:59:42] Swastik Baranwal: earlier it used to take less time
+[2026-02-26 12:59:51] Swastik Baranwal: I am using the google plugin
+[2026-02-26 12:59:58] Swastik Baranwal: I didn't know theres a new one
+[2026-02-26 13:00:24] simonstewart: This is the new one: https://plugins.jetbrains.com/plugin/22977-bazel Bazel - IntelliJ IDEs Plugin | Marketplace
+[2026-02-26 13:00:39] simonstewart: Right now, you should always be using the nightly builds, as it's moving pretty fast
+[2026-02-26 13:01:46] Swastik Baranwal: oh ok
+[2026-02-26 13:01:48] Swastik Baranwal: til
+[2026-02-26 13:02:06] simonstewart: I've been using it, and the sync time with it seems fine on my machine
+[2026-02-26 13:02:16] simonstewart: Though there are still some rough edges
+[2026-02-26 13:05:48] Swastik Baranwal: i see
+[2026-02-26 13:05:50] Swastik Baranwal: thanks
+[2026-02-26 15:02:16] p0deje: @simonstewart I can’t  push to your PR. Can you look at https://github.com/SeleniumHQ/selenium/pull/16936? I will merge to trunk and then see if that makes CI stable in your branch.
+    [2026-02-26 15:31:28] simonstewart: Can you run the format script over that? It looks like `load` statements are appearing in the middle of bzl files (https://github.com/SeleniumHQ/selenium/pull/16936/changes#diff-9cd5e0ea25f214a28802701931f008fd6d9ddf0761d963b8f0f6aa6a368a5dddR31).
+    [2026-02-26 15:33:06] simonstewart: Also, there's a consistent theme where `java_library` isn't being loaded from our `//java:defs.bzl`. It should be as that gives us the lint wrappers
+    [2026-02-26 16:57:13] p0deje: I ran `scripts/format.sh`, but it doesn’t make any changes
+    [2026-02-26 17:01:27] p0deje: I think loads for `cc_*` is necessary on Bazel 8-9, aren’t they?
+    [2026-02-26 17:04:54] simonstewart: They are
+    [2026-02-26 17:05:06] simonstewart: But `load` statements should always be at the top of the file
+    [2026-02-26 17:05:30] p0deje: They are
+    [2026-02-26 17:05:39] p0deje: Where do you see them in the middle?
+    [2026-02-26 17:06:02] simonstewart: The link in my original message, but maybe I was skimming too quickly
+    [2026-02-26 17:06:21] p0deje: Oh, checking
+    [2026-02-26 17:06:36] p0deje: It’s good, there is a large load statement before
+    [2026-02-26 17:06:45] p0deje: [file: file]
+    [2026-02-26 17:08:08] simonstewart: Super. Ship it!
+    [2026-02-26 17:08:28] p0deje: Fixing java_library, will merge if CI is green
+    [2026-02-26 17:09:55] simonstewart: Thank you
+    [2026-02-26 18:44:46] p0deje: @simonstewart Do you see the same failures?
+      | ```//rb/spec/integration/selenium/webdriver:target_locator-firefox-beta     FAILED in 98.9s
+      | //rb/spec/integration/selenium/webdriver:target_locator-firefox-beta-remote FAILED in 143.0s
+      | //rb/spec/integration/selenium/webdriver/bidi:browsing_context-firefox-beta-bidi FAILED in 98.0s```
+    [2026-02-26 19:14:10] p0deje: Hmm, can’t reproduce locally
+      | ```bazel test --config rbe //rb/spec/integration/selenium/webdriver:target_locator-firefox-beta
+      | //rb/spec/integration/selenium/webdriver:target_locator-firefox-beta     PASSED in 37.2s```
+    [2026-02-26 19:22:12] p0deje: Seem to fail on master as well, I’ll wait for @titusfortner or @Augustin Gottlieb Pequeno review and then merge
+    [2026-02-26 21:31:12] Augustin Gottlieb Pequeno: I just reviewed it @p0deje the changes look good and all the beta firefox errors do not seem related to your PR, I also checked out the new rules on bazel and the ruby portable, looks awesome:clap:
+    [2026-02-26 21:31:37] Augustin Gottlieb Pequeno: I just updated the branch and the CI/CD is running again
+    [2026-02-27 05:12:29] VietND96: After updating Firefox 149 beta...
+      | Not sure why the PR auto-merged when RBE failed there, wrong condition checks?
+      | cc @titusfortner [file: file]
+[2026-02-26 17:52:18] simonstewart: It feels like we're a lot closer to getting Bazel 9 landed.
+[2026-02-26 18:49:16] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:08:01] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:08:57] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:11:35] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:13:05] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:14:26] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:20:28] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:21:10] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:24:33] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:27:38] -> Corey Goldberg replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:30:02] -> Corey Goldberg replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:33:49] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:35:49] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 19:39:56] -> Nikolay Borisenko replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 22:11:23] -> Andrei Solntsev replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 23:04:05] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 23:05:10] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)
+[2026-02-26 23:05:58] -> diemol replied in thread started 2026-02-23 15:41:37 (see 2026/02/23.txt)

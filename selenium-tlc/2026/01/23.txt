@@ -1,0 +1,59 @@
+[2026-01-23 15:25:20] AutomatedTester: @titusfortner I see you're working on test selection. are we hitting any major perf issues? asking because in the past I was reading about https://github.com/Tinder/bazel-diff and it was avoiding calling the CLI because of perf issues
+    [2026-01-23 15:26:15] simonstewart: There's also https://github.com/bazel-contrib/target-determinator
+    [2026-01-23 15:33:43] diemol: I think the major performance issue is that the cache we have in GitHub runners is rather small. So it gets purged often and all tests are executed often.
+    [2026-01-23 15:36:00] titusfortner: I tried target-determinator it is way too slow for what we need
+    [2026-01-23 15:36:07] titusfortner: github runner cache is not the issue any more
+    [2026-01-23 15:36:30] diemol: cache is not the issue anymore? how did you solve it?
+    [2026-01-23 15:37:05] titusfortner: By filtering out all the things that are too big, only saving cache from trunk
+    [2026-01-23 15:37:21] titusfortner: (I spent too long figuring it out, but it's in good shape at this point)
+    [2026-01-23 15:37:41] titusfortner: I even added back in repo cache
+    [2026-01-23 15:40:09] titusfortner: @simonstewart / @AutomatedTester what I'm trying to do right now is a weird hybrid of spend 45 minutes building an index 2x/day, then have super fast lookup using it: https://github.com/SeleniumHQ/selenium/pull/16974
+      | 
+      | But checking deps using linux breaks when it tries to load things with pkg_archive, so I'm now trying to build it with mac. And now I'm trying to figure out why jobs didn't see the cache (I think the naming was weird with gz/json, we'll see if my next run with it works)
+    [2026-01-23 15:41:19] titusfortner: I haven't seen bazel-diff
+    [2026-01-23 15:43:34] titusfortner: I'll see if that's an easier drop-in option
+    [2026-01-23 15:44:07] diemol: bazel-diff was what I tried to use once and I ended up adapting their script
+    [2026-01-23 15:44:22] diemol: I don’t remember how it evolved after that first version
+    [2026-01-23 15:50:06] titusfortner: you were using: https://github.com/bazelbuild/bazel/blob/master/scripts/ci/ci.sh
+    [2026-01-23 15:50:39] diemol: true, I did not remember that
+    [2026-01-23 15:51:32] titusfortner: really we want to solve the problem of: don't run all the tests on all platforms when anything in the grid changes, just the tests that run against the grid
+    [2026-01-23 15:51:50] titusfortner: and right now if you change one test in python, everything runs because it is all one thing
+    [2026-01-23 15:52:06] AutomatedTester: what's "all one thing"
+    [2026-01-23 15:52:18] AutomatedTester: Each test file is it's own target
+    [2026-01-23 15:52:23] diemol: But who did that in Python? :confused:
+      | :trollface:
+    [2026-01-23 15:52:25] titusfortner: right, but it's all in one package
+    [2026-01-23 15:52:33] titusfortner: so if we're going off of packages
+    [2026-01-23 15:52:41] titusfortner: which we are now
+    [2026-01-23 15:52:51] titusfortner: change the version and it will say everything in python needs to run
+    [2026-01-23 15:57:19] AutomatedTester: you could copy the way you did ruby and have a bazel file at each level
+    [2026-01-23 15:59:23] titusfortner: yes, that would be a major improvement
+    [2026-01-23 16:06:03] titusfortner: Current strategy for test filtering is basically:
+      | 1. Get file diff
+      | 2. Determine what package those files are in
+      | 3. Query deps on the packages for the applicable tests
+      | bazel-dff needs to hash 2 sha of the repo. Even if we cached the first, the second would still take a while. I don't think it solves the fast lookup per PR problem, but it would be more correct than the approach I'm looking at
+    [2026-01-23 16:15:23] titusfortner: @simonstewart I guess while I'm here, is there an easy fix for this to work from Linux?
+      | ```Evaluation of query "deps(//dotnet/test/common:AlertsTest-edge)" failed: preloading transitive closure failed: no such target '@@+pin_browsers_extension+mac_edge//:Edge.app (http://Edge.app)': target 'Edge.app (http://Edge.app)' not declared in package '' defined by /home/runner/.bazel/external/+pin_browsers_extension+mac_edge/BUILD.bazel```
+    [2026-01-23 16:16:01] titusfortner: This was not the fix: https://github.com/SeleniumHQ/selenium/pull/16985/changes
+    [2026-01-23 16:19:52] simonstewart: Off the top of my head I'm not sure, but this is exactly the kind of thing that Claude or `amp` are quite good at figuring out. Seems a little odd that the query is looking for the Mac-specific targets on Linux. They should be hidden by a `select` on the OS in the `data` attribute
+    [2026-01-23 16:21:12] titusfortner: Claude was saying something about this being load time issue... the PR is what it suggested
+    [2026-01-23 16:21:34] titusfortner: I just switched to Mac rather than spend more time on it
+    [2026-01-23 16:21:41] simonstewart: Bah! If it's not urgent, I'll take a look when I get some time
+    [2026-01-23 16:21:44] titusfortner: if it's not obvious I'm not going to pursue it
+    [2026-01-23 16:22:00] titusfortner: it doesn't appear to be an issue for anything else we're doing :shrug:
+    [2026-01-23 17:57:14] titusfortner: Got my approach working: 42 minutes to build the index (on Mac) and 7 seconds to lookup affected test targets.
+    [2026-01-24 03:33:12] titusfortner: Figured out how to get it run on linux. 25 minutes to build
+[2026-01-23 16:37:14] titusfortner: @simonstewart there are several things I like about ampcode, but it's hard to use if you aren't on an enterprise account. I like that it keeps the "console input" box always viewable when I scroll up for history. But the free version has ads (which is a cool idea, actually) which takes up real estate that I want. And I pretty quickly exceeded their $10/day free allowance :joy:
+[2026-01-23 16:38:05] titusfortner: I currently have 8 active worktrees, which is super nice, so thanks for suggesting that approach to parallel development
+    [2026-01-23 16:42:40] simonstewart: I'm a huge fan of worktrees
+    [2026-01-23 16:43:22] titusfortner: it is life changing :joy:
+    [2026-01-23 16:43:47] titusfortner: especially with AI where you have to do a lot of babysitting, and then waiting. Then wait for CI. Then wait for AI review feedback, etc
+    [2026-01-23 17:13:26] dude-x: Git worktrees?
+    [2026-01-23 17:27:33] simonstewart: Yeah
+[2026-01-23 16:38:22] titusfortner: But also hit my "current session" limit in my Claude account briefly yesterday.
+[2026-01-23 16:38:53] titusfortner: switching back to Codex (where I have a much much higher limit)... was painful
+[2026-01-23 16:38:59] titusfortner: Claude code is so much better
+[2026-01-23 16:39:46] titusfortner: I probably should stop paying for OpenAI for a month and use the money to pay for "real" amp and see what it's like
+[2026-01-23 16:40:29] simonstewart: I hear that Claude is also excellent, if you have to pick just one
+[2026-01-23 17:03:29] titusfortner: I pinged the sourcegraph folks to see what options are for group license, otherwise claude gives a great 501c3 discount

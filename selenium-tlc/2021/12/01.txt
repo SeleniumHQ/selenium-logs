@@ -1,0 +1,79 @@
+[2021-12-01 00:47:29] titusfortner: more wheel confusion...
+  | 
+  | x / y represent the starting position, which I think is required to be in the current viewport.
+  | Providing larger than the viewport will give `move target out of bounds` error
+  | ```{"actions":[{"type":"wheel","id":"x","actions":[{"type":"scroll","duration":250,"x":0,"y":2500,"deltaX":0,"deltaY":0,"origin":"pointer"}]}]}```
+  | So by that logic if I pass in an element as the origin, that is outside the viewport (e.g., `{"value":{"height":18,"width":45,"x":8,"y":2486}}`), I would expect this to also give an error, but it does not
+  | ```{"actions":[{"type":"wheel","id":"x","actions":[{"type":"scroll","duration":250,"x":0,"y":0,"deltaX":0,"deltaY":0,"origin":{"element-6066-11e4-a52e-4f735466cecf":"fb33e316-954a-4efc-9558-b6ec9bf65df9"}}]}]}```
+  | It does give an error if I add half the height as the y value:
+  | ```{"actions":[{"type":"wheel","id":"x","actions":[{"type":"scroll","duration":250,"x":0,"y":10,"deltaX":0,"deltaY":0,"origin":{"element-6066-11e4-a52e-4f735466cecf":"b6d2a3b1-505b-4dff-9ef7-cdd7d02d9c85"}}]}]}```
+  | This might be what the spec is saying to do here: https://w3c.github.io/webdriver/#ref-for-dfn-represents-a-web-element-8
+  | but if it is, then either it is wrong or I'm missing something.
+[2021-12-01 00:52:31] titusfortner: I know chrome is already doing wrong things because pointerMove isn't supposed to scroll an element into view, and yet Chrome does for it
+[2021-12-01 00:54:39] titusfortner: I mean, it would make more sense if element as origin scrolled *to the element instead of setting it as the starting point
+[2021-12-01 00:56:16] Todd Tarsi: Shoot, if its anything like what I usually encounter, you're wrong, Chrome is wrong, and the original complaint was due wholly to user error
+[2021-12-01 00:58:06] titusfortner: oh, it *is moving to the element first, then checking x/y from there, which... means I totally am missing the spec
+[2021-12-01 00:58:16] titusfortner: but that makes more intuitive sense I guess
+[2021-12-01 00:58:49] titusfortner: I wish Firefox had this implemented so I could compare things
+[2021-12-01 01:00:02] Todd Tarsi: This is some srs debugging. What are you working on?
+[2021-12-01 01:04:54] titusfortner: the new wheel scroll action
+[2021-12-01 01:05:42] titusfortner: I really haven't spent much time working with ActionBuilder class before
+[2021-12-01 01:06:37] titusfortner: Did a crazy deep dive on the Ruby stuff over the long weekend and reworked a bunch of things, so I mostly understand how it is all working... It's just what the spec says it is supposed to be actually doing at this point that confuses me
+[2021-12-01 03:17:57] titusfortner: ah, ok, I was looking at this with the wrong html examples...
+[2021-12-01 04:53:36] titusfortner: Whew, ok, I think I understand this all now...
+  | 
+  | I'm looking at doing 3 methods for scrolling:
+  | • Just scrolls to the element, the most common scenario
+  | ```def scroll_to(element)```
+  | • Scrolls from center of element plus origin_offset_x and origin_offset_y in the amount of right_by and down_by.
+  | ```def scroll_from(element, right_by = 0, down_by = 0, origin_offset_x: 0, origin_offset_y: 0)```
+  | • Scrolls by the amounts right_by and down_by from the origin of the upper left of the viewport plus origin_x and origin_y
+  | ```def scroll_by(right_by = 0, down_by = 0, origin_x: 0, origin_y: 0)```
+  | Do these names make sense?
+  | Would it make sense for all the bindings to offer the same convenience methods (whatever they are)?
+  | I think Java / C# would be 5 overloaded methods if based on the above since you can have the right_by/down_by params without origin params, but not the other way around
+[2021-12-01 10:44:48] AutomatedTester: I don't think I want those in python, people will confuse `scroll_to` and `scroll_from`
+[2021-12-01 12:42:35] titusfortner: The parameters themselves are extremely confusing, scroll_to_element_set_origin_offset_and_scroll_by seems unwieldy
+[2021-12-01 12:54:50] AutomatedTester: I wouldn't call it that...
+[2021-12-01 12:55:09] AutomatedTester: `scroll` would suffice
+[2021-12-01 12:58:05] titusfortner: That's the least helpful, though :)
+[2021-12-01 13:51:27] AutomatedTester: `scroll_to`, `scroll_by`, and `scroll_from` are so close to each other that I think people will use them incorrectly
+[2021-12-01 14:16:43] titusfortner: But if you just give them x y deltaX and deltaY they'll definitely use them incorrectly because the behavior is confusing when the origin is an element. Some kind of learning is necessary, I'm trying to find some way to make things easier. 
+  | 
+  | Tbh I'm always jealous of @jimevans names of things, I expect he'll have better suggestions than mine.
+[2021-12-01 14:18:46] titusfortner: Maybe better parameter names are sufficient
+[2021-12-01 14:36:03] diemol: seems Ruby’s unit tests are failing :slightly_smiling_face:
+[2021-12-01 14:43:58] titusfortner: erf, used code that doesn't work in 2.6 :confused:
+[2021-12-01 14:52:38] titusfortner: for test library, not production code at least
+  + :+1: diemol
+[2021-12-01 15:09:08] diemol: Was this implemented in Ruby?
+  | https://github.com/SeleniumHQ/selenium/issues/9817 #9817  Add support for "webSocketUrl" capability to opt-in to WebDriver BiDi support (https://github.com/SeleniumHQ/selenium/issues/9817)
+    [2021-12-01 15:32:31] diemol: @titusfortner @p0deje
+    [2021-12-01 15:32:38] titusfortner: yes
+    [2021-12-01 15:32:44] diemol: thanks!
+[2021-12-01 15:10:52] AutomatedTester: @jimevans `Get Shadow Root` has been scheduled to land, the tree is currently closed so hopefully will reopen soon
+[2021-12-01 15:11:28] AutomatedTester: and will be in Nightly sometime in the next 15 hours
+  + :tada: titusfortner, diemol
+[2021-12-01 15:11:59] AutomatedTester: let's see if I can get the Geckodriver stuff landed too
+[2021-12-01 15:14:28] jimevans: that’s awesome news, @AutomatedTester
+[2021-12-01 15:28:41] AutomatedTester: https://treeherder.mozilla.org/jobs?repo=autoland&revision=1b281ca3301bd974ee1f68357c34591f381fd7cd
+[2021-12-01 15:28:46] AutomatedTester: landed!
+[2021-12-01 15:32:00] diemol: @AutomatedTester is https://github.com/SeleniumHQ/selenium/issues/10107 a duplicate of https://github.com/SeleniumHQ/selenium/issues/10025? Also, is this a Chrome/ChromeDriver issue? #10107 [:bug: Bug]: Selenium 4, Python: ShadowRoot find_element only works with css_selector (https://github.com/SeleniumHQ/selenium/issues/10107) #10025 [:bug: Bug]: FindElements By TagName doesn't work anymore inside Shadow root element (https://github.com/SeleniumHQ/selenium/issues/10025)
+[2021-12-01 15:33:40] AutomatedTester: yes
+[2021-12-01 15:33:49] AutomatedTester: to both questions
+[2021-12-01 15:34:09] diemol: thank you
+[2021-12-01 15:34:51] diemol: so, we could close them, right?
+  | as it is an issue with Chrome/ChromeDriver
+[2021-12-01 15:35:20] titusfortner: the first one sounds like Python isn't converting things like ID to CSS
+[2021-12-01 15:35:37] titusfortner: even though his example is tag_name
+[2021-12-01 15:38:24] AutomatedTester: we do convert
+[2021-12-01 15:39:08] jimevans: BWAHAHAHAHAHA!!! https://github.com/w3c/webdriver/issues/1610#issuecomment-898458070 Comment on #1610 Get Element(s) from Shadow root 'using' property (https://github.com/w3c/webdriver/issues/1610#issuecomment-898458070)
+[2021-12-01 15:39:34] jimevans: here’s the pull quote from that comment: “I guarantee that supporting some but not all locator strategies will be a source of issue reports for implementers, even if we modify the spec to disallow the more challenging ones.”
+[2021-12-01 15:41:02] jimevans: @titusfortner `tag name` is still a valid locator strategy that is not converted to CSS selectors, because of namespacing allowed in the `getElementsByTagName` javascript function.
+[2021-12-01 15:41:33] AutomatedTester: I plan on adding the tests back when I do the `Find Elements From Shadow Root`
+[2021-12-01 15:43:15] jimevans: nice to see my statements are vindicated. sad to see people resistant to knowledgeable feedback.
+[2021-12-01 15:45:00] jimevans: @titusfortner also, there are tests for finding element from shadow root for tag name and xpath in the WPT test suite. they fail for chromium based browsers (though pass for other location strategies), because the chromium implementor didn’t feel like doing a little harder extra work. (sorry, but it does feel like pure laziness on the developer’s part to me.)
+[2021-12-01 15:52:01] titusfortner: right, I get that. I haven't tried to duplicate his issue, but the way I read it, he was suggesting that everything except find by CSS was failing, including ID and Name, etc that should convert to CSS and therefore should work
+[2021-12-01 21:53:59] AutomatedTester: geckodriver patches up for review
+[2021-12-01 21:54:12] AutomatedTester: only for `Get Shadow Root`
+[2021-12-01 22:01:25] AutomatedTester: and my marionette patches are in the main branch so next time they spin a nightly release it will be in there

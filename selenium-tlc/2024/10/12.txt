@@ -1,0 +1,99 @@
+[2024-10-12 00:17:08] shbenzer: I'm considering getting python caught up with java and javascript regarding bidi network if I have some time come november/december. Is there a roadmap/plan available I can follow?
+[2024-10-12 11:15:16] Augustin Gottlieb Pequeno: I'm using the following 3 features to update the Ruby bindings:
+  | 
+  | •  https://github.com/SeleniumHQ/selenium/issues/13995 - Navigations Commands
+  | • https://github.com/SeleniumHQ/selenium/issues/13993 - Network Commands
+  | • https://github.com/SeleniumHQ/selenium/issues/13992 - Script Commands #13995 [:rocket: Feature]: Implement Navigation Commands with BiDi
+[2024-10-12 11:17:21] Augustin Gottlieb Pequeno: Besides that I'm also checking the open PRs for Ruby to check what has been done and what is left, I hope that helps :blush: @shbenzer
+  + :green_heart: shbenzer
+[2024-10-12 13:33:33] shbenzer: @Augustin Gottlieb Pequeno the network commands issue is definitely helpful. but I was hoping for a bit more since Python seems to be way behind in comparison to Java and JS. For example in intercepting requests.
+[2024-10-12 15:58:50] jimevans: @shbenzer I’m not a Python expert, but if memory serves, there needs to be a significant overhaul of the Python bindings to enable BiDi, as the bindings don’t support async operations. @AutomatedTester would know more, I think. And now I’m going back to cleaning up the mess Milton made of my neighborhood.
+  + :+1: shbenzer
+[2024-10-12 16:14:42] Nikolay Borisenko: oh, good topic is raised in scope of network interception. BiDi spec separates this process to 2 stages: 1) Enable interception; 2) Subscribe on the event, and decide what to do with intercepted item (like continue request).
+  | I believe there is no reasons to expose to end users just one stage, e.g. "Enable interception" - it doesn't make any sense (at least as I understand it properly). So, in my opinion, if user wants to intercept network, then *he has to provide* a way how to handle an intercepted item.
+[2024-10-12 16:16:01] Nikolay Borisenko: this is why in .net I think of in the following way:
+  | ```await bidi.Network.InterceptRequestAsync(async e => await e.Request.Request.ContinueAsync());```
+[2024-10-12 16:17:27] Nikolay Borisenko: underhood it adds interception, subscribe on the event, and continue request (only if the request is intercepted)
+  + :+1: shbenzer
+[2024-10-12 16:17:56] p0deje: > I’m not a Python expert, but if memory serves, there needs to be a significant overhaul of the Python bindings to enable BiDi, as the bindings don’t support async operations.
+  | Not really, we already have event listening working in Python w/o `async` by using callbacks and threads (e.g. https://github.com/SeleniumHQ/selenium/commit/d9739391458e315d2dbff99dcf068444bde5db61#diff-39da9e433cfce5b725feb621[…]4a566619a52dbd81bf66d9f3de02c (https://github.com/SeleniumHQ/selenium/commit/d9739391458e315d2dbff99dcf068444bde5db61#diff-39da9e433cfce5b725feb6216f6f7d4584e4a566619a52dbd81bf66d9f3de02c))
+  + :+1: shbenzer
+[2024-10-12 16:52:06] shbenzer: > I believe there is no reasons to expose to end users just one stage, e.g. "Enable interception" - it doesn't make any sense (at least as I understand it properly). So, in my opinion, if user wants to intercept network, then *he has to provide* a way how to handle an intercepted item.
+  | I agree with this - I see no reason for us to enable interception if we don't also have ways to handle it. I like the idea of the process for the user being two-fold though: first they enable interception, then they actually intercept. I like the idea of a warning if interception is enabled but no interception occurs in scripts - however that would be an unnecessarily complex analyses to perform
+[2024-10-12 16:58:51] Nikolay Borisenko: Playwright agrees, it exposes one method `Route(...)`  https://playwright.dev/dotnet/docs/network#handle-requests
+  | Only one method defines: what to handle and how to process.
+  + :+1: shbenzer
+[2024-10-12 17:10:45] shbenzer: If @AutomatedTester has a roadmap/knows more like @jimevans said that'd be awesome, but if not I'll see if I can create a basic timeline of what's needed to catch it up in feature request/issue sometime soon
+[2024-10-12 17:11:59] shbenzer: a few cursory looks tell me we won't need to fully translate all the files in the java and js network implementations since they include authorization and a few other features, but think we'll need most of em
+[2024-10-12 18:10:27] p0deje: @shbenzer I’d go with looking at https://github.com/SeleniumHQ/selenium/issues/13992 and then checking what’s missing in Python #13992 [:rocket: Feature]: Implement high level BiDi script commands
+[2024-10-12 18:11:10] p0deje: Or rather https://github.com/SeleniumHQ/selenium/issues/13993 #13993 [:rocket: Feature]: Implement high level BiDi network commands
+[2024-10-12 18:22:19] shbenzer: @p0deje Yep, I've seen those - that's partially what I'm doing, however the python implementation appears to be lacking more than just what's covered in those issues. The network class implemented in Java (Network.java) and NodeJs (network.js) seem to be prior requirements for 13993, and are entirely missing from python. I'm having trouble locating the issues that covered these basic implementations
+    [2024-10-12 20:03:07] p0deje: Yes, the low-level BiDi implementation is lacking too in Python, I would add the minimum to make high-level API work
+[2024-10-12 18:23:26] shbenzer: If I'm approaching this wrong let me know, it's obvious you know more about python's bidi implementation/status than I. I just want to help
+[2024-10-12 18:36:49] shbenzer: An example would be how many files needed to be created for @Augustin Gottlieb Pequeno’s https://github.com/SeleniumHQ/selenium/pull/14523 in ruby #14523 [rb] Add Bidi network commands for authentication and interception
+[2024-10-12 19:12:48] shbenzer: My other question would be @p0deje whether I should tailor the implementation more like @Augustin Gottlieb Pequeno's ruby implementation, or like @Puja Jagani’s java and js implementations
+    [2024-10-12 19:18:06] shbenzer: for example, I wrote out this basic Network class implementation:
+      | 
+      | ```class Network:
+      |     def __init__(self, conn):
+      |         self.conn = conn
+      | 
+      |     def add_intercept(self, request):
+      |         # Add an intercept to the connection
+      |         # TODO: Implement this method
+      | 
+      |     def remove_intercept(self, request):
+      |         # Remove the intercept from the connection
+      |         # TODO: Implement this method
+      | 
+      |     def continue_request(self, request, **kwargs):
+      |         # Continue the request
+      |         # TODO: Implement this method
+      | 
+      |     def continue_response(self, request, **kwargs):
+      |         # Continue the response
+      |         # TODO: Implement this method
+      | 
+      |     def respond(self, request, **kwargs):
+      |         # Respond to the request
+      |         # TODO: Implement this method
+      | 
+      |     def continue_with_auth(self, request, **kwargs):
+      |         # Continue with authentication
+      |         # TODO: Implement this method
+      | 
+      |     def continue_without_auth(self, request, **kwargs):
+      |         # Continue without authentication
+      |         # TODO: Implement this method
+      | 
+      |     def on_fetch_error(self, request):
+      |         # Called when a fetch error occurs
+      |         # TODO: Implement this method
+      | 
+      |     def on_before_request_sent(self, request):
+      |         # Called before the request is sent
+      |         # TODO: Implement this method
+      | 
+      |     def on_response_started(self, request):
+      |         # Called when the response starts
+      |         # TODO: Implement this method```
+    [2024-10-12 19:25:39] shbenzer: Based on the Java/js implementation
+    [2024-10-12 19:37:16] p0deje: Generally I’d say it should be closer to Ruby since both are dynamically typed, but I haven’t seen what Augustin has done yet
+    [2024-10-12 19:55:47] shbenzer: I’m inclined to agree, but since his implementation hasn’t been merged yet I figured I’d ask
+    [2024-10-12 20:04:21] p0deje: I would advise to go with what you feel be more Pythonic
+      + :+1: shbenzer
+    [2024-10-12 20:05:13] shbenzer: Fair enough
+    [2024-10-12 20:12:48] Augustin Gottlieb Pequeno: I tried different things until by reading at the BiDi docs and at the other examples from Java and JS feel more Ruby to me, also that the tests were passing but a lot of it was guessing :sweat_smile: @shbenzer
+      + :green_heart: shbenzer
+    [2024-10-12 20:15:30] shbenzer: lol I get that - think this’ll be a decent bit of trial and error. Think my plan is to start with the tests and work my way back
+      + :heart: Augustin Gottlieb Pequeno
+    [2024-10-12 20:47:39] Nikolay Borisenko: the same feeling in .net world, now I am reworking the approach, and more even I feel it will be re-worked...
+      + :green_heart: shbenzer
+    [2024-10-12 20:49:12] Nikolay Borisenko: in any case safe thing that it is "trial/preview", based on feedback we can tune it
+    [2024-10-12 21:17:26] shbenzer: True, that definitely reduces the pressure lol
+    [2024-10-12 21:25:54] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/14530 - here I am trying to collect all things as further breaking changes. Hoping some smart people see it and recommend.
+      + :+1: shbenzer
+    [2024-10-12 21:26:48] AutomatedTester: I haven't looked in a while at the bidi stuff other than a spec. I have recently changed roles and hope to contribute more again so hopefully we can figure this out
+      + :+1: shbenzer
+    [2024-10-13 16:32:36] dude-x: Python code should basically copy what Java does with threads.
+      + :+1: shbenzer

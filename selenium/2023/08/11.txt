@@ -1,0 +1,63 @@
+[2023-08-11 00:23:15] Scott Babcock: There's a W3C specification for the Java API?
+[2023-08-11 01:37:21] titusfortner: The json that gets sent to the driver/server endpoints is the same for all the languages and is specified in a w3c spec
+[2023-08-11 01:38:21] titusfortner: Each of the bindings are essentially just a way to convert language idiomatic code into json sent to endpoints...
+[2023-08-11 04:05:06] Scott Babcock: W3C defined the protocol... What I'm looking for is documentation of the Selenium Java API that consumes/produces this protocol.
+[2023-08-11 04:15:38] Scott Babcock: Or more specifically, the Java utility classes that facilitate serializing and deserializing messages in the W3C protocol. (*Json*, et al)
+[2023-08-11 04:26:11] Peddaprolu Nagaraju: Hi can any on help to solve my issue - I'm Trying to click buttons inside frame navigation i'm unable to get that. i'm not sure what is the problem
+[2023-08-11 04:29:12] Peddaprolu Nagaraju: [file: file]
+[2023-08-11 07:23:16] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 07:29:21] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 08:39:42] -> simonstewart replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 10:03:26] Soumyajit Nath: Let’s connect @Peddaprolu Nagaraju in sometime 
+  | Hope you are fine with it
+    [2023-08-14 03:58:20] Peddaprolu Nagaraju: Yes , I have find solution. Thanks for your response
+[2023-08-11 10:46:16] -> JISS GEORGE replied in thread started 2023-08-09 10:14:58 (see 2023/08/09.txt)
+[2023-08-11 11:08:04] -> titusfortner replied in thread started 2023-08-09 10:14:58 (see 2023/08/09.txt)
+[2023-08-11 12:37:57] simonstewart: @Scott Babcock, there’s no documentation per-se
+[2023-08-11 12:38:30] simonstewart: I can write something up if that’ll help, but it’s not terribly complicated.
+[2023-08-11 12:38:48] simonstewart: (Though, of course, as I wrote it, I would say that, wouldn’t I? :slightly_smiling_face: )
+  + :joy: Marek Dziekan, Mark Owen
+[2023-08-11 12:40:03] simonstewart: Lemme start a :thread:
+  + :face_with_monocle: Marek Dziekan
+  + :pray: robin
+    [2023-08-11 12:40:52] simonstewart: The key class is Json (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/json/Json.java). For most usage, that’s the entry-point.
+    [2023-08-11 12:41:53] simonstewart: When serialising an object to json, we go through `Json.toJson(Object)` which ultimately writes the object out through a JsonOutput (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/json/JsonOutput.java)
+    [2023-08-11 12:44:34] simonstewart: The `JsonOutput` handles the primitive types, and collections for you, but then offers two different mechanisms for handling custom objects.
+    [2023-08-11 12:45:19] simonstewart: The simplest is to use the JavaBean naming conventions (basically “getter” methods) and values will be written to the JSON output stream
+    [2023-08-11 12:45:35] simonstewart: So `getName()` would become a `name` attribute in the generated JSON.
+    [2023-08-11 12:47:50] simonstewart: The second mechanism is to define a `toJson` (as `asMap` or `toMap`) method, and have that return a collection or primitive that the `JsonOutput` knows how to convert already
+    [2023-08-11 12:48:11] simonstewart: Deserialisation is a little more complicated, but it’s not awful either.
+    [2023-08-11 12:48:28] simonstewart: Again, the `Json` class is your entry point to all the fun and games
+    [2023-08-11 12:49:11] simonstewart: That ends up delegating to a JsonInput (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/json/JsonInput.java), which has “type coercers”.
+    [2023-08-11 12:49:46] simonstewart: A type coercer is responsible for converting from raw JSON types into Java Objects
+    [2023-08-11 12:50:31] simonstewart: The default ones understand generics, so you can ask to convert to `Set<Foo>`, and you’ll actually get back a set of whatever a `Foo` is.
+    [2023-08-11 12:51:12] simonstewart: If you have custom types, there are (again) two ways to handle this.
+    [2023-08-11 12:52:10] simonstewart: The simplest is to use the JavaBean conventions (setter methods this time), and JSON attributes will be used to set java properties (so `{"name": "hi"}` maps to a call to `setName("hi")` as you’d expect)
+    [2023-08-11 12:52:24] simonstewart: The problem with this is that your objects are mutable, and that’s nasty
+    [2023-08-11 12:52:55] simonstewart: So there’s also a `fromJson(JsonInput)` static method (which need not be public) which can handle custom deserialisation
+    [2023-08-11 12:53:14] simonstewart: There’s a few examples of that method scattered through the code base.
+    [2023-08-11 12:53:53] simonstewart: The `JsonInput` API is pretty basic too, though if you’re using it, you’ll need to make sure that calls to `beginObject` are always matched with calls to `endObject`
+    [2023-08-11 12:54:40] simonstewart: And the `fromJson` method must make sure it iterates over all properties from the input, which is why `JsonInput` has the handy `skipValue` method (so you can ignore something if needed)
+    [2023-08-11 15:54:12] Scott Babcock: This is great stuff! Would there be any objection to me taking a stab at adding some JavaDoc to capture this information?
+      + :+1: Mark Owen
+    [2023-08-11 15:55:26] Scott Babcock: I could also make an attempt at a page for `selenium.dev (http://selenium.dev)`
+    [2023-08-11 16:03:32] simonstewart: I’d happily review any PR to improve the javadocs :slightly_smiling_face:
+    [2023-08-11 16:03:33] simonstewart: Thank you!
+[2023-08-11 15:49:22] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 15:52:25] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:04:04] -> simonstewart replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:04:28] -> simonstewart replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:05:17] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:05:56] -> simonstewart replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:06:48] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:09:54] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:13:48] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:14:46] -> simonstewart replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:16:30] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:23:39] -> Scott Babcock replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 16:25:41] -> simonstewart replied in thread started 2023-08-09 17:00:50 (see 2023/08/09.txt)
+[2023-08-11 17:55:58] Keegan Morrissey: Hi all, I am looking into having traces sent to datadog and saw this example (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-full-grid-tracing.yml) but noticed it was using just JAVA_OPTS and not SE_JAVA_OPTS mentioned here (https://github.com/SeleniumHQ/docker-selenium#se_java_opts-java-environment-options:~:text=hub%3A4.11.0%2D20230801-,SE_JAVA_OPTS%20Java%20Environment%20Options,-You%20can%20pass). Is there a difference between the two and which one should we be using to have our traces sent to our datadog instance?
+    [2023-08-11 18:58:40] Keegan Morrissey: Also curious about this line in the example
+      | https://github.com/SeleniumHQ/docker-selenium/blob/a27f33104f647332f485868de2f910abd7a1ad6c/docker-compose-v3-full-grid-tracing.yml#L62C20-L62C77 if we are not using jaegar and selenium has two exporters(console and jaegar) can we just switch those values and use console as the exporter?
+[2023-08-11 18:16:01] -> Leo Toledo replied in thread started 2023-08-01 22:10:05 (see 2023/08/01.txt)
+[2023-08-11 22:50:39] Tim Egan: Hello,  Is anyone seeing an issue with screen shots?  We would normally see a thumb nail but lately we are only getting a small oval shaped link.  This issue is only happening when using a remote server.  No issue when running locally.  Started happening about 3 weeks ago. (https://www.selenium.dev/support/) Support

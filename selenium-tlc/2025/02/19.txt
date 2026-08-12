@@ -1,0 +1,88 @@
+[2025-02-19 00:11:00] -> titusfortner replied in thread started 2025-02-14 21:19:41 (see 2025/02/14.txt)
+[2025-02-19 08:13:40] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 08:28:04] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 09:38:16] -> diemol replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 10:27:12] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 10:46:52] -> simonstewart replied in thread started 2025-02-14 21:19:41 (see 2025/02/14.txt)
+[2025-02-19 10:47:38] -> simonstewart replied in thread started 2025-02-14 21:19:41 (see 2025/02/14.txt)
+[2025-02-19 15:13:55] -> p0deje replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 17:27:10] Michael Render: Hey all, there's a flaky test in the dotnet CI pipeline. The test calls the `Page.addScriptToEvaluateOnNewDocument` CDP command, but it doesn't seem to take. The test is running on chrome.
+  | 
+  | Is there a known issue with it? [file: file]
+    [2025-02-19 18:45:09] Nikolay Borisenko: do you still have a link?
+    [2025-02-19 18:45:30] Michael Render: It's the failing test in your PR https://github.com/SeleniumHQ/selenium/pull/15303 #15303 [dotnet] Fix dev environment to run tests on Windows/MacOS
+    [2025-02-19 18:46:50] Michael Render: The test adds an initialization script which creates an alert on refresh. However, after a refresh, the alert does not appear.
+    [2025-02-19 18:51:24] Nikolay Borisenko: or appear with delay...
+    [2025-02-19 18:51:46] Michael Render: I ran this test locally dozens of times, the failure never reproduces
+    [2025-02-19 18:52:14] Michael Render: Does `Navigate().Refresh()` not wait long enough?
+    [2025-02-19 18:53:25] Nikolay Borisenko: ran it locally with `Repeat(20)` - success
+    [2025-02-19 18:54:01] Nikolay Borisenko: I don't know, seems it should behave the same as `Url = ""`
+    [2025-02-19 18:55:23] Michael Render: I can make a draft PR adding a wait, and see if it still reproduces on CI. I suspect because we are on chrome v133, but the devtools uses v132
+    [2025-02-19 18:58:00] Nikolay Borisenko: I suspect even if you create a PR without any changes, the test will be passed
+    [2025-02-19 18:58:21] Nikolay Borisenko: it is just flaky, meaning it is passed after retry
+    [2025-02-19 18:58:59] Michael Render: I saw it did not fail on other PRs, but your PR did not change anything that should affect it. I want to fix the flakiness.
+    [2025-02-19 18:59:53] Nikolay Borisenko: good luck :slightly_smiling_face:
+    [2025-02-19 19:00:33] Michael Render: I checked the browser protocol diff in the 4.29.0 PR, nothing affected `Page.addScriptToEvaluateOnNewDocument`
+      | 
+      | I will add some waits and keep digging
+    [2025-02-19 19:00:54] Nikolay Borisenko: I suggest to start from "simulate" low-performant machine
+      + :eyes: Michael Render
+    [2025-02-19 19:05:33] Michael Render: NUnit 4.x has some nice "wait until" assertions which would be very convenient right now...
+    [2025-02-19 19:36:11] Nikolay Borisenko: bazel dictates us to use exact NUnit version :disappointed: (again bazel)
+    [2025-02-19 20:25:10] Michael Render: I managed to hit this issue locally, only one time. When I changed `Refresh()` to `RefreshAsync()`, I could not reproduce it again
+      | 
+      | Since sync -> async is a good thing (`Refresh` wraps `RefreshAsync` anyway), I made a PR to propagate async. This might minimize issues https://github.com/SeleniumHQ/selenium/pull/15308
+    [2025-02-19 20:40:32] Nikolay Borisenko: `Sync` is still a primary API.
+    [2025-02-19 20:41:02] Michael Render: I would agree completely, if Sync was not just a wrapper for Async
+    [2025-02-19 20:42:03] Michael Render: this is more expensive than just calling async APIs directly [file: file] [file: file]
+    [2025-02-19 20:42:59] Michael Render: I also made sure the tests for sync navigation APIs were unchanged, they are in `NavigationTests.cs`
+    [2025-02-19 20:45:38] Nikolay Borisenko: what is bad in `Task.Run(...)` ?
+    [2025-02-19 20:47:07] Michael Render: This will create a second thread, and use the current thread to wait and wait for the second thread to complete. This is an inevitability of sync-over-async. It is worse for performance and can lead to thread exhaustion. `Task.Run` is a great method, as long as it is `await`ed
+    [2025-02-19 20:47:20] Nikolay Borisenko: sync-over-async pattern
+    [2025-02-19 20:47:48] Michael Render: It is not optimal, and for our tests, unnecessary
+    [2025-02-19 20:48:48] Nikolay Borisenko: I propose to use Sync methods anyway.
+    [2025-02-19 20:49:10] Nikolay Borisenko: > `Task.Run` is a great method, as long as it is `await`ed
+      | did we miss something?
+    [2025-02-19 20:49:53] Michael Render: No, nothing is missed. This is unavoidable if we are doing sync-over-async
+    [2025-02-19 20:52:21] Nikolay Borisenko: pretty interesting, I didn't face practical issues with Task.Run(). And I don't think this is a root cause of soothing you are trying to resolve.
+    [2025-02-19 20:54:31] Nikolay Borisenko: sync over async:
+      | ```Task.Run().GetAwaiter.GetResult();```
+      | do we use it everywhere?
+    [2025-02-19 20:55:00] Michael Render: yes. every single command does this [file: file]
+    [2025-02-19 20:56:29] Michael Render: Every driver command does sync-over-async
+      | 
+      | This was changed to async when the "convert to async library" was first being planned. `ExecuteAsync` was born, and the navigation APIs introduced async versions. But it has not moved forward from there.
+      | 
+      | Honestly I propose bringing back fully sync `Execute`, for performance and thread hygiene reasons.
+    [2025-02-19 20:58:23] Michael Render: hmm, never mind actually... sync `Send` does not exist in netstandard. We are stuck where we are until we are fully `async` [file: file]
+    [2025-02-19 21:01:21] Nikolay Borisenko: summary: test is flaky, it is "OK". Sync over async is still working.
+      + :white_check_mark: Michael Render
+    [2025-02-19 21:03:39] Nikolay Borisenko: in v5 we should do something for async
+      + :raised_hands: Michael Render
+    [2025-02-19 21:10:31] Michael Render: Do we know how long until v5 preparation starts?
+    [2025-02-19 21:13:27] Nikolay Borisenko: [file: file]
+    [2025-02-19 21:14:17] Michael Render: I see, so we are waiting for browsers to fully implement BiDi?
+    [2025-02-19 21:16:04] Nikolay Borisenko: I guess it means we can transit all "high level" selenium api to use bidi implementation. Like "NavigateAsync(....)"
+    [2025-02-19 21:16:43] Nikolay Borisenko: @diemol we really need to plan expectations!
+    [2025-02-19 21:19:03] Michael Render: That fits right in with Async plans!
+      | 
+      | I wonder if users will request a switch to use the old WebDriver endpoints, if we will implement a switch or if the guidance will be "stick with v4 if you want those"
+    [2025-02-19 21:24:08] Nikolay Borisenko: hard to answer, selenium doesn't follow semver
+    [2025-02-19 21:25:36] Michael Render: I guess it's a judgement call, based on how feature-complete we anticipate BiDi to be. Will we wait until Safari has fully implemented BiDi before moving to v5?
+    [2025-02-19 21:34:20] Nikolay Borisenko: I don't know. What I see Selenium is releasing as soon as new CDP version is released. Topic for TLC.
+    [2025-02-20 11:18:43] diemol: What is needed from me?
+[2025-02-19 17:42:02] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 18:49:35] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 18:52:48] -> p0deje replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 18:54:57] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 18:55:30] -> p0deje replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 18:56:15] -> p0deje replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 19:01:00] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 19:03:47] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 19:10:44] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 20:03:09] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 20:07:13] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 20:15:56] -> VietND96 replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)
+[2025-02-19 20:26:09] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/15303 cross-platform .NET dev env to execute tests in IDE. I am not sure who can review it, probably @simonstewart.
+    [2025-02-20 10:20:49] simonstewart: If it works, LGTM
+[2025-02-19 20:49:18] -> Augustin Gottlieb Pequeno replied in thread started 2025-02-10 16:33:31 (see 2025/02/10.txt)

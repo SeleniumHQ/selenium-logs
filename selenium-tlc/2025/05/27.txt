@@ -1,0 +1,106 @@
+[2025-05-27 10:37:23] AutomatedTester: I asked copilot to create async python library and just convert the sync code...
+  | 
+  | *sigh*
+[2025-05-27 10:38:11] AutomatedTester: Most files are filled with this [file: file]
+[2025-05-27 14:32:27] MichaelMintz: @AutomatedTester I created an async version of SeleniumBase for demonstration of the ability to switch between sync and async.
+  | ```import asyncio
+  | import time
+  | from seleniumbase import cdp_driver
+  | 
+  | async def main():
+  |     url = "https://seleniumbase.io/demo_page"
+  |     driver = await cdp_driver.start_async()
+  |     page = await driver.get(url)
+  |     time.sleep(1)
+  |     print(await page.evaluate("document.title"))
+  |     element = await page.select('button')
+  |     await element.click_async()
+  |     time.sleep(1)
+  |     driver.stop()
+  | 
+  | if __name__ == "__main__":
+  |     loop = asyncio.new_event_loop()
+  |     loop.run_until_complete(main())```
+[2025-05-27 14:32:54] MichaelMintz: The sync version is much cleaner though:
+  | ```from seleniumbase import SB
+  | 
+  | with SB(demo=True) as sb:
+  |     sb.open("https://seleniumbase.io/demo_page")
+  |     print(sb.get_page_title())
+  |     sb.click("button")```
+[2025-05-27 15:16:37] AutomatedTester: This code has things that I want to avoid in the selenium async API
+[2025-05-27 15:44:23] -> titusfortner replied in thread started 2025-05-08 09:22:38 (see 2025/05/08.txt)
+[2025-05-27 15:48:12] -> titusfortner replied in thread started 2025-05-08 09:22:38 (see 2025/05/08.txt)
+[2025-05-27 15:51:06] -> titusfortner replied in thread started 2025-05-08 09:22:38 (see 2025/05/08.txt)
+[2025-05-27 15:51:47] -> titusfortner replied in thread started 2025-05-08 09:22:38 (see 2025/05/08.txt)
+[2025-05-27 15:52:15] titusfortner: I thought we were working on implementing a synchronous API for it?
+[2025-05-27 15:52:39] titusfortner: are we back to planning both?
+[2025-05-27 16:03:10] MichaelMintz: If people want an async API, I can sort of provide that via SeleniumBase if only the synchronous API is happening for selenium.
+[2025-05-27 16:04:08] titusfortner: If Selenium moves to an async API, even Selenium Base would need to change things, right? :slightly_smiling_face:
+[2025-05-27 16:05:24] MichaelMintz: If Selenium goes full async and drops backwards compatibility for the current synchronous API, I may just have to maintain a fork.
+[2025-05-27 16:07:43] MichaelMintz: async is terrible for debugging. You can't simply call async methods from a breakpoint.
+[2025-05-27 16:26:35] -> Michael Render replied in thread started 2025-05-08 09:22:38 (see 2025/05/08.txt)
+[2025-05-27 16:56:06] Corey Goldberg: @p0deje something is wrong with our ruff/CI setup for Python. I just found a linting failure in trunk on my local machine (using tox), but CI has not been failing. I can't run bazel at the moment (I'm at work on Windows).. can you see if `./scripts/format.sh` passes against trunk?
+  + :eyes: p0deje
+    [2025-05-28 01:04:34] Corey Goldberg: @p0deje yea, it looks like something isn't right.. `./scripts/format.sh`isn't finding anything, but `tox -c py/tox.ini -e linting`does. Does the bazel job run both the linter and formatter? tox runs this:
+      | ```  ruff check --fix --show-fixes --exit-non-zero-on-fix
+      |   ruff format --exit-non-zero-on-format```
+    [2025-05-28 22:18:02] p0deje: @Corey Goldberg I think it only runs formatter, not the linter
+    [2025-05-28 22:24:19] Corey Goldberg: Hmm... can it run both, and fail if any violations are found?
+    [2025-05-28 22:38:34] p0deje: I’m getting a bunch of other issues with Ruff lints:
+      | ```py/test/unit/selenium/webdriver/wpewebkit/wpewebkit_options_tests.py:18:1: I001 [*] Import block is un-sorted or un-formatted
+      |    |
+      | 16 |   # under the License.
+      | 17 |
+      | 18 | / import pytest
+      | 19 | |
+      | 20 | | from selenium.webdriver.common.options import PageLoadStrategy
+      | 21 | | from selenium.webdriver.wpewebkit.options import Options
+      |    | |________________________________________________________^ I001
+      |    |```
+    [2025-05-28 22:38:46] p0deje: This is with Bazel, not with Tox
+    [2025-05-28 22:45:18] Corey Goldberg: Weird... we have a rule for fixing imports, so when I ran it from tox it should have caught and fixed that.
+    [2025-05-28 22:45:55] Corey Goldberg: That "I" rule should catch those: https://github.com/SeleniumHQ/selenium/blob/78955daf5e9605073d738f0c11ebf7a007ef4294/py/pyproject.toml#L144 (https://github.com/SeleniumHQ/selenium/blob/78955daf5e9605073d738f0c11ebf7a007ef4294/py/pyproject.toml#L144)
+    [2025-05-28 22:48:30] Corey Goldberg: Do you know if ruff has a verbose or debug mode? Ill check what linting rules are applied on mine and we can compare what bazel is using ... probably `ruff -v` or something
+    [2025-05-28 22:55:38] Corey Goldberg: I just tried.. `--verbose` doesn't tell you much... but I don't get any errors:
+      | ```ruff check --fix ./test/unit/selenium/webdriver/wpewebkit/wpewebkit_options_tests.py
+      | All checks passed!```
+    [2025-05-28 22:56:44] p0deje: Hmm, I wonder what command Bazel runs
+    [2025-05-28 22:59:07] Corey Goldberg: I just looked at the file too.. the imports look fine. I even changed the order of the imports and let ruff fix it, and it put it back exactly like it how it was.
+    [2025-05-28 23:13:21] p0deje: Ok, I think I’ll have to redo all that linter work I’ve done with Bazel
+    [2025-05-28 23:27:03] Corey Goldberg: ok.. let me know if I can help with anything
+    [2025-05-28 23:30:16] p0deje: Why running `ruff` from root doesn’t report `docs/source/conf.py`  but running from `py/` reports?
+    [2025-05-28 23:38:05] Corey Goldberg: you're right.. what's up with that?
+      | ```~/code/selenium (trunk =) $ ruff check . | grep docs | wc -l
+      | 0
+      | ~/code/selenium (trunk =) $ cd ./py
+      | ~/code/selenium/py (trunk =) $ ruff check . | grep docs | wc -l
+      | 1```
+    [2025-05-28 23:41:36] p0deje: I’ve Ruff linting working, but I don’t know from which folder it should be run :slightly_smiling_face:
+    [2025-05-28 23:45:36] Corey Goldberg: ah.. we have `py/docs/source/**/*` in `.gitignore`, so it's picking that up when run from the root directory
+    [2025-05-28 23:46:44] Corey Goldberg: I guess that's so it ignores generated doc stubs or something. we can probably make that more specific
+    [2025-05-28 23:48:23] p0deje: We probably want to fix .gitignore to include this file
+    [2025-05-28 23:55:02] Corey Goldberg: add `!py/docs/source/**/*.py` right after that line
+    [2025-05-28 23:55:23] Corey Goldberg: do you want to do that in your branch, or should I fix it in trunk?
+    [2025-05-28 23:55:47] p0deje: I can do that
+    [2025-05-28 23:55:54] p0deje: Thanks, will send PR soon
+    [2025-05-28 23:56:14] Corey Goldberg: ok cool
+    [2025-05-28 23:59:06] p0deje: https://github.com/SeleniumHQ/selenium/pull/15811
+[2025-05-27 16:57:19] Corey Goldberg: It should fail with 1 error in `bidi_tests.py`
+[2025-05-27 19:39:33] diemol: Our code examples in the docs are a mess
+    [2025-05-27 21:51:53] titusfortner: which pieces specifically are you struggling with? :slightly_smiling_face:
+      | 
+      | I fixed the Ruby code, but got stuck trying to update all the references
+    [2025-05-27 21:52:39] titusfortner: I think regardless of what platform we use, splitting out the examples so it is one per file should be on our list to do.
+    [2025-05-28 08:08:45] diemol: splitting code is unrelated to the issue
+    [2025-05-28 08:09:17] diemol: it is mostly that some had weak assertions and we did not update dependencies in a while
+      + :+1: titusfortner
+    [2025-05-28 08:09:35] diemol: and other errors I don’t know which I am trying to debug
+[2025-05-27 19:39:54] diemol: I am trying to fix them but it is so much work.
+  + :100: titusfortner, Puja Jagani
+[2025-05-27 19:40:08] diemol: Specially now with the extension issue.
+[2025-05-27 20:35:47] Corey Goldberg: @diemol let me know if there are any specific ones you want help with
+    [2025-05-28 08:08:05] diemol: Actually the Python ones are quite stable.
+[2025-05-27 20:52:25] Scott Babcock: I wonder if AI could help ... Feed in the example code and have the machine fix it.
+[2025-05-27 21:50:04] titusfortner: I want to add https://app.dosu.dev/ for helping triage issues, and it has a new feature that is supposed to help generate docs, but I got sucked into work things Dosu | Login
+[2025-05-27 21:50:13] titusfortner: hoping to get back to looking at it again next

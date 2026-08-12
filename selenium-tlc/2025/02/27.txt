@@ -1,0 +1,150 @@
+[2025-02-27 08:38:18] whimboo: FYI usually there is a blog entry for a Selenium release but I cannot find one for 4.29.0
+[2025-02-27 08:38:22] whimboo: @diemol: ^
+[2025-02-27 09:50:14] whimboo: @bonigarcia: Hi! I just saw the logs from https://github.com/SeleniumHQ/selenium/issues/13252 and noticed that WebDriver Manager incorrectly uses the wrong firefox binary. the combination with geckodriver from snap and the regular firefox install is not supported [:bug: Bug]: Firefox browser initialization fails with Snap-installed Firefox and Selenium Python version >= 4.11 · Issue #13252 · SeleniumHQ/selenium
+    [2025-02-27 09:50:30] whimboo: whether both binaries are used from within the snap package or not
+    [2025-02-27 10:29:24] bonigarcia: Hi whimboo. Do you mean Selenium Manager or WebDriverManager? In any case, that issue is quite old. In which version did you notice the problem?
+    [2025-02-27 10:30:27] whimboo: oh so there is an open issue for it?
+    [2025-02-27 10:30:53] whimboo: or does it no longer exist?
+    [2025-02-27 10:30:59] whimboo: oh actually not sure what the differnece is
+    [2025-02-27 10:31:07] whimboo: the manager that is used nowadays
+    [2025-02-27 10:32:45] bonigarcia: Selenium Manager is used nowadays by default in all Selenium releases: https://www.selenium.dev/documentation/selenium_manager/ Selenium Manager (Beta)
+    [2025-02-27 10:33:15] bonigarcia: But WebDriverManager can also be used in Java: https://bonigarcia.dev/webdrivermanager/
+    [2025-02-27 10:33:50] bonigarcia: The link you mentioned is about Selenium Manager, but it was opened in 2023: https://github.com/SeleniumHQ/selenium/issues/13252 #13252 [:bug: Bug]: Firefox browser initialization fails with Snap-installed Firefox and Selenium Python version >= 4.11
+    [2025-02-27 10:34:08] bonigarcia: is that a problem currently?
+    [2025-02-27 11:42:10] whimboo: we saw some issues with snap not correctly working but I need more details first.
+    [2025-02-27 14:26:16] titusfortner: Selenium manager cannot properly deal with package manager installations. Details https://www.selenium.dev/documentation/selenium_manager/#known-limitations (https://www.selenium.dev/documentation/selenium_manager/#known-limitations) Selenium Manager (Beta)
+    [2025-02-27 14:30:01] titusfortner: Is there a way to determine programmatically that it was installed by snap? Is there a geckodriver that we can provide the user instead?
+    [2025-02-27 14:30:49] titusfortner: If this is a common use case, maybe we can improve support
+    [2025-02-27 15:54:13] whimboo: @titusfortner: for firefox the snap package always contains the firefox and geckodriver binary
+    [2025-02-27 15:55:17] whimboo: for now we will improve our docs (https://bugzilla.mozilla.org/show_bug.cgi?id=1950848)
+    [2025-02-27 15:55:42] whimboo: would have to check if there is a way to let geckodriver check if it was installed via snap
+    [2025-02-27 19:38:55] titusfortner: Well, the binary locates the browser first, and I don't think we check for the snap location. If the geckodriver is always installed when Firefox is installed by snap, maybe we can add support? Not sure how many people this impacts. But we definitely want to make sure that whatever error the user gets makes sense
+    [2025-03-03 22:06:28] bonigarcia: I investigated Selenium Manager's behavior concerning Firefox Snap. In a Linux machine with Firefox installed through the snap package, Selenium Manager reports the following:
+      | 
+      | ```[2025-03-03T21:59:20.780Z DEBUG] Found geckodriver 0.35.0 in PATH: /snap/bin/geckodriver
+      | [2025-03-03T21:59:20.781Z DEBUG] Found firefox in PATH: /snap/bin/firefox
+      | [2025-03-03T21:59:20.785Z DEBUG] Running command: /snap/bin/firefox -v
+      | [2025-03-03T21:59:21.253Z DEBUG] Output: "Mozilla Firefox 135.0.1"
+      | [2025-03-03T21:59:21.263Z DEBUG] Detected browser: firefox 135.0.1
+      | [2025-03-03T21:59:21.276Z DEBUG] Required driver: geckodriver 0.36.0
+      | [2025-03-03T21:59:21.276Z INFO ] Driver path: /snap/bin/geckodriver
+      | [2025-03-03T21:59:21.276Z INFO ] Browser path: /snap/bin/firefox```
+      | This means the driver path is `/snap/bin/geckodriver` and the browser path is `/snap/bin/firefox`. Nevertheless, a Selenium script that tries to use this information to drive Firefox fails as follows:
+      | 
+      | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 400. Message: binary is not a Firefox executable 
+      | Host info: host: 'slimbook', ip: '127.0.1.1'
+      | Build info: version: '4.29.0', revision: '5fc1ec94cb'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '6.8.0-54-generic', java.version: '17.0.14'
+      | Driver info: org.openqa.selenium.firefox.FirefoxDriver
+      | Command: [null, newSession {capabilities=[Capabilities {acceptInsecureCerts: true, browserName: firefox, moz:firefoxOptions: {binary: /snap/bin/firefox, prefs: {remote.active-protocols: 3}}}]}]```
+      | I don't understand this error `binary is not a Firefox executable`. Why is that?
+    [2025-03-04 18:38:54] titusfortner: that seems to indicate that a non-snap driver is being used to start the snap browser and doesn't recognize it
+    [2025-03-05 09:46:27] bonigarcia: That is strange, since the driver path (`/snap/bin/geckodriver`) and the browser path (`/snap/bin/firefox`) detected by Selenium Manager are both the snap artifacts.
+    [2025-03-05 15:36:25] titusfortner: @whimboo do you know what causes that message?
+    [2025-03-05 23:43:04] bonigarcia: I continue investigating this issue. As explained previously, Selenium Manager detects that the Firefox binary (installed through snap) is the following file: `/snap/bin/firefox`. This is discovered through this command:
+      | ```boni@slimbook:/$ which firefox
+      | /snap/bin/firefox```
+      | Therefore, this file is reported as the browser binary path and used in the bindings to start the Selenium session. However, this is not the actual browser binary; it is a symbolic link:
+      | ```boni@slimbook:/$ ls -la /snap/bin/firefox
+      | lrwxrwxrwx 1 root root 13 mar  2 11:58 /snap/bin/firefox -> /usr/bin/snap```
+      | It seems that target `/usr/bin/snap` cannot be used as browser binary, which led to the error `binary is not a Firefox executable`.
+      | I made a test to verify. I made a local change in Selenium Manager from reporting any browser path. I compiled it in Linux and used it in the following test (https://github.com/bonigarcia/selenium-examples/blob/main/src/test/java/io/github/bonigarcia/selenium/logging/FirefoxLoggingTest.java). The logs are the following:
+      | ```Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager getBinary
+      | FINE: Selenium Manager binary found at: /home/boni/.cache/selenium/manager/0.4.29/selenium-manager
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager runCommand
+      | FINE: Executing Process: [--browser, firefox, --language-binding, java, --output, json, --debug]
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Sending stats to Plausible: Props { browser: "firefox", browser_version: "", os: "linux", arch: "x86_64", lang: "java", selenium_version: "4.30-nightly" }
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Found geckodriver 0.35.0 in PATH: /snap/bin/geckodriver
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Found firefox in PATH: /snap/bin/firefox
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Running command: /snap/bin/firefox -v
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Output: "Mozilla Firefox 135.0.1"
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Detected browser: firefox 135.0.1
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Required driver: geckodriver 0.36.0
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | WARNING: The geckodriver version (0.35.0) detected in PATH at /snap/bin/geckodriver might not be compatible with the detected firefox version (135.0.1); currently, geckodriver 0.36.0 is recommended for firefox 135.*, so it is advised to delete the driver in PATH and retry
+      | Mar 06, 2025 12:28:16 AM org.openqa.selenium.manager.SeleniumManager lambda$runCommand$1
+      | FINE: Driver path: /snap/bin/geckodriver```
+      | This way, the Selenium Manager reports the found driver (`/snap/bin/geckodriver`) but not the browser path (which is empty in this test). With these values, the Selenium session is correctly started. FirefoxLoggingTest.java (https://github.com/bonigarcia/selenium-examples/blob/main/src/test/java/io/github/bonigarcia/selenium/logging/FirefoxLoggingTest.java)
+    [2025-03-05 23:45:32] titusfortner: Is that a symlink issue, then?
+    [2025-03-05 23:46:48] titusfortner: And does the snap geckodriver use the snap Firefox by default, even if another version is installed?
+    [2025-03-05 23:49:57] bonigarcia: I don't know why the bindings do not understand this `/snap/bin/firefox` as the proper binary for Firefox. If you invoke that command in the shell, Firefox is started. But for the bindings is not
+    [2025-03-05 23:50:55] bonigarcia: And I don't understand the second question. I'm not sure if it is possible to install Firefox snap and the regular Firefox at the same time. In my case, I had to uninstall Firefox snap to install the other and viceversa
+    [2025-03-05 23:53:46] titusfortner: My best guess is that it has to do with how the bindings library follows symlinks, I'd need to investigate it more
+      | I haven't used snap, so I don't know exactly how it works :slightly_smiling_face:
+      | We can remove the browser location if we detect it is snap if we know for sure it is going to use the snap browser. Would also apply to Chrome I think
+    [2025-03-12 07:49:18] whimboo: titusfortnerbonigarcia we had some internal issues as well and a colleague updated the docs around snap like https://hg.mozilla.org/mozilla-central/rev/7b609d0d8eda mozilla-central @ 7b609d0d8eda
+    [2025-03-12 07:49:56] whimboo: the binary not found means that in this case the found browser binary is not the real binary, and we fail to read the version information
+    [2025-03-12 07:50:42] whimboo: not being on a linux system and seeing this complexity for snap based testing, I find it quite complex
+    [2025-03-12 15:36:52] titusfortner: So this is specific to trying to get the version. The technically correct logic is that if it is snap, don't worry about versions and use snap
+    [2025-03-13 15:09:37] bonigarcia: @whimboo I believe there is a typo in that info. Instead of `/snap/firefox/current/lib/firefox/firefox`, it is `/snap/firefox/current/usr/lib/firefox/firefox`. At least in my Linux machine (Ubuntu 24.04.2 LTS) the path is like that. Can you confirm? If so, I can make a change in Selenium Manager to report that path when Firefox snap is detected.
+    [2025-03-13 15:12:43] whimboo: @bonigarcia: i sadly do not have linux so if you are are saying there is an issue maybe you could file a bug?
+    [2025-03-13 15:17:46] bonigarcia: No, I don't think that's a bug, but a typo in that info: https://hg.mozilla.org/mozilla-central/rev/7b609d0d8eda mozilla-central @ 7b609d0d8eda
+    [2025-03-13 15:18:01] bonigarcia: ```-default Firefox.
+      | +default Firefox. It is critical to use this `geckodriver` path from under
+      | +`/snap/bin` otherwise your GeckoDriver instance will NOT run under the correct
+      | +Snap environment and this might lead to weird bugs, as well as break things
+      | +completely. This would be the case if you run a `core24` enabled build of
+      | +Firefox on a Ubuntu 22.04 system where libraries symbols may mismatch. If you
+      | +need to force the `binary_location`, then you will have to use the full path
+      | +under `/snap/firefox/current/lib/firefox/firefox` in combination with the
+      | +correct previous path to GeckoDriver. Using `/snap/bin/firefox` will only
+      | +result in a `binary is not a Firefox executable` error.```
+    [2025-03-13 15:18:35] bonigarcia: It is not `/snap/firefox/current/lib/firefox/firefox`, but `/snap/firefox/current/usr/lib/firefox/firefox` (at least in my machine).
+    [2025-03-13 15:34:15] whimboo: @bonigarcia: could you file under https://bugzilla.mozilla.org/enter_bug.cgi?product=Testing&component=geckodriver please? we can then discuss internally with our snap guy
+    [2025-03-13 22:17:31] bonigarcia: @whimboo I just opened https://bugzilla.mozilla.org/show_bug.cgi?id=1953969 1953969 - The Fifefox snap binary should be /snap/firefox/current/usr/lib/firefox/firefox
+    [2025-03-13 22:17:59] bonigarcia: Also, I implemented the support of snap packages in Selenium Manager: https://github.com/SeleniumHQ/selenium/commit/60302bae5d8103447dcd5602929b824e2fd71e83
+    [2025-03-13 22:18:46] bonigarcia: ```[2025-03-13T22:18:15.585Z DEBUG] Found geckodriver 0.35.0 in PATH: /snap/bin/geckodriver
+      | [2025-03-13T22:18:15.585Z DEBUG] Found firefox in PATH: /snap/bin/firefox
+      | [2025-03-13T22:18:15.585Z DEBUG] Using firefox snap: /snap/firefox/current/usr/lib/firefox/firefox
+      | [2025-03-13T22:18:15.588Z DEBUG] Running command: /snap/firefox/current/usr/lib/firefox/firefox -v
+      | [2025-03-13T22:18:15.625Z DEBUG] Output: "Mozilla Firefox 135.0.1"
+      | [2025-03-13T22:18:15.634Z DEBUG] Detected browser: firefox 135.0.1
+      | [2025-03-13T22:18:15.638Z DEBUG] Required driver: geckodriver 0.36.0
+      | [2025-03-13T22:18:15.638Z INFO ] Driver path: /snap/bin/geckodriver
+      | [2025-03-13T22:18:15.638Z INFO ] Browser path: /snap/firefox/current/usr/lib/firefox/firefox```
+    [2025-03-14 05:53:34] whimboo: @bonigarcia: thanks a lot!
+    [2025-03-14 05:54:29] whimboo: having selenium manager better supporting it is as well a good step forward and should reduce confusion about the right binaries
+    [2025-03-14 05:54:49] whimboo: selenium manager has its own release cycle, right?
+    [2025-03-14 08:20:36] bonigarcia: The selenium-manager releases are done together with the regular Selenium releases (Java, JavaScript, Python, .Net, Ruby). The next Selenium release will 4.30.0, to be done shortly. Each binding will include selenium-manager 0.4.30
+    [2025-03-14 17:07:45] titusfortner: and in this case "shortly" means waiting on me to try to figure out why the latest chrome is causing a bunch of errors in only ruby tests and only when run on CI :smile:
+[2025-02-27 14:52:09] Augustin Gottlieb Pequeno: Good afternoon everyone!
+  | 
+  | If anyone has time here are 2 Ruby BiDi PRs that could use a review:
+  | 
+  | https://github.com/SeleniumHQ/selenium/pull/15290
+  | 
+  | https://github.com/SeleniumHQ/selenium/pull/15291
+  | 
+  | Thanks in advance! I will keep update the Ruby BiDi progress here https://docs.google.com/spreadsheets/d/1jztcn_27lhDTBbiGDbjiEjEtrqjqBalo7pt_ABYPcBw/edit?gid=0#gid=0
+  + :+1: Pallavi
+    [2025-02-27 14:59:57] luke: Had a few free mins so I reviewed one of them. I've been out for a while so everything seemed ok at an initial glance.
+    [2025-02-27 16:09:38] Augustin Gottlieb Pequeno: Great thank you Luke!
+      + :+1: luke
+[2025-02-27 23:07:05] Mykola Mokhnach: Hello team!
+  | Would it be possible to get a quick review on https://github.com/SeleniumHQ/selenium/pull/15247 and merge it?
+    [2025-03-03 19:51:07] Mykola Mokhnach: @Puja Jagani @diemol @titusfortner
+    [2025-03-03 21:16:04] titusfortner: I don't know the ecosystem this is in, or how likely collisions are, but I think a namespace is a good idea for a unique constant
+    [2025-03-04 03:46:59] Puja Jagani: I do not much context or understanding around this. @AutomatedTester Can you help review the PR please? Thank you!
+    [2025-03-04 09:49:05] AutomatedTester: I will have a look. I believe that @jlipps tried something like this before and we had to roll it back. Let me try do some testing of it before I merge
+      + :heart: Mykola Mokhnach
+    [2025-03-04 16:12:48] titusfortner: yeah, he used an underscore which another package also used, so it appears to be just a constant collision between packages, which is why I suggested we have the constant we need to be unique use selenium or se (e.g., `se_exported_function`)
+    [2025-03-10 11:28:42] Mykola Mokhnach: Hi @AutomatedTester
+      | Would you be able to merge https://github.com/SeleniumHQ/selenium/pull/15247 soon? #15247 Issue 12549 fix atoms generation lowdash
+    [2025-03-10 15:41:54] titusfortner: I would have merged it if the tests had passed, was going to look at failures on trunk, then got distracted. I'll make sure it gets in.
+      | Do you need it in Selenium to create the atoms you need for Appium?
+    [2025-03-10 16:52:45] Mykola Mokhnach: thank you @titusfortner
+    [2025-03-10 16:52:54] Mykola Mokhnach: yes
+    [2025-03-10 16:53:14] Mykola Mokhnach: in theory we could also build atoms from a branch, but I would prefer to do it from master
+      + :+1: titusfortner
+    [2025-03-10 16:55:41] titusfortner: just making sure it doesn't have to be part of the released version
+    [2025-03-10 16:56:04] titusfortner: if someone gets to a release before it gets merged, which probably isn't likely, but who knows
+    [2025-03-10 17:01:39] Mykola Mokhnach: >  just making sure it doesn’t have to be part of the released version
+      | no, this is not necessary
+      | we just want it to be stable, at least not worse than a previous version %)

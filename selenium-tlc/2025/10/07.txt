@@ -1,0 +1,58 @@
+[2025-10-07 02:48:36] Corey Goldberg: @Navin Chandra @shbenzer Can you look at some failing tests when you get a chance?
+  | We keep getting failures in CI and I can't figure out what's going on.
+  | The same tests run fine for me locally with pytest, but they fail if I run them with bazel.
+  | Can you see if these pass for you:
+  | - bazel test //py:test-chrome-test/selenium/webdriver/chrome/chrome_service_tests.py
+  | - bazel test //py:test-edge-test/selenium/webdriver/edge/edge_service_tests.py
+  | ... and if they fail, any idea what's going on? They passed in CI earlier today.
+    [2025-10-07 06:44:27] Navin Chandra: Chrome test is passing for me locally with bazel.
+      | 
+      | 2 Edge tests (`test_log_output_as_file` and `test_log_output_as_stdout` ) are failing and the reason is that the edgedriver log might have changed.
+      | 
+      | Currently, in here (https://github.com/SeleniumHQ/selenium/blob/64778708e346783be3dc108a9cb4da12250f3eb4/py/test/selenium/webdriver/edge/edge_service_tests.py#L87) we are asserting that the edgedriver log contains `Starting Microsoft Edge WebDriver` but now we are getting this as log:
+      | ```Starting msedgedriver 141.0.3537.57 (edf1b001e567fc13d8691f3830d07c502910378d) on port 62888```
+      | So, changing the assert to `assert "Starting msedgedriver" in fp.readline()` fixes the test.
+    [2025-10-07 07:06:36] Navin Chandra: I am on Edge 141, updated in browser update PR - https://github.com/SeleniumHQ/selenium/pull/16378/commits/99c5b1640dd7737a2ec607e2f4c8859032dd693b
+    [2025-10-07 12:59:44] Corey Goldberg: Thanks. I bet Chrome is failing for the same reason. If you use the pinned browsers, you will probably see it.
+    [2025-10-07 13:02:29] Corey Goldberg: Weird that they passed for me when using pytest, but not bazel. I'm pretty sure they both were using the same driver/browser.
+    [2025-10-07 13:32:06] Navin Chandra: Chrome passes with pinned browsers too. Can you share the error log if its failing for you?
+    [2025-10-07 13:35:02] Corey Goldberg: I can't test with bazel until I get to my other computer later.  I also just tried edgedriver 141, and it gives me the old startup message.. so I'm not sure what's going on.
+    [2025-10-07 13:35:42] Corey Goldberg: Did all the Edge service tests pass after your PR? Because some of the tests were still trying to assert the old startup message
+    [2025-10-07 13:36:21] Navin Chandra: Yes, the CI passes well which is linux and locally they were passing too on macOS
+    [2025-10-07 13:39:03] Corey Goldberg: That's weird. I just tried starting msedgedriver 141 on Windows and I get "Starting msedgedriver". Chromedriver 141/142 both say "Starting ChromeDriver"
+    [2025-10-07 13:39:58] Corey Goldberg: I might just change the tests to assert "Starting", because I don't really care what they change the message to.
+    [2025-10-07 13:45:06] Corey Goldberg: I'm going to change the tests so they just look for "Starting" and "started successfully" in the log output
+      + :+1: shbenzer
+    [2025-10-07 13:46:33] Navin Chandra: > I get "Starting msedgedriver". Chromedriver 141/142 both say "Starting ChromeDriver"
+      | I think this is the new expected log.
+      | 
+      | Agree, changing to only 1 word should reduce the flakiness until that also changes :joy:
+    [2025-10-07 13:55:14] Corey Goldberg: ok.. we'll see if this passes: https://github.com/SeleniumHQ/selenium/pull/16395
+    [2025-10-07 21:42:57] Corey Goldberg: all the tests work now.. thanks
+      + :tada: Navin Chandra
+[2025-10-07 16:26:11] -> titusfortner replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 16:27:10] -> Corey Goldberg replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 16:31:20] -> Corey Goldberg replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 16:34:06] -> titusfortner replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 16:34:27] -> titusfortner replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 16:41:12] -> Corey Goldberg replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 16:45:04] -> Corey Goldberg replied in thread started 2025-10-02 09:00:58 (see 2025/10/02.txt)
+[2025-10-07 21:43:57] Corey Goldberg: @p0deje running `fsutil 8dot3name set 0` allows Bazel to work on Windows with long paths :shrug:  I have it all working now.
+    [2025-10-07 21:46:01] titusfortner: is that in the docs on the README?
+    [2025-10-07 21:46:07] titusfortner: (can't remember)
+    [2025-10-07 21:47:32] Corey Goldberg: hah.. it is! I wish I saw that yesterday :)
+    [2025-10-07 21:49:13] titusfortner: whew, just checking
+    [2025-10-07 21:49:23] titusfortner: I know things have probably changed since I last set up windows
+    [2025-10-07 21:49:28] titusfortner: not sure how much
+    [2025-10-07 21:50:00] Corey Goldberg: I fixed a bunch of broken Python tests on Windows and am about to merge a PR that runs them in CI... I'm pretty sure nobody has ever run the whole Python suite with Bazel on WIndows before (or at least never mentioned all the failures)
+    [2025-10-07 21:51:10] titusfortner: yeah, I think we have a lot of little holes we don't realize right now
+    [2025-10-07 21:51:42] titusfortner: Simon was very good about systematically getting things running on RBE, but "everything else" is a little scattered
+    [2025-10-07 21:51:55] p0deje: I thought it’s already enabled on GHA
+    [2025-10-07 21:52:04] titusfortner: in Ruby
+    [2025-10-07 21:52:29] Corey Goldberg: It wasn't in Python.. that's what I've been working on
+    [2025-10-07 21:52:31] titusfortner: We also aren't testing Chrome beta everywhere, etc, etc
+      | Probably need a matrix of what things need to be tested on/off RBE and match it across bindings
+    [2025-10-07 21:54:55] titusfortner: (it might all be better than the last time I looked, too)
+    [2025-10-07 21:55:22] Corey Goldberg: Python is looking pretty solid. New Python version (3.14) just shipped today and we are about to merge a PR for it: https://github.com/SeleniumHQ/selenium/pull/16342
+      + :tada: titusfortner
+      + :+1::skin-tone-2: Pallavi

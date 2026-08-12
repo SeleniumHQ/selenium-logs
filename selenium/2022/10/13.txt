@@ -1,0 +1,261 @@
+[2022-10-13 04:53:07] ArSingh: Hi All, I am able to scale up and scale down the chrome nodes (via kubernetes and KEDA), however I am facing error in tests saying - *Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure. What could be the issue?*
+[2022-10-13 06:03:14] Deenathayalan Pitchai: http://automate.southindia.cloudapp.azure.com:4444/wd/hub - this appium grid url working fine from browser, but when I call from my JAVA code, it is throwing below error.
+  | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Error forwarding the new session null```
+  | inbound rule is created for ports 4444, 4723 on hub and nodes machines
+  | it was working before, but suddenly stopped working now
+[2022-10-13 06:03:27] Deenathayalan Pitchai: any idea, what is the root cause?
+[2022-10-13 06:15:31] Krishnan: Having some issues in building the code on `trunk`  branch of the Selenium code base.
+  | 
+  | After this commit (https://github.com/SeleniumHQ/selenium/commit/5c375dd27b391cb7c2b528e39e1ad7131048ba02), when i try to build the grid using `bazel build grid`  I see the below error
+  | 
+  | ```INFO: Repository crates instantiated at:
+  |   /Users/krmahadevan/githome/oss/selenium/WORKSPACE:172:18: in <toplevel>
+  | Repository rule crates_repository defined at:
+  |   /private/var/tmp/_bazel_krmahadevan/2f150a8d0ea60f214705b438406075e7/external/rules_rust/crate_universe/private/crates_repository.bzl:106:36: in <toplevel>
+  | INFO: Repository 'crates' used the following cache hits instead of downloading the corresponding file.
+  |  * Hash 'fb80acb9fcfd83674f73e98bf956bc65b33f31a4380ba72fbc1a6a9bf22c2f8c' for https://github.com/bazelbuild/rules_rust/releases/download/0.10.0/cargo-bazel-x86_64-apple-darwin
+  | If the definition of 'crates' was updated, verify that the hashes were also updated.
+  | WARNING: Download from https://mirror.bazel.build/github.com/bazelbuild/rules_rust/releases/download/0.10.0/rules_rust-v0.10.0.tar.gz failed: class java.io.FileNotFoundException GET returned 404 Not Found
+  | DEBUG: /private/var/tmp/_bazel_krmahadevan/2f150a8d0ea60f214705b438406075e7/external/rules_rust/crate_universe/private/generate_utils.bzl:364:14: Digests do not match: Digest("cc945fa5e2e86802cfd4b19657cc9464373e4b0e3c8d7f49588a6f275e14f839") != Digest("28ddb8bea23fa94462ef0125d65a8381953e95db622d4e72f70ec97ed7940756")
+  | ERROR: An error occurred during the fetch of repository 'crates':
+  |    Traceback (most recent call last):
+  |         File "/private/var/tmp/_bazel_krmahadevan/2f150a8d0ea60f214705b438406075e7/external/rules_rust/crate_universe/private/crates_repository.bzl", line 45, column 28, in _crates_repository_impl
+  |                 repin = determine_repin(
+  |         File "/private/var/tmp/_bazel_krmahadevan/2f150a8d0ea60f214705b438406075e7/external/rules_rust/crate_universe/private/generate_utils.bzl", line 365, column 13, in determine_repin
+  |                 fail((
+  | Error in fail: The current `lockfile` is out of date for 'crates'. Please re-run bazel using `CARGO_BAZEL_REPIN=true` if this is expected and the lockfile should be updated.
+  | ERROR: /Users/krmahadevan/githome/oss/selenium/WORKSPACE:172:18: fetching crates_repository rule //external:crates: Traceback (most recent call last):
+  |         File "/private/var/tmp/_bazel_krmahadevan/2f150a8d0ea60f214705b438406075e7/external/rules_rust/crate_universe/private/crates_repository.bzl", line 45, column 28, in _crates_repository_impl
+  |                 repin = determine_repin(
+  |         File "/private/var/tmp/_bazel_krmahadevan/2f150a8d0ea60f214705b438406075e7/external/rules_rust/crate_universe/private/generate_utils.bzl", line 365, column 13, in determine_repin
+  |                 fail((
+  | Error in fail: The current `lockfile` is out of date for 'crates'. Please re-run bazel using `CARGO_BAZEL_REPIN=true` if this is expected and the lockfile should be updated.
+  | ERROR: no such package '@crates//': The current `lockfile` is out of date for 'crates'. Please re-run bazel using `CARGO_BAZEL_REPIN=true` if this is expected and the lockfile should be updated.
+  | INFO: Elapsed time: 1.416s
+  | INFO: 0 processes.
+  | FAILED: Build did NOT complete successfully (0 packages loaded)```
+  | Am pretty sure something has gotten goofed up with respect to Rust and pretty much at my end.. but am not able to figure out what is causing this and how do I go about fixing it..
+  | 
+  | Any pointers ?
+  | 
+  | cc: @diemol @Puja Jagani
+    [2022-10-13 06:28:38] Krishnan: The problem got resolved after running
+      | 
+      | ```bazel build grid --action_env=CARGO_BAZEL_REPIN=true```
+      | But this is causing the below rust related files to be updated
+      | 
+      | ```        modified:   rust/Cargo.Bazel.lock
+      |         modified:   rust/Cargo.lock```
+      | Here’s the diff
+      | 
+      | ```diff --git a/rust/Cargo.Bazel.lock b/rust/Cargo.Bazel.lock
+      | index aa87a934df..86789f08c5 100644
+      | --- a/rust/Cargo.Bazel.lock
+      | +++ b/rust/Cargo.Bazel.lock
+      | @@ -1,5 +1,5 @@
+      |  {
+      | -  "checksum": "cc945fa5e2e86802cfd4b19657cc9464373e4b0e3c8d7f49588a6f275e14f839",
+      | +  "checksum": "cbdd307f41fcf4c246a8beaad469ba65c9ec0b569596d9b50893c87cdd650d9c",
+      |    "crates": {
+      |      "adler 1.0.2": {
+      |        "name": "adler",
+      | @@ -921,13 +921,13 @@
+      |        },
+      |        "license": "MIT OR Apache-2.0"
+      |      },
+      | -    "clap 4.0.11": {
+      | +    "clap 4.0.14": {
+      |        "name": "clap",
+      | -      "version": "4.0.11",
+      | +      "version": "4.0.14",
+      |        "repository": {
+      |          "Http": {
+      | -          "url": "https://crates.io/api/v1/crates/clap/4.0.11/download",
+      | -          "sha256": "4ed45cc2c62a3eff523e718d8576ba762c83a3146151093283ac62ae11933a73"
+      | +          "url": "https://crates.io/api/v1/crates/clap/4.0.14/download",
+      | +          "sha256": "6ea54a38e4bce14ff6931c72e5b3c43da7051df056913d4e7e1fcdb1c03df69d"
+      |          }
+      |        },
+      |        "targets": [
+      | @@ -1004,23 +1004,23 @@
+      |          "proc_macro_deps": {
+      |            "common": [
+      |              {
+      | -              "id": "clap_derive 4.0.10",
+      | +              "id": "clap_derive 4.0.13",
+      |                "target": "clap_derive"
+      |              }
+      |            ],
+      |            "selects": {}
+      |          },
+      | -        "version": "4.0.11"
+      | +        "version": "4.0.14"
+      |        },
+      |        "license": "MIT OR Apache-2.0"
+      |      },
+      | -    "clap_derive 4.0.10": {
+      | +    "clap_derive 4.0.13": {
+      |        "name": "clap_derive",
+      | -      "version": "4.0.10",
+      | +      "version": "4.0.13",
+      |        "repository": {
+      |          "Http": {
+      | -          "url": "https://crates.io/api/v1/crates/clap_derive/4.0.10/download",
+      | -          "sha256": "db342ce9fda24fb191e2ed4e102055a4d381c1086a06630174cd8da8d5d917ce"
+      | +          "url": "https://crates.io/api/v1/crates/clap_derive/4.0.13/download",
+      | +          "sha256": "c42f169caba89a7d512b5418b09864543eeb4d497416c917d7137863bd2076ad"
+      |          }
+      |        },
+      |        "targets": [
+      | @@ -1071,7 +1071,7 @@
+      |            "selects": {}
+      |          },
+      |          "edition": "2021",
+      | -        "version": "4.0.10"
+      | +        "version": "4.0.13"
+      |        },
+      |        "license": "MIT OR Apache-2.0"
+      |      },
+      | @@ -6793,7 +6793,7 @@
+      |          "deps": {
+      |            "common": [
+      |              {
+      | -              "id": "clap 4.0.11",
+      | +              "id": "clap 4.0.14",
+      |                "target": "clap"
+      |              },
+      |              {
+      | @@ -10672,7 +10672,7 @@
+      |    "binary_crates": [
+      |      "assert_cmd 2.0.4",
+      |      "cc 1.0.73",
+      | -    "clap 4.0.11",
+      | +    "clap 4.0.14",
+      |      "wait-timeout 0.2.0"
+      |    ],
+      |    "workspace_members": {
+      | diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+      | index 1b75d584a4..e72bb90674 100644
+      | --- a/rust/Cargo.lock
+      | +++ b/rust/Cargo.lock
+      | @@ -174,9 +174,9 @@ dependencies = [
+      |  
+      |  [[package]]
+      |  name = "clap"
+      | -version = "4.0.11"
+      | +version = "4.0.14"
+      |  source = "registry+https://github.com/rust-lang/crates.io-index"
+      | -checksum = "4ed45cc2c62a3eff523e718d8576ba762c83a3146151093283ac62ae11933a73"
+      | +checksum = "6ea54a38e4bce14ff6931c72e5b3c43da7051df056913d4e7e1fcdb1c03df69d"
+      |  dependencies = [
+      |   "atty",
+      |   "bitflags",
+      | @@ -189,9 +189,9 @@ dependencies = [
+      |  
+      |  [[package]]
+      |  name = "clap_derive"
+      | -version = "4.0.10"
+      | +version = "4.0.13"
+      |  source = "registry+https://github.com/rust-lang/crates.io-index"
+      | -checksum = "db342ce9fda24fb191e2ed4e102055a4d381c1086a06630174cd8da8d5d917ce"
+      | +checksum = "c42f169caba89a7d512b5418b09864543eeb4d497416c917d7137863bd2076ad"
+      |  dependencies = [
+      |   "heck",
+      |   "proc-macro-error",```
+      | 
+      | Not sure if this meant to be updated or not.. Still calling this out.
+    [2022-10-13 07:01:08] Puja Jagani: It is meant to be updated as far as I understand
+[2022-10-13 06:59:31] Puja Jagani: Please use this command `CARGO_BAZEL_REPIN=true bazel build grid`
+[2022-10-13 06:59:40] Puja Jagani: The lock file needs udpating
+[2022-10-13 06:59:51] Puja Jagani: The build is good after this
+[2022-10-13 07:02:01] Krishnan: should I raise a PR with those changes @Puja Jagani?
+[2022-10-13 07:04:11] Puja Jagani: I suggest check with @bonigarcia regarding the same
+[2022-10-13 07:04:35] Krishnan: did that via the comments on his commit here https://github.com/SeleniumHQ/selenium/commit/5c375dd27b391cb7c2b528e39e1ad7131048ba02
+  + :+1: Puja Jagani
+[2022-10-13 07:05:15] Puja Jagani: I dont see any issue in updating the lock files
+[2022-10-13 07:06:36] Krishnan: I also thought the same too.. But my Rust and Cargo knowledge is zero! so didnt wanna take a chance and break stuff :smile:
+[2022-10-13 07:54:12] Puja Jagani: I am going to push the changes upstream and check if it breaks anything
+[2022-10-13 08:03:52] Puja Jagani: All seems okay. Thank you @Krishnan!
+  + :bow: Krishnan
+  + :partying_face: bonigarcia
+    [2022-10-13 08:42:38] bonigarcia: Thanks @Krishnan and @Puja Jagani!
+      + :slightly_smiling_face: Puja Jagani
+[2022-10-13 08:17:15] AutomatedTester: @ardesco hey, what's your "don't download" post? I can't seem to find it
+[2022-10-13 08:21:01] ardesco: https://ardesco.lazerycode.com/testing/2012/07/25/how-to-download-files-with-selenium-and-why-you-shouldnt.html
+[2022-10-13 08:22:04] AutomatedTester: takk!!!
+[2022-10-13 09:02:35] Deenathayalan Pitchai: http://automate.southindia.cloudapp.azure.com:4444/wd/hub - this selenium/appium grid url working fine from browser, but when I call from my JAVA code, it is throwing below error.
+  | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Response code 500. Message: Error forwarding the new session null
+  | 06:18:55.634 INFO [TestSlot.getNewSession] - Trying to create a new session on test slot {server:CONFIG_UUID=6b354ea8-18c3-4db6-b924-74651f489d7a, seleniumProtocol=WebDriver, browserName=, maxInstances=1, platformName=WINDOWS, version=, platform=WINDOWS}
+  | 06:18:55.665 INFO [RequestHandler.process] - Error forwarding the new session null```
+  | inbound rule is created for ports 4444, 4723 on hub and nodes machines
+  | it was working before, but suddenly stopped working now.
+  | Any idea, what might be root cause?
+[2022-10-13 09:57:38] Mikhail Fedechkin: Hello, could someone help me with websocket traffic interception and modification in Selenium via CDP on python?
+  | First question is how to intercept WS traffic?
+  | Second question is how to modify the intercepted WS traffic?
+  | 
+  | Thanks, in advance
+[2022-10-13 09:58:57] AutomatedTester: :apidocs
+[2022-10-13 11:49:35] Nako: In order to not get the warning below I was told by Diego Molina that I need to upgrade the  selenium-devtools library to version 4.5.0. Although on the mvn central the latest version is 4.0.0-rc-1 and there is no 4.5.0 I tried it and still nothing changed. Is the mvn repository yet to be updated or am I missing something here. (https://mvnrepository.com/artifact/org.seleniumhq.selenium/selenium-devtools)
+  |  Anyone knows why or whats causing it so that i fix it, it’s showing it everytime a screenshot is taken.
+  | 
+  | Console Logs Warning:
+  | ```WARNING: Unable to find an exact match for CDP version 106, so returning the closest version found: a no-op implementation
+  | Oct 12, 2022 7:51:14 PM org.openqa.selenium.devtools.CdpVersionFinder findNearestMatch
+  | INFO: Unable to find CDP implementation matching 106.```
+    [2022-10-13 11:51:42] Nako: this is my gradle build file:
+      | ```dependency 'net.bytebuddy:byte-buddy:1.10.1'
+      |             dependency 'org.seleniumhq.selenium:selenium-java:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-devtools:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-api:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-remote-driver:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-support:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-chrome-driver:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-firefox-driver:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-edge-driver:4.5.0'
+      |             dependency 'org.seleniumhq.selenium:selenium-safari-driver:4.5.0'
+      |             dependency 'io.github.bonigarcia:webdrivermanager:5.3.0'
+      |             dependency 'io.netty:netty-transport-native-unix-common:4.1.82.Final' 
+      |             dependency 'io.netty:netty-transport:4.1.82.Final' 
+      |             dependency 'io.netty:netty-transport-classes-epoll:4.1.82.Final' 
+      |             dependency 'io.netty:netty-transport-classes-kqueue:4.1.82.Final' 
+      |             dependency 'io.netty:netty-all:4.1.82.Final' 
+      |             dependency 'io.netty:netty-common:4.1.82.Final' 
+      |             dependency 'io.netty:netty-buffer:4.1.82.Final' 
+      |             dependency 'io.netty:netty-codec-http:4.1.82.Final' 
+      |             dependency 'io.netty:netty-transport-native-epoll:4.1.82.Final' 
+      |             dependency 'io.netty:netty-transport-native-kqueue:4.1.82.Final' 
+      |             dependency 'io.netty:netty-codec-socks:4.1.82.Final' 
+      |             dependency 'io.netty:netty-handler:4.1.82.Final' 
+      |             dependency 'io.netty:netty-handler-proxy:4.1.82.Final' 
+      |             dependency 'com.beust:jcommander:1.82'      
+      |             dependency 'com.google.code.gson:gson:2.9.1'```
+    [2022-10-13 11:51:48] diemol: https://mvnrepository.com/artifact/org.seleniumhq.selenium/selenium-devtools-v106
+    [2022-10-13 11:52:06] diemol: seems you are referencing an specific dependency
+    [2022-10-13 11:52:19] diemol: you should only need org.seleniumhq.selenium:selenium-java:4.5.0
+    [2022-10-13 12:07:51] Nako: @diemol I just tried both with and without the: _*dependency ‘org.seleniumhq.selenium:selenium-devtools-v106:4.5.0’.*_
+      | I’m still getting the warning for some reason
+    [2022-10-13 12:09:41] diemol: why do you have so many things on your Gradle file?
+    [2022-10-13 12:09:45] diemol: https://www.selenium.dev/documentation/webdriver/getting_started/install_library/#requirements-by-language check this Install a Selenium library
+    [2022-10-13 12:20:10] Nako: We have a lot of devs working on the same repo so it required me to do so.
+      | But since I removed everything and left selenium-java dependency only. Now the warning has gone away. Thank you a ton and apologise if I bothered you with this
+    [2022-10-13 12:23:37] diemol: :+1:
+[2022-10-13 14:26:04] parhedberg: Hi all! First timer with a question..
+[2022-10-13 14:26:05] parhedberg: I am trying to set up a selenium hub in Kubernetes using the selenium/selenium-hub image, and want it to utilise the basic auth option (as when running as a jar file should work with passing --username and --password arguments).. But how to do that when running as a pod/container? Tried env variable "username"/"password" with no luck..
+[2022-10-13 14:26:05] parhedberg: Any ideas?
+[2022-10-13 14:51:00] wyade: Question for the room: Does anyone have a way to *stop* nodes from being automatically unregistered from a hub? I need them to stay up indefinitely.
+[2022-10-13 14:51:40] diemol: why are they going down?
+[2022-10-13 16:37:02] simonstewart: @wyade: as long as the health check is passing, the node shouldn’t be removed from the Grid
+[2022-10-13 17:38:45] ArCiGo: Hi! Does someone have an example of how to automate a table, in Selenium or Cypress, asserting all the data displayed? In my case, I want to check all the rows displayed in the table based on certain filters (write "aapl" in the search bar, click on "Stocks" button and the validate that the info displayed)
+  | 
+  | This is the table that I want to automate: https://symbol-lookup.dxfeed.com/
+  + :+1: Element Bridge
+    [2022-10-13 17:54:33] Matthew Keenum: @ArCiGo This isn't a traditional HTML table. Looking at the class names, they don't look static, meaning if you try using class names in your locators, it will likely break after the next update to the page.
+      | 
+      | The only static piece that I see is the width of the columns. The columns seem to remain at the same width on different screen sizes, except maybe mobile. You can narrow down the elements by checking the width attribute.
+    [2022-10-13 18:05:17] ArCiGo: Yes, I know, but I asked about how can I automate that, but I've never been tested that kind of things. The first thing that come to my mind was just only assert one value of the table or just only perform API testing and validate the data, but they wanted to automate the UI and assert the data displayed
+    [2022-10-13 18:06:45] Matthew Keenum: There's lots of articles out there on how to automate the UI.
+    [2022-10-14 00:09:08] ArCiGo: the examples I found are not very helpful
+    [2022-10-14 00:11:05] Matthew Keenum: Not quite sure what you're looking for then
+[2022-10-13 19:07:30] abhijeet: I'm trying to use a proxy with selenium but when I use this code the website just couldn't be loaded. Anyone knows what's the problem here. The code is pasted here https://codeshare.io/Odvg0g
+[2022-10-13 19:17:05] titusfortner: Try using the Proxy class and the proxy property on the Options class directly

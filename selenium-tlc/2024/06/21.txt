@@ -1,0 +1,188 @@
+[2024-06-21 01:56:34] -> Scott Babcock replied in thread started 2024-06-20 21:47:14 (see 2024/06/20.txt)
+[2024-06-21 08:24:47] AutomatedTester: I am going to do a dot release for JavaScript. There is a sec issue with `ws` and is affecting internal things at BrowserStack
+[2024-06-21 09:13:08] AutomatedTester: I haven't done this yet as it's been a while since I did a release and we've changed a few things
+[2024-06-21 09:13:46] AutomatedTester: @simonstewart which is the source of truth for javascript deps? pnpm-lock.yaml or package-lock.json?
+[2024-06-21 09:15:02] simonstewart: @AutomatedTester, first of all, use `pnpm` to update the deps in the `package-lock.json` file.
+[2024-06-21 09:15:29] AutomatedTester: I did `npm audit fix` like a neandrathal
+[2024-06-21 09:15:50] simonstewart: Once that’s done, do a build of `bazel build javascript/node/selenium-webdriver`, which should cause the lock files to be updated
+[2024-06-21 09:17:19] AutomatedTester: so I have to manually update the pnpm file?
+[2024-06-21 09:17:36] simonstewart: The JS code now uses `pnpm` instead of `npm` for building
+[2024-06-21 09:17:43] simonstewart: (Because `aspect_rules_js`)
+[2024-06-21 09:17:45] diemol: Are you releasing on a Friday? :exploding_head:
+  + :smile: harsha509
+[2024-06-21 09:18:44] diemol: We probably need to change the release scripts to use `pnpm`, @titusfortner
+  + :+1: titusfortner
+    [2024-06-21 11:34:01] titusfortner: I mean, I released with npm yesterday
+[2024-06-21 09:19:25] simonstewart: So the process would now be:
+  | ```cd javascript/node/selenium-webdriver 
+  | pnpm update ws 
+  | cd ../../../
+  | bazel build javascript/node/selenium-webdriver
+  | git commit -am 'Bump ws dep'```
+[2024-06-21 09:21:48] simonstewart: If you’re feeling bold, `pnpm -r up` will update all dependencies in all the pnpm workspaces in the project
+[2024-06-21 09:23:36] simonstewart: Having just spent a happy couple of minutes building things, I _think_ you can skip the `bazel build` bit
+[2024-06-21 09:24:28] simonstewart: So the update process then becomes `pnpm -r up ws && git commit -am 'Bump ws dep'`
+[2024-06-21 09:24:37] AutomatedTester: mutha chuffer... I broke stuff
+[2024-06-21 09:24:43] simonstewart: Natch.
+[2024-06-21 09:24:45] simonstewart: Need a hand?
+[2024-06-21 09:25:12] AutomatedTester: maybe later... after lunch. I assumed this was a 2 min job
+[2024-06-21 09:27:04] simonstewart: What did you break?
+[2024-06-21 09:27:13] simonstewart: Is it just the `ws` dep you want updated?
+[2024-06-21 09:27:14] AutomatedTester: ```		fail(msg)
+  | Error in fail: npm_translate_lock currently supports a maximum lock_version of 6.1, but found 9.0. Please file an issue on rules_js
+  | ERROR: error evaluating module extension npm in @@aspect_rules_js~//npm:extensions.bzl
+  | INFO: Elapsed time: 1.499s
+  | INFO: 0 processes.
+  | ERROR: Build did NOT complete successfully
+  | FAILED:
+  |     Fetching module extension npm in @@aspect_rules_js~//npm:extensions.bzl; starting```
+[2024-06-21 09:27:33] simonstewart: `pnpm --version`?
+[2024-06-21 09:27:58] AutomatedTester: ```davidburns in ~/development/selenium/javascript/node/selenium-webdriver on trunk λ pnpm --version
+  | 9.4.0```
+[2024-06-21 09:29:44] simonstewart: Lemme just find out how to run the version of `pnpm` that ships with the ruleset.
+[2024-06-21 09:30:06] simonstewart: The error message says that there’s skew in the versions of `pnpm` being used
+[2024-06-21 09:30:10] simonstewart: Which is… suboptimal
+[2024-06-21 09:30:11] AutomatedTester: I installed pnpm to a global space
+[2024-06-21 09:30:30] simonstewart: Which is fine.
+[2024-06-21 09:37:48] AutomatedTester: Let's do this later... wanna focus on. SeConf now
+[2024-06-21 09:39:02] simonstewart: OK. When you’re ready:
+  | ```git pull
+  | bazel run javascript:pnpm -- -r up ws
+  | bazel build javascript/node/selenium-webdriver
+  | git commit -am '[js] Update ws to latest version'```
+[2024-06-21 09:40:31] AutomatedTester: ```Done in 11.3s
+  | INFO: Repository aspect_rules_js~~npm~npm instantiated at:
+  |   <builtin>: in <toplevel>
+  | Repository rule npm_translate_lock_rule defined at:
+  |   /private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/aspect_rules_js~/npm/private/npm_translate_lock.bzl:148:42: in <toplevel>
+  | ERROR: An error occurred during the fetch of repository 'aspect_rules_js~~npm~npm':
+  |    Traceback (most recent call last):
+  | 	File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/aspect_rules_js~/npm/private/npm_translate_lock.bzl", line 114, column 25, in _npm_translate_lock_impl
+  | 		fail(msg)
+  | Error in fail:
+  | 
+  | INFO: pnpm-lock.yaml file updated. Please run your build again.
+  | 
+  | See https://github.com/aspect-build/rules_js/issues/1445
+  | WARNING: Target pattern parsing failed.
+  | ERROR: Skipping 'javascript/node/selenium-webdriver': no such package '@@aspect_rules_js~~npm~npm//':
+  | 
+  | INFO: pnpm-lock.yaml file updated. Please run your build again.
+  | 
+  | See https://github.com/aspect-build/rules_js/issues/1445
+  | ERROR: no such package '@@aspect_rules_js~~npm~npm//':
+  | 
+  | INFO: pnpm-lock.yaml file updated. Please run your build again.
+  | 
+  | See https://github.com/aspect-build/rules_js/issues/1445
+  | INFO: Elapsed time: 3.258s
+  | INFO: 0 processes.
+  | ERROR: Build did NOT complete successfully```
+[2024-06-21 09:43:20] simonstewart: `git reset --hard origin/HEAD`
+[2024-06-21 09:44:04] simonstewart: Oh! Wait!
+[2024-06-21 09:44:11] simonstewart: That’s exactly what you wanted to happen :slightly_smiling_face:
+[2024-06-21 09:44:12] AutomatedTester: same error
+[2024-06-21 09:44:21] AutomatedTester: por que?
+[2024-06-21 09:44:28] simonstewart: For some reason, when you run `pnpm` via the alias it’s not updating the lock file
+[2024-06-21 09:44:33] simonstewart: The first build _does_ update it
+[2024-06-21 09:44:46] simonstewart: But because it’s changed, it fails the build
+[2024-06-21 09:44:58] simonstewart: So the second run of `bazel build javascript/node/selenium-webdriver` should pass
+[2024-06-21 09:44:59] AutomatedTester: but the log says built it twice
+[2024-06-21 09:45:49] AutomatedTester: it worked a 2nd time
+[2024-06-21 09:46:06] AutomatedTester: but ... <disappointed face> Bazel should do this
+[2024-06-21 09:46:14] simonstewart: Which bit?
+[2024-06-21 09:46:20] AutomatedTester: the rebuild
+[2024-06-21 09:46:36] simonstewart: It doesn’t do recursive builds
+[2024-06-21 09:46:50] simonstewart: You’d need to run the build once, then realise that a source file has updated, then run it again
+[2024-06-21 09:47:12] AutomatedTester: but but
+  | ```Error in fail:
+  | 
+  | INFO: pnpm-lock.yaml file updated. Please run your build again.
+  | 
+  | See https://github.com/aspect-build/rules_js/issues/1445
+  | WARNING: Target pattern parsing failed.
+  | ERROR: Skipping 'javascript/node/selenium-webdriver': no such package '@@aspect_rules_js~~npm~npm//javascript/node/selenium-webdriver/prettier':
+  | 
+  | INFO: pnpm-lock.yaml file updated. Please run your build again.
+  | 
+  | See https://github.com/aspect-build/rules_js/issues/1445
+  | ERROR: no such package '@@aspect_rules_js~~npm~npm//javascript/node/selenium-webdriver/prettier':
+  | 
+  | INFO: pnpm-lock.yaml file updated. Please run your build again.```
+[2024-06-21 09:47:20] AutomatedTester: looks like it tried to...
+[2024-06-21 09:47:20] simonstewart: The weird thing is that running `pnpm` through `bazel run` isn’t updating the lock file. That’s the underlying problem
+[2024-06-21 09:47:31] simonstewart: That error came from the `build`, not the `run`
+[2024-06-21 09:47:39] AutomatedTester: aha
+[2024-06-21 10:00:31] simonstewart: Back to paid work. Figuring out how to get the lock file updated at the same time will have to wait
+[2024-06-21 12:02:32] titusfortner: So this no longer does all the (right) things?
+  | ```bazel run //javascript/node/selenium-webdriver:selenium-webdriver.publish```
+[2024-06-21 12:04:17] AutomatedTester: @titusfortner it will. not done it yet but it should
+[2024-06-21 12:05:13] titusfortner: I actually haven't paid much attention to the Node process. I don't see where it updates the dependencies
+[2024-06-21 12:05:25] simonstewart: @titusfortner, I can walk you through that :slightly_smiling_face:
+[2024-06-21 12:05:34] titusfortner: So... that might make sense that things need to be fixed
+[2024-06-21 12:05:41] simonstewart: We’re using `pnpm` and pnpm workspaces
+[2024-06-21 12:06:04] titusfortner: What goes in the release docs / automation :slightly_smiling_face:
+[2024-06-21 12:06:08] simonstewart: Our workspace definitions are here: https://github.com/SeleniumHQ/selenium/blob/trunk/pnpm-workspace.yaml
+[2024-06-21 12:06:52] simonstewart: `//javascript/node/selenium-webdriver:selenium-webdriver.publish` should still work
+[2024-06-21 12:07:19] simonstewart: In each pnpm workspace, we have a `package.json`, which looks like a regular one for a regular JS project
+[2024-06-21 12:07:47] AutomatedTester: should we delete the `package-lock.json`?
+[2024-06-21 12:07:50] simonstewart: So you can use `pnpm` to install and update dependencies as needed in the correct `package.json`
+[2024-06-21 12:08:01] simonstewart: @AutomatedTester maybe? Try it and see what happens
+[2024-06-21 12:08:12] simonstewart: If the build builds, then go ahead
+[2024-06-21 12:08:18] simonstewart: I’m really no JS expert
+[2024-06-21 12:09:18] AutomatedTester: oh in that case... it should work regardless
+[2024-06-21 12:10:28] titusfortner: So we just need to update things with pnpm first.
+[2024-06-21 12:10:54] simonstewart: Which we were talking about earlier today too :slightly_smiling_face:
+[2024-06-21 12:13:51] titusfortner: Ah, I did indeed miss the message with the clear instructions on how to update everything with pnpm
+[2024-06-21 12:15:38] simonstewart: It’s been a busy channel today
+[2024-06-21 13:15:23] titusfortner: Looking at the pnpm run, it is updating pnpm-lock.yaml
+  | Is this based off the versions in package-lock.json (since that's what Renovate bot is updating for us)
+[2024-06-21 13:15:36] titusfortner: Or is the renovate work getting ignored
+[2024-06-21 15:59:03] simonstewart: I just updated the contributing docs (https://github.com/SeleniumHQ/selenium/blob/trunk/CONTRIBUTING.md#dependencies-managed-by-bazel) with some notes on updating JS and java deps
+  + :heart: diemol
+[2024-06-21 16:07:59] titusfortner: is renovate bot updating pacakge-lock.json still what we want?
+[2024-06-21 16:08:33] titusfortner: or is the right file pnpm-lock.yml now?
+[2024-06-21 19:36:15] titusfortner: @AutomatedTester if you know how the tox documentation is supposed to work, it's not generating (and deleting) a number of files https://github.com/SeleniumHQ/selenium/issues/13910
+[2024-06-21 19:36:34] titusfortner: What I just ran for 4.22 deletes a few more things
+[2024-06-21 19:44:54] AutomatedTester (@automatedtester:matrix.org): Tox is just telling sphinx to run
+  + :+1: titusfortner
+[2024-06-21 19:48:31] titusfortner: current sphinx isn't happy. Did we upgrade to something we shouldn't have or not upgrade to something we should have...
+    [2024-06-21 23:43:09] Ed Manlove: @titusfortner Getting a chance now to take a look ..
+      + :+1: titusfortner
+    [2024-06-22 00:50:36] Ed Manlove: Just checking to see if this is a good example (https://github.com/SeleniumHQ/selenium/actions/runs/9621320960/job/26541125210) of the current state of the Py doc build .. A quick note here is it look by that import websocket error might be due to not having the requirements.txt installed .. I need to check to verify this but I was experiencing the same with a old set of packages I installed last time I looked at a py doc issue
+    [2024-06-22 00:57:49] titusfortner: Thar WebSocket piece is something new this release, I'm not sure what needs to be added
+    [2024-06-22 01:02:06] Ed Manlove: I haven't used tox so working through that to see how to correct for what I think may be the issue ..
+    [2024-06-22 01:03:01] titusfortner: Apparently it's just calling sphinx
+    [2024-06-22 01:16:33] Ed Manlove: Yes. But it looks like the build environment in that build chain has not included the packages within requirements.txt. Sphinx needs those requirements because for the api docs it is "reading the source code" and thus importing it. So it is missing those packages.
+    [2024-06-22 01:17:07] Ed Manlove: I could prove that out here shortly but first was trying to see how the build enviroment is setup down that part of the build chain.
+    [2024-06-22 02:33:22] Ed Manlove: @titusfortner I have a fix in a pull request #14171 (https://github.com/SeleniumHQ/selenium/pull/14171). This seems to resolve most of the issues but I did notice that the resulting API docs still had one module that it didn't build for (selenium.webdriver.firefox.extension_connection).
+    [2024-06-22 02:35:14] Ed Manlove: Ah. also it still produces warnings .. but no longer those errors.
+    [2024-06-22 02:42:44] Ed Manlove: [Logging off for the night]
+      | Those warnings are mostly of the type `WARNING: Unexpected section title.` My general feel is that the api docs and their sources (selenium/py/docs/source) need to be updated _by auto-generation_. I think there may be a step missing in the build process and that most of these source should be aut generated n the file and not necessarily checkied in. (As they are build artifacts). But this is just a guess. It has been a very long while since I have done any extensive python sphinx docs for apis .. so I may be wrong here.
+    [2024-06-22 18:42:53] Ed Manlove: Put in another PR (https://github.com/SeleniumHQ/selenium/pull/14173) this time adding in tooling and process for better autogenerating the api doc from scratch instead of regenerating from older outdate model of the api. #14173 Updates the py api doc build
+[2024-06-21 19:48:41] titusfortner: Ed noticed an issue in 4.20, so it isn't new
+[2024-06-21 20:04:24] Augustin Gottlieb Pequeno: Good evening everyone, since I'm wrapping up https://github.com/SeleniumHQ/selenium/pull/13796 for the ruby library soon hopefully with my latest commit, I'm looking into picking something up for Ruby from the issue list: https://github.com/SeleniumHQ/selenium/issues?q=is%3Aopen+is%3Aissue+label%3AC-rb
+  | 
+  | Is there anything that is more important to pick up? or where help is actually wanted? since I already worked on the features labeled as "help wanted", I was still going to improve the RBS implementation anyways, but just to know if there is something else where help is needed #13796 [rb] Add FedCM support to the ruby selenium client
+[2024-06-21 21:17:11] titusfortner: Our contributor generation script for the blog post is... really bad
+[2024-06-21 21:18:30] titusfortner: also, fwiw, I'm going to rewrite all the BiDi documentation this weekend before I publish the blog post.
+  | Some of the info is straight up wrong (my fault because I didn't understand what we were doing)
+  | And we should have real examples of the cool new stuff we have in Python, Ruby & JS
+[2024-06-21 21:24:07] titusfortner: @diemol when you get a chance... what do we use the blog images for? They don't appear on our site, does LinkedIn or similar pick them up?
+[2024-06-21 21:31:00] diemol: https://github.com/SeleniumHQ/seleniumhq.github.io/tree/trunk/website_and_docs/static/images/blog
+[2024-06-21 21:31:16] diemol: I use Dalle in MS Edge to generate them
+[2024-06-21 21:32:08] titusfortner: I see where they are, I just don't see how they are displayed
+[2024-06-21 21:39:01] diemol: They are used for social media previews
+[2024-06-21 21:39:14] diemol: If you share the blog post link, it gets shown
+[2024-06-21 21:55:33] titusfortner: so it's in the metadata
+[2024-06-21 21:55:48] titusfortner: Maybe I can see if we can get it to show on our blog as well
+[2024-06-21 21:56:37] diemol: You can just add it, it is markdown.
+[2024-06-21 21:57:34] titusfortner: I mean have the blog layout read the frontmatter
+[2024-06-21 21:58:04] diemol: https://www.docsy.dev/docs/adding-content/shortcodes/#imgproc Docsy Shortcodes
+[2024-06-21 21:58:39] titusfortner: I have a bunch of examples to delete first :smile:
+[2024-06-21 21:58:49] diemol: It’s one line in the blog post vs. customizing the default template
+[2024-06-21 21:58:53] titusfortner: our BiDi documentation is wrong because I misunderstood a lot of things
+[2024-06-21 21:59:24] titusfortner: and we essentially have a bunch of unit tests on our website /because/
+[2024-06-21 22:01:24] diemol: we had not decided on the API, but we wanted to show examples, it’s ok
+  + :heavy_plus_sign: Puja Jagani
+[2024-06-21 22:04:25] titusfortner: This is just a good time to update it all

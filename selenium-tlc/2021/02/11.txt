@@ -1,0 +1,557 @@
+[2021-02-11 00:05:13] titusfortner: @diemol yes! I can duplicate it locally now; so it is definitely related to max sessions
+[2021-02-11 00:06:22] titusfortner: interesting behavior looking at it
+[2021-02-11 00:08:17] titusfortner: is there a reason the server is starting on `192.168.1.104` instead of `localhost` ?
+[2021-02-11 00:13:58] titusfortner: ok, ok, so Ruby does things weird with the tests where it already has an active session when it kicks off these tests; so it makes sense only 1 starts
+[2021-02-11 00:15:45] titusfortner: Oh, this behavior makes sense now.
+[2021-02-11 00:16:06] titusfortner: I'm starting with this before doing the rest of the test:
+  | ```    3.times do
+  |       thread = Thread.new do
+  |         drivers << create_driver!
+  |       end
+  |       threads << thread
+  |     end```
+[2021-02-11 00:17:09] titusfortner: since it can't start 3 drivers with a max of 2, it hangs for one minute waiting for a response
+[2021-02-11 00:17:47] titusfortner: then it continues on with the 2 tests it was able to start
+[2021-02-11 00:18:35] titusfortner: it ends up starting the 3rd after those are finished, but because my code timed out, I don't get the session info back and can't close it and I now have an abandoned session
+[2021-02-11 00:20:19] titusfortner: ah, it cleans itself up after 5 minutes
+[2021-02-11 00:20:37] titusfortner: so... my code is definitely not written to take advantage of the queueing functionality
+[2021-02-11 00:22:46] titusfortner: Is there a way for us to at least provide a warning message about the max sessions being exceeded and that it is queuing it?
+  | Maybe this is where the startup token idea we discussed at TPAC in Japan comes into play
+[2021-02-11 00:23:36] titusfortner: aha, right `session-request-timeout` of 300, that's what I hit
+[2021-02-11 00:26:46] titusfortner: whew, finally; not going crazy
+[2021-02-11 01:51:21] titusfortner: So... the limitation based on number of processors seems... arbitrary? Is there a reason for it? Is there a reason I can't override the setting?
+    [2021-02-11 09:05:12] diemol: It might seem arbitrary and there is room for improvement. But I believe this approach is better than the one we had on Grid 3, where we allowed users to run 20 parallel tests with Grid on a 2CPU machine, and then we got reports of “Grid does not work”
+    [2021-02-11 14:25:26] titusfortner: Can we allow a user to override this limit then? Throw a big warning in stdout That it isn't recommended?
+    [2021-02-11 14:26:56] titusfortner: It's very unlikely this is going to be processor limited when it comes to resources
+    [2021-02-11 15:34:46] diemol: I think we can use the betas to see what people think
+    [2021-02-11 15:35:15] diemol: It is not a hard change, but we are at a moment where we can drive how people use Grid
+    [2021-02-11 15:35:49] diemol: well, there is actually a way, it is possible to provide the stereotype configuration
+    [2021-02-11 15:36:01] diemol: so, yes it is possible to override it
+    [2021-02-11 15:42:39] titusfortner: Can we report to stdout the number of sessions currently available to use whenever a session request is fulfilled?
+      | We at least need to make it easier to see what is going on from the user side
+    [2021-02-11 15:54:16] diemol: You can see that information via GraphQL and through the `/status` endpoint
+    [2021-02-11 15:57:00] titusfortner: I mean the user user who didn't set up the grid but is using it :)
+    [2021-02-11 15:58:36] diemol: but those endpoints are available for everyone
+    [2021-02-11 15:58:43] diemol: also the Grid UI shows that information
+    [2021-02-11 15:58:45] titusfortner: but I don't know them
+    [2021-02-11 15:58:57] titusfortner: I shouldn't have to care where my tests are running to know what is going on...
+    [2021-02-11 15:59:40] titusfortner: github run is a great example, it ran, it didn't do what I expected
+    [2021-02-11 15:59:42] diemol: if we put that information on stdout, how will the user know?
+    [2021-02-11 15:59:55] titusfortner: I couldn't go to the grid from last week to look at it
+    [2021-02-11 16:00:17] titusfortner: I need something in stdout to troubleshoot the problem
+    [2021-02-11 16:00:43] titusfortner: I get why it's not an error, the queueing is smart for 99% of use cases
+    [2021-02-11 16:01:01] titusfortner: but it does result in a completely unknowable failure otherwise
+    [2021-02-11 16:24:52] diemol: Why would it be afailure?
+    [2021-02-11 16:34:07] titusfortner: my tests broke in July and no one could tell me why for 7 months :)
+[2021-02-11 03:21:20] -> Puja Jagani replied in thread started 2021-02-10 20:52:22 (see 2021/02/10.txt)
+[2021-02-11 03:23:19] -> Puja Jagani replied in thread started 2021-02-09 20:39:59 (see 2021/02/09.txt)
+[2021-02-11 08:00:04] Slackbot: Reminder: later today we have our Public Project meeting, check your calendars.
+[2021-02-11 08:52:45] simonstewart: @titusfortner the server binds to all interfaces on the given port, but only tells you one of them on the console
+[2021-02-11 09:06:29] diemol: I’ve seen that people normally use the default configuration, and in Grid 3 was 5 max sessions per node. It was uncommon to see users changing it.
+[2021-02-11 09:08:22] diemol: I think we can improve this by allowing the user something like: how many CPUs do you need per test. So a user could say, I need “0.8 CPU” per test, for example.
+[2021-02-11 09:08:47] diemol: My ideal solution would be to find a lightweight library that monitors available CPU and RAM, and based on that, a test is started or not.
+[2021-02-11 09:10:12] -> diemol replied in thread started 2021-02-09 20:39:59 (see 2021/02/09.txt)
+[2021-02-11 09:11:07] barancev: so we could distribute sessions according to the node load measured in CPU/memory consumption units instead of the session number
+[2021-02-11 09:13:43] diemol: exactly
+[2021-02-11 09:17:31] simonstewart: That's easy enough to write with MBeans
+[2021-02-11 09:17:50] simonstewart: BTW, try running `StressTest` with `--pin_browsers` (on macOS)
+[2021-02-11 09:18:00] diemol: I’m always a bit scared when you say “easy enough” :smile:
+[2021-02-11 09:19:23] simonstewart: https://docs.oracle.com/javase/7/docs/jre/api/management/extension/com/sun/management/OperatingSystemMXBean.html
+[2021-02-11 09:19:52] simonstewart: `getSystemCpuLoad` is probably a good starting point
+[2021-02-11 09:23:55] diemol: hm, I can play with that after beta-1
+[2021-02-11 09:25:21] simonstewart: Indeed.
+[2021-02-11 09:25:31] simonstewart: But `StressTest` fails with a pinned browser
+[2021-02-11 09:25:40] barancev: works for me
+[2021-02-11 09:25:57] barancev: I suppose that @diemol did not push the change that fixes timeouts
+[2021-02-11 09:26:03] simonstewart: And that's because pinning sets the binary, and that sets the `firefox_binary` capability, and that's not W3C compatible
+[2021-02-11 09:26:05] diemol: yes, I did
+[2021-02-11 09:26:13] simonstewart: @barancev with browser pinning on macOS?
+[2021-02-11 09:26:18] barancev: ah! I run with chrome
+[2021-02-11 09:26:23] simonstewart: :slightly_smiling_face:
+[2021-02-11 09:26:53] diemol: do I need to pass the flag just like that? `--pin_browsers`
+[2021-02-11 09:26:59] simonstewart: Yup :slightly_smiling_face:
+[2021-02-11 09:27:26] simonstewart: I've pinned Firefox, Chrome, and Edge on macOS
+[2021-02-11 09:27:41] simonstewart: I've not had a chance to try them on Linux, but some will be pinned too
+[2021-02-11 09:28:03] simonstewart: My new iMac only has Safari installed, so I'm always using pinning to run things. It's lovely
+[2021-02-11 09:28:56] diemol: this passed for me `bazel test //java/server/test/org/openqa/selenium/grid/router:large-tests-chrome --test_filter=org.openqa.selenium.grid.router.StressTest --pin_browsers`
+[2021-02-11 09:29:52] diemol: Firefox fails with the message `Illegal key values seen in w3c capabilities: [firefox_binary]`
+[2021-02-11 09:31:41] diemol: Could not run Edge
+  | ``` no such target '//java/server/test/org/openqa/selenium/grid/router:large-tests-edge': target 'large-tests-edge' not declared in package 'java/server/test/org/openqa/selenium/grid/router' defined by /Users/diegomolina/Projects/github.com/seleniumhq/selenium/java/server/test/org/openqa/selenium/grid/router/BUILD.bazel```
+[2021-02-11 09:31:57] diemol: so looking for a place to add it
+[2021-02-11 09:32:35] simonstewart: Edit the `browsers` attribute in the `BUILD.bazel` file
+[2021-02-11 09:32:42] simonstewart: in `router`
+[2021-02-11 09:33:01] simonstewart: It only has `firefox` and `chrome` for now. You can add `edge`
+[2021-02-11 09:33:34] diemol: I don’t see that attribute
+[2021-02-11 09:33:47] diemol: wait, looking on the wrong place
+[2021-02-11 09:34:13] barancev: I'll tell you more -- browser pinning works on windows too
+[2021-02-11 09:34:56] diemol: is it downloading Edge Canary?
+[2021-02-11 09:38:48] simonstewart: @barancev if it does, I'm very happy about that.
+[2021-02-11 09:38:59] simonstewart: I never figured out how to expand the archives
+[2021-02-11 09:39:08] simonstewart: @diemol yes.
+[2021-02-11 09:39:35] simonstewart: There was a bug with earlier releases of msedgedriver on Big Sur
+[2021-02-11 09:39:53] diemol: Edge didn’t work because it seems that Canary needs a different version of msedgedriver
+[2021-02-11 09:40:09] simonstewart: Pinning should also grab the edge driver
+[2021-02-11 09:40:27] simonstewart: Lemme have a look locally
+[2021-02-11 09:40:42] diemol: I need to solve this first to see the real issue https://github.com/SeleniumHQ/selenium/issues/9154 #9154 Server attempts indefinitely to create a session with invalid capabilities
+    [2021-02-11 10:55:09] Puja Jagani: I can take a look at this
+    [2021-02-11 10:56:40] diemol: thank you
+    [2021-02-11 10:56:45] diemol: the problem is here, I did this
+      | https://github.com/SeleniumHQ/selenium/blob/c146621f39dbec94114835aa1f6af6a0e1fa4c[…]erver/src/org/openqa/selenium/grid/distributor/Distributor.java (https://github.com/SeleniumHQ/selenium/blob/c146621f39dbec94114835aa1f6af6a0e1fa4cd0/java/server/src/org/openqa/selenium/grid/distributor/Distributor.java#L261) java/server/src/org/openqa/selenium/grid/distributor/Distributor.java:261
+    [2021-02-11 10:57:05] diemol: which means that all sessions are retried, and that is why it happens
+    [2021-02-11 10:57:57] diemol: that was a quick fix to get the overall flow working but we needed to get back to it
+    [2021-02-11 10:59:15] Puja Jagani: Oh yes! We made that change for handling unexpected exception while creating session
+    [2021-02-11 10:59:51] Puja Jagani: But even if it retries, it will time out eventually from the server end as well
+    [2021-02-11 11:03:24] Puja Jagani: I was suspecting the validation check for incoming request.
+    [2021-02-11 11:04:20] diemol: the problem is that on every retry a browser is opened or a failed session creation happens
+    [2021-02-11 11:05:26] diemol: for example, you can open Chrome 88, and have an old ChromeDriver
+      | then you will get the error that ChromeDriver does not support the version of Chrome, and then the browser is closed
+    [2021-02-11 11:05:57] diemol: the end result is that you see a browser window popping up every second, and getting closed
+    [2021-02-11 11:07:50] Puja Jagani: Alright, makes sense. We don’t want to retry in that case.
+    [2021-02-11 11:13:14] diemol: In general, we do not need to retry when the session creation fails. That is a first approach, and we may need to improve this in the future… Like, oh, it failed in this node, let’s try this other node, etc…
+    [2021-02-11 11:17:33] Puja Jagani: Okay, we only want to retry if no slots are available or we reached a max session count. Currently, I think we are wrapping all cases in SessionNotCreatedException. I think using Either might help here.
+    [2021-02-11 11:19:47] diemol: :thumbsup:
+    [2021-02-12 08:40:54] Puja Jagani: https://github.com/SeleniumHQ/selenium/pull/9168 Please take a look when time permits. The plan is to make small changes. I have more changes that extend the method to other Node implementations stashed on my machine. Will create PRs as this gets through. Thank you :slightly_smiling_face: #9168 [grid] Make LocalNode communicate whether to retry session request or not.
+    [2021-02-12 10:54:04] diemol: I am having a look, thank you
+    [2021-02-12 13:08:27] diemol: I did a couple of text changes and I will merge, we need to bring the exception all the way up from the driver, so the user sees why it failed. I can dig a bit more into that if you wish.
+    [2021-02-12 13:35:57] Puja Jagani: Yes for sure. We need to bubble it up, since we return Optional.empty() in lot of error scenarios. Sure!  That will be great. Thank you :smile: Then I can integrate the changes with RemoteNode and Distributor for retries. I have these changes on my machine. But tests are pending. I am on leave for two days, so will get back on Wednesday.
+    [2021-02-12 13:36:27] diemol: Enjoy the long weekend!
+    [2021-02-12 13:41:16] Puja Jagani: Thank you:blush: Hope you have a nice weekend too!
+    [2021-02-19 11:19:38] Puja Jagani: @diemol Please take a took when time permits https://github.com/SeleniumHQ/selenium/pull/9193 :slightly_smiling_face: Thank you! #9193 [grid] Update Distributor to not retry session requests on unexpected driver errors
+[2021-02-11 09:41:25] diemol: @barancev, do you know if this got fixed with the recent changes? https://github.com/SeleniumHQ/selenium/issues/9152 #9152 Server has a memory leak, io.netty.buffer.PoolChunk consumes a lot of memory
+[2021-02-11 09:41:51] barancev: no, this memory leak is not fixed yet
+[2021-02-11 09:52:12] -> Puja Jagani replied in thread started 2021-02-10 20:09:39 (see 2021/02/10.txt)
+[2021-02-11 09:52:34] -> diemol replied in thread started 2021-02-10 20:09:39 (see 2021/02/10.txt)
+[2021-02-11 09:52:43] simonstewart: @diemol the problem is that the chrome-based browsers don't pay attention to the system properties for locating the driver binary
+[2021-02-11 09:54:43] diemol: don’t we have system properties like `webdriver.edge.driver`?
+[2021-02-11 09:56:11] barancev: stress test passes for me in ff nightly
+[2021-02-11 09:58:31] simonstewart: I've got to do paid work today, but will try and make some time tonight for pinning Edge and the options problem
+[2021-02-11 09:58:57] simonstewart: We have the system property, but the chromium-based browsers need the capability to be set, and the service doesn't use the properties
+[2021-02-11 10:01:20] diemol: I see
+  | why don’t we use Edge stable instead?
+[2021-02-11 10:02:59] diemol: well, I also will check the other issues first and then we can get back to this
+[2021-02-11 10:15:43] barancev: trying to implement a test for "clear cache" function, any clue how to check this? I could think out only solution with catching requests and checking headers
+[2021-02-11 11:24:35] AutomatedTester: @simonstewart silly question. Does this file (https://github.com/bazelbuild/rules_nodejs/blob/master/common.bazelrc#L30) go to everywhere with the rule or do I need to recreate it? common.bazelrc:30
+[2021-02-11 11:24:41] simonstewart: We don't use edge stable because when I pinned the browsers, msedgedriver for stable didn't work on Big Sur
+[2021-02-11 11:25:10] simonstewart: We have a `.bazelrc` checked into the tree already
+[2021-02-11 11:25:11] simonstewart: Add to that
+[2021-02-11 11:25:38] simonstewart: But with a named config `build:config_name` instead of just `build`
+[2021-02-11 11:26:02] AutomatedTester: ok, that's what I was confused by
+[2021-02-11 11:38:03] simonstewart: BTW, you can add your own additional bazelrc flags by adding a `.bazelrc.local` file. I use mine for various settings like browser pinning
+[2021-02-11 11:41:10] AutomatedTester: this one might be good for the JS folk to hook a debugger to
+[2021-02-11 11:41:40] AutomatedTester: I've added it as `test:node_debug` so we can use it via `--config=node_debug`
+[2021-02-11 11:50:50] AutomatedTester: Oh nice, got VS code connecting to bazel session
+[2021-02-11 11:52:39] diemol: ah ok, I see why we use Edge Canary
+  | but stable is working now (I’m on Big Sur)
+[2021-02-11 12:15:59] simonstewart: I'll keep the edge version stable, and head towards the stable release branch as they get closer to it
+[2021-02-11 12:30:49] barancev: returning back to the yesterday's issue with a bad timeout. I've investigated the log again and there is a warning:
+  | ```WARNING: {"traceId": "74ecb59e2f85b4af80a02e6319e4350f","spanId": "4277476f838cf169","spanKind": "INTERNAL","eventTime": 1613046465191467200,"eventName": "HTTP request execution complete","attributes": {"http.flavor": 1,"http.handler_class": "org.openqa.selenium.grid.sessionqueue.remote.RemoteNewSessionQueuer","http.host": "172.27.208.1:39815","http.method": "POST","http.request_content_length": "365","http.scheme": "HTTP","http.status_code": 500,"http.target": "\u002fsession","http.user_agent": "selenium\u002f4.0.0-beta-1 (java windows)"}}```
+[2021-02-11 12:31:17] barancev: so tracing would report the issue
+[2021-02-11 12:32:18] barancev: it *has* reported the issue, but reading the console logs is hard...
+[2021-02-11 12:35:05] diemol: that was the idea in one of @Puja Jagani’s PRs, to have a nicer output of that
+[2021-02-11 12:35:55] Puja Jagani: What is the bad timeout issue mentioned here referring to?
+[2021-02-11 12:36:10] diemol: when the queue was expiring a request
+[2021-02-11 12:36:26] diemol: in the test we were running, we had the value configured to 10 seconds
+[2021-02-11 12:36:44] diemol: @simonstewart @barancev, is there a configuration I can use to figure out which browsers support CDP?
+  | We are returning a CDP url inside `se:options` when we run a Safari test
+[2021-02-11 12:36:48] Puja Jagani: The StressTest config value bit, got it
+[2021-02-11 12:37:27] simonstewart: @diemol `Browser` has a method
+[2021-02-11 12:37:36] barancev: @Puja Jagani we spent two days trying to fix a grid issue which turned out to be a misconfigured test :slightly_smiling_face:
+  + :sweat_smile: Puja Jagani
+    [2021-02-11 12:39:59] Puja Jagani: Any other concerns on that front?
+[2021-02-11 12:38:05] diemol: well, also the threading issues on the bus were very relevant to this
+[2021-02-11 12:38:14] Puja Jagani: And threading issues on the queuer
+[2021-02-11 12:38:24] diemol: ok, I will see if I can use `Browser` in the `LocalNode`
+[2021-02-11 12:39:27] diemol: hm, `Browser` is part of the testing package
+[2021-02-11 12:42:03] diemol: maybe we can add this information to `WebDriverInfo`?
+    [2021-02-11 13:27:10] simonstewart: Sure
+[2021-02-11 13:22:39] AutomatedTester: Are we still trying to get multiple sessions with pinned drivers working for a release?
+[2021-02-11 13:26:42] simonstewart: We got that working
+[2021-02-11 13:27:40] AutomatedTester: exquiting....
+[2021-02-11 13:27:46] AutomatedTester: so... what's left to do a release?
+[2021-02-11 13:28:54] simonstewart: The `Options` classes can't be passed to the `RemoteWebDriver.builder` but that's on my list to hack on tonight
+[2021-02-11 13:29:00] simonstewart: I think after that Java is good to go
+[2021-02-11 13:29:42] diemol: we still have the performance issue, but that can be fixed properly after beta 1
+[2021-02-11 13:36:20] AutomatedTester: ok
+[2021-02-11 13:37:22] AutomatedTester: I'm trying to think of what to do in my twitch session today
+[2021-02-11 13:44:46] barancev: back again to the yesterday's issue: another bad thing is the lost information about 500-code response that was not reflected in the client side exception. I'm going to fix this too
+[2021-02-11 13:49:00] AutomatedTester: I think I will do the python changelog and finish the JS bindings work...
+[2021-02-11 13:53:11] barancev: ```java.util.concurrent.ExecutionException: org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Unable to create new remote session. Reason: New session request rejected after being in the queue for more than PT10S```
+[2021-02-11 14:30:33] simonstewart: PT10S is interesting, but the exception isn't awful
+[2021-02-11 14:30:51] simonstewart: Though it should probably be a `SessionNotCreatedException`
+[2021-02-11 14:38:11] barancev: it's standard Duration string representation
+[2021-02-11 14:38:36] barancev: according to ISO 8601
+[2021-02-11 14:38:57] barancev: but we can make it more human-oriented
+[2021-02-11 14:39:58] barancev: `ExecutionException` is from the test, because we use `CompletableFeature`
+[2021-02-11 14:40:06] titusfortner: Was looking through Java code yesterday to try to understand script pinning. Is the pin method in Javascript executor class completely independent of the one in the Javascript class that uses devtools?
+[2021-02-11 14:55:56] simonstewart: Yes
+[2021-02-11 14:56:22] simonstewart: Currently, all script pinning avoids going through CDP because I've not yet got it working properly
+[2021-02-11 14:56:28] simonstewart: But that's the API :slightly_smiling_face:
+[2021-02-11 14:57:54] titusfortner: Ah ok was going going to say it didn't look like the executor code does anything useful right now. Trying to figure out if it is incompetent or I'm missing something
+[2021-02-11 14:58:04] titusfortner: Incomplete
+[2021-02-11 15:29:36] AutomatedTester: the JS code isn't doing what I expect...
+[2021-02-11 15:29:53] AutomatedTester: I add a new capability and it's not making it's way through...
+[2021-02-11 15:30:02] AutomatedTester: oh wait...
+[2021-02-11 15:30:08] * AutomatedTester just realises
+[2021-02-11 16:05:36] simonstewart: I may be a little late for the status update today
+[2021-02-11 16:06:03] simonstewart: @diemol are you okay to chair it?
+[2021-02-11 16:18:46] AutomatedTester: ```davidburns in ~/development/selenium on raju249-firefox-js-cdp-support λ SELENIUM_BROWSER=firefox bazel test //javascript/node/selenium-webdriver:tests --test_output=streamed --config=node_debug
+  | INFO: Invocation ID: 235d2afa-7f72-4e85-badc-4f4beca28e61
+  | WARNING: Streamed test output requested. All tests will be run locally, without sharding, one at a time
+  | INFO: Analyzed target //javascript/node/selenium-webdriver:tests (0 packages loaded, 0 targets configured).
+  | INFO: Found 1 test target...
+  | [INFO] Running tests against [firefox]
+  | Randomized with seed 13162
+  | Started
+  | .FF....```
+[2021-02-11 16:19:20] AutomatedTester: nearly there...
+[2021-02-11 16:20:26] jimevans: i can’t make the status update; i have conflicts.
+[2021-02-11 16:21:17] barancev: @simonstewart can you explain why we use `EvictingQueue` of fixed size (128) in `UnboundZmqEventBus` ? imho 128 can be too short for large grids
+[2021-02-11 16:21:46] AutomatedTester: is there a config to make it larger?
+[2021-02-11 16:21:53] barancev: no
+[2021-02-11 16:21:58] AutomatedTester: ok
+[2021-02-11 16:23:03] barancev: that's what I'm asking about, does it make sense to make it configurable?
+[2021-02-11 16:24:27] AutomatedTester: I would be surprised if we hit a queue size of 128 honestly... but if we're worried we could have a config item
+[2021-02-11 16:24:48] AutomatedTester: 16kb of memory is all we need
+  + :laughing: titusfortner
+[2021-02-11 16:25:37] diemol: ah yeah, we have the status update, let me pull the agenda quickly
+[2021-02-11 16:28:17] barancev: and, btw, why this evicting queue has no listener to notify about evicted items? I suppose we should fire an event to the bus in this case, no?
+[2021-02-11 16:29:14] barancev: I should learn deeply how the queue part of the grid works...
+  + :heavy_plus_sign: diemol
+[2021-02-11 16:29:59] simonstewart: @barancev make it bigger
+[2021-02-11 16:30:42] diemol: I think we can eventually merge session queuer and queue in a single thing
+[2021-02-11 16:30:46] simonstewart: I don't fully understand the flow of control once we hit the queue
+[2021-02-11 16:30:52] titusfortner: I'd like to discuss removing Edge Legacy support from Beta if we haven't decided already. :)
+[2021-02-11 16:30:58] simonstewart: @diemol a huge +1 to that
+[2021-02-11 16:31:08] diemol: ok, incoming agenda…
+[2021-02-11 16:31:57] diemol: Agenda for today
+  | • General project statistics
+  |     ◦ Previous meeting: 252 open issues, 35 open PRs
+  |     ◦ Current: 234, 32 PRs
+  | • Anything new to report from the last PLC/SFC call?
+  | • Overall announcements? New people on committees, with the commit bit, etc?
+  | • Pending work that needs to be done for the first Beta?
+  | • CoC, next steps?
+[2021-02-11 16:32:17] diemol: @simonstewart @barancev @titusfortner @AutomatedTester
+  | feel free to add more topics
+[2021-02-11 16:32:51] * diemol intentionally not pinging Jim, Jim is not able to join
+[2021-02-11 16:33:07] barancev: @diemol when I digged the grid implementation half a year ago there were four components (router, sessiomap, distributor and node) and the bus. so the queuer is a new thing for me
+    [2021-02-11 16:36:39] diemol: Yeah, the queue is needed, otherwise the Grid rejects any request when it is full
+    [2021-02-11 16:37:14] diemol: We need to improve it, absolutely
+      + :+1: Puja Jagani
+    [2021-02-11 16:51:23] Puja Jagani: Please shoot questions as and when you come across something, will try my best to answer.
+    [2021-02-11 16:53:54] barancev: sure
+[2021-02-11 16:33:09] diemol: @harsha509 @luke and others, feel free to join as well
+[2021-02-11 16:34:20] simonstewart: @titusfortner wants to add "Remove Edge HTML"
+  + :+1: titusfortner
+[2021-02-11 16:34:32] diemol: :thumbsup:
+[2021-02-11 16:35:16] titusfortner: maybe a discussion of the general plan for post beta since it looks like the release is imminent?
+[2021-02-11 16:35:26] diemol: Alright, first thing to mention is… great job everyone dealing with open PRs and open GH issues!
+  + :100: titusfortner
+[2021-02-11 16:36:09] diemol: I don’t remember when we had such a “low” number of issues and PRs
+  | but we can keep making that number smaller :slightly_smiling_face:
+[2021-02-11 16:36:54] diemol: first topic:
+  | > Anything new to report from the last PLC/SFC call?
+[2021-02-11 16:37:23] barancev: I expect the number of bugreports to go up after beta 1 release date
+[2021-02-11 16:37:47] barancev: people will download and try the new version
+[2021-02-11 16:37:57] barancev: be prepared :slightly_smiling_face:
+[2021-02-11 16:38:01] titusfortner: hopefully. :)
+[2021-02-11 16:38:09] luke: ah right. When are these and "should" I be coming to them? Also is there some form of meeting request with link on e.t.c.
+[2021-02-11 16:38:22] luke: I only ask because the cucumber one which I go to i've stuck on my calendar so I don't forget.
+[2021-02-11 16:38:44] simonstewart: @luke there's a public calendar we share
+[2021-02-11 16:38:54] simonstewart: There's something every Thursday at 4:30 UK time
+[2021-02-11 16:39:05] diemol: I believe this is the link to the calendar, Luke
+  | https://calendar.google.com/calendar/embed?src=7nmc82h5ok17obircmdu27sghs%40group.calendar.google.com&ctz=Europe%2FBerlin
+[2021-02-11 16:39:08] simonstewart: We announce here 30 minutes before things kick off
+[2021-02-11 16:39:53] diemol: So, anything from our first topic?
+  | > Anything new to report from the last PLC/SFC call?
+[2021-02-11 16:40:02] luke: Rightio, is it just typed in here or is there a video call?
+[2021-02-11 16:40:15] diemol: only typed
+  + :+1: luke
+[2021-02-11 16:41:52] simonstewart: Nothing much to report from the PLC/SFC call
+[2021-02-11 16:41:53] barancev: re: issues and PR, there is a new contributor to the JS part of the project, https://github.com/SeleniumHQ/selenium/pulls/potapovDim
+  | I think we should support him as much as possible, he seems to be motivated, I saw he streamed about official selenium JS binding to youtube
+  + :+1: titusfortner
+[2021-02-11 16:42:08] simonstewart: We're waiting for @mmerrell to report back: he was going to reach out to the SFC directly
+[2021-02-11 16:42:39] simonstewart: @barancev +1 for supporting new folks. Anything we can do to help them?
+[2021-02-11 16:42:50] barancev: the JS part of the crew is traditionally underrepresented... so we should care about JS contributors very much
+[2021-02-11 16:43:27] barancev: I'm trying to get into contact with potapovDim (https://github.com/SeleniumHQ/selenium/pulls/potapovDim) to get him more involved
+[2021-02-11 16:43:28] AutomatedTester: I've been trying to make the JS bindings a first class citizen with bazel
+[2021-02-11 16:43:32] AutomatedTester: I think I have that nearly done
+[2021-02-11 16:44:07] diemol: ok, the next topic is:
+  | > Overall announcements? New people on committees, with the commit bit, etc?
+  | Probably not so much?
+[2021-02-11 16:45:13] mmerrell: I reached out to SFC about the CoC SOW - Karen responded that she'd look at it "tomorrow" which was last Wednesday. I'll text her right now to see what she says
+[2021-02-11 16:45:32] AutomatedTester: cool
+[2021-02-11 16:45:44] AutomatedTester: our contact for the CoC is still free
+[2021-02-11 16:45:57] mmerrell: you mean "available"? :slightly_smiling_face:
+[2021-02-11 16:46:26] AutomatedTester: No, she has been trying to get back to work but taking it slowly as she is shielding due to covid
+[2021-02-11 16:47:11] diemol: ok, let’s jump to the main topic then
+[2021-02-11 16:47:18] diemol: > Pending work that needs to be done for the first Beta?
+[2021-02-11 16:47:37] simonstewart: There's a few things on my list.
+[2021-02-11 16:47:56] simonstewart: Primarily, the `Options` classes don't serialise to a w3c-safe version automatically.
+[2021-02-11 16:48:02] simonstewart: That won't be hard to fix
+[2021-02-11 16:48:03] AutomatedTester: My list has  Firefox CDP in JS (nearly done)
+[2021-02-11 16:48:35] simonstewart: There's been a team effort to get the Grid stable. It eats memory, but should work now (@barancev and @diemol can correct me on that)
+[2021-02-11 16:49:16] diemol: I had these two items on the client side, are the still pending?
+  | • Make relative locators return elements sorted by proximity
+  | • Allow locator strategies to be pluggable Enable fallbacks for commands
+[2021-02-11 16:49:25] barancev: I think that the grid is ready to ship
+[2021-02-11 16:49:29] jimevans: my list is all post-beta1, mostly around refactoring to allow CDP in remote and to enable for firerfox.
+[2021-02-11 16:49:34] simonstewart: @dieo
+[2021-02-11 16:49:45] barancev: there is a memory leak, but it's not critical for the beta
+[2021-02-11 16:49:47] simonstewart: @diemol both of those are done
+  + :+1: diemol
+[2021-02-11 16:50:25] titusfortner: Firefox CDP shouldn't need to hold up beta
+[2021-02-11 16:50:38] titusfortner: do we need to fix Options to release beta?
+[2021-02-11 16:51:27] titusfortner: hoping we can release more frequently after we get to beta, just want to know what has to be there for it to be a beta
+[2021-02-11 16:52:09] diemol: when do we think we can have beta 1 released?
+[2021-02-11 16:52:23] diemol: should we set a date for next week?
+[2021-02-11 16:52:27] titusfortner: tonight?
+[2021-02-11 16:52:51] titusfortner: everything is green, so what feature do we need to hold up the release for?
+[2021-02-11 16:53:04] titusfortner: can we do it all in future betas?
+[2021-02-11 16:53:27] diemol: perhaps the only item is what @simonstewart mentioned?
+[2021-02-11 16:53:47] simonstewart: The `Options` thing is it, AFAIAC
+[2021-02-11 16:54:05] titusfortner: and we can't release a beta without it? Is it a user facing change?
+[2021-02-11 16:54:14] simonstewart: It's suboptimal to not be able to create webdriver instances in java
+[2021-02-11 16:54:24] titusfortner: I completely agree it's needed
+[2021-02-11 16:54:28] simonstewart: It's a user-facing change
+[2021-02-11 16:54:33] titusfortner: :thumbsup:
+[2021-02-11 16:54:40] titusfortner: ok, then :) easy.
+[2021-02-11 16:54:54] AutomatedTester: I mean... no one uses Java right
+[2021-02-11 16:55:01] simonstewart: Seldom touched.
+[2021-02-11 16:55:12] simonstewart: It's a niche thing
+[2021-02-11 16:55:27] * jimevans considers changing his name to “no one”
+[2021-02-11 16:55:30] titusfortner: I thought it was an sub-optimized thing that we fix in implementation
+[2021-02-11 16:55:53] titusfortner: but if it changes what a user has to do, then great. Let's set a date next week? :)
+[2021-02-11 16:57:23] simonstewart: We'll ship when it's ready.
+[2021-02-11 16:57:26] simonstewart: But probably next week
+[2021-02-11 16:58:11] diemol: could we set a tentative date?
+  | So people have it in mind and, if possible, save some time for it
+[2021-02-11 16:59:10] diemol: like, we target next Thursday and we touch base on Tuesday to see if we actually can make it, what do you think?
+[2021-02-11 17:01:49] titusfortner: Whatever makes sense to Simon. Ruby stuff should be ready to go on short notice
+[2021-02-11 17:03:38] simonstewart: I'm very time constrained.
+[2021-02-11 17:03:46] simonstewart: But Monday and Tuesday should be selenium days for me
+[2021-02-11 17:04:10] barancev: let's ship on Monday then
+[2021-02-11 17:04:54] AutomatedTester: Python stuff is ready, changelog is already updated
+[2021-02-11 17:05:33] simonstewart: @barancev if everything works on Monday, we ship on Monday
+[2021-02-11 17:06:05] barancev: yes, if everything works
+[2021-02-11 17:06:06] titusfortner: sounds good to me
+[2021-02-11 17:06:09] titusfortner: excited for it
+[2021-02-11 17:06:12] AutomatedTester: Let's not set a date, as much as I want a beta. People will focus on it too much
+[2021-02-11 17:06:46] diemol: sounds good, my intention was just to drive this conversation :slightly_smiling_face:
+  + :+1: titusfortner
+[2021-02-11 17:08:44] titusfortner: Are we ready to talk about removing EdgeHTML? :)
+[2021-02-11 17:08:53] diemol: got for it
+[2021-02-11 17:09:03] titusfortner: who wants to keep it in Selenium4?
+[2021-02-11 17:09:15] titusfortner: No one? Ok, let's remove it.
+[2021-02-11 17:09:16] titusfortner: :)
+[2021-02-11 17:09:54] simonstewart: I'm going to let @jimevans make the call
+[2021-02-11 17:10:14] titusfortner: seriously, though, it'll be less confusing for calling "edge" methods in Se4 to represent the latest instead of having to require people to specify "edge_chrome" and "edge_html", etc
+[2021-02-11 17:10:30] simonstewart: I'm fine with `edge` and `edgehtml`
+[2021-02-11 17:10:40] titusfortner: well "edge" used to be edgehtml
+[2021-02-11 17:10:44] simonstewart: Everyone who's lazy will get the right thing by accident
+[2021-02-11 17:10:47] titusfortner: so it's going to be a change either way
+[2021-02-11 17:11:09] titusfortner: but I'm fine with whatever @jimevans decides on it
+[2021-02-11 17:11:23] jimevans: let me make the call regarding EdgeHTML?
+[2021-02-11 17:11:43] simonstewart: Yeah
+[2021-02-11 17:12:02] titusfortner: should we all ditch explicit support for it in Se 4 since MS is forcing people off of it... :)
+[2021-02-11 17:12:53] barancev: @titusfortner we provide support for IE :slightly_smiling_face:
+[2021-02-11 17:13:03] titusfortner: IE is and will remain special
+[2021-02-11 17:13:16] diemol: this is about EdgeHTML, not IE, right?
+[2021-02-11 17:13:17] AutomatedTester: Looks like bwalderman submitted a patch for python to remove it a while back
+[2021-02-11 17:13:27] titusfortner: I think MS can force upgrading from EdgeHTML to Edgium more easily than forcing people to upgrade IE
+[2021-02-11 17:13:37] AutomatedTester: bwalderman of John Jansen's team
+[2021-02-11 17:13:42] barancev: @diemol yes, EdgeHTML, not IE
+[2021-02-11 17:13:53] jimevans: given that they’re doing forced-upgrades of people on EdgeHTML, i’m inclined to remove support for it. sure as we do, you _know_ people will still be like “how do i test against edgehtml, since i don’t give any reflection on what my users are _actually_ using and don’t want to have to think critically.”
+[2021-02-11 17:13:59] * jimevans is quite cynical today.
+[2021-02-11 17:14:11] AutomatedTester: so... that was my question really...
+[2021-02-11 17:14:20] simonstewart: I'm down with removing it from the java tree, then
+[2021-02-11 17:14:20] AutomatedTester: is Sauce dropping support for it?
+[2021-02-11 17:14:42] AutomatedTester: or magic "here is an old selenium to support it" type code
+[2021-02-11 17:15:10] titusfortner: if the decision were up to me, yes, but it isn't, so ¯\_(ツ)_/¯
+[2021-02-11 17:15:26] diemol: to be honest, I don’t know how we are doing it
+[2021-02-11 17:16:03] AutomatedTester: we could ask your product team especially since they are starting their day or ... drop it with a big YOLO
+[2021-02-11 17:16:04] diemol: but if it is browser that won’t be supported by MS starting on March(?), we will eventually drop it
+[2021-02-11 17:16:10] titusfortner: I can see valid use cases for IE, I don't see valid use cases for old Edge, and yeah, it's all complicated since things have changed since 3.141.59
+[2021-02-11 17:16:15] * diemol goes and asks the team in charge
+[2021-02-11 17:17:02] titusfortner: Dude, we still support running Firefox 4 on Vista
+[2021-02-11 17:18:29] * AutomatedTester screenshots this for that team if they come moaning...
+[2021-02-11 17:18:53] titusfortner: So, you can test EdgeHTML with MutableCapabilities if you need to
+[2021-02-11 17:19:11] AutomatedTester: the python code treats them the same, just creates a different service
+[2021-02-11 17:21:29] titusfortner: Titus: supports
+  | Jim: inclined to support
+  | anyone else with opinions on keeping it?
+[2021-02-11 17:22:10] titusfortner: it's really the force upgrades that is pushing me to be more drastic in the recommendation, plus the potential confusion over the method
+[2021-02-11 17:22:20] AutomatedTester: I'm happy to drop
+[2021-02-11 17:22:28] diemol: +1 to that
+[2021-02-11 17:22:30] titusfortner: @barancev?
+[2021-02-11 17:22:49] titusfortner: Oh, missed Simon saying he's good with it
+[2021-02-11 17:22:56] titusfortner: whew, ok, I'll stop banging on about it :)
+[2021-02-11 17:22:59] titusfortner: thanks
+[2021-02-11 17:25:12] diemol: @titusfortner, maybe you can create a GitHub issue and add labels for each language binding? Then we can track it
+  + :+1: titusfortner
+[2021-02-11 17:25:21] titusfortner: Another ask...
+  | Can we create a list of the new features that the bindings need to implement so that we can make sure all the languages are supporting the same things?
+  | Some of the stuff being done in Java I'm not sure if it is grid related or bindings related.
+  | I know Ruby is missing a few things, and I'm not even sure I know which all of them are.
+[2021-02-11 17:28:46] diemol: I think we would need to go through the changelogs and build that list
+[2021-02-11 17:30:00] AutomatedTester: @titusfortner thanks for offering to make sure the docs are up to date
+[2021-02-11 17:30:16] titusfortner: Can we make a grid in an issue, or do we need to track it elsewhere
+[2021-02-11 17:30:36] titusfortner: I legit tried to help with the docs, but Go kicked my butt and I threw in the towel
+[2021-02-11 17:30:55] titusfortner: I'm sticking with Jekyll where the OO makes sense :)
+[2021-02-11 17:31:01] diemol: an issue would be nice
+[2021-02-11 17:31:33] AutomatedTester: What...
+[2021-02-11 17:32:08] AutomatedTester: @titusfortner you should watch my twitch... the docs are easy
+[2021-02-11 17:32:08] diemol: > Can we make a grid in an issue, or do we need to track it elsewhere
+  | I am replying to this
+[2021-02-11 17:32:16] diemol: lol
+[2021-02-11 17:32:28] AutomatedTester: The what was for Titus
+[2021-02-11 17:32:30] diemol: ok, so the meeting time is up, thank you everyone!
+[2021-02-11 17:32:59] titusfortner: @AutomatedTester I tried to implement a nested code snippet and it wants me to know the things from the calling location rather than passing in a param
+[2021-02-11 17:33:52] titusfortner: it's backward from all the other static generators I've worked with. I gave it 8 hours, and I'm done trying to do something interesting with it. I'll help port content once we get things working well enough that I don't need to write code to get it to work
+[2021-02-11 17:34:14] AutomatedTester: I’ll do docs next week just for you then
+[2021-02-11 17:34:42] AutomatedTester: Tune into my twitch stream
+[2021-02-11 17:35:02] titusfortner: implement code tabs in the new theme with code stored independent of language files, and I'll watch it
+[2021-02-11 17:35:07] AutomatedTester: Hit the follow button too! :wink:
+[2021-02-11 17:36:46] AutomatedTester: I quite like how docs are tested in Rust as a tangent
+[2021-02-11 17:37:02] diemol: I mean, what you wanted to implement, @titusfortner, has not been implemented in any Hugo theme I am aware
+[2021-02-11 17:37:15] titusfortner: right, it would be a 20 minute thing in Jekyll
+[2021-02-11 17:37:18] titusfortner: :)
+[2021-02-11 17:37:38] titusfortner: hence it works backwards, hence I'll wait for the "right way" has been implemented so I can just help port content :)
+[2021-02-11 17:37:52] titusfortner: (and storing independent of language files is almost definitely overkill)
+[2021-02-11 17:38:30] diemol: but how else do you provide translations?
+[2021-02-11 17:39:32] diemol: or do you refer to sample code stored in every single translation file?
+[2021-02-11 17:39:33] titusfortner: Oh, I was trying to make the code independent of the translations
+[2021-02-11 17:39:44] titusfortner: Most likely we'll just copy/paste the code between them
+[2021-02-11 17:39:52] titusfortner: assuming we do get translations :)
+[2021-02-11 17:40:05] diemol: we get tons of translations
+[2021-02-11 17:40:18] AutomatedTester: At Mozilla we had templating that injected the text based on a template value
+[2021-02-11 17:40:29] titusfortner: I was trying to create a way to dynamically reference specific code snippets, by language and put them in tabs
+[2021-02-11 17:40:46] titusfortner: @AutomatedTester did Mozilla use Hugo?
+[2021-02-11 17:40:47] diemol: the community has helped a lot with Spanish, a bit in German, Chinese, Japanese, Portuguese
+[2021-02-11 17:40:50] AutomatedTester: So 1 file for the page with the code and then translation pages that were merged together and rendered
+[2021-02-11 17:40:58] titusfortner: @diemol that's awesome, I didn't realize that
+[2021-02-11 17:41:04] AutomatedTester: No... we built our own from scratch
+[2021-02-11 17:41:23] titusfortner: based on what programming language? Rust?
+[2021-02-11 17:41:36] titusfortner: like I said, it would be easy for me to do this in Jekyll, couldn't figure it out in Go/Hugo :(
+[2021-02-11 17:41:38] AutomatedTester: Python. It was a django site
+[2021-02-11 17:41:53] titusfortner: yeah I think it's the functional programming approach of Go that turns me all around
+[2021-02-11 17:42:18] AutomatedTester: You’ll like rust... it’s kinda like Ruby
+[2021-02-11 17:42:43] diemol: Hugo is easy, doing customisations is not always simple, but it allows you a lot of flexibility
+[2021-02-11 17:43:18] AutomatedTester: I like Hugo. My site uses it
+[2021-02-11 17:45:27] titusfortner: I'm using jekyll & docusaurus for various sites
+[2021-02-11 17:46:10] jimevans: who do we know in browser vendor driver implementations? i need to get some clarity on priority for implementation of shadow root end points (whimboo, i already know, and i need to reach out to bwalderman).
+[2021-02-11 17:49:20] AutomatedTester: @jimevans I am tempted to do it part of a stream
+[2021-02-11 17:50:00] AutomatedTester: I know Mozilla has this deprioritised to work on Spectre mitigation and bidi
+[2021-02-11 17:50:55] AutomatedTester: And you could always message BJ Burg at Apple
+[2021-02-11 17:51:22] AutomatedTester: But I think they are busy with other work
+[2021-02-11 17:55:34] simonstewart: @jimevans I know some people
+[2021-02-11 17:56:24] jimevans: it came up at ${paidJob} that the functionality is needed.
+[2021-02-11 17:57:43] barancev: I'm a big fan of Vue.js, hence of all staic site generator I prefer Gridsome
+[2021-02-11 17:59:39] barancev: because you can write everything in one language (JS), the generator logic, the theme and the frontend parts
+[2021-02-11 18:04:27] titusfortner: @barancev yeah, that's pretty cool. Docusaurus did everything I needed out of the box for the documentation site I needed. I'd probably have used that instead of Jekyll for Watir.com (http://Watir.com) if it had been available when we redid the website
+[2021-02-11 18:04:49] titusfortner: but Docusaurus is relatively limited in its focus
+[2021-02-11 18:06:44] diemol: why are people not respecting any of the GitHub issues templates
+[2021-02-11 18:06:50] titusfortner: https://github.com/SeleniumHQ/selenium/issues/9166 #9166 Remove Edge HTML
+[2021-02-11 18:07:21] titusfortner: because the template was unnecessary for what I wanted to do? :-P
+[2021-02-11 18:07:45] titusfortner: plus I'm used to just doing new: https://github.com/SeleniumHQ/selenium/issues/new
+[2021-02-11 19:07:55] AutomatedTester: I'm with Diego on this one... the template is pretty straight forward...
+[2021-02-11 19:14:10] simonstewart: Oi! @titusfortner https://github.com/SeleniumHQ/selenium/commit/610b34ab992390da41ef4a170ee21eefc42ef3a7
+  + :100: titusfortner
+[2021-02-11 19:15:30] diemol: that was quick!
+[2021-02-11 19:44:48] titusfortner: Diego asked why people don't I explained why I didn't. :) I'm not necessarily saying that we shouldn't expect new users to do it because there is a lot of value in the standard format.
+[2021-02-11 19:46:26] titusfortner: That said, I don't think auto-closing tickets is industry standard, and it will generate a negative impression for those who are trying to engage with us.
+    [2021-02-11 20:09:11] diemol: I don’t now what the industry standard is
+    [2021-02-11 20:09:59] diemol: But, leaving issues with a question, or an ambiguous error, with no template, open for years, looks even worse
+    [2021-02-11 20:10:21] diemol: When we close a ticket with the bot, we give people the link to join our Slack and IRC channels
+    [2021-02-11 20:10:31] diemol: so they can come and ask their questions
+    [2021-02-11 20:11:02] diemol: If every one of us were actually looking into issues, I would say we don’t need the bot, but the reality is other
+    [2021-02-11 20:11:57] diemol: We went from 600 open issues to 230, by closing old ones and only accepting issues with a reproducible bug
+      | Sometimes it is not possible, so we also collaborate with the user
+    [2021-02-11 20:12:23] diemol: But when someone creates an issue that looks like garbage, with no information, what should we do?
+    [2021-02-11 20:17:40] titusfortner: You're right on all of these things, and there is no easy answer
+    [2021-02-11 20:20:27] diemol: :hugging_face:
+    [2021-02-11 20:25:52] titusfortner: but yeah, there's no denying that what you've done has dramatically increased the quality of what we're working with, so thank you for that work!
+    [2021-02-11 20:32:51] diemol: thanks!
+[2021-02-11 19:59:18] simonstewart: Shall I make `ChromeOptions` do what `FirefoxOptions` does and set the binary automatically from the system property?
+[2021-02-11 20:01:52] barancev: I'd prefer reducing the number of system properties
+[2021-02-11 20:02:08] barancev: if we can move these settings to config files
+[2021-02-11 20:03:00] barancev: we used to read data from system properties to make the grid 2 and 3 configurable
+[2021-02-11 20:03:27] barancev: so, -1
+[2021-02-11 20:03:28] simonstewart: This is for local end code
+[2021-02-11 20:04:03] simonstewart: It'll also allow us to build the drivers from our tests without needing `TestChromeDriver` and the like
+[2021-02-11 20:04:32] barancev: for local end people can pass to FirefoxOptions or ChromeOptions a value they read from their own system property
+[2021-02-11 20:05:38] simonstewart: Provided they know to do that
+[2021-02-11 20:06:29] barancev: ```FirefoxBinary binary = new FirefoxBinary(System.getProperty("my.firefox.binary"));
+  | FirefoxOptions options = new FirefoxOptions().setBinary(binary);```
+[2021-02-11 20:06:59] barancev: it's much more straightforward and *is documeted*, unlike system properties
+[2021-02-11 20:07:19] simonstewart: And what if the property is null?
+[2021-02-11 20:07:29] barancev: it's up to user
+[2021-02-11 20:07:43] simonstewart: That won't work in our builds
+[2021-02-11 20:08:00] simonstewart: If you've set `pin_browsers` the system property is set
+[2021-02-11 20:08:03] simonstewart: Otherwise, it's not
+[2021-02-11 20:08:11] simonstewart: We don
+[2021-02-11 20:08:29] simonstewart: We don't know whether or not we're running with pinned browsers or not
+[2021-02-11 20:09:04] barancev: yes, and we can use system properties in tests. not in the main code
+[2021-02-11 20:09:59] simonstewart: But that property is null most of the time
+[2021-02-11 20:10:09] simonstewart: `new FirefoxBinary(null)` will throw
+[2021-02-11 20:11:37] barancev: yes, it will
+[2021-02-11 20:11:59] simonstewart: So your idiom won't work....
+[2021-02-11 20:13:31] barancev: yes, it's a bit more complicated
+  | ```String ffPath = System.getProperty("my.fireox.binary");
+  | FirefoxBinary binary = ffPath != null
+  |   ? new FirefoxBinary(new File(ffPath))
+  |   : new FirefoxBinary();```
+[2021-02-11 20:14:06] barancev: but it makes things explicit
+[2021-02-11 20:14:35] barancev: no hidden configuration parameters
+[2021-02-11 20:14:42] simonstewart: So each of tests will need that repeated for firefox, chrome, and edge?
+[2021-02-11 20:16:13] barancev: why should they?
+[2021-02-11 20:16:28] barancev: people usually install browsers in default location
+[2021-02-11 20:16:37] barancev: so `new FirefoxBinary()` works well
+[2021-02-11 20:17:01] barancev: or `new FirefoxBinary(FirefoxBinary.Channel.NIGHTLY)` if you want e.g. nightly
+[2021-02-11 20:19:46] barancev: I know what do you mean, tools like webdriver manager, browser pinning, etc. but I don't like system properties exposed to end users and poorly documented
+[2021-02-11 20:21:02] simonstewart: Our own tests
+[2021-02-11 20:21:06] simonstewart: Like `StressTest`
+[2021-02-11 20:21:32] simonstewart: But, yeah WebDriverManager too
+[2021-02-11 20:22:54] barancev: I'd prefer the binary path to be a part of a node config, not a system property that should be passed to a node
+[2021-02-11 20:23:21] simonstewart: So how do we wire up that nodeconfig to the detected drivers?
+[2021-02-11 20:23:57] barancev: drivers or browsers?
+[2021-02-11 20:26:30] barancev: let's suppose I have installed FF release and nightly. I'd like to create a node config that says "this node can run up to 2 ff release located here and up to 2 ff nightly located there"
+[2021-02-11 20:30:36] simonstewart: OK
+[2021-02-11 20:30:38] simonstewart: With you so far
+[2021-02-11 20:34:28] diemol: @barancev that is already possible in Grid 4
+[2021-02-11 20:35:06] diemol: the piece that is missing is the case where (let’s talk Chrome), Chrome released and Chrome Dev need different ChromeDriver versions
+[2021-02-11 20:37:38] diemol: well, only for Chrome, Firefox, and Edge
+  | we let the users configure the stereotype, and then they can pass the option to specify the browser binary
+[2021-02-11 20:38:26] barancev: so we don't need system properties to configure the grid too
+[2021-02-11 20:40:15] diemol: it looks like this:
+  | ```[node]
+  | detect-drivers = false
+  | [[node.driver-configuration]]
+  | name = "Firefox Nightly"
+  | stereotype = "{\"browserName\": \"firefox\", \"browserVersion\": \"86\", \"moz:firefoxOptions\": {\"binary\": \"/Applications/Firefox Nightly.app/Contents/MacOS/firefox-bin\" (http://Nightly.app/Contents/MacOS/firefox-bin\%22)}}"
+  | max-sessions = 4
+  | [[node.driver-configuration]]
+  | name = "Chrome Beta"
+  | stereotype = "{\"browserName\": \"chrome\", \"browserVersion\": \"88\", \"goog:chromeOptions\": {\"binary\": \"/Applications/Google Chrome Beta.app/Contents/MacOS/Google (http://Beta.app/Contents/MacOS/Google) Chrome Beta\"}}"
+  | max-sessions = 4
+  | [[node.driver-configuration]]
+  | name = "Firefox"
+  | stereotype = "{\"browserName\": \"firefox\", \"browserVersion\": \"84\"}"
+  | max-sessions = 4
+  | [[node.driver-configuration]]
+  | name = "Chrome"
+  | stereotype = "{\"browserName\": \"chrome\", \"browserVersion\": \"87\"}"
+  | max-sessions = 4
+  | [[node.driver-configuration]]
+  | name = "Internet Explorer"
+  | stereotype = "{\"browserName\": \"internet explorer\"}"
+  | max-sessions = 1```
+[2021-02-11 20:40:46] diemol: but the issue is if the the browser versions need a different browser driver
+[2021-02-11 20:57:35] AutomatedTester: I quite like the JS bindings around this
+[2021-02-11 20:58:05] AutomatedTester: it has `firefox.Options().setBinary(firefox.Channel.NIGHTLY)`
+[2021-02-11 20:59:27] simonstewart: @barancev added similar code to the Java bindings a while ago
+[2021-02-11 20:59:55] AutomatedTester: I came across that while fixing the JS bindings
+[2021-02-11 21:05:14] barancev: yes, the Java binding can do the same
+[2021-02-11 21:15:54] AutomatedTester: @jimevans [file: file]
+  + :heart: jimevans

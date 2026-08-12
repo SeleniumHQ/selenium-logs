@@ -1,0 +1,140 @@
+[2021-01-05 05:47:33] rajendra: This is ready to be reviewed
+  | https://github.com/SeleniumHQ/selenium/pull/8991
+  | 
+  | Relevant issue: https://github.com/SeleniumHQ/selenium/issues/8802 #8991 Add Print page support in Java #8802 Support for print-to-PDF
+[2021-01-05 06:55:20] manoj9788: Has anyone built Selenium on the M1 macs?
+  | Bazel support on m1 possible?
+[2021-01-05 09:18:08] AutomatedTester: Happy Lockdownuary!
+[2021-01-05 10:14:31] simonstewart: @manoj9788 it should “just work”, though you might be in x86 emulation mode
+[2021-01-05 10:14:45] simonstewart: I’ve not got an M1 based Mac yet, so can’t test
+[2021-01-05 10:15:21] manoj9788: I've just got one and testing a bunch of things. Will add this to the list..
+[2021-01-05 10:15:29] simonstewart: Ohhhh…
+[2021-01-05 10:15:34] simonstewart: LMK what the build time is like!
+[2021-01-05 10:15:39] manoj9788: Sure!
+[2021-01-05 10:16:02] manoj9788: iOS app build time is significantly superb!
+[2021-01-05 10:42:47] simonstewart: @rajendra I’ve reviewed
+[2021-01-05 10:46:24] rajendra: Thanks @simonstewart - Going through comments.
+[2021-01-05 10:52:22] diemol: @simonstewart do you have a few moments to review https://github.com/SeleniumHQ/selenium/pull/9006? #9006 further improvements to the json processing
+    [2021-01-05 12:46:03] simonstewart: I have a horrible feeling that `fill` has a bug in it, but I can’t reason enough about it today. It’s chaos here
+    [2021-01-05 12:49:22] diemol: Oh, no rush, it was just in case you had some spare time.
+      | Hope things improve over there!
+[2021-01-05 10:53:10] diemol: @AutomatedTester, this small PR seems to make sense, what do you think? https://github.com/SeleniumHQ/selenium/pull/9021 #9021 Fix WebDriver.start_session docstring
+    [2021-01-05 10:56:07] diemol: Gracias!
+    [2021-01-05 10:57:40] AutomatedTester: da nada!
+[2021-01-05 12:47:40] simonstewart: What a day.
+[2021-01-05 12:54:48] simonstewart: @diemol in the recent change to `NodeFlags` why are the commas not in the stereotype?
+    [2021-01-05 13:09:41] diemol: Somehow the parsing splits the string by commas
+    [2021-01-05 13:10:21] diemol: which is not what I want, and I have not found yet how to override that behaviour
+      | So I pushed things with that little caveat for now
+    [2021-01-05 13:10:30] diemol: the cli parser I meant to say
+    [2021-01-05 13:10:31] simonstewart: “The parsing”?
+    [2021-01-05 13:10:43] simonstewart: Do you need to properly quote things?
+    [2021-01-05 13:10:54] simonstewart: We don’t have this problem with the docker params
+    [2021-01-05 13:11:01] simonstewart: s/params/flags/
+    [2021-01-05 13:11:39] diemol: we have no commas in the docker flags
+    [2021-01-05 13:11:49] simonstewart: Sure we do
+    [2021-01-05 13:12:12] diemol: by cli parser I meant the `AnnotatedConfig` class
+    [2021-01-05 13:12:24] simonstewart: `-D selenium/standalone-firefox:latest '{"browserName": "firefox"}')`
+    [2021-01-05 13:12:41] simonstewart: Want a hand making this work properly?
+    [2021-01-05 13:12:50] diemol: that’d be nice
+    [2021-01-05 13:12:59] diemol: thank you
+    [2021-01-05 13:13:18] diemol: but there is no comma here -> `-D selenium/standalone-firefox:latest '{"browserName": "firefox"}')`
+    [2021-01-05 13:13:38] simonstewart: The json can contain commas.
+    [2021-01-05 13:13:44] simonstewart: The example doesn’t :slightly_smiling_face:
+    [2021-01-05 13:14:15] diemol: ok ok
+      | maybe I did not enter the string as it should
+    [2021-01-05 13:14:39] diemol: but I tried different ways and it was always getting split
+    [2021-01-05 13:16:15] simonstewart: How do I replicate the problem?
+    [2021-01-05 13:17:09] diemol: ```java -jar bazel-bin/java/server/src/org/openqa/selenium/grid/selenium_server_deploy.jar standalone --driver-configuration name="Firefox Nightly" stereotype='{"browserName": "firefox", "browserVersion": "86", "moz:firefoxOptions": {"binary":"/Applications/Firefox Nightly.app/Contents/MacOS/firefox-bin" (http://Nightly.app/Contents/MacOS/firefox-bin%22)}}'```
+    [2021-01-05 13:17:37] diemol: this should end up as a List with 2 items
+    [2021-01-05 13:18:00] diemol: but ends up as one with 4, because the stereotype gets broken into 3 items
+    [2021-01-05 13:18:36] simonstewart: kk
+    [2021-01-05 14:03:27] simonstewart: OK. it’s something to do with jcommander
+    [2021-01-05 14:18:05] simonstewart: https://github.com/cbeust/jcommander/issues/194 #194 Comma in the arguments
+    [2021-01-05 14:24:39] simonstewart: @diemol Well, we know what the problem is now
+    [2021-01-05 14:33:39] simonstewart: I just pushed the fix
+    [2021-01-05 14:51:50] diemol: Thank you! I’ll have a look later
+    [2021-01-05 15:54:14] diemol: works perfectly, thank you!
+    [2021-01-05 15:54:51] simonstewart: I had no idea jcommander had this behaviour. Glad we dug into it
+[2021-01-05 13:00:04] simonstewart: Right then. Time to actually make the `RemoteWebDriverBuilder` useful
+[2021-01-05 13:02:17] simonstewart: Things I think we need to support:
+  | 1. No fuss “just build the damn thing” with sensible defaults.
+  | 2. Ability to set the URL of the remote server
+  | 3. Need to be able to fill out `alwaysMatch` and `firstMatch` in a sensible way
+  | 4. Ability to add metadata
+  | 5. Must be possible to set the `ClientConfig` to use
+[2021-01-05 13:03:12] simonstewart: I’m going to drop support for setting a custom `DriverService`. If someone wants to do that, they manage the lifecycle of the service themselves, and then point the remote webdriver at it
+[2021-01-05 13:03:58] simonstewart: @barancev there were a pile of other things that we wanted to be able to tweak in the `HttpCommandExecutor`, right?
+[2021-01-05 13:04:08] simonstewart: I guess we should also allow additional commands to be added
+[2021-01-05 13:04:28] simonstewart: And we’ll use the `Augmenter` to actually get something more than a very basic remote webdriver out of the thing
+[2021-01-05 13:19:56] simonstewart: BTW, did you know that we add a shell preamble to the selenium jar?
+[2021-01-05 13:20:16] simonstewart: Which means you can do `ln -sf bazel-bin/java/server/src/org/openqa/selenium/grid/selenium selenium && ./selenium standalone`
+[2021-01-05 13:20:44] simonstewart: I find it incredibly useful when futzing on the command line
+[2021-01-05 13:20:54] simonstewart: `bazel build grid && ./selenium standalone`
+[2021-01-05 13:21:56] simonstewart: And then you can shell completion for zsh using `./selenium completion zsh`
+[2021-01-05 13:22:21] diemol: I completely forgot about it, will keep it in mind for the next time
+[2021-01-05 13:23:43] diemol: do we have any WebDriver spec experts in this channel?
+  | Maybe you can help me to reply this :slightly_smiling_face: https://github.com/SeleniumHQ/selenium/issues/9020 #9020 Inconsistent implementation of find element from element
+[2021-01-05 13:24:01] AutomatedTester: I'll help
+[2021-01-05 13:24:13] AutomatedTester: was about to start a different task but can take that
+[2021-01-05 13:24:57] diemol: thanks!
+[2021-01-05 13:35:06] diemol: does someone know if it is possible to use CDP with `RemoteWebDriver` in C#?
+    [2021-01-05 13:48:20] Puja Jagani: AFAIK it is not possible https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/CHANGELOG dotnet/CHANGELOG
+    [2021-01-05 13:48:49] Puja Jagani: Not sure if it was added after though
+    [2021-01-05 13:53:43] diemol: Yeah, after checking the source code it seems it is not possible for now.
+    [2021-01-06 14:45:05] jimevans: it’s not yet been added.
+    [2021-01-06 14:45:58] jimevans: i can “fix” it, but it’ll be ugly and messy because of class inheritance hierarchy.
+    [2021-01-06 14:50:46] diemol: It’d be nice to have it for the first beta, but I think there is no hurry, It is just the first report we have about it.
+    [2021-01-06 14:53:55] jimevans: i’ve seen the bug report in the tracker.
+    [2021-01-06 14:55:19] jimevans: the problem is that since `RemoteWebDriver` is the base class for all browser-specific drivers, having it implement `IDevTools` means having _all_ browser-specific drivers implementing the interface via inheritance, whether they actually do or not. and that’s a problem for me.
+    [2021-01-06 14:58:22] diemol: Now I remember the conversation you were having with Simon and Alexei about that
+    [2021-01-06 14:59:22] jimevans: and .NET doesn’t have an `Augmenter`-like construct, nor do i want to build one.
+[2021-01-05 13:36:06] diemol: (going through the code as I ask this)
+[2021-01-05 14:46:33] diemol: Last week I bumped into https://plausible.io/ (https://plausible.io/), have you seen it @AutomatedTester ? Plausible Analytics
+[2021-01-05 14:46:58] AutomatedTester: nope
+[2021-01-05 14:47:11] AutomatedTester: happy for anything that protects people's privacy
+[2021-01-05 14:48:44] diemol: The offer a cloud solution that you need to pay, but I think the price is quite low.
+[2021-01-05 14:49:49] diemol: They say that you don’t even need to ask for GDPR consent since no data is stored
+[2021-01-05 14:50:15] diemol: I was only wondering if this could achieve the same thing you’d like to achieve with delighted
+[2021-01-05 14:53:02] barancev: @simonstewart @diemol I'm effectively offline till Jan 7th because, you know, in Russia everything is different, Christmas is after New Year :slightly_smiling_face:
+  + :+1: diemol
+    [2021-01-05 14:54:29] diemol: Then happy new year and then merry Christmas!
+    [2021-01-05 14:54:55] barancev: thanks!
+    [2021-01-05 14:55:27] simonstewart: Sounds great! Merry Christmas, and hope you have a very happy New Year!
+[2021-01-05 14:53:50] barancev: honestly I don't remember any big feature I'd like to add to RemoteWebDriver in version 4, I think it's mature enough
+[2021-01-05 14:55:49] simonstewart: We’re almost there, I think
+[2021-01-05 14:56:11] simonstewart: I really want to get the RemoteWebDriverBuilder working nicely so we don’t have to endlessly futz with the RemoteWebDriver or HttpCommandExecutor constructors
+[2021-01-05 14:56:28] simonstewart: Which is what I’ve been attempting to do today, but it’s been a real mess
+[2021-01-05 14:56:49] barancev: well, a buider is a good thing, I agree
+[2021-01-05 14:57:02] simonstewart: There’s one already. It’s just Not Great Yet
+[2021-01-05 14:57:08] simonstewart: Has been there since 3.x
+[2021-01-05 14:57:28] simonstewart: The other major issue is that the grid doesn’t start the safari tech preview properly
+[2021-01-05 14:57:46] simonstewart: And I think script pinning doesn’t work properly
+[2021-01-05 14:58:12] simonstewart: And I’d love for exceptions to propagate from the cdp connection to the main thread
+[2021-01-05 14:58:22] simonstewart: But we’re not far from the beta now
+[2021-01-05 14:58:23] simonstewart: I think
+[2021-01-05 14:58:55] barancev: as for the remote driver, I have in my mind the only issue I'd like to resolve: capabilities merging
+[2021-01-05 14:59:00] simonstewart: ?
+[2021-01-05 14:59:20] barancev: javadocs for the `merge` method says:
+  | ```Merge two {@link Capabilities} together and return the union of the two as a new   * {@link Capabilities} instance```
+[2021-01-05 14:59:42] barancev: but implementation does not follow this specification
+[2021-01-05 14:59:58] simonstewart: Ah. Yeah
+[2021-01-05 15:00:22] simonstewart: The default implementation does the Right Thing
+[2021-01-05 15:00:39] simonstewart: But DesiredCapabilities does not
+[2021-01-05 15:00:44] barancev: exactly
+[2021-01-05 15:01:46] simonstewart: Nor does MutableCapabilities
+[2021-01-05 15:01:53] simonstewart: Are you going to work on that?
+[2021-01-05 15:02:02] simonstewart: Looks like a relatively small amount of work
+[2021-01-05 15:02:10] barancev: but I don't know how to fix this issue and keep backward compatibility. the only idea I have is implementing a new "proper" method (say, `union` ) and deprecate `merge`
+[2021-01-05 15:02:40] simonstewart: Leave it in DesiredCapabilities and fix MutableCapabilities
+[2021-01-05 15:02:46] barancev: I'm afraild people misuse the fact that it changes the current object in place
+[2021-01-05 15:02:53] barancev: and ignore return value
+[2021-01-05 15:03:35] simonstewart: Let’s get `MutableCapabilities` doing the Right Thing
+[2021-01-05 15:04:29] barancev: well, ok, let's go this way. at least this class is new and we can appeal to this fact. and `DesiredCapabilities` is going to be deprecated
+[2021-01-05 15:04:38] simonstewart: Exactly
+[2021-01-05 15:05:10] simonstewart: Frankly, I’d like all our data structures to be persistent
+[2021-01-05 15:05:56] simonstewart: According to wikipedia, `Capabilities` should be “*confluently persistent*.”
+[2021-01-05 15:08:55] diemol: I also saw the Safari tech preview issue with Grid
+[2021-01-05 15:09:22] diemol: I think the issue is that we send safari.options instead of safari:options
+[2021-01-05 15:15:31] simonstewart: We should find out why before we fix it :slightly_smiling_face:
+[2021-01-05 15:25:50] simonstewart: What are we going to do about the Shadow DOM?

@@ -1,0 +1,290 @@
+[2023-09-14 00:47:59] Save TheWorld: After chrome got updated to 117 we are getting session it rested exception
+    [2023-09-14 12:59:59] Save TheWorld: Chrome got updated and chrome driver stopped working. Can any one guide me
+[2023-09-14 06:25:41] Aravind Pai: When running selenium tests on Linux (Ubuntu 22.04) for Firefox using the Selenium Manager for browser and webdriver management, the following error occurs:
+  | ```libdbus-glib-1.so.2: cannot open shared object file: No such file or directory
+  | Couldn't load XPCOM.```
+  | From internet search, I found out this is a known problem for a long time, and installing `libdbus-glib-1-2` fixes the issue. I understand this is not Selenium's problem per se and it's not a big effort to manually "fix" it. But I was wondering if the Selenium Manager should take care of this?
+  | 
+  | In the spirit of Selenium Manager's purpose (automated browser and driver management), this seems appropriate. Though I'm not sure if this sets an expectation that the Selenium Manager will also handle similar "problems" in future.
+    [2023-09-14 11:44:44] titusfortner: Do you know why this was an issue for you, but not for most people using Ubuntu with Selenium?
+    [2023-09-14 11:45:10] titusfortner: @bonigarcia are you familiar with this library?
+    [2023-09-14 11:49:45] Aravind Pai: Not sure if this is relevant, but I'm using Ubuntu 22.04 through WSL on Windows host. I do not have a Linux machine at work, so I use WSL. I'm trying to figure out if I can get a "real" Linux machine to work with. If that happens, I will update again.
+      | 
+      | Also, this is not a Selenium issue per se, it's more of a Firefox issue, and I saw a number of posts from many people on the internet.
+      | 
+      | Another point could be that the automated _browser_ management was introduced only in Selenium 4.11, so perhaps many people may not have tried it yet as their older setup with "manual" browser setting has been working well.
+    [2023-09-14 11:51:36] bonigarcia: Which Selenium version are you using?
+    [2023-09-14 11:58:24] Aravind Pai: Oh right, I should have mentioned that in the starting post. It's selenium 4.12.0.
+    [2023-09-14 11:58:44] bonigarcia: I have looked at that library, and it seems to be required by Firefox in Linux. So, I think it is out of the scope of Selenium Manager.
+      + :+1: Aravind Pai
+    [2023-09-14 12:05:54] Aravind Pai: Ok thanks for that information. So I will update my internal docs to reflect this. Especially in CI jobs that run in docker containers, we would need to install that library before starting the tests.
+      + :+1: bonigarcia
+    [2023-09-14 12:28:12] titusfortner: Interesting, though. We can add it to our known issues list in the docs?
+    [2023-09-14 12:30:08] titusfortner: I guess with Linux when you install the package normally it also installs all the dependencies and we are short circuiting that
+    [2023-09-14 15:19:36] bonigarcia: I have added a feature request (https://github.com/SeleniumHQ/selenium/issues/12743) to track this (low-priority in the SM project (https://github.com/orgs/SeleniumHQ/projects/5/views/1)). #12743 [:rocket: Feature]: Extend know issues section in the Selenium Manager doc
+    [2023-09-14 15:21:31] titusfortner: Should we move it to the docs repo? It can still be tracked in the SM project
+    [2023-09-14 15:24:41] bonigarcia: https://github.com/SeleniumHQ/seleniumhq.github.io/issues/1478 #1478 [:rocket: Feature]: Extend know issues section in the Selenium Manager doc
+    [2023-09-15 05:05:25] Aravind Pai: After some more experiments and thinking, here are some updates:
+      | 1. My initial proposal to have Selenium Manager download Firefox's downstream dependencies was wrong. Selenium Manager should only be responsible to install the required browsers, and the browsers should bring their own dependencies.
+      | 2. I remembered a known problem with geckodriver [mentioned here](https://github.com/mozilla/geckodriver/releases/tag/v0.33.0) that packaged firefox hangs on startup. So I thought to run an experiment with a fresh WSL2 container if these two issues are somehow related, but there I ran into the following problem ...
+      | 3. Selenium Manager seems to completely ignore user-specified browser and driver path. After `apt install firefox` (which installs firefox with `snap`) and downloading the `geckodriver`, I placed both in the `PATH`. Selenium Manager appears to ignore this and downloads firefox anyway. (I verified this by observing `~/.cache/selenium`.)
+      | 4. I also tried using the  `se-config.toml` and environment variables to set the browser and browser-path, but the Selenium Manager seems to ignore both and downloads the browser anyway.
+      | Is there any way to _disable_ the Selenium Manager, so I can force my tests to pick my manually installed browser and webdriver? At least for experimentation, it would help. I run selenium tests through pytest, which uses some internal abstractions to set up the selenium options, so I want to avoid digging too deep into the python code if possible. If I have something substantial, I will also post them as comments on the github issues. Thank you very much for your support on these so far.
+    [2023-09-15 07:57:06] bonigarcia: If Selenium Manager ignores Firefox and geckodriver in the PATH, that should be a bug. Please report it here (https://github.com/SeleniumHQ/selenium/issues) to be troubleshooted.
+    [2023-09-15 07:58:57] bonigarcia: In the meantime, try the `--avoid-browser-download` option (see doc (https://www.selenium.dev/documentation/selenium_manager/#configuration)) to avoid downloading Firefox. Selenium Manager (Beta)
+    [2023-09-15 08:59:30] Aravind Pai: Thanks, I will run some more experiments and ask some colleagues at work to be sure that I'm not making a mistake, then I will report a bug once I confirm it.
+      | 
+      | It is unclear to me where I should use those options. Should I download the selenium-manager cli tool? Will that setting change persist to the selenium-manager that selenium tests use under the hood? I don't know where that "under the hood" selenium-manager has been installed and I couldn't find it by the usual linux commands.
+    [2023-09-15 09:05:22] bonigarcia: The Selenium Manager binary is handled internally by the bindings. I hoped to make the location of the Selenium Manager binary much easier to access in Selenium 4.13, but at this moment, some of the contributors are complaining about that idea, so I don't know what this will be on 4.13.
+    [2023-09-15 09:05:30] bonigarcia: For Selenium 4.12, I think the easiest is to use environment variables for configuration. For instance, `SE_AVOID_BROWSER_DOWNLOAD=true`.
+    [2023-09-15 09:06:24] bonigarcia: Alternatively, you can use the `se-config.toml` file (see doc (https://www.selenium.dev/documentation/selenium_manager/#configuration)). Selenium Manager (Beta)
+    [2023-09-15 09:07:50] Aravind Pai: Ok, I will try with one of those two options, thanks.
+      + :+1: bonigarcia
+    [2023-09-15 13:12:43] Aravind Pai: I did some more exploration and found the following:
+      | 
+      | 1. Please ignore my above observation about selenium ignoring the `PATH` when looking for the browser. There was some local issue with how my `PATH` was being modified by an unrelated script.
+      | 2. There appears to be some more compatibility issues between the geckodriver and packaged Firefox. When firefox is installed with snap, there's the following error reported: `selenium.common.exceptions.InvalidArgumentException: Message: binary is not a Firefox executable`
+      | 3. Instead I removed the snap-packaged firefox and installed it as a traditional deb package (following instructions from this answer: https://askubuntu.com/a/1404401). With this, all the firefox dependencies that were previously causing problems (`libdbus-glib-1-2`, `libgtk-3-0`) are properly installed, and selenium tests work properly.
+      | I do not know what method selenium manager uses to download and install firefox, but if it is a packaged installation using snap, this could be related to the problem (though it is not a selenium issue, it appears to be a firefox issue).
+      | 
+      | Nonetheless, I will report these observations on the known issues link you posted earlier. It's already end of working day at my place, so I will do this next week. How to install Firefox as a traditional deb package (without snap) in Ubuntu 22.04 or later versions?
+    [2023-09-15 13:17:24] titusfortner: SM doesn't use PATH to check for browser location, right now it has a set of hard coded known locations it checks. If it doesn't find it, it'll download a new one. To tell it to use something specific, have to pass in the location with the `binary` property  on the Options class. SM will then use that browser version to get a matching driver and use them.
+    [2023-09-15 13:18:24] titusfortner: We can consider expanding where/how we are looking for the browser.
+    [2023-09-15 13:18:41] titusfortner: Curious how you've been considering that @bonigarcia
+    [2023-09-15 13:20:43] titusfortner: Or wait, does it use PATH? I thought only for drivers?
+    [2023-09-15 13:21:45] titusfortner: @Aravind Pai snap is weird. You have to have a custom driver for your special location of browser. Selenium Manager can't download anything for it to work. Is there a reason you need the one installed by snap and not the one SM installs?
+    [2023-09-15 13:22:20] titusfortner: So to use snap right now you end up specifying binary location in the options class and the driver location in a service class and pass both of them to the driver constructor
+    [2023-09-15 13:54:46] Aravind Pai: @titusfortner Now that I read the document again, I realize it does mention `PATH` for drivers only. I _thought_ it uses PATH for the browser too based on what I observed on Windows but now I'm not so sure of that either. (At my work, we mostly use Windows environment, I have been exploring Linux environment as a "side-activity". and because we plan to use Linux more actively in near future.)
+      | 
+      | I don't _need_ to use snap per se, but during these explorations, I observed that on Ubuntu 22.04, `apt install firefox` uses snap instead of the traditional `deb` .
+      | 
+      | About the firefox installed by SM, my problem was it didn't work due to (I think) the above-mentioned incompatibility with geckodriver. The error message looked weird though ("Firefox binary is not an executable" or something like this).
+    [2023-09-15 13:59:30] Aravind Pai: I would prefer to use SM to manage the driver and browser implicitly (for exactly the reasons mentioned in the document - we don't need to keep updating our CI pipelines with every browser update), so the goal of my exploration is also to see if we can use SM reliably enough.
+      | 
+      | Although as the browser management is introduced rather recently, it's fair that it takes some time to identify some of the "problems" (though in this case, the problem due to the SM itself).
+    [2023-09-15 14:13:03] titusfortner: but if you have /any/ firefox browser installed, it should also have installed that library that is needed? Shouldn't it then be able to use the Selenium downloaded firefox browser?
+    [2023-09-15 14:13:08] titusfortner: or does snap make that weird as well?
+    [2023-09-15 14:14:07] titusfortner: and thanks for helping us work through it. There are so many new and exciting ways to have problems now :joy:
+    [2023-09-15 15:35:41] bonigarcia: SM should also check browsers in PATH. So, if you can confirm it is not working, please open an issue about that.
+    [2023-09-15 15:45:14] titusfortner: Nice, I didn't know that.
+    [2023-09-15 15:45:54] titusfortner: Snap doesn't put the firefox browser in a directory on PATH by default, right?
+    [2023-09-15 15:46:10] titusfortner: These package managers with their custom implementations are a pain :joy:
+    [2023-09-18 03:29:37] Aravind Pai: @bonigarcia
+      | > SM should also check browsers in PATH. So, if you can confirm it is not working, please open an issue about that.
+      | Ah that was my mistake. There was "something else" in my setup that was modifying the PATH before the Selenium tests ran. So I ran the Selenium tests in a new isolated environment with nothing else, and there's no problem with that now.
+    [2023-09-18 03:34:36] Aravind Pai: @titusfortner
+      | > but if you have /any/ firefox browser installed, it should also have installed that library that is needed? Shouldn't it then be able to use the Selenium downloaded firefox browser?
+      | Yes, that works ... if firefox is installed as a traditional deb package. but ...
+      | > or does snap make that weird as well?
+      | Snap _does_ make that weird. :rolling_on_the_floor_laughing: At least on WSL. Firefox installed with snap doesn't even start (and this has nothing to do with Selenium). I confirmed that by creating a fresh instance of WSL and installing _only_ Firefox.
+    [2023-09-18 03:44:50] Aravind Pai: So, in summary:
+      | We already have a working setup where we install the browsers on CI runner machines, and the Selenium tests run against those browsers. But once in a while, there are problems with driver updates or browser updates, so someone has to manually update things to get the tests working again.
+      | 
+      | I began exploring the SM to see if it will address our manual updates pains. For the most part, it does. There are no problems, for example, with Chrome or even Firefox on Windows.
+      | 
+      | But this specific case of Firefox on Ubuntu has some problems when Firefox is installed as a "container". With traditional deb packaging, there are no problems.
+      | 
+      | It's not a critical problem at the moment, as the "fixes" are quite easy to do. In any case, in a production environment, we would install the browser explicitly and not through SM's browser management.
+    [2023-09-18 03:48:21] Aravind Pai: > and thanks for helping us work through it.
+      | You are welcome. :slightly_smiling_face: Thank you for making developers' life easier with Selenium. :grinning: I will support wherever I can.
+      + :heart: titusfortner
+[2023-09-14 06:55:16] -> Priyanka Rai replied in thread started 2023-09-12 11:13:35 (see 2023/09/12.txt)
+[2023-09-14 06:56:09] -> Priyanka Rai replied in thread started 2023-09-12 11:13:35 (see 2023/09/12.txt)
+[2023-09-14 06:56:41] -> Priyanka Rai replied in thread started 2023-09-12 11:13:35 (see 2023/09/12.txt)
+[2023-09-14 10:31:10] kirill: Hello, can you please help to find example in selenium documentation how to use proxy with authorization/authentication ?
+  | P.S. on example below only proxy without login and pass...
+  | https://www.selenium.dev/documentation/webdriver/drivers/options/ Browser Options [file: file]
+    [2023-09-14 11:49:20] titusfortner: I don't think either geckodriver or chromedriver properly support proxies with passwords right now, unfortunately. If you can have the driver point to an unauthenticated proxy and have that proxy route traffic through an authenticated proxy it would work.
+    [2023-09-14 13:34:08] MichaelMintz: Selenium proxy with authentication can be done easily via Chrome extension: https://stackoverflow.com/a/35293284/7058266 How to run selenium web driver behind a proxy server which needs authentication in python
+    [2023-09-14 13:37:15] titusfortner: ah, that's an interesting solution. have you used it?
+    [2023-09-14 13:37:39] MichaelMintz: Yes, it's included with SeleniumBase.
+    [2023-09-14 13:40:48] MichaelMintz: With a command-line option, you can make all seleniumbase tests use proxy settings:
+      | ```pytest --proxy=user:pass@host:port```
+    [2023-09-14 13:58:31] titusfortner: Nice. What do you use to test it?
+    [2023-09-14 14:00:33] MichaelMintz: https://www.iboss.com/ iboss Zero Trust Security Service Edge
+    [2023-09-14 14:06:13] titusfortner: heh, cheating
+    [2023-09-14 14:16:47] MichaelMintz: How do you think I got my job at iboss?
+      | Year 2018:
+      | iboss: "We need a solution to test authenticated proxy servers. We're looking to hire an experienced engineer to be the automation lead here. Selenium doesn't seem to have a way to do authenticated proxy. If you can make it work, the job is yours..."
+      | Me: "Let's meet tomorrow about this." _(End of call) (Finds Stack Overflow post. Implements solution in SeleniumBase.) (Next day, in person):_ "I've got a live demo for you..."
+      | iboss: "You're hired!"
+      + :laughing: titusfortner, baflQA, dude-x
+[2023-09-14 13:17:07] Jon Dean: I have a curious question, probably for @diemol... We use Selenium Grid in standalone mode locally to instantiate remote browsers but we also have a relationship with Perfecto for Appium/native mobile app testing. Perfecto (and Appium) requires its own special capabilities of course for acquiring devices, but do you have a sample Grid relay configuration I can use for this use case where I point everywhere to our Grid server but it'll forward any Appium-device request to Perfecto?
+[2023-09-14 13:18:46] diemol: Yes, so you have this as a base https://www.selenium.dev/documentation/grid/configuration/toml_options/#relaying-commands-to-a-service-endpoint-that-supports-webdriver TOML configuration options
+[2023-09-14 13:19:15] Jon Dean: gotcha, and it would support Appium capabilities or ones Perfecto needs like their token auth?
+[2023-09-14 13:19:17] diemol: and instead of
+  | ```url = "http://localhost:4723/wd/hub"```
+  | you put the Perfecto url, ideally with the user and password in the url
+[2023-09-14 13:20:06] Jon Dean: yeah they use token auth now, they used to do user/pass
+[2023-09-14 13:20:21] diemol: oh, and where do you put the token?
+[2023-09-14 13:20:26] diemol: as a capability?
+[2023-09-14 13:20:27] Jon Dean: its a capability
+[2023-09-14 13:20:33] Jon Dean: let me get the specific one
+[2023-09-14 13:20:44] diemol: so you can put it in the stereotype
+[2023-09-14 13:22:06] Jon Dean: its basically these caps:
+  | 
+  |             perfectoOptions.Add("securityToken", securityToken);
+  | 
+  |             // Set other capabilities.
+  |             perfectoOptions.Add("enableAppiumBehavior", true);
+  |             perfectoOptions.Add("autoLaunch", true); // Whether to install and launch the app automatically.
+  |             //capabilities.AddAdditionalCapability("autoInstrument", true); // To work with hybrid applications, install the iOS/Android application as instrumented.
+  |             //perfectoOptions.Add("sensorInstrument", true); // causes slowdowns, leave off unless needed
+  |             perfectoOptions.Add("fullReset", true); // Reset app state by uninstalling app.
+  |             perfectoOptions.Add("takesScreenshot", true);
+  |             perfectoOptions.Add("screenshotOnError", false);
+  |             perfectoOptions.Add("openDeviceTimeout", 5.0);
+  | 
+  |             // use new Perfecto architecture update
+  |             perfectoOptions.Add("useAppiumForHybrid", true);
+  | 
+  |             //debugging in session
+  |             //perfectoOptions.Add("deviceSessionId", "bf40d437-63c2-4eab-bd74-5e8c96366787");
+  | 
+  |             // bring it all together
+  |             capabilities.AddAdditionalAppiumOption("perfecto:options", perfectoOptions);
+[2023-09-14 13:22:15] Jon Dean: perfectoOptions is a Dictionary<string,object>
+[2023-09-14 13:23:08] diemol: I think you should be able to put the token in the stereotype as
+  | ```perfecto:options```
+[2023-09-14 13:23:18] diemol: I believe it will be merged
+[2023-09-14 13:24:07] Jon Dean: cool, along with the rest i guess?
+[2023-09-14 13:24:14] Jon Dean: i'll play around with it
+[2023-09-14 15:12:22] Deepak: is there a way to edit and  add  entries to the browser node /etc/hosts file  ?
+[2023-09-14 15:12:57] Deepak: i see - https://github.com/SeleniumHQ/docker-selenium/issues/1812 #1812 [:rocket: Feature]: Ability to update hosts file on browser nodes in dynamic selenium grid
+[2023-09-14 15:20:27] Deepak: Does this comes to rescue :https://github.com/SeleniumHQ/docker-selenium/blob/trunk/charts/selenium-grid/values.yaml#L413 values.yaml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/charts/selenium-grid/values.yaml )
+[2023-09-14 15:25:02] Luis Correia: @Deepak without analysing it further, it seems that it will be very difficult that a change on  host file after the container has started has any effect on the browser
+  | 
+  | but I'm not sure
+  + :+1: Deepak
+    [2023-09-15 04:43:15] Deepak: Thank you @Luis Correia. I will check this week.
+[2023-09-14 15:29:43] Max Russell: Could anyone point me to a guide on how to build my chromedriver using 4.12.0 (Python), as this seems to have broken the way it has worked for us to date:
+  | `chrome_options = webdriver.ChromeOptions()`
+  | `logger.info (http://logger.info)("- argument added: disable-gpu", also_console = False)`
+  | `chrome_options.add_argument("--disable-gpu")`
+[2023-09-14 15:37:21] Max Russell: because this fails at the point it is built:
+  | `driver = webdriver.Chrome(chrome_options=chrome_options, executable_path=executable_path, service_args=["--verbose", "--log-path=log_path"])`
+  | with:
+  | TypeError: WebDriver.__init__() got an unexpected keyword argument 'chrome_options'
+[2023-09-14 15:40:26] MichaelMintz: @Max Russell https://stackoverflow.com/a/76550727/7058266 TypeError: WebDriver.__init__() got an unexpected keyword argument 'executable_path' in Selenium Python
+[2023-09-14 15:46:18] Max Russell: thanks. The semi-regular changes in how we need to build chromedriver are certainly pushing us in the direction of Browser.
+[2023-09-14 16:01:10] Max Russell: ah great, so that's got me a bit further on...
+  | `TypeError: Can't instantiate abstract class Service with abstract method command_line_args`
+    [2023-09-14 16:06:16] MichaelMintz: What are you trying to do?
+    [2023-09-14 16:07:17] Max Russell: build chromedriver, as we've done in version up until 4.12 with various extra options like headless, disable gpu, set download directory etc.
+    [2023-09-14 16:07:46] titusfortner: https://www.selenium.dev/documentation/webdriver/browsers/chrome/#file-output Chrome specific functionality
+    [2023-09-14 16:07:57] titusfortner: that will let you set log path
+    [2023-09-14 16:08:11] titusfortner: the rest of the stuff goes in an options instance and the keyword is now "options" not "chrome_options"
+    [2023-09-14 16:47:37] Max Russell: I'm following that format, the keyword of options is only chrome_options in my code because it is just the variable:
+      | `service = Service(executable_path=CHROMEDRIVER_EXE)`
+      |     `chrome_options = webdriver.ChromeOptions()`
+      | `..`
+      | `driver = webdriver.Chrome(chrome_options=chrome_options, executable_path=executable_path, service_args=["--verbose", "--log-path=log_path"])`
+    [2023-09-14 16:54:05] titusfortner: You have to put it all together:
+      | ```    service = webdriver.ChromeService(service_args=['--log-level=DEBUG'], log_path=log_path)
+      |     options = webdriver.ChromeOptions()
+      |     options.add_argument("--disable-gpu")
+      |     driver = webdriver.Chrome(service=service, options=options)```
+    [2023-09-14 16:54:46] titusfortner: hmm, actually I think I implemented logOutput and didn't add it to the docs, let me double check
+    [2023-09-14 16:54:56] titusfortner: that code should still work, but it might flag as deprecated
+    [2023-09-14 16:56:44] Max Russell: so I can no longer use the format of adding the arguments then combining them all at instantiation?
+      | `chrome_options = webdriver.ChromeOptions()`
+      | `logger.info (http://logger.info)("- argument added: disable-gpu", also_console = False)`
+      | `chrome_options.add_argument("--disable-gpu")`
+    [2023-09-14 17:01:29] titusfortner: That looks like the exact code I have above?
+    [2023-09-14 17:01:44] titusfortner: your 1st and 3rd lines are my 2nd and 3rd lines
+    [2023-09-14 17:06:52] Max Russell: I think the difference is I have been building all the arguments (with logger statements for each one) and then instantiating. I guess I can do the whole log first, then in the format you suggest
+    [2023-09-14 17:08:14] titusfortner: the options class has stayed the same
+    [2023-09-14 17:08:18] titusfortner: it's the service class that is different
+    [2023-09-14 17:08:22] Max Russell: actually, no in your example I don't see where you are passing in the driver executable and it looks like the service has instantiated after
+    [2023-09-14 17:08:25] titusfortner: whatever you did for options you can keep doing
+    [2023-09-14 17:08:48] titusfortner: driver things belong in a service class, browser things belong in an options class
+    [2023-09-14 17:08:59] titusfortner: then pass both of those into the driver
+    [2023-09-14 17:10:23] titusfortner: all of this has been marked deprecated for a while, but logging in Python with pytest is insane
+    [2023-09-14 17:11:11] Max Russell: I'm not using pytest. My logging is logger for RobotFramework. I'm building the chromedriver in Python for use with RF
+    [2023-09-14 17:11:49] Max Russell: I've actually found the logging in robotframework to be very sane, quite good in fact.
+    [2023-09-14 17:13:32] titusfortner: well I'm running Selenium tests right now and I'm expecting to see logger warnings and I don't see them :joy:
+    [2023-09-14 17:14:29] titusfortner: hah, I get:
+      | ```========================= 1 passed, 1 warning in 3.03s =========================```
+    [2023-09-14 17:14:37] titusfortner: without saying what the warning is
+    [2023-09-14 17:14:44] Max Russell: really? We always use them to get that info at start of tests when they build
+      | `from robot.api import logger`
+    [2023-09-14 17:14:47] titusfortner: I truly don't understand how everyone can love PyTest so much :smile:
+    [2023-09-14 17:17:16] Max Russell: no idea, I don't really use it. I extend our Robot Framework implementation using Python where required, like for a custom chromedriver.
+      + :+1: titusfortner
+    [2023-09-14 17:18:01] MichaelMintz: What? pytest is awesome!
+    [2023-09-14 17:18:32] titusfortner: PyTest hoardes output
+    [2023-09-14 17:18:46] titusfortner: I expect to see output
+    [2023-09-14 17:18:57] MichaelMintz: Fully configurable
+    [2023-09-14 17:19:06] titusfortner: PyTest keeps me from creating something in a test and having a common after step to deal with it
+    [2023-09-14 17:19:22] titusfortner: except the configurations are weird and not obvious
+    [2023-09-14 17:19:36] MichaelMintz: `pytest -s` -> see output
+    [2023-09-14 17:19:56] titusfortner: At least with a Java Test Watcher it is obvious where it goes
+    [2023-09-14 17:20:34] titusfortner: ah, but it also overrides the logger, so I end up needing to do `-s -p no:logging`
+    [2023-09-14 17:20:38] MichaelMintz: put tearDown steps of pytest into `tearDown()`
+    [2023-09-14 17:20:40] titusfortner: then I have to turn back on the logging in the code
+    [2023-09-14 17:21:02] titusfortner: but I can't reference objects created in the test
+    [2023-09-14 17:21:09] Max Russell: I specifically favour building tests with RF because the logging/debug is about the best I've seen with any test framework
+    [2023-09-14 17:21:31] MichaelMintz: Did the object thing in seleniumbase, which uses pytest
+    [2023-09-14 17:21:38] titusfortner: Ruby is the easiest, everything just does what you expect it to and the instance variables all just work
+    [2023-09-14 17:23:30] Max Russell: used Ruby with WatiR ages ago, it was okay, RF still best by far for logging.
+    [2023-09-14 17:24:11] titusfortner: yeah logging in Watir got much better the past couple years
+    [2023-09-14 17:25:02] MichaelMintz: With SeleniumBase, you can format your tests in 23 different ways: https://seleniumbase.io/help_docs/syntax_formats/ :abcd: Syntax Formats - SeleniumBase Docs
+    [2023-09-14 17:26:21] MichaelMintz: Includes: pytest, raw Python, pynose, behave (BDD), pytest fixtures, etc.
+    [2023-09-14 17:27:07] titusfortner: Which is awesome except I don't want to use Selenium Base :joy:
+    [2023-09-14 17:27:23] titusfortner: Actually I think @symonk broke the warnings in the Selenium code
+    [2023-09-14 17:27:33] titusfortner: we tried to abstract it out and I think something is wrong
+    [2023-09-14 17:29:22] titusfortner: oh, no, this is using warnings not logger is the thing
+    [2023-09-14 17:29:26] titusfortner: how do I see the warnings
+    [2023-09-14 17:31:14] MichaelMintz: pytest shows warnings by default unless you specify to hide them (via command-line args or via a `pytest.ini` file)
+    [2023-09-14 17:32:15] MichaelMintz: There are also Python context managers for hiding warnings.
+    [2023-09-14 17:32:36] titusfortner: nope
+      | ```========================= 1 passed, 1 warning in 3.04s =========================```
+    [2023-09-14 17:32:56] titusfortner: though, this may be PyCharm
+    [2023-09-14 17:33:11] titusfortner: ```Launching pytest with arguments test_chrome.py::test_log_to_file --no-header --no-summary -q in /Users/titusfortner/code/seleniumhq.github.io/examples/python/tests/browsers```
+    [2023-09-14 17:34:35] MichaelMintz: Try on the command-line
+    [2023-09-14 17:34:46] MichaelMintz: terminal / shell
+    [2023-09-14 17:34:56] MichaelMintz: (not in PyCharm)
+    [2023-09-14 17:35:36] titusfortner: there we go, there's an advanced setting to remove `--no-header --no-summary` and now I can see warnings
+    [2023-09-14 17:35:49] titusfortner: Why does anyone want those to be hidden, let alone by default?
+    [2023-09-14 17:36:18] MichaelMintz: Cleaner output
+    [2023-09-14 17:39:30] titusfortner: what output needs to be cleaned? It shouldn't be that dirty by default
+    [2023-09-14 17:40:11] MichaelMintz: If you want more output, use `-v`
+    [2023-09-14 17:40:49] MichaelMintz: I approved the change for that - https://github.com/pytest-dev/pytest/pull/9661#issuecomment-1035360579 Comment on #9661 Fix diff output for data types where `-v` would show less information
+    [2023-09-14 17:43:01] MichaelMintz: Given SeleniumBase's status as the most-stared pytest plugin on GitHub, I work closely with the pytest team on some things.
+[2023-09-14 16:23:25] -> Mark Progano replied in thread started 2023-09-07 01:58:37 (see 2023/09/07.txt)
+[2023-09-14 16:23:50] -> Mark Progano replied in thread started 2023-09-07 01:58:37 (see 2023/09/07.txt)
+[2023-09-14 16:23:54] -> Mark Progano replied in thread started 2023-09-07 01:58:37 (see 2023/09/07.txt)
+[2023-09-14 16:46:48] -> titusfortner replied in thread started 2023-09-07 01:58:37 (see 2023/09/07.txt)
+[2023-09-14 17:28:27] Max Russell: Still getting:
+  | `TypeError: Can't instantiate abstract class Service with abstract method command_line_args`
+  | with this format:
+  | `service = Service(executable_path=CHROMEDRIVER_EXE, service_args=["--verbose", "--log-path=log_path"])`
+  | `chrome_options = webdriver.ChromeOptions()`
+  | `logger.info (http://logger.info)("- argument added: disable-gpu", also_console = False)`
+  | `chrome_options.add_argument("--disable-gpu")`
+  | `driver = webdriver.Chrome(service=service, options=chrome_options)`
+[2023-09-14 17:33:16] Max Russell: do I have to just add all the options in ChromeOptions() ?
+[2023-09-14 17:36:44] titusfortner: can you give a full stack trace?
+[2023-09-14 17:38:33] titusfortner: Chrome should be getting it from Chromium class
+[2023-09-14 17:39:20] Max Russell: not from the logs, no. It is this order in the build:
+  | `logger.info (http://logger.info)("Building chromedriver: ", also_console = False)`
+  | `service = Service(executable_path=CHROMEDRIVER_EXE, service_args=["--verbose", "--log-path=log_path"])`
+  | `chrome_options = webdriver.ChromeOptions()`
+  | 
+  | The log is like this:
+  | 8:18:38.000INFOBuilding chromedriver:
+  | 18:18:38.000*FAIL*TypeError: Can't instantiate abstract class Service with abstract method command_line_args
+[2023-09-14 17:40:04] titusfortner: k, let me see if I can reproduce it
+[2023-09-14 18:28:38] titusfortner: @Max Russell I can't reproduce it, this works fine for me:
+  | You sure you're using 4.12.0?
+  | ```    service = webdriver.ChromeService(executable_path="/Users/titusfortner/.drivers/116/chromedriver", service_args=["--verbose", "--log-path=log_path"])
+  |     options = webdriver.ChromeOptions()
+  |     driver = webdriver.Chrome(options=options, service=service)```
+[2023-09-14 18:28:59] titusfortner: How are you importing your `Service()` ?
+[2023-09-14 19:13:15] Max Russell: yes, definitely that version:
+  | `[[package]]`
+  | `name = "selenium"`
+  | `version = "4.12.0"`
+  | `description = ""`
+  | `optional = false`
+  | `python-versions = ">=3.8"`

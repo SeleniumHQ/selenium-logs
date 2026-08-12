@@ -1,0 +1,212 @@
+[2020-12-07 10:23:24] barancev: @simonstewart it seems like your recent changes in the bazel macros cause test failures, "large tests" hit a timeout
+[2020-12-07 10:24:34] barancev: ```//java/client/test/org/openqa/selenium:LargeTests-chrome                TIMEOUT in 180.9s```
+[2020-12-07 10:26:20] barancev: we set this timeout in `.bazelrc`, to kill hanging tests on travis, should we remove it now?
+[2020-12-07 10:38:57] -> simonstewart replied in thread started 2020-12-05 14:26:48 (see 2020/12/05.txt)
+[2020-12-07 10:39:44] -> simonstewart replied in thread started 2020-12-05 15:53:15 (see 2020/12/05.txt)
+[2020-12-07 10:40:07] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 10:40:32] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 10:41:35] -> simonstewart replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 10:41:46] -> simonstewart replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 10:42:30] simonstewart: 3 minutes is probably a little short.
+[2020-12-07 10:42:38] simonstewart: We can bump it to 10, and that should be better
+[2020-12-07 10:48:51] AutomatedTester: I did a webinar and used the selenium grid ui to showcase something to highlight bugs
+[2020-12-07 10:48:59] AutomatedTester: oh man there are a few there
+[2020-12-07 10:49:30] simonstewart: In our UI?
+[2020-12-07 10:50:54] AutomatedTester: yea
+[2020-12-07 10:51:24] simonstewart: Well, at least we can fix it
+[2020-12-07 10:51:30] AutomatedTester: exactly
+[2020-12-07 10:51:52] AutomatedTester: I am doing a webinar on Holistic QA
+[2020-12-07 10:52:13] AutomatedTester: so finding balance between exploratory and automated testing
+[2020-12-07 10:53:03] AutomatedTester: It was something I knew had bugs in both
+[2020-12-07 11:33:39] barancev: @simonstewart did you see my long Saturday post? I'd like to know your opinion
+[2020-12-07 11:35:00] barancev: in short: is it worh to duplicate WPT effort running lots of "browser" tests?
+[2020-12-07 11:35:53] AutomatedTester: yes it is
+[2020-12-07 11:36:08] simonstewart: @barancev “mock” makes me worried, but I guess you’re talking about just having pre-canned requests/responses that we expect to send or receive
+[2020-12-07 11:36:12] barancev: (I don't suggest to remote the test, I'm thinking about faster feedback from CI
+[2020-12-07 11:36:28] AutomatedTester: The WPT tests make sure works for the drivers and is simple but our tests make sure we speak the right thing to the drivers
+[2020-12-07 11:36:29] simonstewart: We do need better “small test” coverage of the java code
+[2020-12-07 11:38:05] barancev: yes, I'm going to improve small tests coverage (in Java), atm we have about 45% of `java/client/src` covered
+[2020-12-07 11:38:18] simonstewart: Sub-optimal
+[2020-12-07 11:38:52] barancev: @AutomatedTester that's what mocking allows to check -- "make sure we speak the right thing to the drivers"
+[2020-12-07 11:39:18] barancev: and by "right" I mean "matching the specification"
+[2020-12-07 11:40:05] barancev: not "what the driver is able to consume"
+[2020-12-07 11:44:29] barancev: of course we need some amount of "browser" tests, but the question is: should we try variety of cases? like, say, 30 tests for click or 40 tests for sendKeys?
+[2020-12-07 11:44:56] AutomatedTester: well our sendKeys tests just found a gap in the WPT and bugs in chromedriver
+[2020-12-07 11:46:24] barancev: let me reiterate: I doon't suggest to deleet all these tests, I'm talking about CI and about getting faster feedback after each commit
+[2020-12-07 11:46:44] barancev: what tests should we include in the suite that runs on a commit
+[2020-12-07 11:47:00] AutomatedTester: my point is... how do we pick those?
+[2020-12-07 11:47:31] barancev: we choose them carefully to cover the code we own
+[2020-12-07 11:49:29] barancev: and small amount of integration tests
+[2020-12-07 11:50:22] barancev: "full" tests suite can be rull less frequently, say, by schedule, once a week
+[2020-12-07 11:50:29] barancev: *run
+[2020-12-07 11:51:13] simonstewart: We want to be able to run all impacted tests once per build
+[2020-12-07 11:51:43] AutomatedTester: I would love if bazel query could pick the smallest test suite it needs
+[2020-12-07 11:52:06] simonstewart: https://github.com/Tinder/bazel-diff Tinder/bazel-diff
+[2020-12-07 11:52:35] AutomatedTester: pinterest has something similar
+[2020-12-07 11:52:37] barancev: that would be an interesting approach too. mine is more simple :slightly_smiling_face:
+[2020-12-07 11:53:13] simonstewart: But less correct :slightly_smiling_face:
+[2020-12-07 11:58:26] barancev: the plan is:
+  | 1. expand the set of unit tests to improve coverage of the code we own
+  | 2. create a small integration suite that contains 1-2 cases for each operations
+  | 3. run these two suites on push event
+  | 4. run full set of browser tests less frequently (e.g once a week)
+[2020-12-07 12:01:49] AutomatedTester: for 4. can we do it every other day?
+[2020-12-07 12:02:01] simonstewart: Every N commits would be better
+[2020-12-07 12:02:25] AutomatedTester: agreed but for definite that once a week is too long
+[2020-12-07 12:05:29] barancev: once a day is OK too
+[2020-12-07 12:05:56] barancev: I'm not sure GH actions can run "after N commits"
+[2020-12-07 12:10:21] -> barancev replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:11:06] -> barancev replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:12:01] -> barancev replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:26:45] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:27:14] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:28:13] -> barancev replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:29:25] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:29:37] -> barancev replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:29:43] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:29:57] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:33:54] -> simonstewart replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:35:53] barancev: @simonstewart what if I rework `org.openqa.selenium.remote.DriverCommand` from interface (with a set of string constants) to enum, that it effectively is? can it hit client's code? I believe it's safe enough, but...
+    [2020-12-07 13:56:42] simonstewart: An enum implies we know all commands in advance, and we don’t.
+    [2020-12-07 13:56:55] simonstewart: That’s why we’ve got the strings.
+    [2020-12-07 14:41:42] barancev: `DriverCommand` effectively works as an enum. to pass a custom command we create an instance of `CommandPayload` . it can be created from a command listed in `DriverCommand` as well as directly with arbitrary name and parameters
+    [2020-12-07 14:42:21] barancev: `DriverCommand` is an interface, and there is no class that implement it, it's just a bunch of string constants
+    [2020-12-07 14:42:36] simonstewart: Yes.
+    [2020-12-07 14:42:39] simonstewart: It’s a list of the _known_ commands
+    [2020-12-07 14:42:53] simonstewart: But there are also unknown commands, and each of those need to be representable
+    [2020-12-07 14:42:54] barancev: exactly. that's why I want to create an enum of known commands
+    [2020-12-07 14:43:37] simonstewart: We did start with an enum, IIRC
+    [2020-12-07 14:44:05] barancev: other commands can be represented as a `CommandPayload` instance created by some other source of commands
+    [2020-12-07 14:44:09] simonstewart: Sure
+    [2020-12-07 14:44:11] simonstewart: Do whatever
+    [2020-12-07 14:44:40] barancev: ok, let me implement this change in a branch and I'll show it to you before merging for approval
+    [2020-12-07 14:44:45] simonstewart: SGTM
+    [2020-12-07 14:44:55] simonstewart: Thank you
+[2020-12-07 12:37:09] barancev: typed data is better than string constants
+[2020-12-07 12:40:53] barancev: @simonstewart can you also look at the test `UrlCheckerTest` ? I've added a dirty hack that starts and stops NettyServer before the test, without this warm-up procedure it fails, it seems like NettyServer's first start is slow, what can cause this? is there a way to warm it up in a more elegant way?
+[2020-12-07 12:42:37] -> barancev replied in thread started 2020-12-05 17:40:04 (see 2020/12/05.txt)
+[2020-12-07 12:44:55] barancev: actually, it's slow to start always: [file: file]
+[2020-12-07 13:07:52] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 13:10:24] diemol: If I wanted to add the build revision to the generated Grid jar, I would need to do something similar to this, right?
+  | https://github.com/SeleniumHQ/selenium/blob/ac26f5d351a0fe427c805bfd12bb4435d0833ce9/java/client/src/org/openqa/selenium/BUILD.bazel#L111-L114 java/client/src/org/openqa/selenium/BUILD.bazel:111-114
+[2020-12-07 13:31:02] AutomatedTester: yes, that will likely do the same thing
+[2020-12-07 13:31:12] AutomatedTester: sorry I was thinking about this too deeply
+[2020-12-07 13:32:32] diemol: I am having a look and see if I can achieve that
+[2020-12-07 13:57:36] simonstewart: @diemol just run the build with `—stamp`
+[2020-12-07 13:57:59] simonstewart: It’ll be used by the `BuildInfo` class
+[2020-12-07 13:59:19] diemol: is `-stamp` a flag for the command?
+  | like `bazel build grid -stamp`?
+[2020-12-07 14:01:33] diemol: ah, now I get it
+[2020-12-07 14:01:35] diemol: thank you
+[2020-12-07 14:39:26] -> simonstewart replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 14:40:10] -> simonstewart replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 14:40:53] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 14:41:06] -> simonstewart replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 14:41:31] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 14:46:15] simonstewart: Yeah, `bazel build --stamp grid`
+[2020-12-07 14:48:37] diemol: is there a reason why we don’t use `--stamp` as a default behaviour?
+[2020-12-07 15:11:48] jimevans: in java, do we automatically create a CDP connection as soon as the driver is instantiated?
+[2020-12-07 15:12:01] simonstewart: Because adding the github sha to each build breaks caching, and causes unnecessary rebuilds
+[2020-12-07 15:12:02] jimevans: or are we more lazy-loading than that?
+[2020-12-07 15:12:09] simonstewart: @jimevans no, we don’t
+[2020-12-07 15:12:16] simonstewart: We lazy load it using a `Supplier` IIRC
+[2020-12-07 15:12:33] simonstewart: @diemol tl;dr: faster builds in the common case
+  + :+1: diemol
+[2020-12-07 15:12:40] jimevans: but once one is created, the same CDP connection/session is used going forward?
+[2020-12-07 15:12:44] simonstewart: Yes
+[2020-12-07 15:12:50] simonstewart: (Again, IIRC)
+[2020-12-07 15:12:55] jimevans: got it. i have some work to do… :slightly_smiling_face:
+[2020-12-07 15:13:33] simonstewart: Hot damn! I think I’ve now managed to get browser pinning with a flag, falling back to local geckodriver on the path
+[2020-12-07 15:34:17] -> barancev replied in thread started 2020-12-05 15:53:15 (see 2020/12/05.txt)
+[2020-12-07 15:35:30] -> simonstewart replied in thread started 2020-12-05 15:53:15 (see 2020/12/05.txt)
+[2020-12-07 15:35:44] -> simonstewart replied in thread started 2020-12-05 15:53:15 (see 2020/12/05.txt)
+[2020-12-07 15:35:51] -> simonstewart replied in thread started 2020-12-05 15:53:15 (see 2020/12/05.txt)
+[2020-12-07 15:36:00] -> simonstewart replied in thread started 2020-12-05 15:53:15 (see 2020/12/05.txt)
+[2020-12-07 15:37:36] simonstewart: Hmmm…. I need each browser to have an env var or system property that can be set to set the path to the browser binary
+[2020-12-07 15:40:47] simonstewart: We read the value in the `FirefoxOptions` and set things properly there, but it feels like something that might be better closer to the driverservice
+[2020-12-07 15:41:11] simonstewart: Except `chromedriver` doesn’t appear to have a flag to allow you to set the path to Chrome
+[2020-12-07 15:41:12] simonstewart: Wat?
+[2020-12-07 16:05:00] simonstewart: Alright then, if you have a Mac, do a pull to `HEAD` of `trunk`
+[2020-12-07 16:06:04] simonstewart: Then try: `bazel test --//common:pin_browsers --test_filter=ClickTest java/client/test/org/openqa/selenium:LargeTests-edge`
+[2020-12-07 16:06:35] simonstewart: On macOS, that works for firefox, chrome, and edge
+[2020-12-07 16:06:45] simonstewart: On linux, that works for firefox and chrome
+[2020-12-07 16:06:52] simonstewart: And I’ve not jumped through the hoops for Windows
+[2020-12-07 16:08:02] simonstewart: If you don’t pass in the flag, you _should_ be getting the existing behaviour
+[2020-12-07 18:51:42] barancev: @diemol https://github.com/SeleniumHQ/selenium/commit/8be1107124d1851e7185a17e2b1ce71e27e7bf2e
+[2020-12-07 18:54:16] diemol: the formatting is making it hard to read
+[2020-12-07 18:54:31] diemol: going through it slowly
+[2020-12-07 18:57:35] barancev: oh! sorry, I've added `setCommandExecutionTimeout` method to `RemoteWebDriver` and `CommandExecutor` and `setReadTimeout` to `HttpClient`
+[2020-12-07 18:58:43] barancev: `RemoteWebDriver` delegates to `CommandExecutor` that delegates to `HttpClient`
+[2020-12-07 18:58:51] diemol: Wouldn’t it be a better approach to overwrite the default config on `HttpClient.java`?
+[2020-12-07 18:59:27] barancev: it's independent. we can change the default config too
+[2020-12-07 18:59:50] diemol: why couldn’t we set `connectionTimeout` and `readTimeout` from `RemoteWebDriver`?
+[2020-12-07 19:00:34] barancev: sorry?
+[2020-12-07 19:00:56] barancev: `RemoteWebDriver` has no direct access to the underlying http client
+[2020-12-07 19:01:24] diemol: `ClientConfig` is the class used to configure those values for the `HttpClient.Factory`
+[2020-12-07 19:01:55] diemol: what if the user can pass that config through the `RemoteWebDriver`?
+[2020-12-07 19:02:27] diemol: and then it gets used on when the client is created through the factory
+[2020-12-07 19:02:33] barancev: do you want to introduce a system property? or what else? how to pass the desired timeout to the client factory?
+[2020-12-07 19:03:20] barancev: passing `ClientConfig` to a `RemoteWebDriver` constructor?
+[2020-12-07 19:03:32] simonstewart: We should really just have a simple way of doing something like: `new RemoteWebDriver(new HttpCommandExecutor(ClientConfig.createDefault()), new FirefoxOptions)`
+[2020-12-07 19:03:57] simonstewart: The `HttpCommandExecutor` doesn’t have an easy way to just pass in the `ClientConfig` to use
+[2020-12-07 19:04:15] simonstewart: And then we need to stop, think, and figure out what constructors it actually needs
+[2020-12-07 19:05:10] simonstewart: But not today. Today, I need to stop, think, and spend some time with the family
+[2020-12-07 19:05:42] barancev: if we allow people to change page load timeout and script timeout, it would be reasonable to allow them changing command execution timeout too
+[2020-12-07 19:06:01] barancev: in runtime, not at the construction phase
+[2020-12-07 19:06:47] diemol: do we allow people to change page load timeout in runtime? I didn’t know that
+[2020-12-07 19:07:03] diemol: maybe I am mixing it with page load strategy?
+[2020-12-07 19:07:30] barancev: hmmm... it seems I'm wrong about page load timeout?
+[2020-12-07 19:07:44] barancev: let me check
+[2020-12-07 19:08:41] diemol: I mean, I thought we only allowed to set those things when the driver is created
+[2020-12-07 19:09:10] diemol: that is why it made sense to me to pass a `ClientConfig` object to the `RemoteWebDriver`
+[2020-12-07 19:10:31] jimevans: there have been `setTimeout` endpoints defined in the protocol (https://w3c.github.io/webdriver/#timeouts) for years. and the three timeouts supported are `implicit`, `script`, and `pageLoad`.
+[2020-12-07 19:10:55] barancev: thank you, @jimevans
+[2020-12-07 19:11:20] barancev: yes, we can change page load timeout in runtime
+[2020-12-07 19:12:34] diemol: ah ok, so the approach you are considering is to create the session and then set the `connectionTimeout` and `readTimeout`, if desired?
+[2020-12-07 19:12:44] diemol: I am just trying to understand the user flow
+[2020-12-07 19:13:28] barancev: I did not expose `connectionTimeout` to the level of `RemoteWebDriver` , is it worth?
+[2020-12-07 19:14:28] barancev: yes, a user creates an instance of `RemoteWebDriver` and then sets page load timeout, script timeout, command execution timeout, if default values are not acceptable
+[2020-12-07 19:14:45] barancev: where default values are "infinity"
+[2020-12-07 19:16:25] barancev: if you think that ability to set command execution timeout in runtime is useless -- I'll implement the "constructor" approach suggested by @simonstewart
+[2020-12-07 19:17:29] diemol: I think a used could define their `connectionTimeout` before creating the session, in case they don’t want to wait 2 minutes (current default) before getting an error in the case their infrastructure is down
+[2020-12-07 19:20:29] barancev: sorry, I did not understand that you told about changing the default timeouts...
+[2020-12-07 19:22:00] diemol: I mean, creating a `RemoteWebDriver` will use the underlying default values for `connectionTimeout` and `readTimeout`, right?
+[2020-12-07 19:22:32] diemol: because there is no way to configure them before or at the moment of creating the `RemoteWebDriver`
+[2020-12-07 19:23:48] diemol: and, if I understood correctly, the approach you suggest is to allow users to change the default values, _after_ `RemoteWebDriver` is created
+[2020-12-07 19:24:46] barancev: with the current constructors passing a `ClientConfig` is possible, but it's not obvious:
+  | ```HttpClient.Factory factory = config -> HttpClient.Factory.createDefault().createClient(config);
+  | CommandExecutor executor = new HttpCommandExecutor(emptyMap(), serverUrl, factory);
+  | RemoteWebDriver driver = new RemoteWebDriver(executor, capabilities);```
+[2020-12-07 19:25:22] barancev: yes, I've implemented ability to change read timeout after `RemoteWebDriver` is created
+[2020-12-07 19:25:55] barancev: instead we can simplify construction of `RemoteWebDriver` with non-default settings
+[2020-12-07 19:26:34] barancev: this wold be more universal approach because we can add more properties to `ClientConfig` in future
+[2020-12-07 19:27:14] diemol: I think that would be nice, to pass a `ClientConfig` to `RemoteWebDriver` if desired
+[2020-12-07 19:27:29] barancev: ok, let's try this way
+[2020-12-07 19:28:08] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:28:15] diemol: :thumbsup:
+[2020-12-07 19:47:14] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:48:15] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:49:11] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:49:38] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:55:25] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:55:55] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 19:59:37] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:00:05] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:00:31] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:00:36] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:01:10] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:02:49] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:06:10] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:08:20] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:21:16] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:22:04] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:22:27] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:24:39] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:25:27] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:46:08] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:47:33] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:48:27] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:49:00] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:49:23] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:50:02] -> diemol replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)
+[2020-12-07 20:51:45] -> barancev replied in thread started 2020-12-06 17:58:00 (see 2020/12/06.txt)

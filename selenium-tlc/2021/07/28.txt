@@ -1,0 +1,59 @@
+[2021-07-28 08:29:37] AutomatedTester: I wish I had a simple way of getting a windows machine...
+[2021-07-28 08:46:00] Luis Correia: dual boot fixes it
+  | (it's what I have, Linux+Windows)
+[2021-07-28 11:00:10] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2021-07-28 11:44:34] AutomatedTester: I love bugs that are hidden by the way we have our test suite built
+[2021-07-28 12:39:05] diemol: While migrating docs to the new site, I realise our docs are a mess
+[2021-07-28 12:39:21] diemol: not so much in terms of content, but in terms of structure, there is no flow at all
+[2021-07-28 12:39:55] diemol: trying to create one as I merge things, some links will change but happily Hugo allows redirects to be configured
+[2021-07-28 12:47:00] AutomatedTester: Yes, the flow is awful
+[2021-07-28 12:47:26] AutomatedTester: which is why I personally, want to get stuck in but waiting for your awesome work to be finished
+[2021-07-28 12:51:41] diemol: I think in a couple of weeks things will be ready, maybe next week already
+  | Most of the work is copy & paste from the current docs
+[2021-07-28 12:52:18] diemol: what remains is updating the docs with Se 4 stuff and someday migrating the IDE docs to this site
+[2021-07-28 13:00:09] luke: It does feel like we're getting closer to an official 4.0.0 release :smile: I'll get the bunting ready when we are almost there :slightly_smiling_face:
+[2021-07-28 13:17:57] AutomatedTester: [file: file]
+  + :rolling_on_the_floor_laughing: diemol, Puja Jagani, MichaelMintz, Todd Tarsi, J.D.
+[2021-07-28 13:35:57] AutomatedTester: I have reached out to 2 technical writers to see if we can hire one them to work on docs
+[2021-07-28 14:16:01] AutomatedTester: @Todd Tarsi merged your PR
+  + :raised_hands: Todd Tarsi
+[2021-07-28 14:20:37] MichaelMintz: I'll be sure to share that image on social networks...
+[2021-07-28 14:49:39] Todd Tarsi: @AutomatedTester - Would you be able to do anything to make this PR run the build command?
+  | 
+  | https://github.com/SeleniumHQ/selenium-ide/pull/1255
+[2021-07-28 14:52:54] Todd Tarsi: @AutomatedTester - Thank you sir!
+[2021-07-28 14:53:00] AutomatedTester: I updated it
+  + :raised_hands: Todd Tarsi
+[2021-07-28 21:09:55] diemol: :thread: Interesting use case we did not consider in the new Grid `https://github.com/SeleniumHQ/selenium/issues/9658`
+    [2021-07-28 21:10:35] diemol: If a Node is restarted or dies, and sessions are running…
+    [2021-07-28 21:11:44] diemol: those sessions will be still alive because the Node never sent the event saying that the session had ended
+    [2021-07-28 21:14:23] diemol: probably a solution would be split in two parts:
+      | • if a node registers again with the same url, we should check the session map if there are sessions with that node url and kill them
+      | • if a node does not reply anymore (healthcheck down), the node is removed and the sessions should be killed as well
+    [2021-07-28 21:14:34] diemol: any thoughts? @simonstewart @Puja Jagani
+    [2021-07-29 06:07:36] Puja Jagani: This is interesting. Thank you for explaining it. The second part of the suggested solution is something that is also needed when Node does not send the heartbeat for a while and  is purged.
+    [2021-07-29 08:15:31] Puja Jagani: Added a test to reproduce the issue https://github.com/pujagani/selenium/tree/delete-session-if-node-dies
+    [2021-07-29 13:47:07] simonstewart: For the first case, we only need to purge existing sessions if the node id has changed.
+    [2021-07-29 14:23:28] diemol: right, the Node Id would only change if the Node was restarted
+    [2021-08-03 05:50:51] Puja Jagani: I was thinking about how we can implement it for the second use case.
+    [2021-08-03 05:52:06] Puja Jagani: When nodes are purged (either due to health check response or missing heartbeats), we need a way to signal the Local Distributor that node is removed from the Grid. So the Local Distributor can remove it from its local map (allowing re-registering for the same node id in future) and can stop the sessions. We can leverage the event-bus to pass session ids for the Node and signal the Local Distributor about purging.
+    [2021-08-03 05:52:15] Puja Jagani: What do you think? @diemol @simonstewart
+    [2021-08-03 05:52:30] Puja Jagani: Am I missing something or is there a better way to go about it?
+    [2021-08-03 08:38:33] simonstewart: Don’t we already send an event?
+    [2021-08-03 08:52:19] Puja Jagani: We don’t when we remove the Node from the GridModel
+    [2021-08-03 09:50:42] simonstewart: It’d be easy enough to add a `NodeRemovedEvent` that a Node can fire when it shutdowns, and when a Node fails a health check enough times
+      + :heavy_plus_sign: Puja Jagani
+    [2021-08-03 11:00:56] diemol: I think that would be tricky in cases the Node is killed (not gracefully stopped), which can happen often in Kubernetes environments
+    [2021-08-03 11:01:27] diemol: Probably adding more logic to the Distributor is not the best idea but I think the event should be sent from the Distributor
+    [2021-08-03 11:09:04] simonstewart: If it gets killed, the health check fails and it gets removed anyway.
+    [2021-08-03 11:09:39] simonstewart: Though we might want to mark a node as down if there's an IO exception when we try to start a new session.
+    [2021-08-03 11:11:04] diemol: right, so when it gets removed is when the bus event should be fired and all related sessions should be removed
+    [2021-08-03 11:15:01] Puja Jagani: Yes, when the Node is removed from the GridModel we can fire an event
+    [2021-08-03 11:15:28] Puja Jagani: Distributor can have the listener for the same and remove all the sessions
+    [2021-08-03 11:15:45] Puja Jagani: Related sessions *
+    [2021-08-03 11:16:03] diemol: I think the listener should be in the SessionMap
+    [2021-08-03 11:17:23] Puja Jagani: Ahh yes
+    [2021-08-03 11:18:23] Puja Jagani: But we still need to remove the Node from Distributor’s local map as well
+    [2021-08-03 11:18:54] diemol: totally
+    [2021-08-03 11:19:59] Puja Jagani: That way the Node can re-register if with the same id. So listener needs to be in both the places.
+    [2021-08-03 11:29:18] Puja Jagani: Thank you! :blush: I am going to take a stab at it and share a PR

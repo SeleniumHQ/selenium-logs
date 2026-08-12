@@ -1,0 +1,141 @@
+[2020-11-16 07:17:13] harsha509: looks like Firefox has an issue with `/print`. Setting `pageRanges` gives to total PDF with totalPages. The same works in chrome.
+[2020-11-16 07:19:24] rajendra: There is a component defined as
+  | ``````
+[2020-11-16 07:19:31] rajendra: ```React.memo(
+  | 	(props: {
+  | 		node: NodeType;
+  | 		index: number;
+  | 		dispatch: (node: NodeType) => void;
+  | 		/** Seleted Filter index to display it in the status */
+  | 		selectedFilterIndex?: number;
+  | 	}) => {}```
+[2020-11-16 07:19:45] rajendra: `{}` is the body. Can ignore that.
+[2020-11-16 07:19:52] rajendra: I am trying to test this component.
+[2020-11-16 07:20:58] rajendra: But I am having trouble writing a unit test for this component.
+[2020-11-16 07:21:19] rajendra: Here, `NodeType` is an interface.
+[2020-11-16 07:22:05] rajendra: I am not sure how we pass interface into the component as args, have been looking online, but not able to find something concrete that would work,
+[2020-11-16 07:22:25] rajendra: I tried the way mentioned in official interface docs of typescript too.
+    [2020-11-16 09:58:06] rajendra: Solved it! :tada:
+[2020-11-16 08:57:36] AutomatedTester: @harsha509 have we got a failing test?
+[2020-11-16 08:59:00] harsha509: i havent checked any firefox tests @AutomatedTester , i have implemented `/print`  in JS bindings , written couple of tests and observed the issue
+[2020-11-16 08:59:15] AutomatedTester: that's what I mean, do we have tests
+[2020-11-16 09:00:59] harsha509: Yes i have in my forked repo. Testing with few websites
+[2020-11-16 09:01:07] AutomatedTester: @harsha509 looks like there isn't a test for `pageRanges`
+[2020-11-16 09:01:11] AutomatedTester: https://github.com/web-platform-tests/wpt/blob/master/webdriver/tests/print/printcmd.py webdriver/tests/print/printcmd.py
+[2020-11-16 09:53:44] AutomatedTester: I've messaged the Firefox team to see if they are aware
+  + :+1: harsha509
+[2020-11-16 09:57:18] AutomatedTester: Wow... look at this amazing issue https://github.com/SeleniumHQ/selenium/issues/8873 #8873 move_to_element_with_offset sometimes moves to wrong location
+[2020-11-16 09:58:58] -> simonstewart replied in thread started 2020-11-15 18:21:31 (see 2020/11/15.txt)
+[2020-11-16 11:07:12] AutomatedTester: https://www.youtube.com/playlist?list=PLxNYxgaZ8RseRybXNbopHRv6-wGmFr04n BazelCon 2020
+[2020-11-16 11:47:18] AutomatedTester: @harsha509 when your PR is up, they are keen to look at the test
+[2020-11-16 11:53:33] barancev: there were rumors bazel 4.0 is out, are we updating?
+[2020-11-16 11:55:17] AutomatedTester: it's not out,
+[2020-11-16 11:55:26] AutomatedTester: it comes out in December
+[2020-11-16 12:03:55] barancev: oh! I saw a blog post about it but missed the details...
+[2020-11-16 12:16:00] diemol: Is it expected that we use the NettyServer in several of the grid tests?
+  | Shouldn’t we use what the default http client returns?
+[2020-11-16 12:16:30] diemol: (Which is Netty currently, but if we switch we would need to go an update all those tests)
+[2020-11-16 12:20:31] barancev: a server and a client can be completely different
+[2020-11-16 12:25:58] barancev: but, yes, we tend to migrate from Jetty to NettyServer
+[2020-11-16 12:39:47] diemol: you are right, some how I was mixing that
+  | well, it was late last night :slightly_smiling_face:
+[2020-11-16 14:22:04] simonstewart: I’ve been trying to slowly remove the `JettyAppServer` for a while.
+[2020-11-16 14:22:22] simonstewart: I’d quite like the tests to spin up the server that they need
+[2020-11-16 14:30:49] harsha509: Hi @AutomatedTester, am currently saving the base64 to pdf and observing the result visually, I have following issues for writing test
+  | 1. For the each run,  the generated base64 code by `/print`  is different, but generates the same PDF on saving it.
+  | 2. As suggested previously i have tried reading pdf to base64 and asserting it with generated base64 (fails as every-time the base64 is different)
+  | Having a hard time to write proper tests :disappointed:
+[2020-11-16 14:32:40] AutomatedTester: you just need to check that the what is returned is a base64
+[2020-11-16 14:33:13] AutomatedTester: which means checking the first ~20 chars of the returned string
+[2020-11-16 14:33:28] AutomatedTester: for correctness we should leave that to the browser vendors
+[2020-11-16 14:35:17] simonstewart: Well, the testbase has a lot of stuff in it….
+[2020-11-16 14:43:10] barancev: testbase? are you going to migrate to junit5?
+[2020-11-16 14:48:31] simonstewart: I ain’t got time for that
+[2020-11-16 14:48:41] simonstewart: And I’d need to Open Source some stuff from work first
+[2020-11-16 15:23:48] harsha509: :weary: on more debugging i found the following
+  | 1. Chrome and ff uses a diff algo to generate base64. Cant compare a base64 (first 20) of chrome to base64 (first 20) of ff
+  | 2. In FF, The first 20~30 base64 code matches and test passes for pageRange:["1-2"]. but on generating PDF it shows 4 pages instead of 2
+  | only way i can think of is to create a single JS file and hardcode api , generate base64, save as pdf with the geckodriver running to reproduce the issue for now! :neutral_face:
+[2020-11-16 15:56:11] simonstewart: @harsha509 decode the base64 and check the first few bytes. I think PDF has a byte header you can check
+[2020-11-16 15:56:51] simonstewart: A PDF file starts with a header containing the magic number (https://en.wikipedia.org/wiki/File_format#Magic_number) and the version of the format such as `%PDF-1.7`
+[2020-11-16 15:56:59] simonstewart: From https://en.wikipedia.org/wiki/PDF#File_structure
+[2020-11-16 15:57:37] simonstewart: That seems easy enough to check for
+[2020-11-16 17:17:53] barancev: @simonstewart I'm going to rework the patch provided by this PR
+  | https://github.com/SeleniumHQ/selenium/pull/7692
+  | calling a driver method in a separate thread causes issues in client code, e.g.
+  | https://github.com/SeleniumHQ/selenium/issues/8226
+  | https://github.com/SeleniumHQ/selenium/issues/8133
+  | I'm going to implement an async call on a lower level so the main call of a driver method will be performed in the "main" thread
+  | but I can't decide what level could be the most appropriate
+  | the lowest one: an HttpClient implementation async-calls the backend http client. pro: we're single-thread as much as possible, contra: each HttpClient implementation should implement async calls, including third-party ones (that could exist in theory)
+  | the medium level: HttpCommandExecutor (and DriverCommandExecutor) async-calls the underlying HttpClient
+  | the highest level: RemoteWebDriver async-calls the underlying CommandExecutor
+[2020-11-16 17:18:22] barancev: what's your opinion on this rework in general and what level do you think the most appropriate?
+[2020-11-16 17:20:47] barancev: also there is a technical question: how to choose timeout duration? I think about max(pageLoadTimeout, scriptTimeout, implicitAWaitTimeout) + delta
+[2020-11-16 20:40:50] simonstewart: The main problem I worry about is properly propagating errors from the async calls into the main thread
+[2020-11-16 20:41:54] simonstewart: My gut instinct would be to handle this in the lowest layer.
+[2020-11-16 20:42:05] simonstewart: The reactor-based http client already handles threads and async just fine
+[2020-11-16 20:42:22] simonstewart: I think the Java11 HTTP/2 client does too
+[2020-11-16 20:48:31] barancev: ok, I'll try to implement async calls with timeouts on the level of HttpClient. yes, it should easy because both netty-based and reactor-based are async in their nature, we should only wire in a timeout handler
+[2020-11-16 20:56:03] diemol: I feel we have spoken a few times about Java 8 and 11, and right now we are still supporting Java 8… so, should we change the intellij settings to have Java 8 as the language level?
+[2020-11-16 21:40:14] simonstewart: We use some java 11 features in our own code.
+[2020-11-16 21:44:38] simonstewart: Our main problem has been accidentally using Java 11 APIs
+[2020-11-16 21:44:43] simonstewart: And I’m not entirely sure how to solve that
+[2020-11-16 21:44:50] barancev: yes, classes in `org.openqa.selenium.tools` require Java 11. can bazel use different java source compatibility level for different parts of code?
+[2020-11-16 21:45:13] simonstewart: There’s a long-running debate in the bazel community about the best way to handle that.
+[2020-11-16 21:45:23] simonstewart: TL;DR: not yet
+[2020-11-16 21:45:52] simonstewart: We might be able to do it with a bazel transition (https://docs.bazel.build/versions/master/skylark/lib/transition.html), but I’ve not yet figured out how.
+[2020-11-16 21:48:46] barancev: what if we specify custom `javacopts` value in `java_binary` for the tools?
+[2020-11-16 21:48:59] simonstewart: That’s what we do already
+[2020-11-16 21:49:11] barancev: oh!
+[2020-11-16 21:49:16] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/.bazelrc#L7-L8 .bazelrc:7-8
+[2020-11-16 21:49:48] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/tools/maven/BUILD.bazel#L7-L12 java/client/src/org/openqa/selenium/tools/maven/BUILD.bazel:7-12
+[2020-11-16 21:50:01] barancev: so the main code should be compiled with `-source 8` option. so why does it ignores compatibility issues?
+[2020-11-16 21:50:30] simonstewart: Because it’s compiling with the Java 11 JDK, but targeting java 8
+[2020-11-16 21:50:53] barancev: yes, but `-source 8` should set source compatibility level
+[2020-11-16 21:51:00] simonstewart: We get that bit right
+[2020-11-16 21:51:10] simonstewart: I’ve not seen us use `var` anywhere we shouldn;t
+[2020-11-16 21:51:19] simonstewart: I _have_ seen us use Java 11 APIs by mistake
+[2020-11-16 21:51:23] barancev: ah, I see, it checks language features but not the API
+[2020-11-16 21:51:28] simonstewart: Right
+[2020-11-16 21:51:42] simonstewart: Prior to java 9, you could set the bootstrap classpath, and that’d be used
+[2020-11-16 21:52:06] simonstewart: I’m not sure what actually replaced that
+[2020-11-16 21:53:30] simonstewart: In theory, we could do something clever with animalsniffer to figure this stuff out
+[2020-11-16 21:54:30] barancev: I ave a plan: we can put the tools to a separate subdirectory and add it to IDEA as a separate module with source level set to 11 and the main code module set to level 8
+[2020-11-16 21:54:30] simonstewart: But we build MSR jars, so I’m not sure that’ll do what we want
+[2020-11-16 21:54:46] simonstewart: @barancev that won’t work
+[2020-11-16 21:54:57] simonstewart: The Bazel IJ plugin isn’t aware of things like that
+[2020-11-16 21:55:12] simonstewart: And that’s what most people are using now (I think)
+[2020-11-16 21:55:26] barancev: it does not support multiple source directories?
+[2020-11-16 21:55:38] simonstewart: It supports multiple source directories
+[2020-11-16 21:55:47] simonstewart: it doesn’t support each of those having their own toolchains
+[2020-11-16 21:56:00] simonstewart: (See my comment above about transitions)
+[2020-11-16 21:56:18] simonstewart: The IJ plugin also delegates the build to Bazel
+[2020-11-16 21:56:36] simonstewart: So whatever we do needs to work at that level
+[2020-11-16 21:56:45] barancev: at least we can set different source levels in our homebrewn IDEA project, and I'll see compilation errors immediately
+[2020-11-16 21:56:55] simonstewart: We can definitely do that
+[2020-11-16 21:57:11] barancev: because being a windows user I can't use bazel plugin anyway
+[2020-11-16 22:01:04] simonstewart: Which sucks mightily
+[2020-11-16 22:01:17] simonstewart: I really need a Windows machine to try and help with that
+[2020-11-16 22:03:37] simonstewart: End of the day for me here. I may be around a bit tomorrow
+[2020-11-16 22:05:23] diemol: Oh, I meant only the IntelliJ config, so we at least see when we use Java 11 api by mistake
+[2020-11-16 22:05:39] diemol: Didn’t mean to trigger the big conversation :)
+[2020-11-16 22:06:53] barancev: if we change it to 8 in IDEA atm we'll see compilation errors in the abovementioned package
+[2020-11-16 22:10:29] diemol: What’s the tools directory? So I have it in mind and don’t change it when I see compilation errors
+[2020-11-16 22:11:12] simonstewart: `//java/client/src/org/openqa/selenium/tools/…`
+  + :+1: diemol
+[2020-11-16 22:33:15] barancev: wait a moment, I'll tune IDEA project
+[2020-11-16 22:44:13] barancev: hm... we have a problem... there are many uses of 11-level API in tests
+[2020-11-16 22:51:26] barancev: done. pushed. also fixed two more java 8 compatibility issues
+[2020-11-16 22:52:44] barancev: now we'll be more protected from this sort of bugs
+[2020-11-16 22:53:38] barancev: I suppose it's worth to ship a patch release with java 8 compatibility issues fixed
+[2020-11-16 23:08:02] titusfortner: Did a decision ever get made as to whether PageFactory was getting pulled out?
+[2020-11-16 23:09:33] barancev: why? we'll break tons of clients' code
+[2020-11-16 23:11:42] titusfortner: I though we'd talked about pulling it into another package
+[2020-11-16 23:12:20] barancev: sorry, I must have missed this thread
+[2020-11-16 23:12:22] titusfortner: since few of us seem to actually like it :)
+[2020-11-16 23:12:27] titusfortner: it was a long time ago
+[2020-11-16 23:16:06] barancev: when (if) we move the code from `org.openqa.selenium` to `dev.selenium` we will also be able to change the structure of packages
+[2020-11-16 23:52:21] jimevans: .net 5 support just landed in trunk
+  + :confetti_ball: titusfortner, AutomatedTester, dude-x
+  + :tada: simonstewart, AutomatedTester

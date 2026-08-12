@@ -1,0 +1,57 @@
+[2022-11-21 10:54:23] simonstewart: I’m back from BazelCon. There was a really interesting talk on using zig cc as a cross compiler, so I’m working to see if I can get a single build to cross compile the Manager.
+  + :tada: diemol, MichaelMintz
+[2022-11-21 11:48:25] AutomatedTester: is there something shareable about zig cc?
+[2022-11-21 12:31:34] simonstewart: I’ll put up a branch on my fork of selenium when I’ve got it working.
+    [2022-11-21 12:32:13] simonstewart: Had to run some errands and put dinner in the slow cooker. There’ll be progress later today.
+[2022-11-21 12:50:03] diemol: @p0deje do you know how I can debug this?
+  | ```./go --verbose javadocs
+  | Exception `#<Class:#<ArgumentError:0x645ba24a>>' at /Users/diegomolina/projects/github.com/seleniumhq/selenium/rake_tasks/bazel.rb:88 - wrong number of arguments (given 2, expected 3)
+  | Exception `#<Class:#<ArgumentError:0x645ba24a>>' at /Users/diegomolina/projects/github.com/seleniumhq/selenium/rake_tasks/bazel.rb:88 - wrong number of arguments (given 2, expected 3)
+  | go aborted!
+  | ArgumentError: wrong number of arguments (given 2, expected 3)
+  | /Users/diegomolina/projects/github.com/seleniumhq/selenium/rake_tasks/bazel.rb:88:in `execute'
+  | /Users/diegomolina/projects/github.com/seleniumhq/selenium/Rakefile:88:in `block in <main>'
+  | Tasks: TOP => javadocs => //java/src/org/openqa/selenium/grid:all-javadocs```
+  | This is also failing in GitHub actions btw
+    [2022-11-21 13:09:53] Krishnan: @diemol in this (https://github.com/SeleniumHQ/selenium/blob/trunk/Rakefile#L88) line
+      | 
+      | I changed it to
+      | 
+      | ```task.out = Bazel.execute('build', %w[],task.name)```
+      | Seems to work... :slightly_smiling_face: Rakefile (https://github.com/SeleniumHQ/selenium/blob/trunk/Rakefile )
+    [2022-11-21 13:12:25] diemol: makes sense, thank you
+    [2022-11-21 15:06:11] p0deje: My bad, I didn’t test this when switching to hermetic Python toolchain
+      + :+1: diemol
+[2022-11-21 13:36:58] AutomatedTester: lazy question, does Chrome return the CDP port in capabilities?
+[2022-11-21 13:41:19] diemol: Yes, in the `debuggerAddress`
+[2022-11-21 13:52:05] AutomatedTester: takk @diemol
+[2022-11-21 13:52:10] simonstewart: WIP for cross-compilation: https://github.com/shs96c/selenium/tree/cross-compile (https://github.com/shs96c/selenium/tree/cross-compile)
+    [2022-11-21 15:09:13] p0deje: Any chance `aarch64-pc-windows-msvc` could be there too?
+    [2022-11-21 15:09:55] p0deje: I’ve just landed https://github.com/bazelbuild/rules_rust/commit/8bb25b8b78306c19c66097e3ee79c3e10c0327f5 so WORKSPACE at least loads on Windows ARM
+    [2022-11-21 17:11:44] simonstewart: Let’s get it working first.
+    [2022-11-21 17:12:15] simonstewart: Windows x86 is on my list, but ARM Windows is very much a niche platform, so it’s low down on my todo
+    [2022-11-21 23:01:19] p0deje: Windows ARM is unfortunately the only Windows I can use on my Apple MacBook M1 :slightly_smiling_face:
+    [2022-11-21 23:43:03] simonstewart: :man-facepalming:
+    [2022-11-21 23:43:15] simonstewart: Well, once it’s working, we can iterate.
+    [2022-11-21 23:43:20] simonstewart: It’s not working yet.
+[2022-11-21 13:52:42] simonstewart: Currently trying to figure out why we beed iconv and how to build that.
+[2022-11-21 16:25:26] p0deje: Doing some experiments with remote caching on Google Cloud Storage, Looks promising… [file: file]
+  + :open_mouth: Todd Tarsi
+[2022-11-21 16:31:39] titusfortner: nice!
+[2022-11-21 18:32:24] barancev: hi, folks! I’m still computer-deprived and have no ability to spend my time for selenium project. for the reason of having no recent commit history I’m not permitted to request JetBrains license renewal. someone of the active committers should apply for renewal, here is the link: https://www.jetbrains.com/shop/eform/opensource?returned=true&licenseRef=5BO58AK477
+[2022-11-21 18:44:39] titusfortner: Hey Alexei! Good to hear from you.
+[2022-11-21 18:49:15] titusfortner: Who all is using the OSS JetBrains license? (or wants to)
+  | @simonstewart are you using it? @symonk any interest? @diemol? @bonigarcia?
+[2022-11-21 18:50:11] titusfortner: Sauce pays for my license since I use it for client work as well as OSS work.
+[2022-11-21 18:53:14] barancev: ^^^ the current assignments (we used to request a 6-pack)
+  + :+1: titusfortner
+[2022-11-21 19:40:05] diemol: Sauce pays for mine too. Maybe @harsha509 ?
+[2022-11-21 19:44:04] harsha509: Am using personal licence for webstorm currently!
+[2022-11-21 19:44:37] barancev: whoever applies for the license, you’re not obliged to use it, you can be a “holder”. the only requirement (afaik) is to have active recent commit history
+[2022-11-21 19:46:38] harsha509: it is still valid upto 2024.maybe some other can use it!
+[2022-11-21 20:50:36] titusfortner: Because of this -
+  | Tried a fresh Windows VM following Jim's guide
+[2022-11-21 20:50:37] titusfortner: https://github.com/SeleniumHQ/selenium/issues/11281 #11281 [:bug: Bug]: bazel build failing on Windows
+[2022-11-21 20:51:00] titusfortner: I can confirm that it does not work with Bazel 5. I have to specify 4.2.2 for it to build
+[2022-11-21 21:02:40] titusfortner: hmm, downgrading then reinstalling and it works again?
+[2022-11-21 23:42:34] simonstewart: I pay for my own IJ license

@@ -1,0 +1,162 @@
+[2023-10-09 03:01:22] titusfortner: @Nikolay Borisenko any idea what I'm doing wrong with this? https://gist.github.com/titusfortner/b8485a06a84b283c5872bd9b7409e266
+  | This should be the equivalent to what I'm doing in Ruby code
+    [2023-10-09 10:16:44] Nikolay Borisenko: Bug in selenium, hopeful easy to fix, let me check
+    [2023-10-09 10:39:59] Nikolay Borisenko: Bug in usage. Instead of constructing new HttpRequestData, we need to patch existing. The following code works:
+      | ```var handler = new NetworkRequestHandler
+      | {
+      |     RequestMatcher = request => request.Url.Contains("one.js"),
+      |     RequestTransformer = request =>
+      |     {
+      |         request.Url = request.Url.Replace("one", "two");
+      | 
+      |         return request;
+      |     }
+      | };```
+      + :tada: titusfortner
+    [2023-10-09 12:08:16] titusfortner: thanks for figuring this out, I spent forever with it yesterday :smile:
+[2023-10-09 05:54:45] -> Puja Jagani replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 06:07:17] -> Puja Jagani replied in thread started 2023-10-06 21:55:02 (see 2023/10/06.txt)
+[2023-10-09 06:33:49] -> Puja Jagani replied in thread started 2023-10-06 21:55:02 (see 2023/10/06.txt)
+[2023-10-09 09:02:31] -> simonstewart replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 09:03:04] -> simonstewart replied in thread started 2023-10-08 03:29:58 (see 2023/10/08.txt)
+[2023-10-09 09:03:39] -> simonstewart replied in thread started 2023-10-08 03:29:58 (see 2023/10/08.txt)
+[2023-10-09 09:22:07] simonstewart: Right then. Let’s see what we can chop out of the CI builds now that we have the RBE up and running
+[2023-10-09 09:23:13] simonstewart: Looking at java first :thread:
+    [2023-10-09 09:24:04] simonstewart: OK. Makes sense to leave the macOS and Windows tests
+    [2023-10-09 09:24:06] simonstewart: But I don’t think we’re doing anything with the `javadocs` section (we don’t seem to publish the result), so we can safely drop that
+    [2023-10-09 09:25:31] simonstewart: It makes me a bit nervous that we’re only running a Chrome test (seems like an odd choice), but I notice that it’s one of the ones in the `.skipped-tests` file, so I guess that makes sense
+    [2023-10-09 09:26:05] simonstewart: Because we’re using a cache, I think we can drop the building of `grid` too.
+    [2023-10-09 09:26:49] simonstewart: OK. That seems like the minimum we can get away with for now, I think.
+    [2023-10-09 11:34:47] titusfortner: I tried to find an build that wasn't very long and also supported remote. The chrome tests seemed easy. I'm sure there is a better choice.
+    [2023-10-09 11:35:33] simonstewart: It’s all good
+    [2023-10-09 11:36:56] diemol: We don’t publish the docs but building them is a good thing so we don’t get surprised when we do a release
+    [2023-10-09 11:38:59] simonstewart: I’ll make sure we build the targets in the RBE build
+[2023-10-09 09:29:13] simonstewart: On to the .Net CI :thread:
+    [2023-10-09 09:29:38] simonstewart: Making sure we can build the release artifacts on Windows is great
+    [2023-10-09 09:33:21] simonstewart: `bazel build //dotnet/test/common:${{ matrix.browser }}` looks like it won’t work
+    [2023-10-09 09:36:17] simonstewart: Ah. The git ref it’s using is `609b43c824f4db788880d7156c66eae1da4a2c87` and that’s from before we revved the `rules_dotnet` version
+    [2023-10-09 09:37:43] simonstewart: So what we really want to do here is what we do in the Java world: pick a single test and run that with the specified version of .Net
+    [2023-10-09 09:38:53] simonstewart: This will take some fiddling, but I think the current approach of running `dotnet test test/common/WebDriver.Common.Tests.csproj --framework ${{ matrix.framework }}` will do more work than we want
+    [2023-10-09 09:39:34] simonstewart: So I’m going to pick a random test and then figure out what I need to do
+    [2023-10-09 10:13:33] simonstewart: Now to get the thing to compile properly….
+[2023-10-09 10:13:41] -> Puja Jagani replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 10:15:52] -> simonstewart replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 10:53:30] simonstewart: @Daníel P. Purkhús are you around? I’m getting a weird error when I try and update the `paket` deps in selenium
+    [2023-10-09 10:53:50] Daníel P. Purkhús: Yup, I'm here
+    [2023-10-09 10:54:00] simonstewart: This is error I see:
+      | ```ERROR: One of the output paths 'bazel-out/darwin_arm64-fastbuild-ST-19c30ace4401/bin/external/rules_dotnet/tools/paket2bazel/bazelout/net6.0/paket2bazel.exe' (belonging to @rules_dotnet//tools/paket2bazel:paket2bazel.exe) and 'bazel-out/darwin_arm64-fastbuild-ST-19c30ace4401/bin/external/rules_dotnet/tools/paket2bazel/bazelout/net6.0/paket2bazel.exe/paket2bazel.exe.runtimeconfig.json' (belonging to @rules_dotnet//tools/paket2bazel:paket2bazel.exe) is a prefix of the other. These actions cannot be simultaneously present; please rename one of the output files or build just one of them```
+    [2023-10-09 10:54:20] simonstewart: When I run `bazel run @rules_dotnet//tools/paket2bazel:paket2bazel.exe -- --dependencies-file "$(pwd)"/dotnet/paket.dependencies --output-folder "$(pwd)"/dotnet`
+    [2023-10-09 10:55:01] simonstewart: On `HEAD` of `trunk`
+    [2023-10-09 10:56:25] simonstewart: Any idea what might be causing that?
+    [2023-10-09 10:56:46] Daníel P. Purkhús: Could it be that the patch you have that changes the output paths is causing this?
+    [2023-10-09 10:57:03] simonstewart: Hmmm… lemme take that out and see what happens
+    [2023-10-09 10:57:32] simonstewart: Yup. That’s the problem
+    [2023-10-09 10:57:43] simonstewart: Good spot :slightly_smiling_face: Thank you
+    [2023-10-09 10:57:51] simonstewart: Now to figure out what to do about it
+    [2023-10-09 10:59:11] Daníel P. Purkhús: I think you are probably just missing a place when changing the output path
+    [2023-10-09 10:59:45] simonstewart: Quite possibly. I was just working on getting the code compiling.
+    [2023-10-09 11:00:16] Daníel P. Purkhús: E.g. maybe forgetting one of the outputs here https://github.com/bazelbuild/rules_dotnet/blob/03ac96aac3b8a3cfc28830b317f72a33e74e6949/dotnet/private/rules/common/binary.bzl#L22 binary.bzl (https://github.com/bazelbuild/rules_dotnet/blob/03ac96aac3b8a3cfc28830b317f72a33e74e6949/dotnet/private/rules/common/binary.bzl )
+    [2023-10-09 11:21:44] simonstewart: What is the `apphost_shimmer` used for?
+    [2023-10-09 11:23:45] Daníel P. Purkhús: It is the actual binary that is run and loads the main DLL. It allows you to do `./binary` instead of having to do `dotnet exec ./binary.dll`
+    [2023-10-09 11:26:17] simonstewart: Does it need to be in the same directory as the main DLL?
+    [2023-10-09 21:42:10] Daníel P. Purkhús: Sorry about the late answer, but yes. It's expected to be side by side
+[2023-10-09 11:28:33] simonstewart: I am attempting to update our `rules_dotnet` to v0.11.0. Wish me luck.
+[2023-10-09 11:28:48] simonstewart: Looks like there’s been some changes which are going to be exciting to deal with
+[2023-10-09 11:38:54] -> titusfortner replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 11:39:17] -> simonstewart replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 11:44:25] -> titusfortner replied in thread started 2023-10-08 03:29:58 (see 2023/10/08.txt)
+[2023-10-09 11:53:14] -> simonstewart replied in thread started 2023-10-08 03:29:58 (see 2023/10/08.txt)
+[2023-10-09 12:11:58] -> titusfortner replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 12:16:42] -> simonstewart replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 12:17:24] -> simonstewart replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 12:17:56] simonstewart: Giving up on this update. Too much has changed, and I don’t want to waste too much time on it
+    [2023-10-09 12:39:58] titusfortner: The rules_dotnet itself changed too much?
+    [2023-10-09 13:18:02] simonstewart: There are some nice fixes in there, but it’d mean reworking the nuget_pack rule and I’ve not got time for that right now.
+      + :+1: titusfortner
+[2023-10-09 12:41:56] -> titusfortner replied in thread started 2023-10-08 15:26:49 (see 2023/10/08.txt)
+[2023-10-09 12:45:50] titusfortner: @simonstewart we have an intermittent failure on GitHub Actions because:
+  | > error loading package
+  | Is there a way to tell Bazel to try that again if it fails?
+[2023-10-09 12:46:09] titusfortner: (Safari + Mac combo has issues for some reason)
+[2023-10-09 12:46:21] titusfortner: <cough>Apple</cough>
+[2023-10-09 12:48:08] titusfortner: @Puja Jagani would you mind adding the issue for downloadProgress ?
+    [2023-10-09 14:01:41] Puja Jagani: Sure!
+[2023-10-09 12:48:15] titusfortner: The CI is looking good right now
+[2023-10-09 12:48:42] titusfortner: I'm about to pull in CDP 118
+[2023-10-09 12:49:20] titusfortner: If that goes smoothly, is there anything keeping us from releasing today? Anything anyone needs to get in?
+[2023-10-09 12:49:29] titusfortner: chrome 119 comes out at the end of the month
+[2023-10-09 13:36:47] titusfortner: @bonigarcia we merged everything you need for SM on this release?
+[2023-10-09 13:38:07] bonigarcia: Yes, I think so. I am working currently in this one: https://github.com/SeleniumHQ/selenium/issues/12738 #12738 [:bug: Bug]: Testing WebView2 with automatic download of the Edge WebDriver no longer works
+[2023-10-09 13:38:15] bonigarcia: but it has been marked for 4.15
+[2023-10-09 13:38:28] bonigarcia: I plan to send a PR about that today
+[2023-10-09 13:38:40] bonigarcia: but if is for 4.15, I'm ok
+[2023-10-09 13:38:50] titusfortner: k, we'll see where we're at at that point :slightly_smiling_face:
+  + :+1: bonigarcia
+[2023-10-09 15:47:54] titusfortner: Ok, next fun thing...
+[2023-10-09 15:47:58] titusfortner: ```[2,411 / 2,412] Testing //java/test/org/openqa/selenium/devtools:NetworkInterceptorTest; 0s local
+  | Listening for transport dt_socket at address: 5005
+  | Connected to the target VM, address: 'localhost:5005', transport: 'socket'
+  | Oct 09, 2023 3:44:15 PM org.junit.platform.launcher.core.CompositeTestExecutionListener lambda$notifyEach$19
+  | WARNING: TestExecutionListener [com.github.bazel_contrib.contrib_rules_jvm.junit5.BazelJUnitOutputListener] threw exception for method: testPlanExecutionFinished(org.junit.platform.launcher.TestPlan@f27ea3)
+  | java.lang.NullPointerException: Cannot invoke "org.junit.platform.engine.TestExecutionResult.getThrowable()" because the return value of "com.github.bazel_contrib.contrib_rules_jvm.junit5.TestResult.getResult()" is null```
+[2023-10-09 15:48:05] titusfortner: The endpoint works when I run it command line
+[2023-10-09 15:48:16] titusfortner: but when I'm trying to debug in IntelliJ it spits that out
+[2023-10-09 15:48:22] titusfortner: but *then marks itself as passing
+[2023-10-09 15:48:25] titusfortner: which is suboptimal
+[2023-10-09 15:48:49] titusfortner: how do I find out if it actually is working when I run it command line and not just lying to me like IntelliJ is doing? :smile:
+[2023-10-09 15:49:05] simonstewart: Set some breakpoints in IJ and look at things?
+[2023-10-09 15:49:37] titusfortner: that's the problem
+[2023-10-09 15:49:39] simonstewart: Hang on. Lemme see if we need to bump the `contrib_rules_jvm` version
+[2023-10-09 15:49:48] titusfortner: it's failing before it gets to any breakpoint
+[2023-10-09 15:50:40] simonstewart: We’re on quite an old version of `contrib_rules_jvm`. Lemme roll that and see if it helps.
+  + :heart: titusfortner
+[2023-10-09 15:50:44] simonstewart: One moment please, caller
+[2023-10-09 16:14:16] simonstewart: At this point, I am very glad that I left plenty of hook-points in `contrib_rules_jvm` to allow the kind of monkeying around that I’m doing now
+[2023-10-09 16:16:59] titusfortner: heh
+[2023-10-09 16:43:39] titusfortner: well, I can't build .NET locally or remotely when I update CDP
+[2023-10-09 16:44:58] titusfortner: and I can't figure out how to troubleshoot it
+[2023-10-09 16:47:38] simonstewart: Which OS?
+[2023-10-09 16:47:57] simonstewart: I’ve got the `contrib_rules_jvm` bump working locally. Just running some tests before pushing
+[2023-10-09 16:48:21] simonstewart: That won’t help with the .Net stuff, but it should unblock some of the java stuff you’re stuck on
+[2023-10-09 16:48:52] titusfortner: aha, there's a new place to update CDP
+[2023-10-09 16:48:57] titusfortner: that isn't in docs yet
+[2023-10-09 16:49:40] simonstewart: A new place?
+[2023-10-09 16:50:11] titusfortner: nevermind
+[2023-10-09 16:50:16] titusfortner: old place that I missed somehow
+[2023-10-09 16:50:18] titusfortner: ¯\_(ツ)_/¯
+[2023-10-09 16:53:15] simonstewart: kk
+[2023-10-09 17:10:06] titusfortner: and since bazel uses pinned browsers I can't test that v118 works until I update pinned browsers to 118
+[2023-10-09 17:15:10] simonstewart: You can roll the pinned browsers
+[2023-10-09 17:15:15] simonstewart: The instructions are in the README
+[2023-10-09 17:15:19] titusfortner: just did
+[2023-10-09 17:15:22] simonstewart: :slightly_smiling_face:
+[2023-10-09 17:15:26] simonstewart: Perfect
+[2023-10-09 17:15:30] titusfortner: partly this is good because it ensures we update monthly :joy:
+[2023-10-09 17:15:47] simonstewart: Glad we automated this
+[2023-10-09 17:16:02] titusfortner: also I figured out where to change min to max so I get the early stable release
+[2023-10-09 17:16:35] titusfortner: now let's hope everything just works...
+[2023-10-09 17:16:52] simonstewart: `bazel test --config=remote` is your friend
+[2023-10-09 17:17:11] simonstewart: This is what I’m running right now: `bazel test --config=remote --test_tag_filters=-exclusive-if-local,-skip-remote //java/... -- $(cat .skipped-tests | tr '\n' ' ')`
+[2023-10-09 17:17:32] simonstewart: That bit with the `.skipped-tests` removes from the run the tests that we know don’t pass on the RBE
+[2023-10-09 17:17:41] simonstewart: (A rich seam of things to dig into if we ever have time)
+[2023-10-09 17:22:03] simonstewart: @titusfortner I’ve bumped `rules_contrib_jvm` for you. Do a `pull` and you should have it
+[2023-10-09 17:22:16] simonstewart: I think that will fix the problem with the NPE you’re seeing in the test runner
+[2023-10-09 19:43:30] titusfortner: RBE failures are beta/dev versions of Firefox breaking on Chinese characters. I need to file a bug
+    [2023-10-09 19:56:57] simonstewart: At least we have tests for them
+[2023-10-09 19:56:58] titusfortner: ok, went ahead and filed the bug and guarded it rather than putting up with it :joy:
+[2023-10-09 20:01:00] titusfortner: Oops
+  | https://github.com/SeleniumHQ/selenium/actions/runs/6455724537/job/17524294366?pr=12873#step:34:1
+[2023-10-09 20:01:24] titusfortner: > Error: There is not enough space on the disk. : 'D:\a\_temp\_runner_file_commands\save_state_a4a7e335-2cf1-44fa-98ad-23b3d69a4535'
+[2023-10-09 20:01:51] titusfortner: GitHub is agreeing with @Nikolay Borisenko
+    [2023-10-09 21:27:14] simonstewart: We could just clear the caches.
+    [2023-10-09 21:27:35] simonstewart: Bazel never empties them, and the browsers eat up space.
+[2023-10-09 20:50:53] titusfortner: Oh, I bet I know what's going on with the .NET failures
+[2023-10-09 20:50:58] titusfortner: I wonder if I know enough to fix it...
+[2023-10-09 20:52:12] titusfortner: Except I can't actually debug it because we don't have the bazel nuget we need locally
+[2023-10-09 21:42:01] titusfortner: ok, where is RBE setting this: `TestContext.CurrentContext.TestDirectory`
+[2023-10-09 21:42:14] titusfortner: ohh, wait
+[2023-10-09 21:44:04] titusfortner: is pinned driver getting copied there?
+[2023-10-09 21:44:11] titusfortner: how do I tell bazel to use the pinned browser/driver
+[2023-10-09 21:49:23] titusfortner: ok, that's fun, Microsoft just didn't release a Mac64 version of the Edge browser that we pinned :confused:
+[2023-10-09 22:17:40] titusfortner: ok, fixed the pinned browser, can now run with `--pin_browsers=true`
+[2023-10-09 22:18:11] titusfortner: and I can run locally with bazel; trying it on CI

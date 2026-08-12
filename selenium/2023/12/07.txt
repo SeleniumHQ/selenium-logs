@@ -1,0 +1,152 @@
+[2023-12-07 04:55:38] Jack Wang: Hi guys, how do you solve the problem when multiple threads in selenium hub try to read or write the same file at the same time?  `OpenQA.Selenium.WebDriverArgumentException : invalid argument: File not found`
+    [2023-12-07 17:04:00] Velo: ```static object fileLock = new object();
+      | 
+      | lock (fileLock)
+      | {
+      |     if (File.Exists("path/to/file.txt"))
+      |     {
+      |         // Perform file read or write operations here
+      |     }
+      |     else
+      |     {
+      |         // Handle the case where the file does not exist
+      |     }
+      | }```
+    [2023-12-07 17:05:28] Velo: use locks ^
+    [2023-12-08 00:23:32] Jack Wang: Thannks Velo, I wondering if we use lock for the theard management. How do we write the wait for method when test case want to use this file but it locked. For example, test case 1 use thie file. File is locking.  Them, test case 2 will try to use this file, test case 2 should wait for file unlock. should have a queue to put test case 2 in? Otherwise, how can we know which test case will be next when the file unlocked.
+    [2023-12-08 15:30:13] Velo: yea you are right on track, a queue would have to be used and some thread notification to prevent race conditions. And ofcourse since the items here are static you gotta be mindful of when its used
+      | ```public class FileLockManager
+      | {
+      |     private static object fileLock = new object();
+      |     private static Queue<Action> fileAccessQueue = new Queue<Action>();
+      |     private static bool isFileAccessThreadRunning = false;
+      | 
+      |     static FileLockManager()
+      |     {
+      |         StartFileAccessThread();
+      |     }
+      | 
+      |     private static void StartFileAccessThread()
+      |     {
+      |         if (!isFileAccessThreadRunning)
+      |         {
+      |             isFileAccessThreadRunning = true;
+      |             Thread fileAccessThread = new Thread(ProcessFileAccessQueue);
+      |             fileAccessThread.Start();
+      |         }
+      |     }
+      | 
+      |     public static void EnqueueFileAccess(Action fileAccessAction)
+      |     {
+      |         lock (fileLock)
+      |         {
+      |             fileAccessQueue.Enqueue(fileAccessAction);
+      |             Monitor.Pulse(fileLock); // Notify waiting threads that there's a new action in the queue
+      |         }
+      |     }
+      | 
+      |     private static void ProcessFileAccessQueue()
+      |     {
+      |         while (true)
+      |         {
+      |             Action fileAccessAction = null;
+      | 
+      |             lock (fileLock)
+      |             {
+      |                 while (fileAccessQueue.Count == 0)
+      |                 {
+      |                     Monitor.Wait(fileLock); // Wait until there's an action in the queue
+      |                 }
+      | 
+      |                 fileAccessAction = fileAccessQueue.Dequeue();
+      |             }
+      | 
+      |             // Perform file access action outside the lock to allow other threads to enqueue
+      |             fileAccessAction?.Invoke();
+      |         }
+      |     }
+      | }
+      | 
+      | public class TestCase1
+      | {
+      |     public void Execute()
+      |     {
+      |         FileLockManager.EnqueueFileAccess(() =>
+      |         {
+      |             // Test case 1 logic that needs file access
+      |             Console.WriteLine("Test Case 1: File access");
+      |             // Perform file read or write operations here
+      |         });
+      |     }
+      | }
+      | 
+      | public class TestCase2
+      | {
+      |     public void Execute()
+      |     {
+      |         FileLockManager.EnqueueFileAccess(() =>
+      |         {
+      |             // Test case 2 logic that needs file access
+      |             Console.WriteLine("Test Case 2: File access");
+      |             // Perform file read or write operations here
+      |         });
+      |     }
+      | }```
+    [2023-12-11 02:49:26] Jack Wang: Thanks Velo:+1:
+[2023-12-07 06:30:08] -> Nagam Naidu replied in thread started 2023-12-01 14:36:14 (see 2023/12/01.txt)
+[2023-12-07 06:30:10] -> Nagam Naidu replied in thread started 2023-12-01 14:36:14 (see 2023/12/01.txt)
+[2023-12-07 06:30:32] -> Nagam Naidu replied in thread started 2023-12-01 14:36:14 (see 2023/12/01.txt)
+[2023-12-07 06:30:56] -> Nagam Naidu replied in thread started 2023-12-01 14:36:14 (see 2023/12/01.txt)
+[2023-12-07 06:35:04] -> Nagam Naidu replied in thread started 2023-12-01 14:36:14 (see 2023/12/01.txt)
+[2023-12-07 07:06:35] -> Harikrishnaa K replied in thread started 2023-11-30 11:25:07 (see 2023/11/30.txt)
+[2023-12-07 08:38:38] -> diemol replied in thread started 2023-12-01 14:36:14 (see 2023/12/01.txt)
+[2023-12-07 10:16:02] Ankit: Hi All,
+  | Can someone please help me to find the element in shadow dom. Please refer the screenshot for DOM. This DOM doesn’t have any specific tag mentioned for `shadow root`  but there is only one thing mentioned as `shadow content (User Agent)`
+  | I have tried below solution but I get nullPointerException for shadow root element.
+  | 
+  | I want to interact with element having tag div inside `shadow content (User Agent)`
+  | ```WebElement ele =  driver.findElement(By.id("P20_MANUAL_VALUE"));
+  |             WebElement shadowRoot = (WebElement) jse1.executeScript("return arguments[0].shadowRoot", ele);
+  |             shadowRoot.findElement(By.tagName("div")).getText();```
+  | Thanks! [file: file]
+    [2023-12-08 06:58:42] Ankit: Hi, can someone please help me out. Thanks!
+[2023-12-07 11:38:06] Pratyush deshpande: Hello, I am not able to start selenium grid today, getting the below error : [file: file]
+[2023-12-07 11:43:28] simonstewart: What’s the IP address of the machine? Does it match what’s in the logs?
+    [2023-12-07 11:48:20] Pratyush deshpande: yes it does match
+[2023-12-07 13:31:31] Nicholas Ferrari: Hi, we  are facing  problems deploying Selenium container on AWS.
+  | We started from this image selenium/standalone-chrome available on dockerHub.
+  | Inside the same container we deployed a simple python test script.
+  | We have 2 main issues:
+  | 
+  | OSError: [Errno 30] Read-only file system: '/var/log/supervisor/supervisord.log'
+  | looks like the selenium/standalone-chrome is forced to write in this location, but on a lambda we can only write under /tmp
+  | You known a way to ovverride the info stored in "supervisord.conf (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/Base/supervisord.conf)"
+  | 
+  | urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=4444): Max retries exceeded with url: /wd/hub/session (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x7f70dd32bb20>: Failed to establish a new connection: [Errno 111] Connection refused'))
+  | 
+  | Do you happen to have any kind of resource or experience that can be useful to me? supervisord.conf (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/Base/supervisord.conf )
+    [2023-12-08 04:27:38] VietND96: Hi, I think you can override it by creating a new one on host, and volume to mount it with /etc/supervisord.conf
+    [2023-12-14 10:13:53] VietND96: By exploring something, I saw this issue is able to reproduce when using Podman, when running container with security enabled "Make containers root filesystem read-only"
+      | Can you check something on AWS similar this config?
+[2023-12-07 20:51:47] amyreit: I am using firefox 118.0.2  selenium 4.1.2 gecko 0.30.0.  I get my webdriver then use _driver_.get(url) to open my first window, then I use these calls to open a new window with a new url - that works fine      `_driver_.switchTo().newWindow(WindowType._*WINDOW*_);`
+  |             `_driver_.navigate().to(newurl);`      But when I try to do a driver.close() on the second window, I assume that it will leave my first window open and I can go back to it since I've saved it's handle - `_driver_.switchTo().window(originalurlhandle);`  But my close is failing with - org.openqa.selenium.remote.http.ConnectionFailedException:  Unable to establish websocket connection to http://myip/devtools/browser/
+  | Build info: version: '4.1.2', revision: '9a5a329c5a'
+  | 
+  | Driver info: driver.version: RemoteWebDriver
+  | Build info: version: '4.1.2', revision: '9a5a329c5a'
+  | 
+  | Driver info: driver.version: RemoteWebDriver
+  | 	at org.openqa.selenium.remote.http.netty.NettyWebSocket.<init>(NettyWebSocket.java:104)
+  | 	at org.openqa.selenium.remote.http.netty.NettyWebSocket.lambda$create$3(NettyWebSocket.java:137)
+  | 	at org.openqa.selenium.remote.http.netty.NettyClient.openSocket(NettyClient.java:118)
+  | 	at org.openqa.selenium.devtools.Connection.<init>(Connection.java:77)
+  | 	at org.openqa.selenium.firefox.FirefoxDriver.maybeGetDevTools(FirefoxDriver.java:310)
+  | 	at org.openqa.selenium.remote.RemoteWebDriver.close(RemoteWebDriver.java:440)
+  | 	at com.ibm.ws (http://com.ibm.ws).ui.fat.gui.tests.ConfigurationTest.basicTest(ConfigurationTest.java:78)
+  | 	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+  | 	at componenttest.custom.junit.runner.FATRunner$1.evaluate(FATRunner.java:200)
+  | 	at componenttest.custom.junit.runner.FATRunner$2.evaluate(FATRunner.java:353)
+  | 	at componenttest.custom.junit.runner.FATRunner.run(FATRunner.java:174)
+    [2023-12-07 21:07:39] titusfortner: it's possible that there was a bug in how we were managing sockets in 4.1.2. Can you upgrade to the latest version of Selenium?
+    [2023-12-07 21:13:28] amyreit: that is on my list of things to do, I'll let you know
+      + :+1: titusfortner, Josh

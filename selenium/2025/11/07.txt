@@ -1,0 +1,132 @@
+[2025-11-07 00:57:32] -> Chase Neely replied in thread started 2025-11-04 03:48:18 (see 2025/11/04.txt)
+[2025-11-07 22:03:24] teilo: Hi all,
+  | 
+  | I could do with some help with seemingly spurious `ElementNotInteractableException` `Element xxx could not be scrolled into view`
+  | when I perform a `click` on an element the web page javascript shows a `dialog` (its animated in in a transition) and then I will click on a button in the dialog.
+  | 
+  | My code is waiting for the presence of the dialog, for it to be fully opaque and to no longer move, before it then gets the element I want to click on (also using a by and waiting for that to be fully opaque, not moving).
+  | This second wait should not be needed and the element should be obtainable and clickable as soon as the dialog is fully present.
+  | 
+  | The problem that I have is that when I try and click on the button in the dialog I get (sometimes) the aforementioned exception.
+  | 
+  | I am adding the Rectangle to the output when I am in the wait function and I can see the animation play out and move and then stop.
+  | 
+  | And the co-ordinates are correct for the button as when the test fails I can use Firefox's dev tools to inspect the element and bar the position matches (modulo rounding errors) the position i see in the logs (so this is the right button!)
+  | 
+  | Its bang smack in the middle of the screen so no scrolling should be necessary yet I often randomly get this exception.
+  | 
+  | 
+  | Local Firefox 144.0.2, Selenium 4.38.0, BiDi mode, Java 21, windows 11 x64.
+  | 
+  | Anyone any ideas on how to get more info on why Selenium thinks something needs to be scrolled when it should not appear to?
+    [2025-11-07 22:04:42] teilo: Wait is
+      | 
+      | ```    public static ExpectedCondition<WebElement> waitForElementAnimationToFinish(final By by) {
+      |         return new ExpectedCondition<WebElement>() {
+      |             private Rectangle rect;
+      | 
+      |             @Override
+      |             public WebElement apply(WebDriver driver) {
+      |                 WebElement element = driver.findElement(by);
+      |                 System.out.println("Element opacity: " + element.getCssValue("opacity"));
+      |                 if (!element.isDisplayed()) {
+      |                     System.out.println("Element is not displayed");
+      |                     return null;
+      |                 }
+      |                 Rectangle newRect = element.getRect();
+      |                 if (newRect.equals(rect)) {
+      |                     System.out.println("Co-ordinate has not moved: " + ManagedMaster.toString(rect) + " -> "
+      |                             + ManagedMaster.toString(newRect));
+      |                     return element;
+      |                 }
+      |                 System.out.println("Co-ordinate has moved: " + ManagedMaster.toString(rect) + " -> "
+      |                         + ManagedMaster.toString(newRect));
+      |                 rect = newRect;
+      |                 return null;
+      |             }
+      | 
+      |             @Override
+      |             public String toString() {
+      |                 return "Animation complete for selector: " + by;
+      |             }
+      |         };
+      |     }```
+    [2025-11-07 22:05:54] teilo: output is:
+      | 
+      | ```Element opacity: 0.88226
+      | Co-ordinate has moved: null -> {y=407, x=608, height=182, width=447}
+      | Element opacity: 1
+      | Co-ordinate has moved: {y=407, x=608, height=182, width=447} -> {y=407, x=607, height=183, width=450}
+      | Element opacity: 1
+      | Co-ordinate has not moved: {y=407, x=607, height=183, width=450} -> {y=407, x=607, height=183, width=450}
+      | Element opacity: 1
+      | Co-ordinate has moved: null -> {y=528, x=933, height=38, width=100}
+      | Element opacity: 1
+      | Co-ordinate has not moved: {y=528, x=933, height=38, width=100} -> {y=528, x=933, height=38, width=100}
+      | org.openqa.selenium.ElementNotInteractableException: Element <button class="jenkins-button jenkins-button--primary " type="button"> could not be scrolled into view```
+    [2025-11-07 22:10:36] teilo: https://github.com/SeleniumHQ/selenium/issues/15025#issuecomment-2578086074 mentions css-pseduo elements (of which my button contains) but I am not sure that this comment is relevant to my issue.
+    [2025-11-07 22:12:57] teilo: forgot to say `geckodriver 0.36.0 (a3d508507022 2025-02-24 15:57 +0000)`
+    [2025-11-07 22:27:26] teilo: webdriver debug
+      | 
+      | ```1762554286616   Marionette      DEBUG   0 -> [0,135,"WebDriver:ExecuteScript",{"args":[{"element-6066-11e4-a52e-4f735466cecf":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}],"script":"/* isDisplayed */return (function(){return (function(){var g=this||self;\nfunction aa(a){var b=typeof a;if(\"object\"==b)if(a){i ... Y[Z]=Ta;; return this.se_exportedFunctionSymbol.apply(null,arguments);}).apply(window, arguments);}\n).apply(null, arguments);"}]
+      | 1762554286619   Marionette      DEBUG   0 <- [1,135,null,{"value":true}]
+      | 1762554286620   webdriver::server       DEBUG   <- 200 OK {"value":true}
+      | 1762554286622   webdriver::server       DEBUG   -> GET /session/96f893bb-73ba-4237-a64d-07359a84fd5e/element/d6e8b52d-069a-4f3e-9195-592d0dc0f232/rect
+      | 1762554286623   Marionette      DEBUG   0 -> [0,136,"WebDriver:GetElementRect",{"id":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}]
+      | 1762554286624   Marionette      DEBUG   0 <- [1,136,null,{"x":933.6666870117188,"y":528.75,"width":100,"height":38}]
+      | 1762554286624   webdriver::server       DEBUG   <- 200 OK {"value":{"x":933.6666870117188,"y":528.75,"width":100.0,"height":38.0}}
+      | Co-ordinate has moved: null -> {y=528, x=933, height=38, width=100}
+      | 1762554287130   webdriver::server       DEBUG   -> POST /session/96f893bb-73ba-4237-a64d-07359a84fd5e/element {
+      |   "using": "xpath",
+      |   "value": "\u002f\u002fbutton[@data-id='ok']"
+      | }
+      | 1762554287131   Marionette      DEBUG   0 -> [0,137,"WebDriver:FindElement",{"using":"xpath","value":"//button[@data-id='ok']"}]
+      | 1762554287132   Marionette      DEBUG   0 <- [1,137,null,{"value":{"element-6066-11e4-a52e-4f735466cecf":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}}]
+      | 1762554287132   webdriver::server       DEBUG   <- 200 OK {"value":{"element-6066-11e4-a52e-4f735466cecf":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}}
+      | 1762554287135   webdriver::server       DEBUG   -> GET /session/96f893bb-73ba-4237-a64d-07359a84fd5e/element/d6e8b52d-069a-4f3e-9195-592d0dc0f232/css/opacity
+      | 1762554287135   Marionette      DEBUG   0 -> [0,138,"WebDriver:GetElementCSSValue",{"id":"d6e8b52d-069a-4f3e-9195-592d0dc0f232","propertyName":"opacity"}]
+      | 1762554287136   Marionette      DEBUG   0 <- [1,138,null,{"value":"1"}]
+      | 1762554287136   webdriver::server       DEBUG   <- 200 OK {"value":"1"}
+      | Element opacity: 1
+      | 1762554287140   webdriver::server       DEBUG   -> POST /session/96f893bb-73ba-4237-a64d-07359a84fd5e/execute/sync {
+      |   "script": "\u002f* isDisplayed *\u002freturn (function ... guments);",
+      |   "args": [
+      |     {
+      |       "element-6066-11e4-a52e-4f735466cecf": "d6e8b52d-069a-4f3e-9195-592d0dc0f232"
+      |     }
+      |   ]
+      | }
+      | 1762554287141   Marionette      DEBUG   0 -> [0,139,"WebDriver:ExecuteScript",{"args":[{"element-6066-11e4-a52e-4f735466cecf":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}],"script":"/* isDisplayed */return (function(){return (function(){var g=this||self;\nfunction aa(a){var b=typeof a;if(\"object\"==b)if(a){i ... Y[Z]=Ta;; return this.se_exportedFunctionSymbol.apply(null,arguments);}).apply(window, arguments);}\n).apply(null, arguments);"}]
+      | 1762554287144   Marionette      DEBUG   0 <- [1,139,null,{"value":true}]
+      | 1762554287144   webdriver::server       DEBUG   <- 200 OK {"value":true}
+      | 1762554287147   webdriver::server       DEBUG   -> GET /session/96f893bb-73ba-4237-a64d-07359a84fd5e/element/d6e8b52d-069a-4f3e-9195-592d0dc0f232/rect
+      | 1762554287148   Marionette      DEBUG   0 -> [0,140,"WebDriver:GetElementRect",{"id":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}]
+      | 1762554287148   Marionette      DEBUG   0 <- [1,140,null,{"x":933.6666870117188,"y":528.75,"width":100,"height":38}]
+      | 1762554287149   webdriver::server       DEBUG   <- 200 OK {"value":{"x":933.6666870117188,"y":528.75,"width":100.0,"height":38.0}}
+      | Co-ordinate has not moved: {y=528, x=933, height=38, width=100} -> {y=528, x=933, height=38, width=100}
+      | 1762554287151   webdriver::server       DEBUG   -> POST /session/96f893bb-73ba-4237-a64d-07359a84fd5e/element/d6e8b52d-069a-4f3e-9195-592d0dc0f232/click {
+      |   "id": "d6e8b52d-069a-4f3e-9195-592d0dc0f232"
+      | }
+      | 1762554287152   Marionette      DEBUG   0 -> [0,141,"WebDriver:ElementClick",{"id":"d6e8b52d-069a-4f3e-9195-592d0dc0f232"}]
+      | 1762554287154   Marionette      DEBUG   0 <- [1,141,{"error":"element not interactable","message":"Element <button class=\"jenkins-button jenkins-button--primary \" type=\"button\"> could not be scrolled into view","stacktrace":"RemoteError@chrome://remote/content/shared/RemoteError.sys.mjs:8:8\nWebDriverError@chrome://remote/content/shared/webdriver/Er ... CommandsChild.sys.mjs:327:29\nreceiveMessage@chrome://remote/content/marionette/actors/MarionetteCommandsChild.sys.mjs:210:31\n"},null]
+      | 1762554287154   webdriver::server       DEBUG   <- 400 Bad Request {"value":{"error":"element not interactable","message":"Element <button class=\"jenkins-button jenkins-but ... ndsChild.sys.mjs:327:29\nreceiveMessage@chrome://remote/content/marionette/actors/MarionetteCommandsChild.sys.mjs:210:31\n"}}
+      | org.openqa.selenium.ElementNotInteractableException: Element <button class="jenkins-button jenkins-button--primary " type="button"> could not be scrolled into view```
+    [2025-11-07 22:27:43] titusfortner: lol, I was just typing:
+      | Have you turned on logging to FINE in the driver to see if there is more info - https://www.selenium.dev/documentation/webdriver/browsers/firefox/#service Firefox specific functionality
+    [2025-11-07 22:28:40] titusfortner: Every time you send the click command to the driver, is goes through an algorithm to make sure the centerpoint of the element is within the viewport, and if not, to scroll it into the bottom of the viewport automatically. It is indeed weird if the element is in the middle of the viewport.
+      | Could there be more than one element at the locator you are using?
+    [2025-11-07 22:29:32] teilo: not as far as I can see and the position matches what I expect.
+    [2025-11-07 22:32:22] titusfortner: What error do you get when you click during the transition, is it stale element error until the transition is finished then not interactable?
+    [2025-11-07 22:33:37] teilo: it was a could not be scrolled which I presumed was due to the resizing and zooming of the button conflicting with seleniums attempt to scroll it (hence I added the `waitForAnomationToComplete`
+    [2025-11-07 22:34:47] teilo: > Could there be more than one element at the locator you are using?
+      | Oh...
+      | despite failing to find anything in the dev tools adding some debug has shown there are 2 matches.
+    [2025-11-07 22:35:20] titusfortner: Can't scroll into view means that it can't find a place to click so it isn't going to try
+    [2025-11-07 22:35:48] titusfortner: If there's an overlay or something that it can't get out from under could cause this
+    [2025-11-07 22:36:22] titusfortner: So, see if it is grabbing the wrong element which is hiding under something
+    [2025-11-07 22:36:42] titusfortner: and if it is finding the right element and still having an issue, maybe there is still something covering it.
+    [2025-11-07 22:36:44] teilo: interesting I have 2 exact same dialogs shown :exploding_head:
+      | 
+      | I've been looking at this for so long.. thank you
+      + :+1: titusfortner
+    [2025-11-07 22:37:02] titusfortner: I have so been there

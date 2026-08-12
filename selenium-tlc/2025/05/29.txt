@@ -1,0 +1,458 @@
+[2025-05-29 00:15:57] GitHub Workflows: Notification from action run `1048`, which ran against commit `78955daf5e9605073d738f0c11ebf7a007ef4294` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2025-05-29 00:39:46] titusfortner: `/whobrokeit`
+[2025-05-29 00:54:28] -> Corey Goldberg replied in thread started 2025-05-28 08:17:37 (see 2025/05/28.txt)
+[2025-05-29 00:58:57] -> Corey Goldberg replied in thread started 2025-05-28 08:17:37 (see 2025/05/28.txt)
+[2025-05-29 03:40:19] Navin Chandra: Do we have a way to directly execute tests in the CI-RBE environment (or maybe replicate that env) and debug there instead of committing the changes and then waiting for the CI to finish? I have faced this issue multiple times (and facing rn) where the tests work locally but fail in the CI-RBE.
+    [2025-05-29 03:48:39] titusfortner: Yes, you can run --config=rbe but I can't remember what permissions are needed.
+    [2025-05-29 03:49:06] titusfortner: What language are you struggling with?
+    [2025-05-29 03:49:30] titusfortner: Is this Java?
+    [2025-05-29 03:49:56] titusfortner: I need to update that PR to get more details on reruns
+    [2025-05-29 03:53:23] Navin Chandra: It's python, this PR - https://github.com/SeleniumHQ/selenium/pull/15794
+    [2025-05-29 03:55:01] Navin Chandra: `--config=rbe` currently gives:
+      | ```ERROR: The Build Event Protocol local file upload failed: io.grpc.StatusRuntimeException: UNAUTHENTICATED```
+    [2025-05-29 03:56:14] titusfortner: Is the issue that the failure isn't giving you good enough information or that it takes too long to get that information because it has to run everything through the CI?
+    [2025-05-29 03:57:32] Navin Chandra: Both actually, currently it gives a `user data dir` error, but I have tried already with and without it by passing it as an arg
+    [2025-05-29 04:02:03] titusfortner: it passes locally? Do you have a linux vm to work with locally?
+    [2025-05-29 04:04:51] Navin Chandra: yes, passes locally. I don't have the VM at present, but would have to create it.
+      | Also, how do I ensure that the VM is identical to the CI-RBE env, because the same test passes in the GitHub runner but fails in CI-RBE.
+      + :+1: titusfortner
+    [2025-05-29 04:05:05] titusfortner: Here's the details about running on RBE from local
+      | https://github.com/SeleniumHQ/selenium/pull/12018 #12018 [bazel] Use a credential helper
+    [2025-05-29 04:05:32] Navin Chandra: Yes, I would need `GITHUB_TOKEN` and `ENGFLOW_GITHUB_TOKEN`
+    [2025-05-29 04:09:28] titusfortner: just the first, and it is your github token from github
+    [2025-05-29 04:09:57] titusfortner: I think everyone with commit privileges has access to engflow (but I'm not certain)
+    [2025-05-29 04:14:26] Navin Chandra: Currently, I am in the triage group not the committers one, so not sure if I have the access
+    [2025-05-29 06:22:19] diemol: What is the exact error? Can you paste the stack trace?
+    [2025-05-29 06:42:59] Navin Chandra: it's a `SessionNotCreatedException` with the error:
+      | 
+      | ```    @pytest.fixture
+      |     def chromium_driver(self, chromium_options, request):
+      |         """Create a Chrome/Edge driver with webextension support enabled."""
+      |         driver_option = request.config.option.drivers[0].lower()
+      |     
+      |         if driver_option == "chrome":
+      |             browser_class = webdriver.Chrome
+      |         elif driver_option == "edge":
+      |             browser_class = webdriver.Edge
+      |     
+      |         chromium_options.enable_bidi = True
+      |         chromium_options.enable_webextensions = True
+      |     
+      | >       chromium_driver = browser_class(options=chromium_options)
+      | 
+      | py/test/selenium/webdriver/common/bidi_webextension_tests.py:139: 
+      | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+      | py/selenium/webdriver/edge/webdriver.py:47: in __init__
+      |     super().__init__(
+      | py/selenium/webdriver/chromium/webdriver.py:69: in __init__
+      |     super().__init__(command_executor=executor, options=options)
+      | py/selenium/webdriver/remote/webdriver.py:257: in __init__
+      |     self.start_session(capabilities)
+      | py/selenium/webdriver/remote/webdriver.py:356: in start_session
+      |     response = self.execute(Command.NEW_SESSION, caps)["value"]
+      | py/selenium/webdriver/remote/webdriver.py:447: in execute
+      |     self.error_handler.check_response(response)
+      | _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+      | 
+      | self = <selenium.webdriver.remote.errorhandler.ErrorHandler object at 0x7fd6853dda60>
+      | response = {'status': 500, 'value': '{"value":{"error":"session not created","message":"session not created: probably user data d...wn>\\n#17 0x55f7e10e556c \\u003Cunknown>\\n#18 0x55f7e10f4abc \\u003Cunknown>\\n#19 0x7f04e9dff609 start_thread\\n"}}'}
+      | 
+      |     def check_response(self, response: dict[str, Any]) -> None:
+      |         """Checks that a JSON response from the WebDriver does not have an
+      |         error.
+      |     
+      |         :Args:
+      |          - response - The JSON response from the WebDriver server as a dictionary
+      |         screen = None  # type: ignore[assignment]
+      |         if "screen" in value:
+      |             screen = value["screen"]
+      |     
+      |         stacktrace = None
+      |         st_value = value.get("stackTrace") or value.get("stacktrace")
+      |         if st_value:
+      |             if isinstance(st_value, str):
+      |                 stacktrace = st_value.split("\n")
+      |             else:
+      |                 stacktrace = []
+      |                 try:
+      |                     for frame in st_value:
+      |                         line = frame.get("lineNumber", "")
+      |                         file = frame.get("fileName", "<anonymous>")
+      |                         if line:
+      |                             file = f"{file}:{line}"
+      |                         meth = frame.get("methodName", "<anonymous>")
+      |                         if "className" in frame:
+      |                             meth = f"{frame['className']}.{meth}"
+      |                         msg = "    at %s (%s)"
+      |                         msg = msg % (meth, file)
+      |                         stacktrace.append(msg)
+      |                 except TypeError:
+      |                     pass
+      |         if exception_class == UnexpectedAlertPresentException:
+      |             alert_text = None
+      |             if "data" in value:
+      |                 alert_text = value["data"].get("text")
+      |             elif "alert" in value:
+      |                 alert_text = value["alert"].get("text")
+      |             raise exception_class(message, screen, stacktrace, alert_text)  # type: ignore[call-arg]  # mypy is not smart enough here
+      | >       raise exception_class(message, screen, stacktrace)
+      | E       selenium.common.exceptions.SessionNotCreatedException: Message: session not created: probably user data directory is already in use, please specify a unique value for --user-data-dir argument, or don't use --user-data-dir```
+    [2025-05-29 07:42:35] diemol: I know what that is. I have seen the same error in the docs examples I’ve been fixing.
+    [2025-05-29 07:44:12] diemol: Actually, ChatGPT helped me understand why this happens.
+      | Since we are setting the location of the binary in those tests, this is ChatGPT’s explanation:
+      | > This test overrides the *Chrome binary location*, and probably (via getBinaryPaths) pulls a shared browserPath and driverPath that are used across tests.
+      | > 
+      | > Even if you’re not explicitly setting --user-data-dir, *Chrome internally defaults to a shared user data dir* unless told otherwise. And *reusing a binary manually* can cause odd behavior — particularly if Chrome launches before the profile lock is released.
+      | > 
+      | > That would explain:
+      | > • Only this test failing (because it’s the only one using a custom binary),
+      | > • Only on Ubuntu CI (Chrome on Linux is stricter about .lock files in the profile).
+      | > 
+      | This is how I fixed it in our docs examples.
+      | https://github.com/SeleniumHQ/seleniumhq.github.io/commit/ffbf252fb5e404269931f135761b9bb13b20a959
+    [2025-05-29 07:44:31] diemol: This only happens under Linux envs.
+    [2025-05-29 07:47:22] Navin Chandra: I did used the `--user-data-dir=` flag but didn't do the cleanup as you did in the PR. I will try again with the cleanup.
+      | Also, are these 2 strictly required?
+      | ```    options.addArguments('--no-sandbox');
+      |     options.addArguments('--disable-dev-shm-usage');```
+    [2025-05-29 07:47:47] diemol: Yes, add them because without them it still fails.
+      + :+1: Navin Chandra
+    [2025-05-29 07:48:19] Navin Chandra: Thanks, I will try this out!
+    [2025-05-29 07:50:15] diemol: From ChatGPT:
+      | 
+      | > :bricks: 
+      | > *--no-sandbox*
+      | > 
+      | > 
+      | > :white_check_mark: *Purpose:*
+      | > 
+      | > Disables Chrome’s sandbox security model.
+      | > 
+      | > 
+      | > :pushpin: *Why it’s often needed in CI:*
+      | > • In many CI environments (like GitHub-hosted Ubuntu runners), Chrome is run by a non-root user _without proper user namespaces_.
+      | > • The sandbox security model needs special privileges or kernel features that aren’t available in those environments.
+      | > • Without this flag, *Chrome may crash or fail to start* with cryptic errors like:
+      | > 
+      | > :floppy_disk: 
+      | > *--disable-dev-shm-usage*
+      | > 
+      | > 
+      | > :white_check_mark: *Purpose:*
+      | > 
+      | > Tells Chrome *not to use /dev/shm for shared memory*, and instead use /tmp.
+      | > 
+      | > 
+      | > :pushpin: *Why it’s often needed in CI:*
+      | > • By default, Chrome uses /dev/shm (a RAM-based shared memory filesystem) for storing temporary data (e.g., rendering buffers).
+      | > • On GitHub Actions and many containers, /dev/shm is *very small* (typically 64MB).
+      | > • This can cause *Chromium to crash*, hang, or behave unpredictably.
+      | > 
+      | Which makes sense in our context.
+      + :+1: Navin Chandra
+    [2025-05-29 08:39:34] Navin Chandra: its passing now :rocket:, thanks!
+      + :tada: diemol
+    [2025-05-29 09:29:07] diemol: I don’t think we need to delete the directory. I just forgot to do that.
+    [2025-05-29 09:29:50] Navin Chandra: Still better to cleanup
+[2025-05-29 07:42:12] -> diemol replied in thread started 2025-05-08 09:22:38 (see 2025/05/08.txt)
+[2025-05-29 09:45:58] diemol: Who knows about VirtualAuthenticator? We have a couple of tests in our docs examples and they are failing: https://github.com/SeleniumHQ/seleniumhq.github.io/actions/runs/15304289678/job/43052861844?pr=2296#step:13:860
+  | `java.lang.IllegalArgumentException: rpId must be set`, it’s the `testCreateAndAddNonResidentialKey`
+    [2025-05-29 09:46:38] diemol: This is the test in Java, the link above is the failure for Kotlin.
+      | 
+      | ```  @Test
+      |   public void testCreateAndAddNonResidentialKey() {
+      |     VirtualAuthenticatorOptions options = new VirtualAuthenticatorOptions()
+      |       .setProtocol(VirtualAuthenticatorOptions.Protocol.U2F)
+      |       .setHasResidentKey(false);
+      | 
+      |     VirtualAuthenticator authenticator = ((HasVirtualAuthenticator) driver).addVirtualAuthenticator(options);
+      | 
+      |     byte[] credentialId = {1, 2, 3, 4};
+      |     Credential nonResidentCredential = Credential.createNonResidentCredential(
+      |       credentialId, "localhost", ec256PrivateKey, /*signCount=*/0);
+      |     authenticator.addCredential(nonResidentCredential);
+      | 
+      |     List<Credential> credentialList = authenticator.getCredentials();
+      |     Assertions.assertEquals(1, credentialList.size());
+      | 
+      |     Credential credential = credentialList.get(0);
+      |     Assertions.assertArrayEquals(credentialId, credential.getId());
+      |   }```
+    [2025-05-29 09:47:11] diemol: The error happens when this line is executed:
+      | ```List<Credential> credentialList = authenticator.getCredentials();```
+    [2025-05-29 09:47:31] diemol: Because the json map returned does not have the `rpId` field.
+    [2025-05-29 09:48:13] diemol: The test we have in Selenium does not do the same validation. It compares a few values from the JSON, and that is it.
+    [2025-05-29 09:48:40] diemol: Do we know if something changed there? Do I need to change the code in Selenium to avoid checking for `rpId`?
+    [2025-05-29 09:51:00] Nikolay Borisenko: `rpId` is optional
+    [2025-05-29 09:51:51] diemol: Thanks
+      | Then this check is wrong https://github.com/SeleniumHQ/selenium/blob/5a66cf9469bafd554d5c795dcc949a26ac55bc[…]va/src/org/openqa/selenium/virtualauthenticator/Credential.java (https://github.com/SeleniumHQ/selenium/blob/5a66cf9469bafd554d5c795dcc949a26ac55bcab/java/src/org/openqa/selenium/virtualauthenticator/Credential.java#L69) Credential.java (https://github.com/SeleniumHQ/selenium/blob/5a66cf9469bafd554d5c795dcc949a26ac55bcab/java/src/org/openqa/selenium/virtualauthenticator/Credential.java)
+      + :white_check_mark: Nikolay Borisenko
+    [2025-05-29 09:53:15] Nikolay Borisenko: it is required when we send credentials, but might be optional when we get credentials. Trying to find a link where it is described
+    [2025-05-29 10:10:49] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/15201
+    [2025-05-29 10:32:01] diemol: Thank you
+    [2025-05-29 10:35:31] VietND96: I also raised a PR to fixed it in Java https://github.com/SeleniumHQ/selenium/pull/15633
+    [2025-05-29 10:35:52] VietND96: But not sure that Puja confirmed `rpId` is mandatory
+    [2025-05-29 10:38:00] VietND96: @diemol, if we agree that can remove the nonNull check, then I can resume this PR
+    [2025-05-29 11:26:05] diemol: Oh sorry, I didn’t read this and pushed the fix.
+[2025-05-29 10:02:24] luke: Any saucers here. The elemental selenium page for tip 45 is crashing.
+  | https://elementalselenium.com/tips/45-checkboxes
+[2025-05-29 10:05:39] luke: As is tip50 - Hovers.
+[2025-05-29 10:05:45] luke: Both missing some python mdx file.
+[2025-05-29 19:28:25] Corey Goldberg: I'm cleaning up the Python docs..
+  | Does anyone care if I remove `py/docs/Makefile`? As far as I can tell, we no longer use `make` for generating documentation and this isn't used anywhere the build system.
+    [2025-05-29 19:32:59] titusfortner: do it, can always put it back if someone wants it. (it was probably SimonK who is no longer active in the project?)
+    [2025-05-29 19:33:45] Corey Goldberg: Done. It will be removed in an upcoming PR
+    [2025-05-29 19:36:02] Corey Goldberg: I just wrote a new script that scans for all modules and generates our `py/docs/source/api.rst`file.  So now the Python docs are completely auto-generated. Previously you had to add new modules to `api.rst` to get them included in the docs, and everyone usually forgot to update it.
+    [2025-05-29 19:36:54] titusfortner: did we tie it in to bazel?
+    [2025-05-29 19:37:02] titusfortner: s/we/you lol
+    [2025-05-29 19:43:14] Corey Goldberg: no ... it's called from tox, which is what the Rakefile calls, which is what `/update-documentation.yml`CI job calls. Do you know if there is a bazel task for generating docs that we use anywhere?
+    [2025-05-29 19:46:04] p0deje: Do it
+    [2025-05-29 20:00:12] titusfortner: This is what we have now:
+      | ```  desc 'Generate Python documentation'
+      |   task :docs do |_task, arguments|
+      |     if python_version.match?(/^\d+\.\d+\.\d+\.\d+$/) && !arguments.to_a.include?('force')
+      |       abort('Aborting documentation update: nightly versions should not update docs.')
+      |     end
+      |     puts 'Generating Python documentation'
+      | 
+      |     FileUtils.rm_rf('build/docs/api/py/')
+      |     FileUtils.rm_rf('build/docs/doctrees/')
+      |     begin
+      |       sh 'tox -c py/tox.ini -e docs', verbose: true
+      |     rescue StandardError
+      |       puts 'Ensure that tox is installed on your system'
+      |       raise
+      |     end
+      | 
+      |     update_gh_pages unless arguments.to_a.include?('skip_update')
+      |   end```
+      | we need to make it so we don't have to have Python installed locally for it to work
+    [2025-05-29 20:00:51] titusfortner: This is Ruby equivalent:
+      | ```  desc 'Generate Ruby documentation'
+      |   task :docs do |_task, arguments|
+      |     if ruby_version.include?('nightly') && !arguments.to_a.include?('force')
+      |       abort('Aborting documentation update: nightly versions should not update docs.')
+      |     end
+      |     puts 'Generating Ruby documentation'
+      | 
+      |     FileUtils.rm_rf('build/docs/api/rb/')
+      |     Bazel.execute('run', [], '//rb:docs')
+      |     FileUtils.mkdir_p('build/docs/api')
+      |     FileUtils.cp_r('bazel-bin/rb/docs.sh.runfiles/_main/docs/api/rb/.', 'build/docs/api/rb')
+      | 
+      |     update_gh_pages unless arguments.to_a.include?('skip_update')
+      |   end```
+    [2025-05-29 20:01:55] titusfortner: So I guess it's just this that needs to be bazelfied:
+      | 
+      | ```    begin
+      |       sh 'tox -c py/tox.ini -e docs', verbose: true
+      |     rescue StandardError
+      |       puts 'Ensure that tox is installed on your system'
+      |       raise
+      |     end```
+    [2025-05-29 20:02:27] titusfortner: Is there a way to do this in pure python not cli?
+    [2025-05-29 20:04:51] titusfortner: because we have a number of py files that we have bazel wrappers like:
+      | 
+      | ```py_binary(
+      |     name = "pinned_browsers",
+      |     srcs = ["pinned_browsers.py"],
+      |     deps = [
+      |         requirement("packaging"),
+      |         requirement("urllib3"),
+      |     ],
+      | )```
+      | That we call like:
+      | 
+      | ```  Bazel.execute('run', args, '//scripts:pinned_browsers')```
+    [2025-05-29 20:06:06] Corey Goldberg: yea.. but it will take a little work. We need to write a python script that imports everything instead of running through the shell. I can work on that, but I'll do it in an another PR.. the changes I want to land now will work because bazel is still calling tox
+      + :+1: titusfortner
+    [2025-05-29 20:09:43] titusfortner: yup that's fine, we need to go through everything in our build process that requires local dev environments and bazelfy it all
+    [2025-05-29 20:42:19] Corey Goldberg: https://github.com/SeleniumHQ/selenium/pull/15822
+[2025-05-29 19:28:45] Corey Goldberg: It's actually a neat file.. it lets you use sphinx to generate documentation in PDF, ePub, man pages, and some other formats... but I don't think it works anymore.
+[2025-05-29 19:36:18] Feyza Erdoğan: Hello 
+  | 
+  | 
+  | Task: The user can apply the registration ability with.
+  | • Information to be Obtained During Registration:
+  | • Name
+  | • Surname
+  | • E-mail
+  | • Phone
+  | • Password and the same password
+  | • Whether the application is subscribed to the newsletter or not
+  | • Privacy policy
+  | • Requirements:
+  | • Name, surname, e-mail, phone, password and the same password information must be mandatory.
+  | • Privacy policy must be mandatory.
+  | • In Erroneous Requests:
+  | • A registration request that meets the requirements must not be accepted and the user must be informed.
+  | 
+  | Logging in
+  | Task: A user who has registered to the application will be able to log in with the information they will register with.
+  | • Incorrect E-mail:
+  | • It will be ensured that the user is registered with an incorrect e-mail, and that the e-mail information is incorrect.
+  | • Incorrect Password:
+  | • Information will be provided due to the incorrect encryption of the user and incorrect password information.
+  | 
+  | Development of Laptops and Notebooks Area
+  | 
+  | "Laptops & Notebooks" menu will be created in the title menu and harmful listing of this category will be performed.
+  | 
+  | • Mouse Over Interaction:
+  | 
+  | • When the user hovers over the menu, the following areas will be displayed:
+  | • "Mac"
+  | • "Windows"
+  | • "Show All Laptops and Notebooks"
+  | • Product Filtering:
+  | 
+  | • User will be able to view the products in the desired category using these filters.
+  | 
+  | • Product Information:
+  | • It will have the details of its product:
+  | • Image
+  | • Name
+  | • Description text
+  | • Price
+  | • Product Actions:
+  | • Each product has the following buttons:
+  | • Add to Cart
+  | • Add to Watchlist
+  | • Product comparison
+  | • "Talk to Seller" Button:
+  | • Products with a price of $1000 and above will have the following features:
+  | • "Talk to Seller" button will be positioned below the price information.
+  | 
+  | The developed ranges and manual tests of the listed requirements will be written.
+  | 
+  | AUTOMATED
+  | Test Scope:
+  | • Automation of the scenarios for which you will write manual tests will be written.
+  | 
+  | Tools to be used:
+  | • Maven
+  | • Java
+  | • Selenium
+  | • TestNG
+  | • Cucumber
+  | • Automation result report will be received.
+  | 
+  | Automation Requirements:
+  | • Ease of Maintenance:
+  | • Project maintenance will be prepared in a structure that is easy and minimally sustainable.
+  | • Environment Compatibility:
+  | • It will be designed so that the application will work in more than one environment.
+  | • Variables such as environment, browser, browser options should not be managed from within the code.
+  | • Dynamic Structure:
+  | • Automation should be dynamic enough to run. For example; you cannot always register with the same variables in the registration process, as you can do with a dynamic structure.
+  | • XPath Usage:
+  | • Dynamic XPaths should be preferred, @FindBy annotated structure should not be used.
+  | 
+  | How should I do
+[2025-05-29 19:39:12] titusfortner: I would say this sounds like a homework assignment, but I'm pretty sure everyone is doing homework via LLM these days, so...
+[2025-05-29 19:49:19] Corey Goldberg: @Feyza Erdoğan this isn't really the place for that. I would suggest you try it yourself, and when you get stuck, ask specific questions on StackOverflow or Reddit.... or.. just dump the whole thing into ChatGPT and hope for the best :smile:
+  + :smile: Josh
+[2025-05-29 20:17:06] MichaelMintz: Sounds like instructions for both creating an app, and testing it. Once you've created the app, then Selenium can help you test it.
+[2025-05-29 20:36:21] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/15821 - our README is big to understand what is the project about. This is the first step to simplify it.
+[2025-05-29 20:41:50] titusfortner: Readme is for devs to understand how to contribute. As long as it's well organized I don't think the size is the issue
+[2025-05-29 21:43:37] Nikolay Borisenko: Let's delete `Support` package and don't support it! Why not... [file: file]
+  + :disappointed: Michael Render
+[2025-05-29 22:00:24] titusfortner: I proposed that and was told not to rock the boat
+[2025-05-29 22:00:55] titusfortner: This auto-closing of issues was my compromise :slightly_smiling_face:
+[2025-05-29 22:01:56] Nikolay Borisenko: strange.. we don't support, but we release new versions..
+[2025-05-29 22:06:26] titusfortner: my opinion...
+  | Big picture is we need to prioritize getting BiDi figured out across the project so we can get it to our users before 2028
+  | Maintaining/reviewing/dealing with issues in a part of the code base that isn't part of the core project is not a good use of any of our time
+[2025-05-29 22:07:22] MichaelMintz: Before 2028? I though BiDi was coming out next release?
+[2025-05-29 22:10:49] titusfortner: At the rate we're going the next release won't be until 2029
+[2025-05-29 22:11:11] titusfortner: (and yes I'm in a snarky/bad mood right now)
+[2025-05-29 22:17:44] Nikolay Borisenko: BiDi/.NET is great
+[2025-05-29 22:19:06] Corey Goldberg: @MichaelMintz some bidi features are already released... More are slowly coming out, but the whole thing is far from complete for any of the bindings.
+[2025-05-29 22:20:21] MichaelMintz: @Corey Goldberg If there's a Python BiDi feature already out for loading a Chrome extension, I would appreciate seeing the Python code for it.
+[2025-05-29 22:20:55] MichaelMintz: A bare bones examples of loading a chrome extension via BiDi with Python.
+[2025-05-29 22:21:30] Nikolay Borisenko: let me answer.. please welcome and contribute. All we are here to contribute
+[2025-05-29 22:21:37] Corey Goldberg: https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/common/bidi/webextension.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/common/bidi/webextension.py)
+[2025-05-29 22:22:42] Corey Goldberg: and https://github.com/SeleniumHQ/selenium/blob/trunk/py/test/selenium/webdriver/common/bidi_webextension_tests.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/test/selenium/webdriver/common/bidi_webextension_tests.py)
+[2025-05-29 22:24:06] Corey Goldberg: There are more tests (that include Chrome) and some convenience methods to make extension loading easier coming soon... It is up for code review now if you look through the PRs
+    [2025-05-30 15:17:45] Navin Chandra: @Corey Goldberg can you give a final review on the PR, I fixed the tests and they are passing now
+    [2025-05-30 15:21:24] Corey Goldberg: Yup.. I'll review today.. I'll get to it in the next few hours
+      + :+1: Navin Chandra
+    [2025-05-30 17:05:59] Corey Goldberg: @Navin Chandra done. Should I merge it now?
+    [2025-05-30 17:06:29] Navin Chandra: Yes, you can
+    [2025-05-30 17:10:00] Corey Goldberg: all set. thanks!  I saw your other PR, but probably won't have time to look at it until later today or tomorrow
+    [2025-05-30 17:10:35] Navin Chandra: No worries! Enjoy the weekend!
+[2025-05-29 22:25:32] Corey Goldberg: Thanks to @Navin Chandra  ... He has put in a lot of work on bidi for python
+[2025-05-29 22:27:11] MichaelMintz: ```driver.webextension.install
+  | *** selenium.common.exceptions.WebDriverException: Message: Unable to find url to connect to from capabilities
+  | Traceback (most recent call last):
+  |   File "/Users/michael/.virtualenvs/sbase13/lib/python3.13/site-packages/selenium/webdriver/remote/webdriver.py", line 1357, in webextension
+  |     self._start_bidi()
+  |     ~~~~~~~~~~~~~~~~^^
+  |   File "/Users/michael/.virtualenvs/sbase13/lib/python3.13/site-packages/selenium/webdriver/remote/webdriver.py", line 1244, in _start_bidi
+  |     raise WebDriverException("Unable to find url to connect to from capabilities")```
+[2025-05-29 22:28:04] MichaelMintz: I'm looking for the minimal example that loads an extension and works
+[2025-05-29 22:31:35] Corey Goldberg: Look at the tests... They work for Firefox. If you are using Chrome, it works now, but you need to pass 2 flags when starting Chrome. There will be a new method that will enable those for you, but that hasn't landed yet. The work is being done here:  https://github.com/SeleniumHQ/selenium/pull/15794 (https://github.com/SeleniumHQ/selenium/pull/15794)
+    [2025-05-29 22:51:40] MichaelMintz: Couldn't get it working in Chrome. Used the --enable-unsafe-extension-debugging and --remote-debugging-pipe flags. If you have a full self-contained example that works, I'd be interested in seeing it.
+    [2025-05-29 23:17:20] Corey Goldberg: Are you trying unpacked extensions (directory) or packed (.crx)?
+    [2025-05-29 23:17:38] Corey Goldberg: I don't think it supports .crx for Chrome yet
+    [2025-05-29 23:20:11] MichaelMintz: Just calling `driver.webextension.install` breaks it.
+    [2025-05-29 23:20:28] MichaelMintz: Not even the method
+    [2025-05-29 23:21:00] MichaelMintz: The pre-method breaks it
+    [2025-05-29 23:23:52] Corey Goldberg: are you enabling bidi?
+    [2025-05-29 23:24:50] MichaelMintz: How do you enable it?
+    [2025-05-29 23:25:15] Corey Goldberg: I just tried an unpacked extension with Chrome 137 and it worked
+    [2025-05-29 23:25:22] Corey Goldberg: `options.enable_bidi = True`
+    [2025-05-29 23:25:39] MichaelMintz: OK, I'll try this...
+    [2025-05-29 23:28:06] MichaelMintz: Can't get it to work. Can you share a minimal example?
+    [2025-05-29 23:34:04] Corey Goldberg: sure.  so I have an unpacked extensions in a directory named `./webextensions-selenium-example-signed`
+      | (this one is actually in the selenium codebase if you want to try it)
+      | 
+      | Then I can run:
+      | ```from selenium import webdriver
+      | 
+      | options = webdriver.ChromeOptions()
+      | options.add_argument("--enable-unsafe-extension-debugging")
+      | options.add_argument("--remote-debugging-pipe")
+      | options.enable_bidi = True
+      | driver = webdriver.Chrome(options=options)
+      | driver.webextension.install(path="./webextensions-selenium-example-signed")```
+    [2025-05-29 23:38:46] MichaelMintz: Oh cool... it worked! Thanks
+    [2025-05-29 23:41:49] Corey Goldberg: no prob
+    [2025-05-30 03:30:32] Navin Chandra: Thanks @Corey Goldberg for helping with the complete example
+[2025-05-29 22:41:53] titusfortner: There are 3 pieces to BiDi
+  | 1. Implementing the underlying libraries that users shouldn't care about
+  | 2. Implementing the Event Handler implementations that we defined last year
+  | 3. Implementing each WebDriver classic method with WebDriver bidi
+[2025-05-29 22:42:07] titusfortner: I know we aren't all on the same page with this
+[2025-05-29 22:42:20] titusfortner: because no one has the time/energy to drive it
+[2025-05-29 22:42:42] titusfortner: Lots of work has happened on 1, not as much work on 2, and hardly any work on 3
+[2025-05-29 22:42:58] titusfortner: and I'm concerned that we're trying to make 1 be 3 when it shouldn't be
+[2025-05-29 22:43:16] titusfortner: There's a case to be made that 1 should all be package private
+[2025-05-29 22:44:00] titusfortner: and I'm concerned that each language is doing things differently enough that trying to explain how "Selenium does it" is going to get more muddled than anyone wants it to be
+[2025-05-29 22:45:28] titusfortner: and at the last meeting we preliminarily decided to increase the scope of 3 by having each command try the BiDi implementation first, then do the Classic implementation if it doesn't work
+[2025-05-29 22:51:31] Corey Goldberg: Yea, it's going to be a mes... people are already using the bidi stuff we've released. I don't really understand the plan. Make the classic api use all the bidi stuff, then do what? Deprecate all the exposed bidi stuff and make it private? Or leave it in place, but also have the classic methods use them?
+  + :eyes: Nikolay Borisenko
+    [2025-05-30 12:05:44] simonstewart: Bidi is the raw protocol. It won't go away, but asking users to use the raw protocol is a stretch. So I'd hope that the bidi stuff will never be private, but may not be front-and-centre when we talk about things.
+    [2025-05-30 12:07:19] simonstewart: As we've been working on the W3C spec, we've been trying to make it possible to "reformulate" Classic on top of Bidi. That's important, because the browser vendors will likely pick one protocol and support that. It's not going to be Classic that gets the backing here.
+      | 
+      | That's why we need to have a version of Selenium that offers the regular APIs backed by Bidi and not just Classic.
+[2025-05-29 22:53:26] titusfortner: So for example, installing a web extension
+[2025-05-29 22:53:48] titusfortner: That isn't a "BiDi thing" that's a Selenium thing. It should be done with the normal selenium command. If there isn't a normal selenium command we should add it
+  + :100: MichaelMintz, Navin Chandra
+  + :this: simonstewart
+[2025-05-29 22:54:39] titusfortner: We should figure out the use cases people need and make sure there is an intelligent API that supports it
+[2025-05-29 22:55:11] titusfortner: I'm specifically referring to:
+  | https://github.com/SeleniumHQ/selenium/issues/13993
+  | and
+  | https://github.com/SeleniumHQ/selenium/issues/13992 #13993 [:rocket: Feature]: Implement high level BiDi network commands #13992 [:rocket: Feature]: Implement high level BiDi script commands
+[2025-05-29 22:56:37] Nikolay Borisenko: I was thinking about it: selenium api versus bidi api. And my conclusion is bidi api is very good to not introduce selenium api on top of it (as one more abstraction layer)
+[2025-05-29 22:56:40] titusfortner: I may be off on the web extension example I haven't spent time with it.
+  | As I understand it in webdriver classic
+  | Chrome - install extension with capabilities only
+  | Firefox - install extension with a custom method after startup only
+  | 
+  | I believe Chrome is moving to the Firefox approach
+[2025-05-29 22:57:19] titusfortner: People shouldn't need to rewrite anything to use the current Selenium commands with BiDi
+[2025-05-29 22:57:41] titusfortner: .NET is in a slightly special place because you're looking to rewrite everything to be Async and not be backwards compatible
+[2025-05-29 22:58:57] titusfortner: Any functionality that users need that exists in webdriver bidi and not in webdriver classic should have a selenium way to do it. You shouldn't need to initialize a special BiDi class and use non-idiomatic primitives, etc
+[2025-05-29 22:59:51] titusfortner: and ideally all the languages take a similar enough approach, that it's easy enough to add things in all the languages rather than it feeling like 5 separate projects

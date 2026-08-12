@@ -1,0 +1,91 @@
+[2026-06-22 04:26:17] -> Pallavi replied in thread started 2026-06-19 04:09:34 (see 2026/06/19.txt)
+[2026-06-22 04:28:23] -> Pallavi replied in thread started 2026-06-19 12:55:04 (see 2026/06/19.txt)
+[2026-06-22 05:00:20] Pallavi: what is a user context? and how is it different from option class? and browsing context?
+  | from where did the term browsing context came into picture? as i am reading, it came from html 5, where they wanted to separate container[window/page/iframe] from the content[dom]. [https://html.spec.whatwg.org/multipage/document-sequences.html#windows]
+  | is browsing context - can this be created in a manual scenario in the browser? as in user launches browser- launches context- then open tabs/pages within it?
+  | i don't think there is another layer which is seen in the browser window yet? is this only a programing concept?
+  | besides benefit of isolation of a group of pages within the context, which help in test scenarios/ any another browser automation scenarios?, and performance - any other scenario where it benefits?
+    [2026-06-22 12:00:32] AutomatedTester: We _could_ use options classes for user context as there are few things that are similar. The options class was a shorthand plain old object for moving data around. Options are used to setup a session and it's browser profile. User contexts are essentially their own profiles. Think of it how Firefox does containers and kinda how Chrome does multiple profiles in a single browser.
+      | 
+      | HTML5 is a marketing term that has been dropped, HTML is a living spec that is constantly changing. A browsing context is a traversable navigable (https://html.spec.whatwg.org/multipage/document-sequences.html#top-level-traversable) in this case which means we can navigate in it.
+      | 
+      | The main benefit to user contexts is parallelism without test bleed through. As mentioned before, we can have 1 browser window (parent process if this helps) and each new browsing context gets a new process. There are times where a process can speak to other processes via a shared database. The user context change prevents a browsing context with a user context  speaking a different browsing context with a different user context so we don't have to pay the browser start up tax.
+    [2026-06-23 04:05:48] Pallavi: ok, so option class is a system level setting for Browser.
+      | user context - is a user persona setting for a business scenarios
+      | and browser context - is a shared environment for pages/tabs within it to store and share runtime related information which can be shared amongst them.
+      | i am going to try explain this with help of automating a business scenario later... and will ask again if what i have understood makes sense.. but thank you for explaining David.
+    [2026-06-23 08:55:32] AutomatedTester: `options` are more like a "heres what I need in a building" and then once up we have
+      | 
+      | (this is AI generated) [file: image.png]
+      + :green_heart: Pallavi
+    [2026-06-24 03:40:45] Pallavi: this is helpful for visualization, thanks David.
+[2026-06-22 10:00:13] -> bonigarcia replied in thread started 2026-06-16 10:05:24 (see 2026/06/16.txt)
+[2026-06-22 10:00:50] -> Swastik Baranwal replied in thread started 2026-06-16 10:05:24 (see 2026/06/16.txt)
+[2026-06-22 10:53:54] -> AutomatedTester replied in thread started 2026-06-19 04:09:34 (see 2026/06/19.txt)
+[2026-06-22 11:42:40] -> AutomatedTester replied in thread started 2026-06-20 19:48:51 (see 2026/06/20.txt)
+[2026-06-22 11:48:27] -> AutomatedTester replied in thread started 2026-06-20 19:59:07 (see 2026/06/20.txt)
+[2026-06-22 12:57:28] Nikolay Borisenko: Tabs management in Selenium is a hell. `SwitchTo` should die. As I understand this API was webdriver classic spec driven, mimics Rest API. Personally I think of this "bad" design migrated to Selenium, but Selenium could do nothing with it.
+  | 
+  | Now, when we have technical possibility to provide better API, why not to improve?.. Old API can live as is. New API can be fully backed by bidi.
+  | Why new API: if "old" API uses bidi under hood, it may introduce new regression issues, behavior issues. And I am afraid Selenium will not be able to resolve these issues technically. This is big risk.
+  | 
+  | Introducing new `tab/browsing_context/page` domain object is big win. Now it would be crystally clean what the next code is doing:
+  | ```page = driver.new_page()
+  | page.network.listen(...)```
+  | vs old
+  | ```driver.network.listen(...).      # who knows what driver represents here: browser or tab???```
+    [2026-06-22 13:59:34] AutomatedTester: and for the record, I think we should solve for the 80% which is the old way. I want meaningful breakouts to do the former
+[2026-06-22 13:04:57] -> Swastik Baranwal replied in thread started 2026-06-16 10:05:24 (see 2026/06/16.txt)
+[2026-06-22 13:05:55] diemol: Write an ADR with your proposal please
+    [2026-06-22 13:09:28] Nikolay Borisenko: it is a continuation of David's proposal: https://github.com/SeleniumHQ/selenium/pull/17681
+    [2026-06-22 13:30:24] diemol: OK, so let’s chat there or join the TLC meeting on Thursday
+[2026-06-22 13:44:54] AutomatedTester: I get the idea, the `old` as you describe it is how the spec is written for Bidi. It's global unless you say otherwise
+[2026-06-22 14:05:27] Nikolay Borisenko: I meant `old` classic current api, webdriver centric.
+  | ```driver.close() - is it browser or tab?
+  | driver.navigate() - in which tab?
+  | driver.do_something() - where it is unclear in which "context" we do something```
+[2026-06-22 14:09:21] simonstewart: The classic api tracked the current context. The `switchTo` commands allowed you to select the context being used.
+[2026-06-22 14:23:46] AutomatedTester: so if you want to do things in parallel with different contexts then the old API won't work but for the 80% of users I don't think they care about the parallelism, but if we have meaningful breakouts then projects like `pytest-selenium` or even `seleniumbase` could split the tests accordingly to tabs and pass the tab around
+[2026-06-22 14:27:29] AutomatedTester: ```driver.close() - is it browser or tab?
+  | driver.navigate() - in which tab?
+  | driver.do_something() - where it is unclear in which "context" we do something```
+  | In this example we are only using 1 `BrowsingContext` and 1 `UserContext`.  If you call `close` then it should shut the focused tab, which may or may not kill the entire session. If you navigate, then it navigates the focused tab. Things shouldn't change there.
+[2026-06-22 14:28:19] AutomatedTester: I am trying to find an API that allows people to extend what they want to do new things. If people feel they need to rewrite then we run the risk of getting people to rewrite in another tool
+[2026-06-22 14:33:18] -> AutomatedTester replied in thread started 2026-06-17 20:10:49 (see 2026/06/17.txt)
+[2026-06-22 15:01:45] AutomatedTester: @titusfortner hey, what was the rationale for using cargo build on the CI?
+[2026-06-22 15:04:57] AutomatedTester: trying to understand why the CI does things differently to how we work
+[2026-06-22 16:10:17] diemol: Because at the moment we were not able to do it with bazel
+[2026-06-22 16:13:12] simonstewart: But we will once the cross-compilation PR lands.... :slightly_smiling_face:
+[2026-06-22 16:14:27] AutomatedTester: we can do it now without cross compilation... I only realised when I was doing the changes I mentioned above. For Bazel we can get a huge benefit but... we don't so we don't benefit from it
+[2026-06-22 16:16:17] AutomatedTester: I can see "fun times" in the windows space... as always
+[2026-06-22 16:19:36] AutomatedTester: Bazel creates a different ABI to what our CI does on windows
+[2026-06-22 16:20:11] AutomatedTester: also, it's helped me see a bug in `rules_rs`
+[2026-06-22 16:20:43] AutomatedTester: the thin LTO doesn't benefit us the way things are claimed...
+[2026-06-22 16:27:29] diemol: that is why we have a separate repo for the SM releases, because we could not do cross compilation
+[2026-06-22 16:33:04] AutomatedTester: anyway... I might save it for the next `rules_rs` update which gets us closer to the cross compilation
+[2026-06-22 17:08:09] titusfortner: @AutomatedTester there was some specific thing that @bonigarcia ran into that prevented us from using bazel build to do the actual releases. We are doing each release on the supported architecture so it isn't cross-compilation related
+[2026-06-22 17:09:04] titusfortner: The separate repo for artifacts is because of cross-compilation, and figuring that bit out would be super nice to fix
+[2026-06-22 17:09:21] simonstewart: From memory, it _was_ the cross compilation that caused issues, and that's why we needed to build things per platform
+[2026-06-22 17:10:13] titusfortner: David was asking about this: https://github.com/SeleniumHQ/selenium/blob/1a85379d28668990d980f996490d1f581f656ab1/.github/workflows/ci-rust.yml#L57 ci-rust.yml (https://github.com/SeleniumHQ/selenium/blob/1a85379d28668990d980f996490d1f581f656ab1/.github/workflows/ci-rust.yml)
+[2026-06-22 17:10:23] titusfortner: and that is done on separate architectures
+[2026-06-22 17:11:57] AutomatedTester: I am asking about ^
+[2026-06-22 17:12:40] titusfortner: Hmm, I thought I remembered we were using bazel and had to switch to cargo
+[2026-06-22 17:12:47] titusfortner: but looks like it was always cargo: https://github.com/SeleniumHQ/selenium/pull/11102
+[2026-06-22 17:14:35] simonstewart: @titusfortner I was also talking about that
+[2026-06-22 17:17:01] titusfortner: Ok, so it was testing we switched to using bazel and never switched back
+[2026-06-22 17:17:08] titusfortner: for the building it looks like we never tried it
+[2026-06-22 17:17:20] titusfortner: I copied over what boni originally created
+[2026-06-22 17:17:37] AutomatedTester: ok, there is a change that `rules_rs` is hoping to release this week, if they do I will try move things over
+[2026-06-22 17:17:57] titusfortner: Can we do the debug release with bazel as well?
+[2026-06-22 17:18:17] AutomatedTester: I would need to check but I would be surprised if it didn't
+[2026-06-22 17:19:47] titusfortner: haven't looked at the code.
+  | If we can use bazel for building and testing today that would make the ci-rust execution much faster, but wouldn't solve the separate repo for release craziness
+[2026-06-22 17:20:34] titusfortner: shouldn't need to solve cross-compilation just to build/test/package in each OS
+[2026-06-22 17:20:48] titusfortner: but yes, please solve all of it so we can reduce that headache :joy:
+[2026-06-22 17:26:04] AutomatedTester: we don't need to do the cross compilation but having the latest of everything and making sure it doesn't regress when we do it will make me drink less alcohol
+[2026-06-22 18:56:41] Augustin Gottlieb Pequeno: Hey guys, I hope you are doing great!
+  | 
+  | Can I get a review on the fixes for the last two open bugs we have in rb? thanks!
+  | 
+  | https://github.com/SeleniumHQ/selenium/pull/17655
+  | https://github.com/SeleniumHQ/selenium/pull/17565

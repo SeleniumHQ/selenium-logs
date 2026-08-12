@@ -1,0 +1,116 @@
+[2025-07-07 08:24:11] baflQA: hey there, I'm getting some issue with docker selenium 4.34. I use dynamic grid with docker selenium with given config:
+  | ```[docker]
+  | configs = [
+  | "selenium/standalone-chrome:${IMAGE_VERSION}", '{"browserName": "chrome"}'
+  | ]
+  | url = "http://127.0.0.1:2375"
+  | [node]
+  | drivers = ["chrome"]
+  | max-sessions = 4
+  | session-timeout = 120
+  | grid-url = "http://localhost:4444"
+  | selenium-manager = true
+  | enable-cdp = true
+  | [sessionqueue]
+  | session-request-timeout = 120
+  | [router]
+  | disable-ui = false```
+  | started like this:
+  | ```docker run -d -p 4444:4444 --shm-size="2g" \
+  |     --net grid \
+  |     --name selenium-standalone \
+  |     --health-cmd='/opt/bin/check-grid.sh --host 0.0.0.0 --port 4444' \
+  |     --health-interval=15s \
+  |     --health-timeout=30s \
+  |     --health-retries=5 \
+  |     -e SE_SCREEN_WIDTH=2048 \
+  |     -e SE_SCREEN_HEIGHT=1280 \
+  |     -e SE_VNC_NO_PASSWORD=1 \
+  |     -e SE_START_VNC=true \
+  |     -e SE_ENABLE_TRACING=false \
+  |     -e SE_OPTS='--enable-managed-downloads true' \
+  |     -v "${PWD}"/config.toml:/opt/selenium/config.toml \
+  |     -v "${PWD}"/config.toml:/opt/selenium/docker.toml \
+  |     -v "${PWD}"/assets:/opt/selenium/assets \
+  |     -v /var/run/docker.sock:/var/run/docker.sock \
+  |     selenium/standalone-docker:${IMAGE_VERSION}```
+  | I create a driver with the builder:
+  | ```RemoteWebDriver.builder()
+  |                     .address(address)
+  |                     .oneOf(options)
+  |                     .build();```
+  | cc:// @VietND96 [file: Untitled]
+    [2025-07-07 08:31:49] VietND96: Looks like this issue https://github.com/SeleniumHQ/docker-selenium?tab=readme-ov-file#websocket-connections-per-session-get-exhausted
+    [2025-07-07 08:34:23] baflQA: mhm, the thing is that I just try to start a new session
+    [2025-07-07 08:35:08] baflQA: with 4.33 it worked fine
+    [2025-07-07 08:35:19] baflQA: let me try to increase this connections number
+    [2025-07-07 08:38:34] VietND96: this log called 10 times? any command hitting it?
+      | 2025-07-07 10:19:49.495 | 08:19:49.494 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/f677747a492042d657a565f67af933bf/se/bidi>
+    [2025-07-07 08:39:13] baflQA: i think that this is coming from the augmentation happening inside the RemoteWebDriver.builder().build() method
+    [2025-07-07 08:39:44] baflQA: there is no interaction with the grid so far other that calling this build() method
+    [2025-07-07 08:40:10] VietND96: hmm, in the meantime, can you set env var to container to increase limit, to see how many connections it needed
+      + :heavy_check_mark: baflQA
+    [2025-07-07 08:43:44] baflQA: I've set it to 1k, and this is all I get in the logs:
+      | ```08:42:59.973 INFO [ProxyNodeWebsockets.apply] - Found endpoint where CDP connection needs to be forwarded
+      | 
+      | 08:42:59.973 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://172.18.0.3:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/fwd>
+      | 
+      | 08:43:00.120 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.139 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.147 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.182 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.194 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.207 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.222 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.236 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.246 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.255 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.264 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.272 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.282 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.290 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.298 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:00.309 INFO [ProxyNodeWebsockets.createWsEndPoint] - Establishing connection to <ws://localhost:4444/session/e1a3646ade84b5721ebf27f25e30bc07/se/bidi>
+      | 
+      | 08:43:10.125 WARN [ProxyNodeWebsockets.createWsEndPoint] - Connecting to upstream websocket failed
+      | 
+      | org.openqa.selenium.remote.http.ConnectionFailedException: JdkWebSocket initial request execution error```
+    [2025-07-07 08:44:12] baflQA: 17x Establishing connection to ws
+    [2025-07-07 08:53:49] VietND96: I think you can attach the same this as a ticket on GH repo, we will take a look on this case why it establish much requests lead to reach limit
+      + :+1: baflQA
+    [2025-07-07 08:57:48] baflQA: should i create it in the selenium or docker-selenium project?
+    [2025-07-07 08:58:49] VietND96: I think selenium, we can move later if root cause can identify
+      + :heavy_check_mark: baflQA
+    [2025-07-07 09:21:03] baflQA: https://github.com/SeleniumHQ/selenium/issues/16006 thanks in advance
+    [2025-07-07 12:16:40] VietND96: Also, can you share full code snippet to reproduce, since I just started the simple test, but could not reproduce
+    [2025-07-07 12:59:10] baflQA: I've attached the test case in the issue
+    [2025-07-07 12:59:21] baflQA: ```Run the test https://github.com/baflQA/selenium-debug/blob/main/src/test/java/seleniumdebug/CreateNewSessionTest.java```
+    [2025-07-07 12:59:42] baflQA: there is a bash script to run the grid too
+    [2025-07-07 12:59:50] baflQA: https://github.com/baflQA/selenium-debug/blob/main/runGridStandalone.sh
+    [2025-07-07 13:03:01] VietND96: okay saw it, since it is wrapped in a code block so I oversight
+    [2025-07-07 13:09:42] baflQA: yeah, I wasn't expecting that it will be formatted like that
+[2025-07-07 12:23:46] -> Adam replied in thread started 2025-07-01 16:22:16 (see 2025/07/01.txt)
+[2025-07-07 13:52:14] Adrian Sabau: Hey there. Did any of you managed to fix this?
+  | 
+  | When I open a chromedriver in a device, it opens the tab view.
+  | 
+  | I want the other behavior: When I open chrome, a new tab is opened directly, not the tab view.
+  | 
+  | Any of you managed to do this? Thanks [file: file] [file: file]
+[2025-07-07 16:38:29] -> Scott Babcock replied in thread started 2025-07-01 16:22:16 (see 2025/07/01.txt)
+[2025-07-07 19:44:12] -> Pär Holmdahl replied in thread started 2025-07-03 18:26:14 (see 2025/07/03.txt)

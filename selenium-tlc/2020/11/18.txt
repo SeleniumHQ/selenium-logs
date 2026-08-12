@@ -1,0 +1,50 @@
+[2020-11-18 04:52:17] -> Puja Jagani replied in thread started 2020-11-17 21:27:40 (see 2020/11/17.txt)
+[2020-11-18 04:53:25] -> Puja Jagani replied in thread started 2020-11-17 16:11:26 (see 2020/11/17.txt)
+[2020-11-18 07:12:52] barancev: fixed Java things partially
+  | the current status of Java tests on travis:
+  | 1) Firefox tests fail due to the famous "Failed to decode response from marionette" issue
+  | 2) Atom tests fail for the same reason
+  | 3) Atom test `relative_locator_test.html` fails in Chrome too, it was added recently and it fails from its birth, needs investigation
+  | 4) other tests are green now
+[2020-11-18 09:18:40] AutomatedTester: @barancev which driver did you add the support for "kill the exe if `/delete` doesn't work?
+[2020-11-18 09:18:51] AutomatedTester: I think chromedriver is being junk
+[2020-11-18 09:22:28] barancev: all drivers. but it was java only solution
+[2020-11-18 09:22:58] AutomatedTester: It's looking like chromedriver is hanging on `/delete`
+[2020-11-18 09:23:14] barancev: exactly
+[2020-11-18 09:23:35] AutomatedTester: did you raise a chromedriver issue?
+[2020-11-18 09:23:46] barancev: no
+[2020-11-18 09:23:54] AutomatedTester: I'll do it now
+[2020-11-18 09:24:48] barancev: please do. i could not collect the logs
+[2020-11-18 09:25:07] barancev: locally it works well on windows
+[2020-11-18 09:25:38] AutomatedTester: I wonder if it's a memory leak
+[2020-11-18 09:25:53] AutomatedTester: if I try recreate the issue with a small test it all works
+[2020-11-18 09:26:13] AutomatedTester: run our test suite and it starts hanging when it's on the 13+ test file
+[2020-11-18 09:29:56] barancev: the same for me, i could not reproduce it in a small test to collect driver ligs
+[2020-11-18 09:30:04] barancev: logs
+[2020-11-18 09:33:40] AutomatedTester: https://bugs.chromium.org/p/chromedriver/issues/detail?id=3654
+[2020-11-18 11:59:40] AutomatedTester: @barancev you'll never guess the issue...
+[2020-11-18 12:00:14] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2020-11-18 12:00:25] AutomatedTester: the "hang" was because Chrome can hang on python http requests/responses
+[2020-11-18 12:05:15] barancev: @AutomatedTester ?
+[2020-11-18 12:05:41] barancev: I saw the same in Java, it's not a python-specific issue
+[2020-11-18 12:09:02] AutomatedTester: I found https://bugs.python.org/issue31639
+[2020-11-18 12:09:28] AutomatedTester: when I removed some `.get()` things started passing
+[2020-11-18 12:17:12] AutomatedTester: or maybe it's python getting upset
+[2020-11-18 12:21:59] AutomatedTester: So... The issue is Chrome/ChromeDriver is not releasing network threads
+[2020-11-18 12:26:28] barancev: yes, I agree. it does not send a response and it does not close the connection so the client waits forever
+[2020-11-18 12:26:41] AutomatedTester: @barancev in the python code, the issue that Chrome is hanging the python webserver, the one used for serving pages in tests, when it's waiting for `thread.join()` in the shutdown.
+[2020-11-18 12:28:02] AutomatedTester: If I remove the `thread.join()` from the webserver shutdown code everything works as expected
+[2020-11-18 12:29:07] AutomatedTester: tbh, we don't need to have it (might be a memory leak but I don't care enough about it)
+[2020-11-18 12:29:12] AutomatedTester: will update the issue
+[2020-11-18 12:47:49] AutomatedTester: speaking to someone else... they've seen something similar with puppeteer so is likely a core Chromium issue
+[2020-11-18 13:12:01] AutomatedTester: @barancev why is travisCI throwing errors for things like docs/flake8 that don't appear locally?
+[2020-11-18 17:22:23] jimevans: @AutomatedTester i’ve fixed the .NET bazel rule “compile errors” now. note that the `bazel test` rules probably still won’t work for the .NET targets. i need to dig into those some other time, but at least now the analysis phase shouldn’t complaine.
+[2020-11-18 17:54:56] AutomatedTester: @jlipps I was curious if there was appetite from the Appium folks to have the same telemetry work that’s gone into selenium server
+[2020-11-18 17:55:25] AutomatedTester: This was my question in the other channel
+[2020-11-18 17:55:28] jlipps: ah i see
+[2020-11-18 17:56:00] jlipps: hmm, i’m not sure. can you talk about the work that you’ve done?
+[2020-11-18 17:56:24] AutomatedTester: So you could set up jaegar and then capture the span data
+[2020-11-18 17:57:20] AutomatedTester: @simonstewart initially added opens telemetry support and my team has extended it through the server so we can follow code paths
+[2020-11-18 18:00:34] simonstewart: The idea being that you can use a distributed trace to find out what on earth is going on
+[2020-11-18 18:00:43] AutomatedTester: I thought there were docs but can’t find them
+[2020-11-18 18:00:52] simonstewart: `./selenium info tracing`

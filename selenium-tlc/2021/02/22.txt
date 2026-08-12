@@ -1,0 +1,269 @@
+[2021-02-22 08:54:00] diemol: https://media.giphy.com/media/l0NwSvw3kQWZuUW8E/giphy.gif 435x291px image
+[2021-02-22 09:23:07] AutomatedTester: https://twitter.com/automatedtester/status/1363774794731311104?s=21 (https://twitter.com/automatedtester/status/1363774794731311104?s=21) This half term, my family and I have been monitoring a badger sett. It’s been amazing to watch what they do but them sniffing the camera is my highlight of lockdown.
+[2021-02-22 09:24:27] diemol: Seems like it was a way to say, “I know you are checking on me”
+[2021-02-22 09:29:45] AutomatedTester: We put Apple near the camera to encourage it closer so we can see it’s face better
+[2021-02-22 09:30:02] AutomatedTester: And then it sniffed the camera
+[2021-02-22 09:40:44] AutomatedTester: @diemol re: relative locator docs
+[2021-02-22 09:41:00] AutomatedTester: I was thinking over the weekend it migh
+[2021-02-22 09:41:40] AutomatedTester: might be good, at least for a while to have it in both places since then people might become more aware
+[2021-02-22 09:43:28] diemol: perhaps we can add a link from one to the other? to avoid having text two times?
+[2021-02-22 09:45:08] AutomatedTester: let me go through it all
+[2021-02-22 09:46:57] AutomatedTester: maybe
+[2021-02-22 09:47:34] AutomatedTester: It's not obvious where "locating elements" is from the top of the site
+[2021-02-22 09:51:05] AutomatedTester: @diemol what if we move "locating elements" to "webdriver" section and then link to it from Find Elements?
+[2021-02-22 09:52:17] diemol: sounds good to me
+[2021-02-22 09:58:05] AutomatedTester: ok
+[2021-02-22 09:58:19] AutomatedTester: I have a couple meetings and then will get on it
+[2021-02-22 09:58:31] diemol: regarding the memory leak in Grid, I went through the Netty classes yesterday, and seems we are following the docs in most cases, I tried to add a few `release()` statements, but did not make a notable difference
+[2021-02-22 09:59:11] diemol: it all seems that the problem is on `ResponseConverter`, something is keeping a reference to `byte[] ary = new byte[CHUNK_SIZE];` and it never gets released
+[2021-02-22 10:13:56] simonstewart: Just pushed the rejigging of the classloader
+[2021-02-22 10:14:12] simonstewart: With that change in place, we can now use OpenTelemetry's own mechanisms for autoconfiguration
+[2021-02-22 10:25:46] simonstewart: @diemol Do you just start the grid in a distributed mode and start sessions?
+[2021-02-22 10:31:26] diemol: yes, also Hub/Node and Standalone
+[2021-02-22 10:33:04] simonstewart: All three modes? That makes life easier
+[2021-02-22 10:33:52] simonstewart: @diemol I (https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/docker/DockerOptions.java#L182)n DockerOptions we get the hostname from the env (https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/docker/DockerOptions.java#L182). Why don't we use `HostIdentifier`? java/server/src/org/openqa/selenium/grid/docker/DockerOptions.java:182
+[2021-02-22 10:34:13] simonstewart: I ask because that value is coming back `null` for me, and that causes the docker config to fail
+[2021-02-22 10:35:57] diemol: good point, we could shorten that code if that is the case
+[2021-02-22 10:37:46] simonstewart: If we're not running inside a docker container, then I guess we can skip that whole code path?
+[2021-02-22 10:38:38] diemol: not always, you might want to have the assets stored on the configured path
+[2021-02-22 10:39:26] simonstewart: Hmm... Then I think that maybe `Docker.inspect` should return an `Optional<ContainerInfo>`
+[2021-02-22 10:39:40] simonstewart: Since it's valid for that to be missing.
+[2021-02-22 10:40:14] diemol: ah ok, re-reading, if you did not hit line 177, and you are not running inside a docker container
+  | then you won’t have any assets
+[2021-02-22 10:40:48] diemol: but then we need to know if we are running inside a docker container or not
+[2021-02-22 10:42:52] simonstewart: Is the check on 174 correct? If there's an asset path, then we assume we're running in a docker container?
+[2021-02-22 10:42:55] diemol: also, I did not know we had `HostIdentifier` :slightly_smiling_face:
+[2021-02-22 10:43:46] simonstewart: It's useful if you need to work out the name of your machine :slightly_smiling_face:
+[2021-02-22 10:45:34] diemol: No, that is the point. If you are not running inside docker, you need to provide a path where to store the assets.
+  | If you are running inside a docker container, you should have mounted a local path to `/opt/selenium/assets`
+  | then, the code starting at line 182 has as a purpose to figure out the name of the path you mounted to   `/opt/selenium/assets`
+[2021-02-22 10:46:34] simonstewart: Ah! So if we're not running in a docker container, and we don't supply an assets path, that's an error?
+[2021-02-22 10:46:49] diemol: If you do this:
+  | ```docker run --rm -ti --name selenium-docker -p 4444:4444 \
+  |     -v ${PWD}/config.toml:/opt/bin/config.toml \
+  |     -v /path/on/your/host/machine:/opt/selenium/assets \
+  |     selenium/standalone-docker:4.0.0-beta-1-20210215```
+  | Then the code will try to extract `/path/on/your/host/machine` by inspecting the container
+[2021-02-22 10:47:08] diemol: because we need `/path/on/your/host/machine` to pass it to the video container, so the video file is stored there too
+[2021-02-22 10:47:24] simonstewart: I've not got any browsers other than Safari installed on my work machine. Was going to use Docker to test out the grid issues
+[2021-02-22 10:48:16] simonstewart: I guess I can make it be a random directory, but it sounds like we need the assets directory to be set
+[2021-02-22 10:48:20] diemol: > Ah! So if we’re not running in a docker container, and we don’t supply an assets path, that’s an error?
+  | Good question. Right now, if no asset path if found, then we do not store any assets.
+[2021-02-22 10:48:49] simonstewart: No we don't :slightly_smiling_face: We fail the build
+[2021-02-22 10:48:54] simonstewart: Fail to start entirely
+[2021-02-22 10:49:34] diemol: It fails because `hostname` returns `null`, which is my fault for not `HostIdentifier`
+[2021-02-22 10:49:48] diemol: but if I get that fixed, the concept still prevails
+[2021-02-22 10:49:52] simonstewart: It then fails because `inspect` can't find the machine
+[2021-02-22 10:50:38] diemol: the fix should be, no `hostname` env var? then I return null, which means no assets path is present, so no assets are stored
+[2021-02-22 10:51:04] simonstewart: But hostname gets set on some linux boxes without using Docker
+[2021-02-22 10:51:21] simonstewart: So you can have a valid hostname and no docker image to find
+[2021-02-22 10:51:47] simonstewart: Maybe I just wrap the `docker.inspect` in a `try/catch` and bail if that fails
+[2021-02-22 10:51:57] diemol: that’s ok, it is part of the “let’s figure out if we are running inside a docker container” question
+[2021-02-22 10:53:04] diemol: the purpose of that code is to avoid having the user supplying more configuration details, and that is why we try to figure out how the user started the container
+[2021-02-22 10:54:11] simonstewart: I think we can tell if we're running in a docker container by looking for the string `docker` in `/proc/self/cgroup`
+[2021-02-22 10:54:41] diemol: does that work in Windows?
+[2021-02-22 10:54:55] simonstewart: Inside a Windows Docker image?
+[2021-02-22 10:55:19] diemol: no, let’s take one step back
+[2021-02-22 10:55:37] diemol: the user could run the jar directly
+[2021-02-22 10:55:42] diemol: on Windows, for example
+[2021-02-22 10:55:54] simonstewart: (BIAB. It's break time for The Boy)
+  + :+1: diemol
+[2021-02-22 10:56:05] diemol: and that jar could start the docker container using the docker API
+[2021-02-22 10:56:47] diemol: btw, if you want to run Grid with docker using the jar generated with bazel, you can try this `docker-compose` file
+  | https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-full-grid-dev.yml docker-compose-v3-full-grid-dev.yml
+[2021-02-22 11:16:45] simonstewart: I want to run grid on macOS but use browsers in containers.
+[2021-02-22 11:17:19] simonstewart: Previously, I just passed the -D flag and that was that. It should probably still be that easy.
+[2021-02-22 11:33:51] simonstewart: I'm going to add a method to allow you to optionally get a container
+[2021-02-22 11:50:48] diemol: ok, so when running the Grid fully distributed, I see the distributor, the router and the node being affected by the memory leak
+[2021-02-22 11:51:11] diemol: all other components release memory properly
+[2021-02-22 11:54:02] simonstewart: They're the ones making the most HTTP calls....
+[2021-02-22 11:54:20] simonstewart: Pushed the change for detecting whether a container is present
+  + :+1: diemol
+    [2021-02-22 11:59:12] diemol: thank you
+[2021-02-22 11:56:37] diemol: about the Netty docs, this is what I found for inbound messages, and I believe we are following what they say
+  | https://netty.io/wiki/reference-counted-objects.html#inbound-messages
+[2021-02-22 11:57:54] diemol: for outbound messages, if you let Netty take handle them, resources should get released
+  | https://netty.io/wiki/reference-counted-objects.html#outbound-messages
+  | but if you do some custom work before `write`, you need to release those resources, I believe that is the case we have in `ResponseConverter`
+[2021-02-22 11:58:38] barancev: @simonstewart why `RemoteWebDriverBuilder` does not use `ProtocolHandshake.createSession` that accepts a `Command` instance? this method uses `FileBackedOutputStream` so it's able to send large requests e.g. a firefox creating request with a profile attached. `RemoteWebDriverBuilder` write everything to the memory instead, I'm afraid we can have performance issues here
+[2021-02-22 12:01:15] simonstewart: The `RemoteWebDriverBuilder` does use `ProtocolHandshake.createSession` Line 362
+[2021-02-22 12:01:50] simonstewart: Oh. The reason for not accepting the `Command` version is that doesn't form the payload properly
+[2021-02-22 12:01:50] barancev: it's a different method, that accepts an `InputStream`
+[2021-02-22 12:02:16] simonstewart: It'll dump the metadata, and expects everything in `desiredCapabilities`
+[2021-02-22 12:03:56] barancev: well, a better question is: why `RemoteWebDriverBuilder` does not use `FileBackedOutputStream` and writes everything to the memory? is it a deliberate decision or an oversight?
+[2021-02-22 12:05:18] simonstewart: I was just trying to get the thing working.
+[2021-02-22 12:06:55] barancev: ok, I'll check how much memory it can consume if a user tries to init a firefox driver with a non-trivial firefox profile
+[2021-02-22 12:07:02] simonstewart: "Lots"
+[2021-02-22 12:07:20] simonstewart: I added that code path since people were sending 300MB firefox profiles to the server
+[2021-02-22 12:07:40] barancev: that's what I'm afraid of
+[2021-02-22 12:07:43] simonstewart: Which were repeated multiple times (once in `desiredCapabilities` and at least once in `capabilities`)
+[2021-02-22 12:07:52] simonstewart: Users, eh?
+[2021-02-22 12:08:05] AutomatedTester: can we deprecate support for that?
+[2021-02-22 12:08:14] AutomatedTester: There are other ways for that now
+[2021-02-22 12:08:14] simonstewart: For users sending lots of data?
+[2021-02-22 12:08:20] simonstewart: They'll find other ways to do something similar
+[2021-02-22 12:08:23] AutomatedTester: for people sending whole profiles
+[2021-02-22 12:08:24] barancev: if we push people to use the builder for local drivers too they can have performance issues
+[2021-02-22 12:08:57] AutomatedTester: chrome and firefox allow us to pass in prefs that they use when they setup the profile
+[2021-02-22 12:09:14] barancev: I know, but legacy code...
+[2021-02-22 12:09:18] AutomatedTester: and firefox has the `/moz/addonInstall` endpoint
+[2021-02-22 12:09:31] AutomatedTester: thats why I said deprecate, not delete
+[2021-02-22 12:09:35] barancev: we suggest 4.0 as a drop-in replacement
+[2021-02-22 12:09:58] AutomatedTester: deprecate does not break the "drop-in replacement" plan
+[2021-02-22 12:10:34] simonstewart: I don't think deprecating this feature will stop users finding novel ways of sending too much data
+[2021-02-22 12:12:48] simonstewart: *sigh*
+[2021-02-22 12:12:56] simonstewart: `./selenium node --relax-checks true` doesn't actually start
+[2021-02-22 12:13:13] simonstewart: `Was passed main parameter '--relax-checks' but no main parameter was defined in your arg class`
+[2021-02-22 12:13:38] diemol: that is not a parameter for the node, IIRC
+[2021-02-22 12:13:51] diemol: it is for the Hub, or the Router or Standalone
+[2021-02-22 12:14:17] simonstewart: Worst. Error. Message. Evah!
+[2021-02-22 12:17:49] simonstewart: And now I find that `jvisualvm` doesn't ship with Java 9+
+[2021-02-22 12:22:18] simonstewart: Hmmm... Every call to the `/status` endpoint is causing two more threads to be created
+[2021-02-22 12:23:43] simonstewart: They're all to do with the httpclient
+[2021-02-22 12:44:37] barancev: on the local end or remote end?
+    [2021-02-22 13:29:40] simonstewart: Remote. Just watch the thread count in the hub and node
+[2021-02-22 12:55:27] Puja Jagani: This is  on my to-do next, I am thinking we need to close the client here https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/router/GridStatusHandler.java#L164 java/server/src/org/openqa/selenium/grid/router/GridStatusHandler.java:164
+[2021-02-22 12:56:08] barancev: +2 threads is not a problem. httpclient has a pool of threads, it's by default has size = number of cores * 2, and if the total amount of the httpclient thread does not exceed this value we're ok
+  + :+1: simonstewart
+[2021-02-22 12:56:39] diemol: I was thinking if the `GridStatusHandler` should use the `GridModel` , instead of doing HTTP calls to all nodes
+  + :heavy_plus_sign: Puja Jagani
+[2021-02-22 12:57:16] barancev: but if some handler instantiates a new httpclient it should ensure the client is closed as soon as it is not used anymore
+[2021-02-22 13:09:28] AutomatedTester: I asked this on Friday, is there a reason why we are keeping the atoms that aren't being used any more. e.g. the atoms for devices
+    [2021-02-22 13:30:43] simonstewart: They get pulled in by other projects
+    [2021-02-22 13:32:09] AutomatedTester: hmmm, it would be good to know who that might be so we don't break them
+[2021-02-22 13:11:28] AutomatedTester: I can't see any targets that use it
+[2021-02-22 13:18:30] titusfortner: Sigh, I thought I had a handle on attribute vs property, but no...
+  | https://github.com/mozilla/geckodriver/issues/1845 (https://github.com/mozilla/geckodriver/issues/1845) #1845 getAttribute is not returning attribute value
+[2021-02-22 13:23:03] AutomatedTester: the `getAttribute.js` atom conflates attribute and properties
+[2021-02-22 13:31:27] simonstewart: In the java bindings we have `getDomAttribute` if you want the DOM attribute
+[2021-02-22 13:31:38] simonstewart: `getAttribute` behaves just like it always has
+[2021-02-22 13:32:32] AutomatedTester: yes :smile:
+[2021-02-22 13:33:03] titusfortner: That was using attribute endpoint not the atom
+[2021-02-22 13:33:40] titusfortner: He's saying the attribute endpoint should return true not checked, which doesn't make sense to me still
+[2021-02-22 13:34:41] titusfortner: Is there a good resource for better understanding this? Everything I look at is giving me the JS answer which is apparently wrong
+[2021-02-22 13:36:30] AutomatedTester: whimboo is correct
+[2021-02-22 13:37:00] AutomatedTester: you asked for a boolean attribute (https://html.spec.whatwg.org/#boolean-attribute) so we need to return `true` if it's there
+[2021-02-22 13:37:19] AutomatedTester: it's because you can add any value to `checked` and it will be `true
+[2021-02-22 13:37:23] AutomatedTester: `true`
+[2021-02-22 13:37:55] AutomatedTester: e.g. `<input type=checkbox checked=ILikeCheese>`
+[2021-02-22 13:37:59] AutomatedTester: that will return `true`
+[2021-02-22 13:38:27] AutomatedTester: because anything from and including the `=` in that attribute is ignored
+[2021-02-22 13:38:32] titusfortner: ohh, because it is boolean
+[2021-02-22 13:38:46] titusfortner: this makes more sense, thank you
+[2021-02-22 13:39:20] AutomatedTester: so `<input disabled=chocolate>` essentially becomes `<input disabled>`
+[2021-02-22 13:39:45] AutomatedTester: and we return `true`
+[2021-02-22 13:40:19] titusfortner: does the attribute get updated when we deselect it, or just the property?
+[2021-02-22 13:40:37] AutomatedTester: I think just the property
+[2021-02-22 13:41:09] titusfortner: I'm adding `#dom_attribute` method to Ruby, I started writing test cases and then got stuck on my first one :)
+[2021-02-22 13:41:11] AutomatedTester: you can test it quite easily
+[2021-02-22 13:41:46] titusfortner: yup, going to work through them now. Since the atom is so large, I'd love for Watir not to have to use it when not necessary
+[2021-02-22 13:42:44] AutomatedTester: if the attribute is removed you would get false from `driver.execute_script "return arguments[0].hasAttribute('checked')", element`
+[2021-02-22 13:43:02] AutomatedTester: but I think the property is updated only
+[2021-02-22 13:43:54] simonstewart: Hilariously, `checked=false` is actually `true`
+[2021-02-22 13:44:13] AutomatedTester: which ``driver.execute_script "return arguments[0].checked", element` would return false and `driver.execute_script "return arguments[0].hasAttribute('checked')", element` would return true
+[2021-02-22 13:44:26] simonstewart: @titusfortner the "large atom" thing is one of the use cases for script pinning....
+[2021-02-22 13:44:49] simonstewart: The latter is correct
+[2021-02-22 13:48:53] titusfortner: But script pinning is going to rely on DevTools, right?
+[2021-02-22 13:49:44] simonstewart: And bidi
+[2021-02-22 13:49:59] simonstewart: It's coming sooner than we think
+[2021-02-22 13:50:14] diemol: hm, switched from `Unpooled.wrappedBuffer(ary, 0, byteCount)` to `Unpooled.copiedBuffer(ary, 0, byteCount)` hoping that it was not going to keep the reference to `ary`
+  | but it still seems `ary` is not being released
+  | https://github.com/SeleniumHQ/selenium/blob/04f5f8dba624563988a0fe92d97e87c281e9bc[…]ver/src/org/openqa/selenium/netty/server/ResponseConverter.java (https://github.com/SeleniumHQ/selenium/blob/04f5f8dba624563988a0fe92d97e87c281e9bc42/java/server/src/org/openqa/selenium/netty/server/ResponseConverter.java#L72) java/server/src/org/openqa/selenium/netty/server/ResponseConverter.java:72
+[2021-02-22 13:51:30] diemol: I saw many examples of `DefaultHttpResponse` to be using `copiedBuffer`, so I thought that was the way to go
+[2021-02-22 14:11:46] simonstewart: I'm just reviewing some places where we create a new `HttpClient` and making sure that we close them
+[2021-02-22 14:12:30] diemol: would that be linked to the memory leak?
+[2021-02-22 14:13:35] barancev: the memory leak is related to netty server
+[2021-02-22 14:15:59] simonstewart: It'll be related to _some_ leaks, but probably won't fix things
+[2021-02-22 14:18:58] simonstewart: Pushed my change
+[2021-02-22 14:20:24] simonstewart: Hmmm... I may roll that back
+[2021-02-22 14:23:17] diemol: that is why I like to use branches for those things :troll:
+[2021-02-22 14:27:37] diemol: About the leak, what I am doing to check things is to run 20 tests in total, 10 in parallel
+[2021-02-22 14:27:40] diemol: when I start the Grid I see the initial spike of memory usage
+[2021-02-22 14:27:47] diemol: in the Router this goes up to about 400MB
+[2021-02-22 14:28:09] barancev: spike of used heap?
+[2021-02-22 14:28:14] diemol: the interesting thing is that when I run my test suite several times, the memory does not go up much more
+[2021-02-22 14:28:20] diemol: (incoming image)
+[2021-02-22 14:28:33] diemol: [file: file]
+[2021-02-22 14:29:02] diemol: Could it be that Netty has a pool of memory and it keeps reusing it?
+[2021-02-22 14:31:50] barancev: ah, it's not a spike, it's a rise. looks like the netty pool, yes
+[2021-02-22 14:32:33] diemol: rise, yes, sorry
+[2021-02-22 14:32:48] diemol: so maybe we need to find a better value for `private static final int CHUNK_SIZE = 1024 * 1024;`?
+[2021-02-22 14:35:00] diemol: my assumption is that we don’t have a leak but instead the pool that is created is a bit too big?
+[2021-02-22 14:45:42] diemol: I am going to stash my changes and then simply run these tests several times, and report back
+  | but I’d like to hear your thoughts
+[2021-02-22 14:49:06] titusfortner: @AutomatedTester this is interesting, the atom is returning the attribute value in both checked and unchecked states, when I would expect it to return the property value at least the second time... https://gist.github.com/titusfortner/4e4ff415c5c6af42049c91f1be62ccdf
+[2021-02-22 15:09:08] titusfortner: hmm, so far I haven't been able to find an example of when the atom returns something other than what the attribute endpoint returns.
+[2021-02-22 15:16:29] AutomatedTester: https://html.spec.whatwg.org/#reflecting-content-attributes-in-idl-attributes
+    [2021-02-22 15:52:41] titusfortner: hmm, except I thought "value" property wasn't reflected, yet I'm still seeing the updated value from the attribute endpoint...
+      | Do you have an example of when the atom is going to return a property value that is different from the attribute value?
+    [2021-02-22 15:54:34] AutomatedTester: I think `<a href=/foo>` will give you 2 different responses
+    [2021-02-22 15:55:03] AutomatedTester: or look in the wpt repo
+    [2021-02-22 15:56:01] titusfortner: https://angular.io/guide/binding-syntax#example-1-an-input Angular
+    [2021-02-22 15:56:14] titusfortner: do we not expect this behavior for input? ^^
+    [2021-02-22 15:58:23] AutomatedTester: sorry?
+    [2021-02-22 16:01:22] titusfortner: According to the angular docs there, calling attribute on value of a text field will give me the initial value in the DOM, not the value that the user entered...
+    [2021-02-22 16:01:40] titusfortner: but there's a difference between JS "getAttribute" and what is in the spec
+    [2021-02-22 16:02:35] AutomatedTester: yes
+    [2021-02-22 16:03:12] titusfortner: really hard to understand that difference when all the "easy to read" info out there is focused on the JS version :)
+    [2021-02-22 16:03:37] titusfortner: looking at wpt examples now
+    [2021-02-22 16:05:05] titusfortner: this does not appear to be true: https://github.com/web-platform-tests/wpt/blob/master/webdriver/tests/get_element_attribute/get.py#L51 webdriver/tests/get_element_attribute/get.py:51
+    [2021-02-22 16:05:32] titusfortner: the property and the attribute are returning the same thing here...
+    [2021-02-22 16:05:53] titusfortner: unless the difference is String vs Boolean response
+    [2021-02-22 16:10:17] titusfortner: oh! Firefox does something different than Chrome!
+    [2021-02-22 16:10:25] titusfortner: whew
+    [2021-02-22 16:12:30] titusfortner: I should have been running these tests with Firefox, then I wouldn't have been so confused.
+    [2021-02-22 16:15:46] AutomatedTester: always test this in Firefox
+    [2021-02-22 16:16:06] AutomatedTester: my old team were going for correctness all the time
+    [2021-02-22 16:16:07] titusfortner: lol
+    [2021-02-22 16:16:36] AutomatedTester: Chrome used to ship the `getAttribute.js` atom
+    [2021-02-22 16:16:45] AutomatedTester: so you might hitting that
+    [2021-02-22 16:17:03] titusfortner: oh, probably
+    [2021-02-22 16:17:13] titusfortner: because they were always the same
+    [2021-02-22 16:23:42] titusfortner: except Firefox is throwing an exception when I call property of "style" which I don't think it should do
+[2021-02-22 15:22:02] barancev: @diemol I see that netty increases its pool with each new test run, so it's not "too big chunk", if it were big enough there were no reason to increase it later
+[2021-02-22 15:24:04] diemol: hm, interesting, I actually see that memory usage increases when no tests are run
+  | while running tests, the usage stays about the same
+[2021-02-22 15:25:04] barancev: make a run, wait for 10-15 seconds, make another run, repeat this several times -- I see that pool increases on each new run
+[2021-02-22 15:25:26] diemol: fully distributed or hub/node?
+[2021-02-22 15:25:52] barancev: hub + node
+[2021-02-22 15:26:35] barancev: node's memory is stable, the hub leaks
+[2021-02-22 15:27:14] diemol: now that I am checking again, I see that behaviour in the distributor
+[2021-02-22 15:27:35] diemol: I mean, we cannot really say “hub leaks” because it is the sum of different components
+[2021-02-22 15:28:10] barancev: true. some part of it leaks. I just did not run it fully distributed
+[2021-02-22 15:28:26] diemol: but I think you are right, the behaviour you describe is what I see in the distributor, I was only monitoring the router for a while
+[2021-02-22 15:28:31] diemol: This is the Distributor [file: file]
+[2021-02-22 15:30:26] barancev: the raises at 16:07 and 16:26 correspond to starting new test runs, right?
+[2021-02-22 15:30:57] diemol: yes
+[2021-02-22 15:31:13] barancev: that's what I saw too
+[2021-02-22 15:32:36] diemol: cool, that is progress, now we know where to focus
+[2021-02-22 15:43:31] diemol: this makes me think the issue is not in our Netty code but somewhere in the Distributor
+  | but still, I see this as `memory in io.netty.buffer.PoolChunk#11` as using most of the memory
+  + :heavy_plus_sign: Puja Jagani
+[2021-02-22 16:00:21] barancev: A-A-A-A!!!! selenium server prints to the console the complete text of a new session request that contains a huge firefox profile. it's terrible
+  + :laughing: simonstewart
+[2021-02-22 16:01:00] diemol: just like Grid 3 :slightly_smiling_face:
+[2021-02-22 16:02:49] barancev: and, yes, `RemoteWebDriverBuilder` has a performance issue I was talking about
+[2021-02-22 16:03:38] barancev: https://www.screencast.com/t/1fQ8twTsW 02.22.2021-19.03.31
+[2021-02-22 16:04:05] barancev: let's try to fix it...
+[2021-02-22 16:05:59] diemol: what is that? Grid too?
+[2021-02-22 16:07:53] barancev: nope. it's client
+[2021-02-22 17:28:30] diemol: is JMX enabled by default?
+[2021-02-22 17:28:30] simonstewart: Good news: I don't think my change actually broke things
+[2021-02-22 17:28:46] simonstewart: Bad news: something is causing the docker images not to start on my machine.
+[2021-02-22 17:28:49] simonstewart: Will dig into why
+[2021-02-22 17:28:56] simonstewart: @diemol JMX is enabled by default
+[2021-02-22 17:29:38] simonstewart: As it probably should be in the server
+[2021-02-22 17:29:40] diemol: can I disable it with a flag?
+[2021-02-22 17:29:45] simonstewart: Why?
+[2021-02-22 17:30:12] diemol: to try something, I want to know if it is causing memory problems on the Distributor
+[2021-02-22 17:30:40] simonstewart: https://docs.oracle.com/javadb/10.10.1.2/adminguide/radminjmxenabledisable.html Enabling and disabling JMX
+[2021-02-22 17:32:24] diemol: I was referring to the `JMXHelper()`
+[2021-02-22 19:51:07] barancev: @simonstewart at what moment are we going to remove deprecated legacy `Actions` implementation? (`Keyboard` , `Mouse` and everything related)
+[2021-02-22 19:53:01] barancev: are we going to include this into the stable 4.0 version
+[2021-02-22 20:19:35] simonstewart: Yes, because we promised this would be a drop-in replacement.
+[2021-02-22 20:20:02] simonstewart: At some point, we’ll carve them off into a legacy package (like leg-rc)
+[2021-02-22 20:20:20] simonstewart: But first we need to shuffle them around to avoid split packages.
+[2021-02-22 20:31:07] barancev: hm... is seems like `EdgeFilter` a capabilities filter is incorrect. it ignores everything except for the `browserName` capability
+[2021-02-22 20:37:21] barancev: and they are not covered by tests yet
+[2021-02-22 21:14:39] barancev: omg, `NewSessionPayload` is a monster class
+[2021-02-22 21:16:12] barancev: and it looks as if code coverage is good enough (~80%), but it's false impression because coverage of functional-style code is usually too optimistic, it does not take info account filters

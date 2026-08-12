@@ -1,0 +1,171 @@
+[2026-01-05 08:20:04] -> simonstewart replied in thread started 2025-12-10 19:14:16 (see 2025/12/10.txt)
+[2026-01-05 09:05:35] bonigarcia: Something for Selenium 5: https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2556#issuecomment-3709513722
+    [2026-01-05 09:11:38] simonstewart: If we moved all the classes into the `org.openqa.selenium.support.pagefactory` it'd be trivial to set up a new Maven package that people could rely on without breaking their tests.
+      + :+1: bonigarcia
+    [2026-01-05 10:48:18] diemol: I like that idea
+    [2026-01-05 11:09:43] Andrei Solntsev: Sorry, I don't understand: are we planning to delete PageFactory, or just move to a separate jar?
+    [2026-01-05 11:38:08] simonstewart: Given that there's a huge amount of code out there that uses PageFactory, simply removing it is a difficult thing to suggest. I was instead offering to move all the code into the `pagefactory` package, and we can then create a new maven package for just that one thing. There'd be an overlap period where we mark the existing page factory classes in `support` as deprecated to allow people to migrate.
+    [2026-01-05 11:44:39] Andrei Solntsev: The how it’s different from marking `PageFactory` as `@Deprecated(forRemoval=true)`?
+    [2026-01-05 11:45:19] Andrei Solntsev: And it’s not clear to me what is the replacement for `PageFactory`? It should be pretty clear for people, otherwise they will just stop updating Selenium versions.
+    [2026-01-05 11:46:31] simonstewart: Lemme put a PR together to show you what I'm thinking
+      + :+1: Andrei Solntsev
+    [2026-01-05 11:52:39] simonstewart: Something like this: https://github.com/SeleniumHQ/selenium/pull/16849
+    [2026-01-05 11:53:07] simonstewart: I've not migrated the tests, so that's a good sign that I've not broken any existing code with that PR :slightly_smiling_face:
+    [2026-01-05 11:55:08] simonstewart: Back to the day job for me! :slightly_smiling_face:
+    [2026-01-05 11:55:59] Andrei Solntsev: Sorry, I still don’t understand. What is the goal? What problem we are trying to solve with this PR?
+      | 
+      | Just to move `PageFactory` from “support” to a different package?
+    [2026-01-05 11:56:41] simonstewart: The next step would be to remove it from the repo and place it somewhere else, once we think people have migrated
+    [2026-01-05 11:57:05] simonstewart: That is, we don't break people's code, but we exit `PageFactory` from the repo
+    [2026-01-05 11:57:15] simonstewart: Just as Jim did with the .Net version
+    [2026-01-05 11:57:47] simonstewart: The APIs we use are really stable, so I don't think people will need to actually update the code once it's out of the repo.
+    [2026-01-05 11:58:19] simonstewart: The key thing is to not make people re-evaluate whether or not they should be using Selenium by avoiding suddenly breaking their existing code.
+    [2026-01-05 12:01:09] Andrei Solntsev: Sure, I understand HOW: avoid suddenly breaking people’s existing code.
+      | But I don’t understand WHY.
+      | There is thousands of large codebases already using PageFactory. In many cases, it’s just impossible to refactor such codebases. Why do you want to create such a hassle for people?
+    [2026-01-05 12:02:33] simonstewart: @bonigarcia’s suggestion is to delete the code entirely. This would be an alternative that would allow existing code to continue working. Leaving it in the project has always been what we've argued before.
+    [2026-01-05 12:03:31] simonstewart: From a user's point of view: "leaving" is better than "moving", which is better than "deleting"
+    [2026-01-05 12:15:27] Andrei Solntsev: Exactly. That’s why my question is: why do we want to move or delete PageFactory?
+      | (Sorry, I just could not find out the answer from the replies…)
+    [2026-01-05 12:32:06] bonigarcia: I am proposing to remove support for Java's PageFactory in Selenium 5 (a breaking change) because I believe this API is not reliable. I am currently participating in research to understand the source of flakiness in Selenium tests. It is still ongoing, but recently we have seen a test suite with some flaky tests, which seem to be caused by the use of PageFactory. For instance, a test suite composed of 27 PageFactory-based tests, executed 100 times, showed some tests were flaky (e.g., 8 failures out of 100). After reviewing the source code, I found the test logic robust (i.e., good locators, wait strategy, etc.), except for @FindBy (which is known to cause stale web elements problems). After removing @FindBy, the failures disappeared. This is ongoing research, so we don't have conclusions yet. But I can share the tests (it is in an open-source repo) if anyone is interested.
+    [2026-01-05 13:21:27] simonstewart: I guess the radical suggestion would be to figure out what we would need to do to improve the stability of the PageFactory-using tests....
+      + :+1: Andrei Solntsev
+    [2026-01-05 14:00:08] Andrei Solntsev: @bonigarcia yes, please share the repo.
+      | Not that I am big fan of pagefactory, but we should be very confident before doing such a radical change.
+      | “which seem to be caused by the use of PageFactory” is not confident at all, sorry :slightly_smiling_face:
+      | 
+      | I tend to think that the problem is not with PageFactory itself, but is rather with how it’s used in those tests.
+      | 
+      | P.S. I did several presentation about flaky tests, maybe you are interested.
+      | Most were in russian, but some are in english as well: https://www.youtube.com/watch?v=18J2_4a4Cl4
+      + :+1: bonigarcia
+    [2026-01-05 14:56:40] titusfortner: I've previously made a similar recommendation:
+      | 
+      | 1. It isn't the best solution and it is frustrating that people see it as the de facto official recommendation (so I'd rather it not be in Selenium proper)
+      | 2. It isn't under active development, so we could easily spin it off into a separate package/repo that people can continue to use without us needing to maintain the code, however minimally.
+      | The reasons against it are that appium relies on it heavily still and as Hugs has recently put it, Selenium seems to keep telling users "no" when it comes to features they ask for, and this would be a continuation of that.
+      | 
+      | I think moving it to its own package for Selenium 5 is a good thing, and we should wait until after that to decide its future.
+    [2026-01-05 14:57:49] titusfortner: I do think some of the limitations with PageFactory are fundamental to the implementation. Similar to implicit waits, they are great ideas in theory but run into some problems in the real world usage.
+    [2026-01-05 14:58:47] titusfortner: If we are going to support something, I would rather we create a "smarter" element wrapper that can manage stale elements and synchronization, but that is going to be easier whenever we can get bidi sorted
+    [2026-01-05 15:03:10] simonstewart: There's literally nothing stopping us from understanding systemic underlying issues and fixing those, if we wanted to.
+      + :+1: Andrei Solntsev
+    [2026-01-05 15:03:26] simonstewart: Boni's test suite (if it's repeatable) likely provides some rich data for that
+    [2026-01-05 15:04:06] Andrei Solntsev: Ok, thanks. At least this motivation is clear to me:
+      | 
+      | we want to communicate to users that PageFactory is not the “standard”, “recommended” way to create page objects.
+    [2026-01-05 15:04:09] Andrei Solntsev: Just for information, in Selenide we already implemented own PageFactory with a “smarter” element wrapper that can manage stale elements.
+    [2026-01-05 15:09:20] titusfortner: > There's literally nothing stopping us from understanding systemic underlying issues and fixing those, if we wanted to.
+      | It's all time and resources.... :smile:
+    [2026-01-05 15:09:25] titusfortner: and priorities
+    [2026-01-05 15:09:46] titusfortner: which is frustrating, because I do think Hugs has a point, even if I'm very frustrated with how he expresses it
+    [2026-01-06 13:02:34] bonigarcia: Here is detailed information about the flaky test suite I mentioned earlier. The repo I used is this one:
+      | 
+      | https://github.com/OlianasD/BEWT/
+      | 
+      | For further details, it has been published as a paper here:
+      | 
+      | https://link.springer.com/chapter/10.1007/978-3-032-04207-1_20
+      | 
+      | Regarding the code, it includes separate test suites for a group of SUTs. The tests are implemented with Selenium Java, and the SUTs are deployed with Docker.
+      | 
+      | On my side, I have focused on the Bludit 3.13.1 test suite:
+      | 
+      | https://github.com/OlianasD/BEWT/tree/main/bludit/explicit_wait/bludit-3.13.1
+      | 
+      | Bludit is an open-source CMS implemented in PHP that can be started as follows:
+      | 
+      | ```docker run --name bludit -p 8080:80 -d bludit/docker:3.13.1```
+      | To repeat the test suite and gather the test results, they use a Windows script called `flakiness.bat`:
+      | 
+      | https://github.com/OlianasD/BEWT/blob/main/bludit/explicit_wait/bludit-3.13.1/flakiness.bat
+      | 
+      | This script runs a JUnit 4 test suite called `TestSuite`, which runs the installation process for Bludit (i.e., sets the admin password) in the first place:
+      | 
+      | https://github.com/OlianasD/BEWT/blob/main/bludit/explicit_wait/bludit-3.13.1/src/test/java/tests/TestSuite.java
+      | https://github.com/OlianasD/BEWT/blob/main/bludit/explicit_wait/bludit-3.13.1/src/test/java/tests/Installer.java
+      | 
+      | In my fork, you can find the equivalent of `flakiness.bat` for sh. Also, I had to change the base URL in `BaseTest` from `http://192.168.1.141:8080/admin`  to `http://127.0.0.1:8080/admin` to work properly:
+      | 
+      | https://github.com/bonigarcia/BEWT/blob/main/bludit/explicit_wait/bludit-3.13.1/src/test/java/tests/BaseTest.java
+      | 
+      | After running the test suite several times, the following has been revealed as flaky: `tests.AddContentTest.addContentTest`. This is the error trace:
+      | 
+      | ```-------------------------------------------------------------------------------
+      | Test set: tests.TestSuite
+      | -------------------------------------------------------------------------------
+      | Tests run: 26, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 97.68 s <<< FAILURE! -- in tests.TestSuite
+      | tests.AddContentTest.addContentTest -- Time elapsed: 31.78 s <<< ERROR!
+      | org.openqa.selenium.TimeoutException: 
+      | Expected condition failed: waiting for visibility of element located by By.linkText: Test Content (tried for 30 second(s) with 500 milliseconds interval)
+      | Build info: version: '4.35.0', revision: '1c58e5028b'
+      | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '5.18.0-0.deb11.4-amd64', java.version: '17.0.15'
+      | Driver info: org.openqa.selenium.chrome.ChromeDriver
+      | Capabilities {acceptInsecureCerts: false, browserName: chrome, browserVersion: 127.0.6533.119, chrome: {chromedriverVersion: 127.0.6533.119 (bdef6783a05..., userDataDir: /tmp/.org.chromium.Chromium...}, fedcm:accounts: true, goog:chromeOptions: {debuggerAddress: localhost:44497}, networkConnectionEnabled: false, pageLoadStrategy: normal, platformName: linux, proxy: Proxy(), se:cdp: <ws://localhost:44497/devtoo>..., se:cdpVersion: 127.0.6533.119, setWindowRect: true, strictFileInteractability: false, timeouts: {implicit: 0, pageLoad: 300000, script: 30000}, unhandledPromptBehavior: dismiss and notify, webauthn:extension:credBlob: true, webauthn:extension:largeBlob: true, webauthn:extension:minPinLength: true, webauthn:extension:prf: true, webauthn:virtualAuthenticators: true}
+      | Session ID: fd9661306785bc505130fe14e057b748
+      | 	at org.openqa.selenium.support.ui.WebDriverWait.timeoutException(WebDriverWait.java:84)
+      | 	at org.openqa.selenium.support.ui.FluentWait.until(FluentWait.java:228)
+      | 	at utils.Wait.waitVisibility(Wait.java:23)
+      | 	at po.ContentPage.getFirstContentTitle(ContentPage.java:42)
+      | 	at tests.AddContentTest.addContentTest(AddContentTest.java:22)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+      | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+      | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+      | 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+      | 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:50)
+      | 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+      | 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:47)
+      | 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+      | 	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+      | 	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+      | 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:325)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:78)
+      | 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:57)
+      | 	at org.junit.runners.ParentRunner$3.run(ParentRunner.java:290)
+      | 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:71)
+      | 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:288)
+      | 	at org.junit.runners.ParentRunner.access$000(ParentRunner.java:58)
+      | 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:268)
+      | 	at org.junit.runners.ParentRunner.run(ParentRunner.java:363)
+      | 	at org.junit.runners.Suite.runChild(Suite.java:128)
+      | 	at org.junit.runners.Suite.runChild(Suite.java:27)
+      | 	at org.junit.runners.ParentRunner$3.run(ParentRunner.java:290)
+      | 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:71)
+      | 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:288)
+      | 	at org.junit.runners.ParentRunner.access$000(ParentRunner.java:58)
+      | 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:268)
+      | 	at org.junit.runners.ParentRunner.run(ParentRunner.java:363)
+      | 	at org.apache.maven.surefire.junit4.JUnit4Provider.execute(JUnit4Provider.java:316)
+      | 	at org.apache.maven.surefire.junit4.JUnit4Provider.executeWithRerun(JUnit4Provider.java:240)
+      | 	at org.apache.maven.surefire.junit4.JUnit4Provider.executeTestSet(JUnit4Provider.java:214)
+      | 	at org.apache.maven.surefire.junit4.JUnit4Provider.invoke(JUnit4Provider.java:155)
+      | 	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+      | 	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+      | 	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+      | 	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)```
+      | The logic I detected as flaky is the following (in `NewContentPage` class):
+      | 
+      | ```	@FindBy(id = "jstitle")
+      | 	protected WebElement title;
+      | 
+      | 	public NewContentPage setTitle(String ttl) {
+      | 		wait.waitClickability(title);
+      | 		title.sendKeys(ttl);
+      | 		return this;
+      | 	}```
+      | I managed to remove the flakiness by locating the title web element before it is used:
+      | 
+      | ```	//@FindBy(id = "jstitle")
+      | 	//protected WebElement title;
+      | 
+      |  	public NewContentPage setTitle(String ttl) {
+      | +	    WebElement title = driver.findElement(By.id("jstitle"));
+      |  		wait.waitClickability(title);
+      |  		title.sendKeys(ttl);
+      |  		return this;
+      |  	}``` BEWT: A Benchmark for End-to-End Web Testing
+      + :+1: Andrei Solntsev
+    [2026-01-06 13:14:00] Andrei Solntsev: @bonigarcia thank you very much! Will look at it.
+      + :heart: simonstewart
+      + :+1: bonigarcia
+[2026-01-05 21:58:54] -> Michael Render replied in thread started 2025-12-23 11:49:51 (see 2025/12/23.txt)

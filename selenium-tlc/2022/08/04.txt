@@ -1,0 +1,79 @@
+[2022-08-04 06:15:49] Puja Jagani: @titusfortner Can you please help review https://github.com/SeleniumHQ/selenium/pull/10843 when time permits? Thank you! #10843 [dotnet] Add status method endpoint (https://github.com/SeleniumHQ/selenium/pull/10843)
+[2022-08-04 06:20:26] jimevans: @Puja Jagani What's the use case for exposing this to the user?
+[2022-08-04 06:21:57] jimevans: In other words, it's never been exposed in the .NET bindings before, and there's a reason for that. The service classes use it to determine when a remote end is ready to receive commands, but it yields very little benefit for the end user that I can see. What benefit is there for the end user to be able to call this method?
+[2022-08-04 07:33:34] Puja Jagani: As far as I understand,  the goal is to provide the status command for all language bindings since the W3C spec mentions it. It will be mainly useful for RemoteWebDriver, where the user can connect to it when WebDriver instance is created then use status to check if it is ready then proceed with rest of the commands. We have had similar discussion on this in the issue as well https://github.com/SeleniumHQ/selenium/issues/10725
+[2022-08-04 07:35:32] diemol: @jimevans the main use case is to allow users query the Grid
+  | it is very common to spin a Grid with docker containers and at the same time run your tests, so it happens that tests fail because the Grid was not ready yet
+  | users would need to hook some bash scripts to query the Grid and then run the tests
+  | by exposing this, users can now query the Grid before running their tests through the bindings
+[2022-08-04 07:36:14] jimevans: For the record, I don't agree with adding this, or at least not necessarily in this way, but frankly I
+[2022-08-04 07:36:24] jimevans: am in too much pain right now to really care.
+[2022-08-04 07:36:31] jimevans: Go ahead and do whatever y'all want.
+[2022-08-04 07:38:03] diemol: we are open to adopt any other approach you want to suggest
+[2022-08-04 07:38:20] jimevans: Again, I just said I don't care. Do whatever you want.
+[2022-08-04 07:39:25] jimevans: I do think that adding an HttpClient method in the WebDriver class just to get this feature is poor design.
+[2022-08-04 07:40:18] diemol: What I want to do is to make the best effort to make everyone included, if you feel like this could be done better, we can hold this PR and wait until your pain eases so you feel better to comment
+[2022-08-04 07:41:30] Puja Jagani: +1  Will be happy to get your input when you are better and time permits
+[2022-08-04 07:41:58] jimevans: Sorry. To give you a window into my headspace, it's like 3:45AM and I can't sleep because I'm hurting.
+  + :hug: diemol, Puja Jagani, Luis Correia
+[2022-08-04 07:42:52] Puja Jagani: Totally understandable. I hope you feel better super soon.
+  + :heart: jimevans
+[2022-08-04 07:45:37] simonstewart: The remote webdriver shouldn't be connecting to a grid that's not ready. For that use case, a check should be made elsewhere in selenium rather than by the user
+    [2022-08-04 08:31:34] diemol: People run nowadays bash scripts to check if the Grid is up, or do a http request.
+      | Why can’t Selenium offer this static method to the user so they can check in their code?
+      | I am missing why this is not a good idea
+    [2022-08-05 05:04:28] Puja Jagani: I had a similar understanding and opinion. But we can circle back later I guess.
+[2022-08-04 07:46:02] simonstewart: The java bindings don't check, but they could
+[2022-08-04 07:46:39] simonstewart: Though there's a natural race condition: during the window between the check and the new session request, all capacity in the grid or node might be consumed.
+[2022-08-04 07:47:58] simonstewart: Sending hugs your way, @jimevans  Hope it's less painful soon.
+  + :heart: jimevans
+[2022-08-04 07:49:57] manoj9788: Hope you feel better @jimevans
+  + :heart: jimevans
+[2022-08-04 13:56:05] MichaelMintz: Feel better, Jim!
+  + :heart: jimevans
+[2022-08-04 14:50:10] Bill McGee: @jimevans you got this - take care and I hope you feel better soon.
+  + :heart: jimevans
+[2022-08-04 14:58:28] titusfortner: wrt https://github.com/SeleniumHQ/selenium/issues/10725
+  | Now I can't remember why I thought we would need `/status` to decouple ending session from `quit()` to allow tests to reuse existing driver for additional sessions.
+[2022-08-04 15:01:19] diemol: so how do we want to proceed? do we still want it?
+[2022-08-04 15:07:46] AutomatedTester: Status could be useful for async session start
+[2022-08-04 15:09:50] AutomatedTester: For session reuse we would need to update all the drivers and… I'm not convinced people really want it by passing around session
+[2022-08-04 15:13:21] titusfortner: no, I mean don't kill the process for a new session
+[2022-08-04 15:13:45] titusfortner: there are race conditions in various drivers waiting for one session to stop and restart the driver between sessions
+[2022-08-04 15:14:01] titusfortner: especially safaridriver & iedriver
+[2022-08-04 15:29:01] titusfortner: I don't really like us even supporting hacks to reuse driver sessions unless we can verify that the capabilities match
+[2022-08-04 15:29:27] titusfortner: Oops missed this
+  | https://seleniumhq.slack.com/archives/CBH302726/p1659625279660639 so how do we want to proceed? do we still want it?
+[2022-08-04 15:30:02] titusfortner: @diemol I think if the spec supports it, there should be support in Selenium, regardless of what use case we foresee. ¯\_(ツ)_/¯
+[2022-08-04 15:30:58] titusfortner: but maybe it is an implementation detail for the bindings
+[2022-08-04 15:31:32] titusfortner: but I don't think the bindings are using it now. I'd have to double check what .NET is doing
+[2022-08-04 15:54:16] simonstewart: I don't see a lot of value in “status” for most users. Session reuse should be handled differently, and races mean it's almost useless when it's most needed to determine whether there's capacity.
+[2022-08-04 15:55:24] titusfortner: yeah, I'm not sure what I was thinking for that
+[2022-08-04 15:56:03] titusfortner: This came out of my deleting status endpoint from Python because it wasn't being used
+[2022-08-04 15:56:16] titusfortner: and some user asked why I did that since it was a valid endpoint
+[2022-08-04 15:57:07] AutomatedTester: The status was meant for interacting with intermediate nodes iirc
+[2022-08-04 15:57:31] titusfortner: yeah, I just think a case can be made that Selenium should provide user access to all valid endpoints regardless of use?
+[2022-08-04 15:57:37] titusfortner: I don't have a strong opinion on it
+[2022-08-04 15:58:09] simonstewart: What the spec allows and what people find useful in a tool like selenium are a venn diagram with a large intersection, but it's not two overlapping circles. :man-shrugging::skin-tone-2:
+  + :+1: titusfortner
+[2022-08-04 15:58:35] simonstewart: I'm stepping out of the conversation. Not my call to make
+[2022-08-04 16:05:12] diemol: well, there is no consensus, so maybe we should let it go
+[2022-08-04 16:05:26] diemol: (we’ve been watching Frozen often at home)
+  + :laughing: titusfortner, Bill McGee, Luis Correia, simonstewart, Puja Jagani
+[2022-08-04 17:01:10] Tamsil Amani: Hello, anyone knows how to set w3c as true/false in JS?
+  | ```let options = new chrome.Options()
+  | options.addArguments(???)```
+[2022-08-04 17:14:42] titusfortner: it's not an argument, is there a generic "option" method?
+[2022-08-04 17:15:07] titusfortner: I'm definitely weak on JS, though :slightly_smiling_face:
+[2022-08-04 17:24:19] harsha509: i removed it long before!
+[2022-08-04 17:25:53] harsha509: https://github.com/SeleniumHQ/selenium/commit/bed68d1dcabc139eadbc95070155330ec37e7767
+    [2022-08-04 17:41:21] Tamsil Amani: With regards to this issue :
+      | 
+      | https://github.com/SeleniumHQ/selenium/issues/10448
+      | 
+      | So it’s impossible to set w3c true/false in any way? Is that what you mean?
+      | Cause what I need to implement is JS throwing an error when the user tries to set w3c as false.
+    [2022-08-04 19:01:16] harsha509: No we cannot, JS are pure W3C supported from 4.1.1, even to add W3C to false, we dont have the JSONWP commands map !
+[2022-08-04 18:07:16] titusfortner: @harsha509 is it possible to set custom values or is everything explicit?
+[2022-08-04 19:04:35] harsha509: There was a custom flag to set w3c to true/false. But the flag is removed along with JSONWP(~4.2.0). JS bindings supports W3C command by default, am afraid that we. have no option to set w3c to true/false now!
+[2022-08-04 20:30:36] titusfortner: right, we're trying to make sure people can't manually set it to false themselves. Do JS users *have to use the flags in the options, or can they add anything they want?

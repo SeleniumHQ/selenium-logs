@@ -1,0 +1,359 @@
+[2018-10-17 01:02:31] lucast: @Anto me too
+[2018-10-17 03:33:03] smccarthy: i see 2.43 is out, but no notes
+[2018-10-17 07:23:09] Jongkeun: Hi I hava a question about selenium-ide.
+  | When I click "Choose File" button on this site(http://the-internet.herokuapp.com/upload), dialog dosen't show up in some scripts.
+  | But If I execute a command seperately, dialog shows up.
+  | Is there any reason why file dialog, alert, confirm dialog don't show up ?
+[2018-10-17 08:14:02] nefaurio: @Jongkeun have you disabled popup or any sort of notifications in the browser capabilities?
+[2018-10-17 08:15:49] Jongkeun: @nefaurio Nope. I think it's prevented from `prompt.js`.
+  | If I play command one by one not a full script, it shows up in the case.
+[2018-10-17 08:17:03] Jongkeun: Thanks for caring.
+[2018-10-17 08:24:22] nefaurio: :thinking_face:
+[2018-10-17 08:25:55] Anto: Latest Release: ChromeDriver 2.43
+  | 
+  | Supports Chrome v69-71
+  | 
+  | Changes include:
+  | Fixed Parsing of proxy configuration is not standard compliant
+  | Fixed Launch app command is flaky
+  | Fixed Screenshot of element inside iFrame is taken incorrectly
+  | Added ChromeDriver supports window resizing over a remote connection
+  | Fixed Error codes are not handled in Clear element
+  | Fixed Not waiting until element is visible
+  | Fixed Get element property is not implemented
+  | Fixed Switch to Frame is not spec compliant
+  | Fixed Execute Async Script does not return spec compliant error codes
+  | Fixed Execute Script does not return spec compliant error codes
+  | Fixed Error code in ExecuteGet is not conformant with spec
+  | Fixed Send Alert Text is not returning spec compliant error codes
+  | Fixed clear() on an input type="date" pretends element is not user-editable
+  | Fixed Chromedriver gets window handle for the tab which is opened manually
+  | Fixed Allow append or start a new log file for chromedriver
+  | Fixed New Session does not invoke w3c mode if flag is in firstMatch
+[2018-10-17 08:26:06] Anto: No mention of mobile emulation
+[2018-10-17 08:51:07] WhereIsMySpoon: @Anto: if you want to do e2e tests on mobile, look at appium
+[2018-10-17 09:25:46] hazmeister: Appium uses chromedriver though :/
+[2018-10-17 09:37:16] WhereIsMySpoon: @hazmeister: and you want to test on something else?
+[2018-10-17 10:00:36] hazmeister: Safari support is ropey too :)
+[2018-10-17 10:00:46] hazmeister: I’ve spent a fair amount of time looking at both :/
+[2018-10-17 10:06:29] Bhargav: Is there any way to handle web application model popup in selenium with JAV/
+[2018-10-17 10:29:00] baflQA: hm, seems that ChromeDriver 2.43 introduced some problems with clearing time inputs…
+[2018-10-17 11:08:46] barancev: afaik clearing time input did not work properly in chromdriver 2.42 too
+[2018-10-17 11:09:20] barancev: did they make it even worse?
+[2018-10-17 11:09:45] barancev: let's test....
+[2018-10-17 11:11:37] barancev: @baflQA: what issue do you have exactly?
+[2018-10-17 11:12:09] barancev: it seems to work for me in 2.43, they've improved  'clear' command
+[2018-10-17 11:17:32] baflQA: so - I’ve got the time input. And clearing this input used to work in Chrome 69 with ChromeDriver 2.42. It also works with Chrome 70 and 2.42 CD. But doesn’t work for both versions of Chrome with 2.43 CD. Will investigate it further in couple of hours
+[2018-10-17 11:19:07] barancev: I see exactly opposite behavior :)
+[2018-10-17 11:21:19] baflQA: haha :slightly_smiling_face: magic :slightly_smiling_face:
+[2018-10-17 11:36:36] Selenium-Github: [`selenium`] `barancev` pushed *1* new commit to `master`: `https://git.io/fx2JN`
+[2018-10-17 11:36:37] Selenium-Github: `selenium`/`master` `f381d42` `Alexei Barantsev`: [java] Unignoring tests fixed in chromedriver 2.43
+[2018-10-17 11:39:37] baflQA: hm, maybe their fix just break my case :slightly_smiling_face: On clear, there is “Invalid date” value set in the field. My clear() method implementation expects field to has no value after calling clear on the webelement
+[2018-10-17 11:40:20] baflQA: previously it worked more or less this way: clear the input, and leave focus on this field
+[2018-10-17 11:40:48] baflQA: now it’s kind of: clear the input, and leave it. And on lost focus there is this “Invalid date” value set
+[2018-10-17 11:44:33] barancev: moving focus... interesting... let's try
+[2018-10-17 11:47:10] baflQA: some action must be performed… On UI, when I remove the old value, the “Invalid date” value is set on click outside the input field
+[2018-10-17 11:48:22] barancev: works for me anyway
+[2018-10-17 11:49:58] baflQA: so, for me this method works with 2.43: ```default void setInputTextWithAction(Supplier<By> by, Object value) {
+  | 		if (value == null) return;
+  | 		String stringValue = value.toString();
+  | 		Element element = await(by);
+  | 		element.click();
+  | 		element.sendKeys(END);
+  | 		while (!element.getValue().isEmpty()) {
+  | 			element.sendKeys(BACK_SPACE);
+  | 		}
+  | 		element.sendKeys(stringValue);
+  | 		element.sendKeys(TAB);
+  | 		element.click();
+  | 		assert stringValue.equals(element.getValue());
+  | 	}``` but it’s ugly, and relatively slow, but it’s good for some fancy inputs…
+[2018-10-17 11:50:18] baflQA: ```default void setInputText(Supplier<By> by, Object value) {
+  | 		if (value == null) return;
+  | 		Element element = await(by);
+  | 		await((Predicate<SearchScope>) searchScope -> {
+  | 			element.clear();
+  | 			return element.getValue().isEmpty();
+  | 		});
+  | 		String stringValue = value.toString();
+  | 		element.sendKeys(stringValue);
+  | 		assert stringValue.equals(element.getValue());
+  | 	}``` this one fails on return element.getValue().isEmpty();
+[2018-10-17 12:17:15] WhereIsMySpoon: @baflQA: if you pass anything except a string or string-like object to that method, you'll just get garbage sent. Why not make the method signature "String value" instead of "Object value"
+[2018-10-17 12:17:22] WhereIsMySpoon: then you wont need the tostring as well
+[2018-10-17 12:18:16] WhereIsMySpoon: that wont solve your issue, but it will make your code nicer :)
+[2018-10-17 12:21:55] baflQA: sure, I’m aware of that :wink:
+[2018-10-17 12:23:08] baflQA: but sometimes You need to pass Integer, Boolean or sth like this, then the test is less pollute with toString methods :slightly_smiling_face:
+[2018-10-17 12:23:50] baflQA: this is the choice I’ve made being sober :slightly_smiling_face:
+[2018-10-17 12:27:39] WhereIsMySpoon: @baflQA: so coerce them into a string before passing it
+[2018-10-17 12:28:58] lucast: :chrome
+[2018-10-17 12:28:58] selbot2: Wiki: https://github.com/SeleniumHQ/selenium/wiki/ChromeDriver | Info: https://goo.gl/D2sZsH | Download: https://goo.gl/gQyZy4
+[2018-10-17 12:29:45] lucast: sigh... mobile emulation still hosed
+[2018-10-17 12:31:48] WhereIsMySpoon: hazmeister: oh i think i see what you meant earlier. chromedriver being broken breaks appium too
+[2018-10-17 12:33:06] barancev: a file with .m extension? objective-c? do we have objective-c binding?
+[2018-10-17 12:34:09] WhereIsMySpoon: i guess theres some non official binding somewhere :)
+[2018-10-17 12:34:25] WhereIsMySpoon: https://github.com/appium/selenium-objective-c
+[2018-10-17 12:34:29] WhereIsMySpoon: from appium
+[2018-10-17 12:41:25] barancev: well, I've unignored clear tests in chrome, and they passed on travis too
+[2018-10-17 12:42:05] barancev: so we have independent confirmation that it works as expected
+[2018-10-17 12:42:17] barancev: but it's not appium and it's desktop chrome
+[2018-10-17 12:54:30] Anto: What @hazmeister said :disappointed: @Anto: if you want to do e2e tests on mobile, look at appium
+[2018-10-17 13:01:33] hazmeister: that said, I think the issue is with emulated clicks
+[2018-10-17 13:01:45] hazmeister: if you have an android device you can get that running easily
+[2018-10-17 13:01:57] hazmeister: I’ve noticed that file upload was broken though
+[2018-10-17 13:02:11] hazmeister: need to try again and see if it is still the case for 2.43
+[2018-10-17 13:06:44] Anto: The thing is that at the moment we are running all via docker
+[2018-10-17 13:35:31] lucast: the emulated clicks still not working in chromedriver is a pain in my ass
+  + :+1: Anto
+[2018-10-17 13:37:31] baflQA: @barancev I think I found my “bug”
+[2018-10-17 13:37:57] baflQA: [file: page.html]
+[2018-10-17 13:38:28] baflQA: ```<!DOCTYPE html>
+  | <html>
+  | <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.6.9/angular.min.js"></script>
+  | <body ng-app="">
+  | 
+  | <input ng-blur="count = count + 1" ng-init="count=0" />
+  | 
+  | <h1>{{count}}</h1>
+  | 
+  | <p>This example will increase the value of the variable "count" every time the input field loses focus.</p>
+  | 
+  | </body>
+  | </html>``` fro those of You not using Slack, I’m sharing the whole page there :slightly_smiling_face:
+[2018-10-17 13:41:47] baflQA: and the test case: https://gist.github.com/baflQA/82cd99572bfd1483b20ef124218e69aa
+[2018-10-17 13:42:13] baflQA: what result would You expect to get after calling the clear method ?
+[2018-10-17 13:43:04] dude-x: the input field should be clear.
+[2018-10-17 13:43:19] dude-x: assuming there's no weird javascript running interferance
+[2018-10-17 13:44:22] baflQA: so, when running 2.42 the count is 0
+[2018-10-17 13:45:01] baflQA: when running 2.43 it’s 2…
+[2018-10-17 13:45:20] baflQA: so if You call Angular a weird JS, then it’s fine :wink:
+[2018-10-17 13:53:35] baflQA: pure onBlur JS event will be executed too
+[2018-10-17 13:53:52] baflQA: twice
+[2018-10-17 13:54:53] baflQA: https://gist.github.com/baflQA/2e4120b2abb2a7ac3e084c2016f1663e
+[2018-10-17 15:00:53] dude-x: FYI sauce is down
+[2018-10-17 15:02:02] Downey: I notice that
+[2018-10-17 15:02:18] Downey: what’s going on?
+[2018-10-17 15:08:43] dougpet: `All Systems Operational` according to their status page
+[2018-10-17 15:08:46] dougpet: pulling an AWS I See
+[2018-10-17 15:15:58] Downey: ah…find it
+[2018-10-17 15:15:59] Downey: https://status.saucelabs.com/ Sauce Labs Inc Status
+[2018-10-17 15:22:33] JayBee: Hi Everyone,
+  | Here is my docker file below.
+  | I run docker-compose config but get this error "ERROR: yaml.parser.ParserError: expected '<document start>', but found '<block mapping start>'
+  |  in "./docker-compose.yml", line 3, column 1"
+  | version: '2'
+  | services:
+  | seleniumhub:
+  | image: 'selenium/hub:3.14.0-helium'
+  | ports:
+  | '4444:4444'
+  | firefoxnode:
+  | image: 'selenium/node-firefox-debug:3.14.0-helium'
+  | volumes:
+  | - '~/docker_ci_shared/selenium/shm:/dev/shm'
+  | ports:
+  | 4577
+  | links:
+  | -seleniumhub:hub
+  | chromenode:
+  | image: 'selenium/node-chrome-debug:3.14.0-helium'
+  | volumes:
+  | - '~/docker_ci_shared/selenium/shm:/dev/shm'
+  | ports:
+  | 4578
+  | links:
+  | -seleniumhub:hub
+  | jenkins:
+  | image: 'jenkins/jenkins'
+  | container_name: jenkins
+  | ports:
+  | -"8080:8080"
+  | -"50000:50000"
+  | 
+  | Any help? Thanks
+[2018-10-17 15:33:57] titusfortner: :gist
+[2018-10-17 15:34:00] selbot2: Please paste >3 lines of code or text to https://gist.github.com if you have a github account, or https://pastebin.com if not, and share the resulting URL
+[2018-10-17 15:49:39] Saeven: Hi Everyone!
+[2018-10-17 15:51:59] hazmeister: HI DOCTOR NICK
+[2018-10-17 15:53:24] Saeven: haha
+[2018-10-17 15:54:24] Saeven: Was hopeful someone here could point me toward a solve.  I've got this setup https://gist.github.com/Saeven/4fa7ac0eaa73dd60bbc1ff6176f33b71 and I can access the browser via 0.0.0.0 and see the expected stuff; but running behat via selenium, I keep getting "Form field with id|name|label|value|placeholder "email" not found. (Behat\Mink\Exception\ElementNotFoundException)" errors
+[2018-10-17 15:54:50] Saeven: The first step in the behat tests pass "Given I am on /login", but any 'visibility' just tanks
+[2018-10-17 15:56:49] hazmeister: I would start with either a screenshot or switching to a debug container
+[2018-10-17 15:57:05] hazmeister: I wonder if your selenium container can access 0.0.0.0
+[2018-10-17 15:57:21] Saeven: let me exec -it to see
+[2018-10-17 15:57:43] hazmeister: if you use the debug container, open port 5900 and you can watch the test execute with VNC
+[2018-10-17 15:57:54] hazmeister: you will need to disable headless mode too
+[2018-10-17 15:58:23] Saeven: that looks to be it
+[2018-10-17 15:59:09] Saeven: I docker exec -it ... /bin/bash into it and I can't wget 0.0.0.0
+[2018-10-17 15:59:32] hazmeister: I’ve never used 0.0.0.0 before
+[2018-10-17 15:59:54] Saeven: I'm certainly open to learning new options - just trying to get one container to see another
+[2018-10-17 15:59:56] hazmeister: is your app accessible on your host from a port?
+[2018-10-17 16:00:12] Saeven: from the host, I can access the guest via port 42800, yes
+[2018-10-17 16:00:32] hazmeister: so try running your tests against `host.docker.internal:42800`?
+[2018-10-17 16:02:01] Saeven: that seems to help quite a bit!
+[2018-10-17 16:02:41] Saeven: I think it's reaching the other container now, but the nginx config isn't set to serve the app on that domain - I'll keep at it
+[2018-10-17 16:02:47] Saeven: thanks man, appreciate the sounding board
+[2018-10-17 16:05:49] hazmeister: no worries :)
+[2018-10-17 16:08:09] lucast: _worries_
+[2018-10-17 16:08:49] lucast: _awaits mass joins in IRC/slack due to selconf_
+[2018-10-17 16:09:17] hazmeister: currently 3721 slackers
+[2018-10-17 16:09:42] dude-x: really? wow
+[2018-10-17 16:09:56] lucast: only because it counts inactive accounts too
+[2018-10-17 16:09:58] hazmeister: I think it counts dormant users in the count too
+[2018-10-17 16:13:28] Saeven: Got it working, sweet
+[2018-10-17 16:13:40] Saeven: possible to run several tests in parallel with a composer setup?
+[2018-10-17 16:13:59] Saeven: Overall, tests are very very slow  to finish
+[2018-10-17 16:16:27] hazmeister: I noticed you weren’t mounting shm
+[2018-10-17 16:16:35] hazmeister: that might help
+[2018-10-17 16:16:50] hazmeister: but you will be limited by your site’s performance
+[2018-10-17 16:17:07] hazmeister: if you have a lot of javascript, you’ll find your CPU bottlenecked
+[2018-10-17 16:17:30] hazmeister: each site is different, so you will have to figure what is causing slow tests
+[2018-10-17 16:20:26] smccarthy: Is there a good solution to check if SauceLabs isn't having an outage that would affect automated tests ?
+[2018-10-17 16:20:42] smccarthy: Besides scraping https://status.saucelabs.com/ , thats my only idea so far
+[2018-10-17 16:33:17] lucast: oo new Ubuntu out tomorrow
+[2018-10-17 16:33:56] smccarthy: Someone showed me https://status.saucelabs.com/index.json , so that works !
+[2018-10-17 16:36:05] dude-x: @smccarthy my coworker emailed our account rep and they said check the status page. :/
+[2018-10-17 16:36:10] dude-x: which is way behind.
+[2018-10-17 16:36:22] dude-x: at 9:37 AM EDT there was also a brief outage
+[2018-10-17 16:37:00] smccarthy: dude-x: yea :( but I want an automated way to check if sauce services that would affect my automated tests were not Operational, skip running them. So we don't block PRs.
+[2018-10-17 16:37:19] smccarthy: But I agree, it (the status page) is sometimes behind.
+[2018-10-17 16:37:31] joshin4colours: hi all, hope those of you at SeConf are having a good time
+[2018-10-17 16:38:01] dude-x: @smccarthy i am thinking of just using the jobs api as a kind of test
+[2018-10-17 16:38:10] dude-x: so if that konks out that at least we know something is up
+[2018-10-17 16:38:24] dude-x: but that's only partial info
+[2018-10-17 16:38:41] smccarthy: Yea... I was going to make sure these three are up for us , Automated PC Testing, Sauce Connect VM, REST API VMs
+[2018-10-17 16:39:55] joshin4colours: anyone have any recommendation of the newest version of webdriver to use with IE for w3c options?
+[2018-10-17 16:40:37] joshin4colours: I feel like I saw somewhere that using the latest wasn't really recommended
+[2018-10-17 16:40:47] smccarthy: oh sweet, the notes is there now , https://chromedriver.storage.googleapis.com/2.43/notes.txt
+[2018-10-17 16:41:42] smccarthy: nice to see a lot of spec compliant things
+[2018-10-17 16:42:31] lucast: @joshin4colours: afaik latest should be best
+[2018-10-17 16:42:43] joshin4colours: oh, great!
+[2018-10-17 16:42:55] joshin4colours: I will look into that, thanks :lucast
+[2018-10-17 16:43:39] lucast: there may be a bug in the latest which i'd ahve to look for, but aside from that it should be good
+[2018-10-17 16:52:43] dude-x: @smccarthy they are slowly adding spec compliant things but i don't think they have turned on w3c mode.
+[2018-10-17 16:52:59] smccarthy: well they still need the actions api right ? :slightly_smiling_face:
+[2018-10-17 17:01:40] Saeven: I've tried this solution https://github.com/shvetsgroup/ParallelRunner to shave test time, but it doesn't seem to be doing much in parallel shvetsgroup/ParallelRunner
+[2018-10-17 17:23:30] smccarthy: @Saeven Is this for java ? Your code has to be in way that it can run in parallel. In java I used ThreadLocal for the driver instance. But also, I didnt need anything special , since TestNG let me run tests in parallel.
+[2018-10-17 17:23:48] smccarthy: oh, this is php :disappointed:
+[2018-10-17 17:26:05] Saeven: @smccarthy In this case, PHP.  I'll hit the author of that library up.
+[2018-10-17 17:27:56] dude-x: @smccarthy does TestNG run tests in batch parallel, or does it queue them?
+[2018-10-17 17:28:18] smccarthy: dude-x: whats the difference? It runs them in different threads
+[2018-10-17 17:28:56] dude-x: batch is easier to implement
+[2018-10-17 17:28:58] Saeven: I've got 5 chrome-headless bound to the hub
+[2018-10-17 17:29:08] Saeven: but running behat here is only hitting one browser at a time
+[2018-10-17 17:29:47] dude-x: @smccarthy suppose you do 4 parallel tests at once; batch means that if 1 test takes 5 minutes to complete, but the others finish in 2 minutes, that long test will hold up the next batch of 4.
+[2018-10-17 17:30:08] smccarthy: dude-x: as far as I know, no it will not hold up the next batch of 4
+[2018-10-17 17:30:22] smccarthy: 99% sure
+[2018-10-17 17:30:49] dude-x: can you test it with a test that just sleeps
+[2018-10-17 17:30:59] Saeven: that's a good idea
+[2018-10-17 17:31:56] dude-x: @Saeven so the thing you have to do, is figure out what is your test runner and see what is the way to run tests in parallel
+[2018-10-17 17:39:22] smccarthy: dude-x: I can't since I dont use java anymore
+[2018-10-17 17:39:49] smccarthy: I've been using the WD.js, Webdriver.io (http://Webdriver.io), and the vanilla ruby bindings lately....
+[2018-10-17 17:39:58] dude-x: oh.
+[2018-10-17 17:40:21] dude-x: ruby's ParallelTests uses batching. but it also saves run times to reorder tests
+[2018-10-17 17:43:40] smccarthy: ok cool, good to know ! I was just getting started with parallel tests in ruby
+[2018-10-17 18:26:19] Downey: Do we have channel specific for selenium python community?
+[2018-10-17 18:26:35] lucast: #python
+[2018-10-17 18:28:34] dude-x: in slack?
+[2018-10-17 18:29:35] lucast: yep
+[2018-10-17 18:29:46] dude-x: ooh
+[2018-10-17 18:33:16] Selenium-Github: [`selenium`] `lmtierney` pushed *1* new commit to `master`: `https://git.io/fx27r`
+[2018-10-17 18:33:16] Selenium-Github: `selenium`/`master` `d2e5b54` `Lucas Tierney`: add colorama to third_party/py for Windows users
+[2018-10-17 18:33:50] dude-x: is that for pytest runs on appveyor?
+[2018-10-17 18:34:08] lucast: people in the workshop cant run tests on windows ><
+[2018-10-17 18:34:14] lucast: but yeah it would affect appveyor as well
+[2018-10-17 18:34:33] lucast: apparently pytest has an added dependency of colorama on Windows
+[2018-10-17 18:35:08] dude-x: oh yeah the default is to show colorful pass/fail
+[2018-10-17 18:35:41] dude-x: oh right seconf is going on
+[2018-10-17 18:37:07] Sam: How to enable file auto download in IE11. Is there any options to be set.
+[2018-10-17 18:54:51] jimboslice: Is there a way of having IE start maximized, apart from `driver.maximize_window` ?
+[2018-10-17 18:55:25] jimboslice: I know with chrome there's an argument you can pass `-start-maximized` iirc
+[2018-10-17 18:56:32] jimboslice: IE11 if that matters.
+[2018-10-17 19:36:02] simonstewart: Hello
+[2018-10-17 19:36:24] arjan.blok: Hi
+[2018-10-17 19:36:58] titusfortner: hi
+[2018-10-17 19:43:37] lucast: hi
+[2018-10-17 19:43:54] lucast: hmm slack messages aren’t getting to irc
+[2018-10-17 19:44:00] * lucast sighs
+[2018-10-17 19:45:53] lucast: guess i broke it
+[2018-10-17 19:50:08] lucast: test
+[2018-10-17 19:50:20] lucast: ok I think we're back in business
+[2018-10-17 19:52:47] Selenium-Github: [`selenium`] `lmtierney` pushed *1* new commit to `master`: `https://git.io/fx2pM`
+[2018-10-17 19:52:48] Selenium-Github: `selenium`/`master` `a0d2b9c` `Lucas Tierney`: [py] use 'NUL' for /dev/null on Windows
+[2018-10-17 20:39:09] simonstewart: :whobrokeit
+[2018-10-17 20:39:09] selbot2: simonstewart
+[2018-10-17 20:39:23] titusfortner: typical
+[2018-10-17 20:39:29] ddavison: ^
+[2018-10-17 20:39:47] arjan.blok: :thumbsup:
+[2018-10-17 20:42:13] nottinhill: Hi Guys I have a question regarding docker-selenium images. I want my python/webdriver test to run, and how is the best practice to get this to run with the standalone package? (not too keen of cloning the whole repo)
+[2018-10-17 20:42:24] simonstewart: :friday
+[2018-10-17 20:42:24] selbot2: https://www.youtube.com/watch?v=kfVsfOSbJY0 Rebecca Black - Friday
+[2018-10-17 20:42:43] simonstewart: :yt bill withers ain't no sunshine
+[2018-10-17 20:42:44] selbot2: Bill Withers - Ain't No Sunshine (Official Video) - https://www.youtube.com/watch?v=tIdIqbv7SPo Bill Withers - Ain't No Sunshine (Official Video)
+[2018-10-17 20:42:55] ddavison: have you checked out the readme?  https://github.com/seleniumhq/docker-selenium SeleniumHQ/docker-selenium
+[2018-10-17 20:43:36] nottinhill: yea I quickly read thru them, dont seem to find my use case?!
+[2018-10-17 20:44:14] nottinhill: BUILD_ARGS?
+[2018-10-17 20:46:08] ddavison: @nottinhill https://github.com/seleniumhq/docker-selenium#running-the-images
+  | 
+  | then you just point your tests to 4444 SeleniumHQ/docker-selenium
+[2018-10-17 20:46:52] nottinhill: ok, I originally mapped my test folder into docker and execed the test then.
+[2018-10-17 20:47:05] nottinhill: How to I point my test to 4444.... sorry quite new with Selenium
+[2018-10-17 20:48:02] ddavison: no problem!  that’s why many people are here :)
+  | 
+  | https://github.com/SeleniumHQ/docker-selenium/wiki/Getting-Started-with-Hub-and-Nodes#python
+[2018-10-17 20:48:18] nottinhill: oh snap genious
+[2018-10-17 20:48:25] lucast: Are you trying to execute your code within a docker container, or locally?
+[2018-10-17 20:48:28] nottinhill: thanks! I will get to it right away.
+[2018-10-17 20:49:59] nottinhill: `wd/hub` will work against standalone container?
+[2018-10-17 20:50:27] lucast: yes
+[2018-10-17 20:52:57] nottinhill: @lucast you're an app or human?
+[2018-10-17 20:53:17] ddavison: he’s our friendly selenium bot
+[2018-10-17 20:53:31] ddavison: :D
+[2018-10-17 20:53:34] lucast: read the doc I linked
+[2018-10-17 20:53:50] lucast: anyone with [App] by their name is talking from IRC
+[2018-10-17 20:53:58] lucast: unless they have 'bot' in their name, then they are a bot
+[2018-10-17 20:54:01] ddavison: ruin the fun, lucast
+[2018-10-17 20:54:03] ddavison: ha
+[2018-10-17 20:54:05] lucast: :)
+[2018-10-17 21:33:24] Andy: First time in this channel. Love the tool! Using it to automate test scenarios for our in house QA guy.
+[2018-10-17 21:34:02] Andy: Is there a way to dynamically type in text with Selenium? Like running another test with `Mini Course #2`.. `Mini Course #3`.. etc [file: file]
+[2018-10-17 21:34:07] selbot2: `krosenvold` closed *Fuzzbal* - https://github.com/SeleniumHQ/selenium/pull/2 []
+[2018-10-17 21:34:07] selbot2: `nschonni` closed *Update README formatting* - https://github.com/SeleniumHQ/selenium/pull/3 []
+[2018-10-17 21:38:25] Staunch: @Andy: There is a plugin called Sideflow that let you add things like loops to Selenium IDE: https://github.com/73rhodes/sideflow/blob/master/sideflow.js
+[2018-10-17 21:38:36] Staunch: i'm not sure if it works with the reincarnated IDE, but you could give it a shot
+[2018-10-17 21:38:56] lucast: I don't think it's a webextension
+[2018-10-17 21:39:00] Staunch: to use it, download that file or copy/paste the content into `sideflow.js` somewhere on your computer, and add that file as a plugin to Selenium IDE
+[2018-10-17 21:39:05] Andy: Thanks, @staunch
+[2018-10-17 21:39:15] Staunch: @Andy, don't thank me yet, it might not work :P
+[2018-10-17 21:39:28] lucast: oh interesting
+[2018-10-17 21:39:32] Staunch: that's something that i used ~6 years ago
+[2018-10-17 21:41:39] Andy: Cool - trying it out.
+[2018-10-17 21:42:33] dwatkin: i have a question, is anyone here
+[2018-10-17 21:42:49] Staunch: dwatkin: feel free to :ask :)
+[2018-10-17 21:42:49] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2018-10-17 21:45:02] dwatkin: i want to create a macro that will vote on survey monkey and will use a different IP address each time.  The poll only allows one vote per person per day.  which i assume is tracked by IP addresses so i would like each vote to apepear to be unique
+[2018-10-17 21:47:07] Staunch: dwatkin: i don't think Selenium has any mechanism to change your IP address
+[2018-10-17 21:47:16] Staunch: sort of out of scope for the project
+[2018-10-17 21:48:02] dwatkin: is there a way to have the bot change using a IP Changing extension?
+[2018-10-17 21:49:06] lucast: sounds against ToS
+[2018-10-17 21:50:45] dwatkin: this is how i leaned about Selenium and why i was asking   http://devinmancuso.com/blog/2015/using-selenium-to-mess-with-survey-monkey.html
+[2018-10-17 21:52:42] Staunch: dwatkin: the scope of Selenium is to mimic user interactions with a website through a browser, to facilitate testing or automating repetitive tasks. Changing the IP of the machine is outside of that scope, so Selenium alone will not be able to do it
+[2018-10-17 22:09:44] Andy: Doesn't seem to work @staunch
+[2018-10-17 22:10:43] Andy: Any other suggestions?
+[2018-10-17 22:10:47] Andy: Thanks again for chiming in.
+[2018-10-17 22:11:54] Staunch: @Andy: I'd ask around here if the new Selenium IDE has a way to handle looping built in, or if it can be data-driven
+[2018-10-17 22:12:08] Staunch: i can't remember who's in charge of the IDE these days, anyone know offhand?
+[2018-10-17 22:12:17] Selenium-Github: `selenium`/`master` `c731a53` `Simon Stewart`: Set default IEOptions when creating from existing Capabilities...
+[2018-10-17 22:12:17] Selenium-Github: [`selenium`] `shs96c` pushed *1* new commit to `master`: `https://git.io/fxaYa`
+[2018-10-17 22:14:11] simonstewart: :ci
+[2018-10-17 22:14:14] selbot2: https://travis-ci.org/SeleniumHQ/selenium `FAILED` | https://ci.appveyor.com/project/SeleniumHQ/selenium `FAILED`
+[2018-10-17 22:31:54] barancev: simonstewart: I've started from tracing tests: https://www.screencast.com/t/sEMIsusie8s 10.18.2018-01.31.40
+[2018-10-17 22:32:21] barancev: if we implement this ability we'll be able to see what's going on inside travis
+[2018-10-17 22:32:45] barancev: despite buck eating the output
+[2018-10-17 22:57:45] jimboslice: jimevans: yt?
+[2018-10-17 23:00:49] Selenium-Github: [`selenium`] `tadashi0713` opened pull request #6550: [rb] Use id in manifest json for firefox extension if exists (`master`...`fix-issue-6471`) `https://git.io/fxaGW`
+[2018-10-17 23:12:59] lucast: @staunch @Andy, @corevo is leading the IDE development
+[2018-10-17 23:13:31] Staunch: thanks @lucast :)
+[2018-10-17 23:16:05] corevo: you've got control flow built in for looping
+[2018-10-17 23:16:13] corevo: try while / times
+[2018-10-17 23:17:19] Staunch: thanks @corevo! Glad that's built in now :)

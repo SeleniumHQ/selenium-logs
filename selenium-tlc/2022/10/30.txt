@@ -1,0 +1,63 @@
+[2022-10-30 15:57:21] titusfortner: @p0deje / @diemol which of you first set up bazel caching commands in Github Actions?
+  | I'm expecting that if I run remote ruby tests, and use the cache of the `bazel build grid` that it won't re-build the grid, but it appears to be doing that.
+  | Is there a better way to optimize this?
+  | 
+  | `ci-ruby.yml` - https://github.com/titusfortner/selenium/blob/4b9446fc5b0143d7c03654681a0aa8bfe304eb00/.github/workflows/ci-ruby.yml
+  | CI Run - https://github.com/titusfortner/selenium/actions/runs/3356032858 ci-ruby.yml (https://github.com/titusfortner/selenium/blob/4b9446fc5b0143d7c03654681a0aa8bfe304eb00/.github/workflows/ci-ruby.yml )
+    [2022-10-30 16:19:38] diemol: I followed the work that @barancev started. I guess there are always ways to improve it?
+    [2022-10-30 16:21:42] titusfortner: Well, it isn't working the way I'm expecting it to the way he set it up, but maybe I'm doing it wrong
+    [2022-10-30 16:21:54] p0deje: I suppose the cache keys are different and so the caches are not reused
+    [2022-10-30 16:22:13] titusfortner: is it because of the hashing?
+    [2022-10-30 16:22:18] p0deje: ```${{ runner.os }}-bazel-ruby-build-${{ hashFiles('**/BUILD.bazel') }}```
+    [2022-10-30 16:22:20] p0deje: ```${{ runner.os }}-bazel-build-${{ hashFiles('**/BUILD.bazel') }}```
+    [2022-10-30 16:22:32] titusfortner: yeah bazel-build is the grid
+    [2022-10-30 16:22:37] titusfortner: bazel-ruby-build is the gems
+    [2022-10-30 16:22:49] p0deje: Yes, so the cache are separate
+    [2022-10-30 16:23:01] titusfortner: and then the remote-chrome-test presumably can restore both of them and use them
+    [2022-10-30 16:23:21] titusfortner: but maybe not if the directories being cached are the same ones?
+    [2022-10-30 16:23:38] p0deje: Oh, I see https://github.com/titusfortner/selenium/blob/4b9446fc5b0143d7c03654681a0aa8bfe304eb00/.github/workflows/ci-ruby.yml#L162-L165 ci-ruby.yml (https://github.com/titusfortner/selenium/blob/4b9446fc5b0143d7c03654681a0aa8bfe304eb00/.github/workflows/ci-ruby.yml )
+    [2022-10-30 16:23:46] titusfortner: yeah, that's the "goal"
+    [2022-10-30 16:23:50] p0deje: Not sure how that would work though
+    [2022-10-30 16:24:04] titusfortner: I wonder if these aren't the right things to cache:
+      | ```            ~/.cache/bazel-disk
+      |             ~/.cache/bazel-repo```
+    [2022-10-30 16:24:15] titusfortner: can we cache bazel-bin?
+    [2022-10-30 16:25:17] p0deje: By the way, you can check what’s cached in https://github.com/titusfortner/selenium/actions/caches
+    [2022-10-30 16:25:51] titusfortner: oooh
+    [2022-10-30 16:26:30] titusfortner: >  Approaching total cache storage limit (22.49 GB of 10 GB Used)
+    [2022-10-30 16:26:49] titusfortner: it's showing me the file names, but not showing me what is cached?
+    [2022-10-30 16:26:52] p0deje: I suppose the cache directories are configured in https://github.com/SeleniumHQ/selenium/blob/64447d4b03f6986337d1ca8d8b6476653570bcc1/.github/.bazelrc.local#L3 .bazelrc.local (https://github.com/SeleniumHQ/selenium/blob/64447d4b03f6986337d1ca8d8b6476653570bcc1/.github/.bazelrc.local )
+    [2022-10-30 16:27:48] titusfortner: ah, ok
+    [2022-10-30 16:28:41] titusfortner: It just seems like everything is rebuilding the same things when presumably this fancy build system should minimize the need for that :smile:
+    [2022-10-30 16:29:39] p0deje: Unfortunately there seems to be no way to download cache for inspection https://docs.github.com/en/rest/actions/cache
+    [2022-10-30 16:29:51] titusfortner: I was looking to add browser versions and MacOS to the Ruby tests, but the time to execute even a few additional things is a *lot
+    [2022-10-30 16:32:02] p0deje: I will take a look too as soon as I finish Ruby rules
+    [2022-10-30 16:32:31] p0deje: I am at the point of adding Windows support, already working in Mac
+    [2022-10-30 16:32:35] titusfortner: what are you working on with Ruby rules?
+    [2022-10-30 16:32:47] titusfortner: what did you change in mac?
+    [2022-10-30 16:32:59] p0deje: Creating new ones, simpler and cross-platform
+      + :fire: titusfortner
+    [2022-10-30 16:33:10] p0deje: The current ones don’t work on my Mac anymore
+    [2022-10-30 16:33:11] titusfortner: that's really cool
+    [2022-10-30 16:33:21] titusfortner: how so? They are working locally?
+    [2022-10-30 16:33:26] titusfortner: ohh
+    [2022-10-30 16:33:28] titusfortner: M1 issue?
+    [2022-10-30 16:33:31] p0deje: Since I started using ASDF for Ruby management
+    [2022-10-30 16:33:52] p0deje: I don’t really know what is wrong
+    [2022-10-30 16:34:21] titusfortner: I can't tell what asdf does
+    [2022-10-30 16:34:33] p0deje: That’s like rbenv
+    [2022-10-30 16:34:43] titusfortner: I was going to ask if it was an rbenv replacement
+    [2022-10-30 16:34:49] titusfortner: but wasn't sure the advantage
+    [2022-10-30 16:34:56] p0deje: But it supports multiple languages (Ruby, nodejs etc)
+    [2022-10-30 16:35:15] p0deje: One tool to manage all different languages we have at work
+    [2022-10-30 16:35:29] titusfortner: ah, yeah, that's got to get complicated quickly
+    [2022-10-30 16:35:48] titusfortner: anyway, yeah, I wanted to figure out how to add Mac & Windows support, but run times are a lot.
+    [2022-10-30 16:35:52] titusfortner: Thanks for looking into this!
+    [2022-10-30 16:36:44] p0deje: Sure, hopefully I will get to it soon
+    [2022-10-30 16:36:57] titusfortner: I don't know how bazel decides what needs to be built and where, but seems like we could just cache the actual built grid instead of the whole directory, etc
+    [2022-10-30 16:41:50] diemol: Did you check how Java is doing it? I assume it works there
+    [2022-10-30 16:44:36] titusfortner: This is copied from Java
+    [2022-10-30 16:45:59] titusfortner: Hmm, I wonder if I only used one of the caches if it would work
+[2022-10-30 18:59:00] titusfortner: and of course I broke my VM
+[2022-10-30 19:11:20] titusfortner: don't delete the DVD iso from your hard drive if the VM thinks it is in the virtual tray
+[2022-10-30 19:11:51] titusfortner: also, keep an ice pack around for when your laptop keeps overheating and restarting

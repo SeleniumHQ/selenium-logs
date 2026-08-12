@@ -1,0 +1,231 @@
+[2024-06-28 09:44:38] simonstewart: Off topic, but does anyone familiar with Python know what `_virtual_imports` directories are, and how they work? Maybe @AutomatedTester or @symonk?
+    [2024-06-29 22:33:08] dude-x: As someone who follows Python closely I have no idea what are virtual imports are. The first hit in Google mentions Bazel and protobufs
+    [2024-06-30 20:22:37] AutomatedTester: Can I see examples?
+    [2024-07-01 09:13:07] simonstewart: I’ve been digging. They’re created by bazel in some circumstances, and then those directories get added to the PYTHONPATH when run via bazel.
+    [2024-07-01 09:13:10] simonstewart: So, best avoided
+[2024-06-28 17:03:21] titusfortner: Is getting `innerText` property of an element going to be sufficiently close to what `getText()` does that we should consider it backwards compatible, or do we need something more in the bidi spec?
+    [2024-06-28 18:25:22] simonstewart: No.
+    [2024-06-28 19:05:30] titusfortner: So `innerText` is going to be sufficient?
+    [2024-06-28 19:06:36] simonstewart: It won’t be sufficient.
+      + :+1: titusfortner
+    [2024-06-28 19:09:08] titusfortner: What does it get wrong?
+    [2024-06-28 19:09:40] titusfortner: and how should we add this to the document - https://docs.google.com/spreadsheets/d/1Cg3rifrBZClIitU3aFW_WDv64gY3ge8xPtN-HE1qzrY/edit?gid=0#gid=0
+    [2024-06-28 19:10:13] titusfortner: and/or do we have a way of executing the script in the bindings client side the way we are doing with isDisplayed right now?
+    [2024-06-28 19:18:09] simonstewart: All of the visibility stuff.
+    [2024-06-28 19:18:26] simonstewart: Which is why the classic spec says “use the atom”
+    [2024-07-01 09:46:44] AutomatedTester: I don't think that's right
+    [2024-07-01 09:47:20] AutomatedTester: Historically `innerText` was a shit show and it wasn't standard. It has now been standardised and fixed and we can use it for visibility of text
+    [2024-07-01 09:47:24] AutomatedTester: https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/innerText HTMLElement: innerText property - Web APIs | MDN
+[2024-06-28 17:04:57] titusfortner: @jimevans you put that in your doc as "implementable with BiDi" so I'm assuming you think it is close enough?
+    [2024-06-28 17:20:19] jimevans: Yes, that's exactly correct. `innerText` takes styling/"visibility" into account, or it's supposed to. Of course, we can also uplift the `getText` atom to a preload script, if that's not sufficient.
+    [2024-06-28 17:42:07] titusfortner: Scream Test it?
+    [2024-06-28 17:42:54] titusfortner: I kind of like the idea of keeping it simple and offering users the opportunity to do the more complicated thing themselves if they need it
+[2024-06-28 17:07:46] titusfortner: @Rob Brackett :wave: thanks for your feedback on our initial BiDi implementations in Ruby. I wanted to discuss how you are using CDP right now without a bunch of backs and forths in GitHub
+    [2024-06-28 17:09:56] Rob Brackett: :+1:  No problem. This is probably easier than GH if we are both online at the same time. :slightly_smiling_face:
+    [2024-06-28 17:11:35] Rob Brackett: I hope the particular problem I was trying to solve was clear in “background/use case” part of this, but if not, let me know what I should explain more: https://github.com/SeleniumHQ/selenium/issues/13992#issuecomment-2193786922 Comment on #13992 [:rocket: Feature]: Implement high level BiDi script commands
+    [2024-06-28 17:14:15] titusfortner: yeah, source not being there was an oversight.
+    [2024-06-28 17:14:45] titusfortner: There was an older implementation that created classes and types for everything and I was replacing a bunch of things with Struct
+    [2024-06-28 17:14:56] titusfortner: and somehow it got left off :confused:
+    [2024-06-28 17:15:32] titusfortner: I guess I'm interested in what you're doing with the tree/navigation event as part of the console logging
+    [2024-06-28 17:15:48] Rob Brackett: OK. The main, use-case-wise, is that I need to figure out what page a log or JS error is coming from
+    [2024-06-28 17:15:57] Rob Brackett: And a context ID doesn’t tell me that
+    [2024-06-28 17:16:34] Rob Brackett: So I need to get the context tree and watch navigation events to know what URL is currently associated with a context ID at any given time
+    [2024-06-28 17:21:02] titusfortner: <reading the spec>
+      | So the ID is a `browsingContext.BrowsingContext`
+      | and we would need to `browsingContext.GetTree` with that id and a `maxDepth` value
+    [2024-06-28 17:21:13] Rob Brackett: Yeah
+    [2024-06-28 17:21:25] Rob Brackett: That is what I prototyped out
+    [2024-06-28 17:22:15] Rob Brackett: (Well, my fancy approach was to get the tree once and then watch for navigations and context creations to keep it updated, since my guess is that asking for the context tree on every JS log event is pretty high overhead.)
+    [2024-06-28 17:24:03] titusfortner: Do you know the ID of the browsing context ahead of time?
+    [2024-06-28 17:24:10] titusfortner: or do you need to match a URL or title or the like?
+    [2024-06-28 17:24:56] Rob Brackett: I don’t know the context, since most of the action happens via normal calls to the driver navigate to a URL, click on a button, etc.
+    [2024-06-28 17:25:05] titusfortner: (I've not used CDP really at all, so I'm taking a bunch of educated guesses on how we want these things to work) :smile:
+    [2024-06-28 17:25:05] titusfortner: real world use cases are very helpful
+    [2024-06-28 17:25:10] Rob Brackett: So what I’m doing here is matching the URL against the host of the app this under test
+    [2024-06-28 17:26:27] Rob Brackett: OK, so in the BiDi version, I am listening to `browsingContext.contextCreated` and `browsingContext.fragmentNavigated`. (Not sure `browsingContext.navigationAborted` and `browsingContext.navigationFailed` really matter in this scenario.)
+      | 
+      | In CDP, I use the `page.frameNavigated`
+    [2024-06-28 17:27:13] titusfortner: So like something...
+      | ```    driver.script.add_console_message_handler { |event|
+      |       if magically_get_url(event.source).include?('login.html')
+      |         log_messages << event.text
+      |       end
+      |     }```
+    [2024-06-28 17:27:57] Rob Brackett: I care more about the host than the path in this particular case, but yes
+    [2024-06-28 17:34:33] Rob Brackett: I currently start by calling `browsingContext.getTree` (in case some contexts have been created before this module starts), building a little map of `context_id → url` , and listening on `browsingContext.contextCreated` and `browsingContext.fragmentNavigated` to keep that map up-to-date so I can use it when receiving `log.entryAdded` events.
+      | 
+      | I’m not sure if that works in the general case because I am not 100% certain yet whether contexts in BiDi map to frames or user profiles or what (and therefore whether I need to understand parent/child relationships among contexts in case a log came from an iframe, for example)
+    [2024-06-28 17:35:58] titusfortner: So something like...
+      | ```    driver.navigate.add_handler { |event|
+      |       @watch_context = event.context if event.type == 'navigated' && event.url.include?(whatever) 
+      |     }
+      |     driver.script.add_console_message_handler { |event|
+      |       log_messages << event.text if event.context == @watch_context
+      |     }
+      |     driver.get(my_url)```
+    [2024-06-28 17:37:15] titusfortner: (I don't always understand the spec without actually writing code and verifying what I'm getting when, so this won't be exact)
+    [2024-06-28 17:37:44] Rob Brackett: The if clause needs to be in console message handler (otherwise the `@watch_context` could be wrong after a navigation, depending on where it went), but I think that example is a way to address this use case
+    [2024-06-28 17:39:09] titusfortner: yeah, this is where it gets tricky. If you are filtering what you care about during the navigation itself, then I think you should be able to use that in the logging closure without needing to getTree at all?
+    [2024-06-28 17:39:34] titusfortner: Maybe it's an array of context ids
+    [2024-06-28 17:39:41] titusfortner: again, i'd need to write code
+    [2024-06-28 17:40:12] Rob Brackett: Ah, the reason you need `getTree` is in case you start listening after the first navigation
+      + :+1: titusfortner
+    [2024-06-28 17:40:41] titusfortner: that makes sense
+    [2024-06-28 17:41:35] titusfortner: but do you need to do that each time, or can you store it outside the block before you turn it on?
+    [2024-06-28 17:42:19] Rob Brackett: What is “it” in this case? The context ID I care about?
+    [2024-06-28 17:42:59] titusfortner: yeah
+    [2024-06-28 17:43:35] Rob Brackett: I think you could do it either way just fine
+    [2024-06-28 17:43:37] titusfortner: because depending on how many log events you get, you can end up with a lot of calls
+    [2024-06-28 17:43:45] Rob Brackett: And again, since I am not totally sure what _exactly_ a context represents on the browser side, I imagine I need to keep track of a list of contexts, not just one (since there may be more than one at a time, and user actions may randomly create new ones), but same basic idea
+    [2024-06-28 17:44:22] Rob Brackett: > you can end up with a lot of calls
+      | Right, exactly, that’s why I was tracking the `fragmentNavigated` events and such
+    [2024-06-28 17:44:32] Rob Brackett: So I don’t call `getTree` except one time
+    [2024-06-28 17:46:59] titusfortner: So, I did a proof of concept to replace the current webdriver-classic navigation implementation with webdriver-bidi
+      | https://github.com/SeleniumHQ/selenium/pull/14094/files#diff-1faa7da01133f7c8b2bd65184c6eb95593a1823c8a69d51a8e11c29c47cfa8e7
+    [2024-06-28 17:47:23] titusfortner: It doesn't wrap anything to do event listening for it, just a proof of concept that we can toggle between bidi and classic
+    [2024-06-28 17:48:25] titusfortner: I pulled out the getTree method because I didn't need it for what I was doing, but I probably should put it back :smile:
+    [2024-06-28 17:49:03] Rob Brackett: ha!
+    [2024-06-28 17:49:16] titusfortner: so, I've only ignored the tree so far, I'm not sure what it looks like
+    [2024-06-28 17:49:19] Rob Brackett: :+1:  For clarity: my current situation is tests for a Rails app, which are driven by Capybara. So for most of the normal navigation stuff, I am calling Capybara methods and it is calling Selenium.
+    [2024-06-28 17:49:55] titusfortner: Yeah, the idea is that if you turn on BiDi, you'll have access to the BiDi API, _and_ it will start replacing classic implementations with bidi ones
+      + :+1: Rob Brackett
+    [2024-06-28 17:50:12] titusfortner: that way it isn't an all-or-nothing implemetnation, we can slowly build things out
+    [2024-06-28 17:50:35] Rob Brackett: Sounds good
+    [2024-06-28 17:51:41] Rob Brackett: Well I was about to drop in an example of what I was seeing for the context tree, and then I noticed that the spec was just updated today with new fields :upside_down_face:
+    [2024-06-28 17:54:02] titusfortner: lol
+    [2024-06-28 17:54:14] titusfortner: it's definitely a work in progress
+    [2024-06-28 17:54:55] titusfortner: Do you want to PR adding the source field to those structs? It's somewhat trivial, but maybe you can help us implement more things going forward?
+    [2024-06-28 17:55:45] titusfortner: The other consideration here is what is "good enough" for Selenium 5. The idea is to prove out things for Selenium 5 and then implement everything in earnest as we progress to Selenium 6, which will presumably be BiDi-All-The-Things
+    [2024-06-28 17:56:03] titusfortner: (and no idea the timeframe on any of this with our limited resources)
+    [2024-06-28 17:56:21] Rob Brackett: I can try to do so if helpful, but won’t have time to get to it before Sunday at the earliest. I haven’t contributed to Selenium before, so I need to get up to speed on setting up an environment, tests, style, etc.
+    [2024-06-28 17:59:24] titusfortner: well, we'd love to have your help. Installation isn't typical (we use bazel), but it _should_ all be relatively straightforward at this point.
+    [2024-06-28 17:59:35] Rob Brackett: > The idea is to prove out things for Selenium 5 and then implement everything in earnest as we progress to Selenium 6
+      | :+1:
+      | 
+      | I think that maybe makes https://github.com/SeleniumHQ/selenium/issues/14201 more relevant? If 5 is focused on proving things out, I think the ability to drop down is important. And my feel when I was adding events was that:
+      | 1. Need to dig into `bidi.callbacks` to determine what to do felt like dangerously looking into another actor’s implementation details, and
+      | 2. Events are pretty important, so a valuable part of the low-level API ought to be making subscriptions really simple.
+    [2024-06-28 17:59:36] titusfortner: and there's no real rush on any of this, next releases is a few weeks off
+    [2024-06-28 18:01:31] titusfortner: yes, we want to be able to drop into lower-level things, so if you have recommendations for changes we can make there that would be helpful that would be great. At this point I've only looked at what is necessary to make the high level API work
+    [2024-06-28 18:07:13] Rob Brackett: OK, if I can find some time next week, I will try and take a crack at these two
+    [2024-06-28 18:07:43] titusfortner: In the meantime I added this issue:
+      | https://github.com/SeleniumHQ/selenium/issues/14208 #14208 [:rocket: Feature]: Implement high level BiDi navigation commands
+    [2024-06-28 18:11:44] Rob Brackett: Minor nit, I think:
+      | ```driver.navigate.add_navigated_handler { |event|
+      |   @watch_context = event.context if event.url.include?(whatever) 
+      | }```
+      | Needs to be:
+      | ```driver.navigate.add_navigated_handler { |event|
+      |   @watch_context = event.url.include?(whatever) ? event.context : nil 
+      | }```
+      | (Otherwise if `@watch_context` is set, but then the context navigates to a place you don’t want to watch, it gets left set to the same ID, which is the opposite of what you want. That’s what I was trying to say earlier about where the `if` needed to be)
+      + :+1: titusfortner
+    [2024-06-28 18:18:08] titusfortner: yeah, it's user code, so if we have a good demo example for it we can make it do the expected thing in our docs
+    [2024-06-28 18:18:41] titusfortner: the important piece right off is `#add_navigated_handler` name and if we want it in `navigate` method's class
+    [2024-06-28 18:18:50] Rob Brackett: Sure, sure
+    [2024-06-28 18:19:04] titusfortner: Yeah, if you are in the same window it can even be a boolean
+    [2024-06-28 18:19:10] titusfortner: (I think)
+    [2024-06-28 18:19:11] Rob Brackett: I just wanted to suggest the change so folks reading the issue later don’t start with an example that has a bug
+    [2024-06-28 18:19:44] Rob Brackett: That is, if you have:
+      | 1. Browser navigates to a page I care about
+      | 2. Log messages comes through (I should save it)
+      | 3. Browser navigates to a page I don’t care about
+      | 4. Log message comes through (I should _not_ save it, but in the current example, I save it because `@watch_context` did not change)
+    [2024-06-28 18:19:54] titusfortner: Oh man, I hope ChatGPT reads our docs and not my pseudocode in github issues
+    [2024-06-28 18:20:22] Rob Brackett: ChatGPT is 100% reading the pseudocode in your issues :wink:
+    [2024-06-28 18:20:40] titusfortner: I hope it properly contextualizes it as pseudocode :joy:
+    [2024-06-28 18:20:52] titusfortner: maybe Chat-GPT 7
+    [2024-07-08 22:46:57] Rob Brackett: Just an FYI since I think you are offline for a while, but I filed a PR for the missing struct fields: https://github.com/SeleniumHQ/selenium/pull/14236 #14236 Update Ruby BiDi script structs to match spec (as of 2024-07-08)
+[2024-06-28 18:56:10] p0deje: @titusfortner Would you be interested in a call with *Benjamin Alan Jamie* from Weblate project? He can explain the best approach for localizing the web apps and see what could work for Selenium?
+    [2024-06-28 19:12:41] titusfortner: I don't have the bandwidth for this right now. I like the idea of it, but it looks like it requires too much fiddling out of the box
+    [2024-06-28 19:23:08] p0deje: I suppose we could just talk to him, not necessarily invest into something right away. We could then re-iterate once anyone has bandwith
+    [2024-06-28 20:50:06] titusfortner: @diemol do you have time? I'm literally about to leave for 2 weeks of traveling
+    [2024-06-28 20:50:22] titusfortner: (and I need to finish the 4.22 documentation first)
+    [2024-06-28 20:51:17] p0deje: We can do that later if we need, no pressure
+      + :+1: titusfortner
+    [2024-06-28 21:01:50] diemol: I could meet during the after the 4th of July
+    [2024-06-28 21:46:36] diemol: and yes, please merge the 4.22 PR!
+    [2024-06-28 22:00:09] titusfortner: actively working on it
+[2024-06-28 19:55:09] antoinebrunet: Hi, I would like to contribute to Selenium. I forked the Selenium GitHub repository. I went over the documentation at https://github.com/SeleniumHQ/selenium/blob/trunk/CONTRIBUTING.md and https://github.com/SeleniumHQ/selenium, did a lot of research online and tried both on Windows 11 and Ubuntu but I was not even able to setup a project in IntelliJ (I wanted to contribute to the Java part of Selenium). Can someone please provide help? CONTRIBUTING.md (https://github.com/SeleniumHQ/selenium/blob/trunk/CONTRIBUTING.md ) SeleniumHQ/selenium
+  + :wave: titusfortner
+    [2024-06-28 20:47:22] titusfortner: Hi there, what problems did you run into?
+    [2024-06-28 20:48:02] titusfortner: windows is slightly more complicated than linux for our build system, mostly because the intellij bazel plugin has a few quirks on Windows
+    [2024-06-28 20:48:15] titusfortner: but should still be able to get things working properly there
+    [2024-06-29 18:42:34] antoinebrunet: The dependencies were not found but I was able to make it work on Linux. Thank you for your help.
+    [2024-07-01 09:15:05] simonstewart: The best thing is to work in Ubuntu or macOS. Install any version of IntelliJ and install the Bazel plugin. Once that’s done, `File -> Import Bazel Project` and select the top-level of your Selenium clone (it has the `MODULE.bazel` file in it).
+    [2024-07-01 09:15:56] simonstewart: The project view is initially empty, but if you set it up like this, you’ll be ready:
+    [2024-07-01 09:16:19] simonstewart: ```directories:
+      |   .
+      | 
+      | derive_targets_from_directories: true
+      | 
+      | java_language_level: JDK_11```
+    [2024-07-01 09:16:54] simonstewart: Once you’ve done that, use `Bazel -> Sync -> Sync project with BUILD files` and everything should Just Work
+    [2024-07-01 09:17:28] simonstewart: The one check I’d make before starting is to see whether you can build everything on the command line: `bazel build grid` will do that. If that build succeeds, so should setting up the project in IJ
+    [2024-07-01 09:18:03] simonstewart: (Essentially, we’re using the build tool integration with the IDE, just as we would with an npm, maven, gradle, or cargo project. It’s just that this time, the build tools is bazel)
+[2024-06-28 20:07:57] Nikolay Borisenko: New thread about "classic" events vs "modern" in .NET?
+    [2024-06-28 20:13:14] Nikolay Borisenko: And my first suggestion would be to replace the word `event` within `notification` . When we do it in our mind, then "modern" patterns are fully understandable why they are better in async context.
+    [2024-06-28 20:14:28] Nikolay Borisenko: We can compare "classic" events using Playwright
+    [2024-06-28 20:19:00] Nikolay Borisenko: > _page.Request += (_, req) => { Thread.Sleep(5000); Console.WriteLine(req); };
+      | Who knows Playwright is waiting my handler to be completed before closing the browser? I hope yes, but didn't verify.
+    [2024-06-28 20:23:34] Nikolay Borisenko: now I want to execute async method in my handler:
+      | > _page.Request += async (_, req) => { await Task.Delay(5000); Console.WriteLine(req); };
+      | Playwright behaves like "fire and forget". WTF (from user perspective)? I want to track ALL requests made by browser.
+      | What options I have.. my handler can put request into  some queue, which is processed (in parallel?!), and the I should make sure all requests are processed before exiting the browser. I requires me to write code.
+    [2024-06-28 20:26:13] Nikolay Borisenko: Let's imagine Playwright wants to fix it, they will wait until my handler is completed. Technically it is very complicated, because my handler is `async void` . Fire and forget, it is very tricky to handle it.
+    [2024-06-28 20:28:34] Nikolay Borisenko: Continuing.. let's imagine my `async void` handler throws an exception. What happens? Unpredictable crash! For UI applications - entire program crashes. In case of unit testing - entire testing process crashes (at least for NUnit and XUnit).
+    [2024-06-28 20:33:20] Nikolay Borisenko: "MODERN" NOTIFICATION:
+    [2024-06-28 20:34:11] Nikolay Borisenko: what if we can rewrite the code above slightly different:
+      | > await context.OnBeforeRequestSentAsync(req => { Thread.Sleep(5000); Console.WriteLine(req); });
+    [2024-06-28 20:35:05] Nikolay Borisenko: In this real case we "enable" bidi events (asynchronously!) and register `sync` handler.
+    [2024-06-28 20:36:57] Nikolay Borisenko: What about `async` handler?
+      | > await context.OnBeforeRequestSentAsync(async req => { await Task.Delay(5000); Console.WriteLine(req); });
+      | Do you feel it?
+      | This handler is awaitable! Its signature is `Task` .
+    [2024-06-28 20:37:59] Nikolay Borisenko: What happens in case of any exceptions? This is now up to us, as selenium decides any way CAN be implemented EASILY.
+    [2024-06-28 20:39:36] Nikolay Borisenko: FINAL WORDS:
+      | Classic events are good for events happened in local classes. BiDi is about *server-side notifications*.
+    [2024-06-28 21:02:59] Nikolay Borisenko: interesting how i t looks like in JS:
+      | > ```await network.authRequired(async (event) => {
+      | >                 await network.continueWithAuth(event.request.request, 'admin','admin')
+      | >             })```
+    [2024-06-28 21:03:45] Nikolay Borisenko: method which accepts delegates.
+    [2024-06-28 21:32:41] jimevans: This tracks with a lot of what I've been reading. I'm going to go ahead and merge my Observer pattern PR to `main` in WebDriverBiDi.NET (http://WebDriverBiDi.NET). It might make it easier to reason about what such an API looks like.
+    [2024-06-28 21:36:12] Nikolay Borisenko: I am not talking about your WebDriverBiDi.NET (http://WebDriverBiDi.NET) implementation. I am raising arguments why selenium should expose "modern" api.
+    [2024-06-28 21:39:25] jimevans: I get that. Totally understand. I was just mentioning that a comparison of the two API styles would be easier with concrete examples. Playwright and PuppeteerSharp provide ready examples of "classic" .NET event APIs in the browser automation/testing space. WebDriver.NET (http://WebDriver.NET), after the PR merge, will give a concrete example of the other approach. I know _i_ find it easier to reason  about the alternatives when given concrete, nontrivial examples.
+    [2024-06-28 21:43:46] Nikolay Borisenko: I am not talking about your WebDriverBiDi.NET (http://WebDriverBiDi.NET) implementation.
+    [2024-06-28 21:45:01] jimevans: For the second time, I know you're not.
+    [2024-06-28 21:45:32] jimevans: I'm talking about giving people who are interested in the difference concrete examples to look at, rather than theoretical discussions.
+    [2024-06-28 21:49:20] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/10161#issuecomment-2197669570 - please read how avoiding of theoretical affects users practically
+    [2024-06-28 21:50:38] Nikolay Borisenko: please share your pros/cons for events in .NET
+    [2024-06-28 21:58:46] jimevans: The pros of "classic" .NET events are that it's a pattern familiar to long-time developers of .NET code. It has a very idiomatic feel, and has a wealth of established code and patterns associated with it.
+      | 
+      | The cons are that once one introduces the `async/await` pattern, if one wishes to retain "classic" events, somewhere, someone will have to use `async void`. Now, current guidance suggests that this is the one, single case where `async void` is acceptable, but it still yields unexpected behavior, like the main thread ending without an event handler being called because there's nothing to "await."
+      | 
+      | It's that simple. I don't particularly care which way the decision goes, as I've abdicated my design responsibilities due to constant intransigence from the community. But for those who _are_ going to be making that design choice, it seems prudent that some examples of both types of API be readily available for examination.
+    [2024-06-28 22:05:06] Nikolay Borisenko: any other concerns except `long-time developers of .NET code` ?
+    [2024-06-28 22:06:48] jimevans: It think the syntax of "classic" events and event handlers is particularly elegant, and any other API design falls short on that score, but that's a stylistic/aesthetic choice
+    [2024-06-28 22:07:54] Nikolay Borisenko: agree, it is familiar for everybody who thinks from perspective of `events`
+    [2024-06-28 22:10:04] Nikolay Borisenko: spoiler: I have shown this syntax to developers and everybody said NO
+    [2024-06-28 22:11:06] jimevans: Which syntax do you mean?
+    [2024-06-28 22:11:31] Nikolay Borisenko: `+=` to subscribe
+    [2024-06-28 22:12:07] Nikolay Borisenko: execute async operation underhood
+    [2024-06-28 22:15:11] jimevans: Let me point you to a working example of something different. Yes, it's going to be in WebDriverBiDi.NET (http://WebDriverBiDi.NET), but I'm sharing it _*for discussion and demonstration purposes only*_. I am most assuredly *NOT* advocating for it as something to adopt for the Selenium project; merely to facilitate discussion. https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs#L322 DemoScenarios.cs (https://github.com/webdriverbidi-net/webdriverbidi-net/blob/main/src/WebDriverBiDi.Demo/DemoScenarios.cs )
+    [2024-06-28 22:16:05] jimevans: It covers the basics of what we're talking about here. Async execution, sending of a command from within an "event handler" (or "notification handler," if you prefer), and how to sync for it all to work properly.
+    [2024-06-28 22:16:52] Nikolay Borisenko: I am not talking about your WebDriverBiDi.NET (http://WebDriverBiDi.NET) implementation.
+    [2024-06-28 22:17:47] Nikolay Borisenko: (your implementation of observer pattern is better than before)
+    [2024-06-28 22:18:03] jimevans: For the third time, *I know you're not talking about WebDriverBiDi.NE (http://WebDriverBiDi.NE)*T. I'm trying to show an example of an alternative API design.
+    [2024-06-28 22:18:08] Nikolay Borisenko: (I mean technically)
+    [2024-06-28 22:19:21] Nikolay Borisenko: wow, now we are on the same page, we are trying to find out an alternative api to avoid bottlnacks of "classic .net events"
+    [2024-06-28 22:20:27] Nikolay Borisenko: right?
+    [2024-06-28 22:23:02] jimevans: I created an alternative API in a project unrelated to Selenium, yes. Whether that style of API becomes part of the user-facing Selenium API is not something I'm discussing. You started a thread talking about "classic" .NET events vs. other API choices, with an emphasis on how `async/await` doesn't work well with the former. I am simply offering up one potential API design (_design_, not implementation) for discussion for how it would feel to use.
+    [2024-06-28 22:23:34] jimevans: I am not advocating for such a design to be included in Selenium.
+    [2024-06-28 22:23:47] jimevans: I am merely showing an example of an alternative.
+    [2024-06-28 22:23:59] Nikolay Borisenko: np
+    [2024-06-28 22:24:13] jimevans: It could just as easily been an alternative that someone else wrote, but I happen to have this example handy.
+    [2024-06-28 22:24:46] jimevans: And when I'm looking at alternatives in design, I want to see them in something more than a trivial "hello, world" example.
+    [2024-06-28 22:25:32] Nikolay Borisenko: this is topic about it
+    [2024-06-28 22:27:54] jimevans: I've offered one alternative example, and now I'm bowing out of the conversation because it's Friday night, and I have other things to do.
+      + :heart: Krishnan
+    [2024-06-28 22:28:56] Nikolay Borisenko: thank you so much
+    [2024-06-28 22:30:07] Nikolay Borisenko: I am really appreciated to talk with guy with opinion, thx

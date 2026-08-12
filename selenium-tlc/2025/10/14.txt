@@ -1,0 +1,144 @@
+[2025-10-14 08:35:00] Pallavi: i have a question - are the two new methods - get dom property and get dom attribute available for all bindings. i am finding that maybe python and js its not there. please let me know.
+    [2025-10-14 10:16:13] titusfortner: https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/webelement.py#L156-L196 webelement.py (https://github.com/SeleniumHQ/selenium/blob/trunk/py/selenium/webdriver/remote/webelement.py)
+    [2025-10-14 10:16:42] titusfortner: some went with just get_property as the name
+    [2025-10-14 10:55:40] Pallavi: ok thanks Titus.
+[2025-10-14 08:36:46] Pallavi: we have a pr in docs - 2504 - it was failing, on observing failure and trying separately and seeing the files i don't see them for python, haven't seen js. is it in development?
+[2025-10-14 09:13:34] -> titusfortner replied in thread started 2025-10-13 20:52:30 (see 2025/10/13.txt)
+[2025-10-14 10:47:10] titusfortner: So, I've been ruminating a bunch over our conversation about the Selenium API for Network events.
+  | I was calling the options RAE & LIFO, but since they are both LIFO, and the former doesn't always resolve at the end, the difference is more:
+  | Side Effects vs Pure Functional
+  | 
+  | My concern in Java has been that we can't do side effects and use the traditional `HttpRequest` since we don't want to add methods or behavior to it.
+  | 
+  | But... we could easily create `InterceptedRequest` and `ObservedRequest` objects that are composed with our existing request objects, and delegate the supported methods to that object so we can keep the existing logic like header setter/getter functionality. This has the advantage of `ObservedRequest` not allowing mutations, and `InterceptedRequest` being able to mutate url and method (which httpRequest doesn't allow). It can also keep track of the history of changes made by other handlers if we want (would be nice), and store terminal condition when fail/respond/finish are called.
+  | 
+  | Which is all to say I can see a way to efficiently implement a maintainable side-effect solution in Java that I think I really quite like.
+  | (aka, once again @p0deje is right)
+[2025-10-14 13:17:11] titusfortner: There are now too many parameters to overload the method; so I'm agreeing with @Nikolay Borisenko on this:
+  | ```public Registration addRequestHandler(RequestInterceptOptions options, Consumer<PausedRequest> handler)```
+  | To start options will include `List<UrlPattern> filter`, `bool collectBody` , can later add things like `maxTimeout`, `priority`, `auditChanges`
+  | I was also thinking to have options for observer, but I can't think of anything that might apply except for collectBody.
+  | ```public Registration addRequestHandler(bool collectBody, Consumer<ObservedRequest> handler)```
+  | I guess we could have:
+  | ```public Registration addRequestHandler(Consumer<ObservedRequest> handler)```
+  | but we wouldn't be able to also have this (because compilers):
+  | ```public Registration addRequestHandler(Consumer<PausedRequest> handler)```
+[2025-10-14 14:03:17] titusfortner: Actually, we can have `RequestInterceptionOptions`, `ResponseInterceptionOptions` and a generic `ObserverOptions` which will probably keep things the most obvious. Now to update my code examples...
+[2025-10-14 16:15:41] Nikolay Borisenko: I am trying to image use case when we allow multiple handlers to intercept requests. Cannot come up with some realistic cases, please help
+[2025-10-14 16:31:13] titusfortner: You have one that always removes the images from a specific site to speed things up
+  | You have another one that you use to redirect the url you pull from between your different staging environments
+[2025-10-14 16:31:42] titusfortner: presumably people do it in Playwright hence the conversation around fallback() and continueRequest()
+[2025-10-14 16:31:51] titusfortner: fallback() wouldn't be a thing if people only ever did one interception
+[2025-10-14 16:40:15] Nikolay Borisenko: so user says "fail all images, but redirect some of them". I am trying to understand conflicts, especially whether it is really possible. In this particular case I don't think selenium can resolve it "magically". My mind is slowly moving to conclusion that user is responsible for conflicts resolution.
+[2025-10-14 16:42:48] titusfortner: Hence LIFO
+[2025-10-14 16:43:40] titusfortner: My idea that we don't have to do right away is to store the changes from previous handlers to interrogate specific issues
+[2025-10-14 16:45:30] titusfortner: Or two different libraries want to add a header to the requests
+[2025-10-14 16:45:52] titusfortner: We could do it so the first to mutate is terminal
+[2025-10-14 16:46:27] Nikolay Borisenko: I understand it (and probably will support), seems big efforts for implementation just to resolve conflicts
+[2025-10-14 16:47:01] titusfortner: But not sure that's the right solution. I think it's safest to default to what playwright does for most of this
+[2025-10-14 16:47:27] titusfortner: I don't think it'll be hard
+[2025-10-14 16:48:06] Nikolay Borisenko: does PW cumulate all mutations and decide at the end?
+[2025-10-14 16:48:45] titusfortner: Loop the requests, look for terminal conditions in between, continue request, loop through the observer list
+[2025-10-14 16:49:51] titusfortner: They let the user decide whether to continue processing the request in future handlers
+  + :+1: Nikolay Borisenko
+[2025-10-14 16:50:16] titusfortner: Which we could implement if we want
+[2025-10-14 16:50:36] titusfortner: But I'm not sure it's needed for v1
+[2025-10-14 17:23:32] Nikolay Borisenko: Experimented with PW/.NET: seems they invoke the latest handler in the chain, which decides what to do with request.
+[2025-10-14 17:29:11] Nikolay Borisenko: So PW doesn't support multiple handlers to intercept the same request
+  + :-1: Nikolay Borisenko
+[2025-10-14 17:30:03] titusfortner: Sure they do
+[2025-10-14 17:30:03] titusfortner: Use the fallback method
+[2025-10-14 17:30:19] titusfortner: You use that instead of continue
+[2025-10-14 17:30:36] titusfortner: I've got examples in that repo I linked you to
+[2025-10-14 17:32:04] Nikolay Borisenko: Oh thank you! And they do it in reversed order.
+[2025-10-14 17:32:20] titusfortner: Yeah that's the last in first out
+[2025-10-14 17:34:58] Nikolay Borisenko: Thus looks like we really want to support multiple handlers, and deal with conflict resolution somehow.
+[2025-10-14 17:36:56] Nikolay Borisenko: hm, PW is not responsible for conflicts resolution at all!
+[2025-10-14 17:37:56] Nikolay Borisenko: user is responsible for it via "delegating mutated state to the next handler" or via "just terminate".
+  + :+1: titusfortner
+[2025-10-14 17:41:40] titusfortner: We can either always fallback, fallback if not mutated, or let the user continuerequest
+  + :+1: Nikolay Borisenko
+    [2025-10-14 17:45:01] Nikolay Borisenko: yes, we have options to be little better. Like always fallback by default. my script doesn't work if I forget to fallback. But again, it is kind of magic and silence; PW is straightforward
+    [2025-10-14 17:48:29] Nikolay Borisenko: so PW explicitly requires handler to fallback or continue/abort/...
+    [2025-10-14 17:49:27] titusfortner: Yeah, but we can check state after the run without requiring return statements
+    [2025-10-14 17:50:08] Nikolay Borisenko: I understand, and get a responsibility for conficts resolution
+    [2025-10-14 17:50:13] titusfortner: Let me update the proposal later
+    [2025-10-14 17:50:51] titusfortner: Well, we aren't going to resolve conflicts, really, we're just default to fallback
+    [2025-10-14 17:51:46] Nikolay Borisenko: OK, let's get pause to materialize what we already learnt, thank you Titus
+      + :+1: titusfortner
+    [2025-10-14 17:52:41] titusfortner: Yeah, I'm out enjoying London night life right now, I updated Java proposal code locally, will do the same for dotnet next
+[2025-10-14 17:41:41] titusfortner: Sounds like the first option is the current plan
+[2025-10-14 17:43:10] titusfortner: Though with the implementation I'm thinking, we could still do the third pretty easily
+[2025-10-14 18:01:21] Nikolay Borisenko: Nice, puzzle is completing
+  + :+1: titusfortner
+[2025-10-14 18:03:33] titusfortner: I think we'll be able to make a lot of progress in a short time once we agree on this
+[2025-10-14 18:12:07] Nikolay Borisenko: yes, implementation should not be tricky. But when we are ready to implement it, then where it should be landed? Re-implement existing `Network` class with breaking changes? Or completely new?
+    [2025-10-14 18:12:54] Nikolay Borisenko: `async` brings more questions...
+    [2025-10-14 18:15:53] Nikolay Borisenko: @Michael Render @Yevgeniy Shunevych please help us here: https://github.com/SeleniumHQ/selenium/issues/15985
+      | Desired API should be unified across languages, but we still need to convert it properly in .NET world
+    [2025-10-14 18:21:33] titusfortner: Well, I think there's a Network bidi class that implements all the low level stuff, then a network class that manages the handler loops and high level dispatcher type things.
+    [2025-10-14 18:24:06] Nikolay Borisenko: all types (classes) should be abstracted
+      + :+1: titusfortner
+    [2025-10-14 18:25:49] Nikolay Borisenko: or we can continue how I am doing (`InterceptRequestAsync` extension method). but user have to `driver.AsBiDiAsync()(await).Network.AddRequestHandlerAsync(....)`
+    [2025-10-14 18:26:20] titusfortner: I wouldn't do asbidiasync
+    [2025-10-14 18:26:51] Nikolay Borisenko: yes, like now it is implemented
+    [2025-10-14 18:27:02] titusfortner: Network is essentially just a namespace to minimize how much gets put on driver directly
+    [2025-10-14 18:27:21] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/15985#issuecomment-3403092630 - need to decide in .NET
+    [2025-10-14 18:28:45] Michael Render: It’s worth noting that we likely won’t have too many properties outside of namespacing (which we have an issue open to get away from in v5). In other words, any extension would almost certainly be an instance method (exactly the kind of member the current extension syntax supports).
+      | 
+      | In other words, nothing special to wait for in .NET 10 here.
+    [2025-10-14 18:30:04] Michael Render: We should have that issue ironed out before we can solve this https://github.com/SeleniumHQ/selenium/issues/14065 (https://github.com/SeleniumHQ/selenium/issues/14065)
+    [2025-10-14 18:30:35] Nikolay Borisenko: oh yes, and this one... :disappointed:
+    [2025-10-14 18:31:25] Michael Render: We cannot make any real decisions here until that is resolved
+    [2025-10-14 18:33:20] titusfortner: Well, we're not stuck with backwards compatible, so we can totally make network a property for this regardless of what we do with the others
+    [2025-10-14 18:34:04] Nikolay Borisenko: `Network()` and `Network` conflict :disappointed:
+    [2025-10-14 18:34:53] titusfortner: Do we have a driver.Network() already?
+    [2025-10-14 18:35:38] titusfortner: It's not in manage
+    [2025-10-14 18:36:06] Nikolay Borisenko: oh, `driver.Manage().Network` vs `driver.Network`
+    [2025-10-14 18:37:17] Nikolay Borisenko: always forget about this strange manage
+    [2025-10-14 18:40:40] titusfortner: Yeah, it was designed to avoid overpopulating driver, but we agreed we should use network and script directly for these events
+      + :white_check_mark: Nikolay Borisenko
+    [2025-10-14 18:44:15] Nikolay Borisenko: so, Mike, do we have good option to support `driver.Network` sync property which initializes async BiDi?
+    [2025-10-14 18:44:59] Nikolay Borisenko: `Lazy(async () => ...)` is it?
+    [2025-10-14 18:49:21] Nikolay Borisenko: one more bad thing is `INetwork` interface is already reserved. Usually Microsft introduces `INetwork2` to keep compatibility. Worst situation. But, again, good chance to include it into `v5` , and just break.
+    [2025-10-14 18:50:52] Nikolay Borisenko: Since switching to BiDi implementation is risky, I think we really can plan `v5` work!
+    [2025-10-14 18:51:34] Nikolay Borisenko: and just break once, don't think about how to be backward compatible
+    [2025-10-14 19:12:34] titusfortner: Are interfaces not stored in the same namespace? Or is it complicated?
+    [2025-10-14 19:14:13] titusfortner: And what do you need to specify lazy for? The only reason to access the network namespace is to do something bidi with it
+    [2025-10-14 19:17:51] Nikolay Borisenko: Bidi is fully asynchronous. Typical sync-over-async problem.
+    [2025-10-14 19:19:12] Nikolay Borisenko: And typical solution is to make everything async, what Selenium doesn’t like. Or would like, but in v5 only
+    [2025-10-14 19:19:15] titusfortner: So NetworkAsync/I Network Async?
+    [2025-10-14 19:20:40] titusfortner: But I guess I don't understand why you need lazy instead of just calling await on it
+    [2025-10-14 19:20:56] titusfortner: Async still kind of breaks my brain a bit :joy:
+    [2025-10-14 19:22:12] Nikolay Borisenko: Technical details, I believe we will resolve it.
+    [2025-10-14 19:22:50] titusfortner: Oh I have no doubt
+    [2025-10-14 19:24:22] Nikolay Borisenko: Async/await is boilerplate for me. Microsoft even made an experiment how to implement green threads, no luck. So we will write async/await again and again.
+    [2025-10-14 19:24:57] titusfortner: Lol
+    [2025-10-14 21:29:36] Michael Render: > Usually Microsoft introduces `INetwork2` to keep compatibility
+      | They’ve really moved away from that by this point. The only type still in common use AFAIK is `X509Certificate2`. 
+      | 
+      | We can come up with some synonym like `INetworkManager` or something.
+    [2025-10-14 21:32:34] Michael Render: The only question is if it should extend `INetwork`. We should be careful here because unlike every other type, an interface cannot get new members without it being a breaking change (which is why DIMs were introduced, but older .NET versions don’t have those)
+      + :+1: titusfortner
+    [2025-10-14 22:03:40] titusfortner: Yeah, that's exactly what we're trying to pin down, what does the Interface for this look like so we don't need to change it
+    [2025-10-14 22:03:55] titusfortner: we'll keep it in beta until we're happy with it
+    [2025-10-14 22:19:34] titusfortner: Ok, I've updated the examples for .NET here: https://github.com/titusfortner/bidi_examples/tree/main/dotnet/Selenium
+      | Likely not all of this would actually compile if it weren't commented out :slightly_smiling_face:
+      | A few things I'm throwing out just for discussion that probably aren't a good idea
+      | I'm using an object initializer instead of the builder pattern I'm proposing in Java for the Options even though it looks a little wonky for adding UrlPatterns
+      | Definitely interested in feedback on what would/wouldn't work for what I have here (lazy/async references missing, etc)
+    [2025-10-14 22:21:12] titusfortner: oops, see some builder references in the .NET still.
+    [2025-10-14 22:21:16] titusfortner: *fixing
+    [2025-10-14 22:22:05] titusfortner: I think an empty constructor can still set defaults and be immutable?
+    [2025-10-14 22:23:11] titusfortner: ok, fixed (probably)
+[2025-10-14 22:42:39] titusfortner: @Corey Goldberg & @Navin Chandra Here you go, some Python examples/proposals to argue about :smile:
+  | https://github.com/titusfortner/bidi_examples/tree/main/python
+  + :+1: Navin Chandra
+    [2025-10-14 22:47:46] Corey Goldberg: Thanks... I might need a few days, but I'll let you know my thoughts. Do we have any organized way to do design discussions, or should we just do it here or in Alex's doc?
+    [2025-10-14 22:54:45] titusfortner: I think the ideal is to discuss here and document in Alex's doc (though, I'm good at discussing and bad at documenting)
+      | Mostly it's poke holes in this and if there are issues with how it looks or what it would take to implement it, let's figure out if it is a language specific thing or something that would change how it's done everywhere.
+      | 
+      | Like... I want to use filters as the parameter name instead of url_pattern, but if people insist it be url_pattern, then sure
+      | 
+      | It's a bunch of stupid decisions like that :smile:
+[2025-10-14 23:09:27] titusfortner: and I'm not getting the Ruby examples done tonight. Maybe tomorrow, no promises

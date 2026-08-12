@@ -1,0 +1,129 @@
+[2024-02-29 03:32:15] sfaxiano: Can someone suggest how I could debug a new RemoteWebDriver instance that just times out in about 180s seconds please?
+    [2024-02-29 03:50:16] Oscar Devora: You running an old version of selenium? believe that used to be the old default timeout
+    [2024-02-29 03:51:07] Oscar Devora: Otherwise https://github.com/SeleniumHQ/docker-selenium?tab=readme-ov-file#session-request-timeout (https://github.com/SeleniumHQ/docker-selenium?tab=readme-ov-file#session-request-timeout)
+    [2024-02-29 04:06:06] sfaxiano: @Oscar Devora: my hub is showing: User-Agent: selenium/4.18.1 (java unix)I wonder where else an older version could slip in.
+    [2024-02-29 04:07:17] sfaxiano: `Started Selenium Hub 4.17.0`
+    [2024-02-29 04:19:54] sfaxiano: I think my timeout is at the client side giving up before the 5 min on the hub, could that be possible?
+[2024-02-29 09:53:12] Deepak: in the HELM chart 0.27 log level ERROR - is throwing exception
+  | ```Appending Selenium options: --log-level ERROR
+  | 
+  | 17
+  | Tracing is disabled
+  | 
+  | 16
+  | java.lang.reflect.InvocationTargetException
+  | 
+  | 15
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+  | 
+  | 14
+  | 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)
+  | 
+  | 13
+  | 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+  | 
+  | 12
+  | 	at java.base/java.lang.reflect.Method.invoke(Method.java:566)
+  | 
+  | 11
+  | 	at org.openqa.selenium.grid.Bootstrap.runMain(Bootstrap.java:77)
+  | 
+  | 10
+  | 	at org.openqa.selenium.grid.Bootstrap.main(Bootstrap.java:70)
+  | 
+  | 9
+  | Caused by: org.openqa.selenium.grid.config.ConfigException: Unable to determine log level from ERROR
+  | 
+  | 8
+  | 	at org.openqa.selenium.grid.log.LoggingOptions.setLoggingLevel(LoggingOptions.java:79)
+  | 
+  | 7
+  | 	at org.openqa.selenium.grid.log.LoggingOptions.configureLogging(LoggingOptions.java:115)
+  | 
+  | 6
+  | 	at org.openqa.selenium.grid.TemplateGridCommand.lambda$configure$4(TemplateGridCommand.java:120)
+  | 
+  | 5
+  | 	at org.openqa.selenium.grid.Main.launch(Main.java:83)
+  | 
+  | 4
+  | 	at org.openqa.selenium.grid.Main.go(Main.java:56)
+  | 
+  | 3
+  | 	at org.openqa.selenium.grid.Main.main(Main.java:41)
+  | 
+  | 2
+  | 	... 6 more```
+    [2024-02-29 09:55:30] VietND96: I believe value ERROR is not a support value as list here https://docs.oracle.com/javase/7/docs/api/java/util/logging/Level.html
+    [2024-02-29 09:55:52] VietND96: https://www.selenium.dev/documentation/grid/configuration/cli_options/#logging CLI options in the Selenium Grid
+    [2024-02-29 09:58:32] Deepak: Thank you @VietND96 .
+[2024-02-29 10:22:07] Deepak: we are deploying the grid 0.27 in prod and router's startup probe failed with 503 - Startup probe failed: HTTP probe failed with statuscode: 503 . what could be the issue here. We have the same  config running in other environment fine [file: file]
+    [2024-02-29 10:30:51] VietND96: it could be issue with Ingress config, can you share the values used
+    [2024-02-29 10:35:11] VietND96: something like, if full distributed mode, ingress path should point to selenium-router instead of selenium-hub service
+      | check the yaml of selenium-ingress is rendered, to see is it correct
+      | dry run with `helm template [args same as upgrade] > output.yaml`
+    [2024-02-29 10:39:08] Deepak: The same config works in QA
+    [2024-02-29 10:39:09] Deepak: ingress:
+      |     # Enable or disable ingress resource
+      |     enabled: true
+      |     nginx: null
+      |     annotations:
+      |       kubernetes.io/ingress.class (http://kubernetes.io/ingress.class): alb
+      |       alb.ingress.kubernetes.io/tags (http://alb.ingress.kubernetes.io/tags): >-
+      |         application=selenium-grid, app_component=selenium-distributor,
+      |         function=automation, business_unit=pe, app_environment=prod,
+      |         app_contacts=eng,
+      |         created_by=him2@abc.com, system_risk_class=1,
+      |         region=us-east-1, network_environment=prod,
+      |         waf_policy=custom
+      |       alb.ingress.kubernetes.io/scheme (http://alb.ingress.kubernetes.io/scheme): internal
+      |       alb.ingress.kubernetes.io/subnets (http://alb.ingress.kubernetes.io/subnets): subnet-bla, subnet-bla
+      |       alb.ingress.kubernetes.io/certificate-arn (http://alb.ingress.kubernetes.io/certificate-arn): >-
+      |         arn:aws:acm:us-east-1:bla:certificate/<bla>
+      |       alb.ingress.kubernetes.io/load-balancer-attributes (http://alb.ingress.kubernetes.io/load-balancer-attributes): idle_timeout.timeout_seconds=1200
+      |       alb.ingress.kubernetes.io/inbound-cidrs (http://alb.ingress.kubernetes.io/inbound-cidrs): <some blocks here>
+      |     hostname: selenium.itpmservices.aws.abc.com (http://selenium.itpmservices.aws.abc.com)
+      |     path: /
+      |     # Default path type for the ingress resource
+      |     pathType: Prefix
+      |     # List of paths for the ingress resource. This will override the default path
+      |     paths: []
+      |     # TLS backend configuration for ingress resource
+      |     tls: []
+      |     nameOverride: internal-selenium-shared-ingress
+    [2024-02-29 10:39:31] Deepak: we didn't change any thing in ingress
+      |   `ingress:`
+      |     # Enable or disable ingress resource
+      |     enabled: true
+      |     nginx: null
+      |     annotations:
+      |       kubernetes.io/ingress.class (http://kubernetes.io/ingress.class): alb
+      |       alb.ingress.kubernetes.io/tags (http://alb.ingress.kubernetes.io/tags): >-
+      |         application=selenium-grid, app_component=selenium-distributor,
+      |         function=automation, business_unit=pe, app_environment=prod,
+      |         app_contacts=eng,
+      |         created_by=him2@abc.com, system_risk_class=1,
+      |         region=us-east-1, network_environment=prod,
+      |         waf_policy=custom
+      |       alb.ingress.kubernetes.io/scheme (http://alb.ingress.kubernetes.io/scheme): internal
+      |       alb.ingress.kubernetes.io/subnets (http://alb.ingress.kubernetes.io/subnets): subnet-bla, subnet-bla
+      |       alb.ingress.kubernetes.io/certificate-arn (http://alb.ingress.kubernetes.io/certificate-arn): >-
+      |         arn:aws:acm:us-east-1:bla:certificate/<bla>
+      |       alb.ingress.kubernetes.io/load-balancer-attributes (http://alb.ingress.kubernetes.io/load-balancer-attributes): idle_timeout.timeout_seconds=1200
+      |       alb.ingress.kubernetes.io/inbound-cidrs (http://alb.ingress.kubernetes.io/inbound-cidrs): <some blocks here>
+      |     hostname: selenium.itpmservices.aws.abc.com (http://selenium.itpmservices.aws.abc.com)
+      |     path: /
+      |     # Default path type for the ingress resource
+      |     pathType: Prefix
+      |     # List of paths for the ingress resource. This will override the default path
+      |     paths: []
+      |     # TLS backend configuration for ingress resource
+      |     tls: []
+      |     nameOverride: internal-selenium-shared-ingress
+    [2024-02-29 10:41:48] VietND96: yes, with those values, try a dryrun with `helm template` , how about the output.yaml for object Ingress name: selenium-ingress
+    [2024-02-29 10:48:26] Deepak: ok let me try and come back .
+    [2024-02-29 10:59:59] Deepak: @VietND96 thank you for your instant reply and kindness. We removed all resources and deployed again . no issues , things are fine .  we still don't know what was the issue
+[2024-02-29 16:47:03] -> Itseore Aleogena replied in thread started 2024-02-26 16:03:21 (see 2024/02/26.txt)
+[2024-02-29 16:49:42] Kevin White: I'm facing an issue running on device farm where it appears some cookies are being blocked when starting chromedriver. The response I got from their team referenced the following article stating that they believe it is related to third party cookies being phased out. Is there a way to tell chromedriver to allow all third party cookies?
+  | 
+  | Article: https://blog.google/products/chrome/privacy-sandbox-tracking-protection/ The next step toward phasing out third-party cookies in Chrome

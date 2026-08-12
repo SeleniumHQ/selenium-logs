@@ -1,0 +1,185 @@
+[2023-12-08 00:23:32] -> Jack Wang replied in thread started 2023-12-07 04:55:38 (see 2023/12/07.txt)
+[2023-12-08 04:27:38] -> VietND96 replied in thread started 2023-12-07 13:31:31 (see 2023/12/07.txt)
+[2023-12-08 06:58:42] -> Ankit replied in thread started 2023-12-07 10:16:02 (see 2023/12/07.txt)
+[2023-12-08 08:10:41] Ankit: Hi,
+  | Recently I upgraded chrome browser to latest version 120 in linux machines and now getting following error:
+  | ```org.openqa.selenium.remote.service.DriverFinder getPath
+  | WARNING: Unable to obtain chromedriver using Selenium Manager: Unsuccessful command executed: [/tmp/selenium-manager78705153926703761004569636248198847/selenium-manager, --browser, chrome, --output, json]
+  | The chromedriver version cannot be discovered```
+  | I’m using selenium 4.8.3
+  | Any idea what could be the issue here?
+  | 
+  | Thanks!
+    [2023-12-08 12:14:57] titusfortner: We've had lots of changes to that part of the code since 4.8
+    [2023-12-10 13:57:26] robin: Selenium Manager is currently “Opt-in” , so you could manually plant the chromedriver to the build path and hopefully it should be fine
+    [2023-12-11 06:10:46] Ankit: Thank you both for your replies, I’ll try it out.
+[2023-12-08 09:18:35] Redon Halimaj: is there a way in python to disable the screenshotting, because I don't want selenium to keep doing screenshots for every step it executes!
+    [2023-12-08 12:13:03] titusfortner: Selenium does not take any screenshots by default
+    [2023-12-08 12:26:34] Ed Manlove: If you are using Robot Framework, you can change what happens when an error occurs within a SeleniumLibrary keyword. See the "Run-on-failure functionality (https://robotframework.org/SeleniumLibrary/SeleniumLibrary.html#Run-on-failure%20functionality)" section of the SeleniumLibrary documentation for more details.
+      + :heart: Redon Halimaj
+    [2023-12-08 13:11:55] Redon Halimaj: @Ed Manlove This did the job, thanks!!!
+      + :+1: Ed Manlove, Josh
+    [2023-12-08 13:29:09] Ed Manlove: @Redon Halimaj There is some "next level" thinking or designing. Screenshots can be helpful in diagnosing issues which with a fairly stable test suite should be infrequent. So leaving them on can be useful for those random failures. But if, for example, one has a lot of code that loops through an action and ignores errors as a method for faulty steps then one will generate a whole lot of screenshots. Finding alternative methods for these "repeatedly trying an action till success" design patterns or limited turning off screenshots could be beneficial. There can be other patterns that cause an overwhelming amount of screenshots. So if one has a large number of screenshots examining what is generating might help them to reduce their numbers while still making this functionality useful.
+      + :white_check_mark: Redon Halimaj
+    [2023-12-08 13:32:38] Redon Halimaj: @Ed Manlove Its doing step by step screenshots, and thats to taxing on the remote env im working, since takes up too much memory, plus its on png format. So had to come with a solution that I use a keyword that does a screenshot only in the place (kwd) it failed and Im converting the screenshot to ,jpeg .
+      | Since my headlesschrome is not working with the Open Browser keyword had to come up with a different solution using the selenium driver, so since Im using the py file it started again to do the step-by-step screenshot logging, and I thought maybe there is something enabled on the driver part (Since im not very familiar there), but thanks to your comments its was only the run_on_failure thing, and now I have screenshots only on the test case keyword that fails.
+    [2023-12-08 13:41:40] Ed Manlove: It shouldn't be doing step by step screenshots although with the scenario you are describing with using the driver and then maybe attaching it to SeleniumLibrary .. I could see that not initializing that properly.  Still that is a bit odd behavior.
+      | 
+      | Regarding the headless chrome we just made a fix in v6.2.0 of SeleniumLibrary that had some fixes around this. If you are not using this, the latest version, then i would recommend upgrading and seeing if that resolve the issue. Otherwise there might be a bug in there I need to fix ..
+    [2023-12-08 13:42:43] Redon Halimaj: Im using the 6.2.0 and as soon as I saw your message about the latest 4.16 selenium release, I did an upgrade, but still did not work.
+    [2023-12-08 13:44:04] Redon Halimaj: The Open Browser keyword is simply not able to bind itself with the chromium in the system path /usr/bin/chromium.
+      | 
+      | This could be a permissions thing, since in my personal local docker environment its not an issue, but in the jenkins server its not working, still.
+    [2023-12-08 13:48:16] Ed Manlove: If you don't have any PII or security related info (like urls, or passwords) in your open Browser keyword could you paste it here? If you do just change those parts.
+    [2023-12-08 13:49:48] Redon Halimaj: This is my dockerfile:
+      | `# Use the official Python image from the Docker Hub`
+      | `FROM python:3.11`
+      | 
+      | `ENV SE_CACHE_PATH = /home/appuser/venv/lib/python3.11/site-packages/selenium/`
+      | 
+      | `# Install system dependencies`
+      | `RUN apt-get update && apt-get install -yq --no-install-recommends \`
+      |     `tzdata \`
+      |     `chromium \`
+      |     `chromium-driver \`
+      |     `curl \`
+      |     `&& ln -fs /usr/share/zoneinfo/Europe/Berlin /etc/localtime \`
+      |     `&& dpkg-reconfigure -f noninteractive tzdata \`
+      |     `&& curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /usr/share/keyrings/nodesource-archive-keyring.gpg \`
+      |     `&& echo "deb [signed-by=/usr/share/keyrings/nodesource-archive-keyring.gpg] https://deb.nodesource.com/node_20.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \`
+      |     `&& apt-get update && apt-get install -y nodejs \`
+      |     `&& npm install -g npm@latest \`
+      |     `&& apt-get clean \`
+      |     `&& rm -rf /var/lib/apt/lists/*`
+      | 
+      | `# Create a non-root user 'appuser' and switch to it`
+      | `RUN useradd --create-home appuser`
+      | `USER appuser`
+      | `WORKDIR /home/appuser`
+      | 
+      | `# Copy requirements file and change ownership to appuser`
+      | `COPY --chown=appuser:appuser python_requirements.txt ./`
+      | 
+      | `# Create a virtual environment and activate it`
+      | `RUN python -m venv venv \`
+      |     `&& . venv/bin/activate \`
+      |     `&& pip install --no-cache-dir --upgrade -r python_requirements.txt`
+      | 
+      | `# Initialize Robot Framework browser`
+      | `# Note that we're using `venv` to ensure it installs in the virtual environment.`
+      | `RUN . venv/bin/activate && rfbrowser init`
+      | 
+      | `# Now all commands will run as 'appuser' with the virtual environment activated`
+    [2023-12-08 13:50:40] Redon Halimaj: This is my python file for browser options:
+      | 
+      | `from selenium.webdriver.chrome.options import Options`
+      | 
+      | 
+      | `def get_chrome_options(download_directory):`
+      |     `"""`
+      |     `Generates a ChromeOptions instance with custom settings for headless operation`
+      |     `and predefined preferences, particularly for file downloads.`
+      | 
+      |     `This function configures Chrome to run headless and to download files without`
+      |     `prompting to the specified directory. It also sets other options to optimize`
+      |     `running in a headless environment, such as disabling GPU and setting window size.`
+      | 
+      |     `Args:`
+      |         `download_directory (str): The path where downloaded files will be saved.`
+      | 
+      |     `Returns:`
+      |         `selenium.webdriver.chrome.options.Options: The configured ChromeOptions object.`
+      |     `"""`
+      |     `options = Options()`
+      |     `options.page_load_strategy = 'eager'`
+      |     `options.add_experimental_option('prefs', {`
+      |         `'download.default_directory': download_directory,`
+      |         `'download.prompt_for_download': False`
+      |     `})`
+      |     `options.add_argument('--headless')`
+      |     `options.add_argument('--no-sandbox')`
+      |     `options.add_argument('--window-size=1920,1080')`
+      |     `options.add_argument('--disable-gpu')`
+      |     `options.add_argument('--disable-dev-shm-usage')`
+      |     `# options.add_argument('--remote-debugging-port=9222')`
+      |     `return options`
+    [2023-12-08 13:51:36] Redon Halimaj: This is my py file for creating the driver and registering it on the Robot Framework SeleniumLibrary instance:
+      | 
+      | `from robot.libraries.BuiltIn import BuiltIn`
+      | `from selenium import webdriver`
+      | `import browser_options`
+      | 
+      | 
+      | `class diagnose_selenium:`
+      |     
+      |     `def start_custom_chrome_browser(self, url, download_dir):`
+      |         `"""`
+      |         `Initializes a custom Chrome browser session with predefined options.`
+      | 
+      |         `This method creates a new instance of a Chrome WebDriver with specific`
+      |         `options that are fetched from the `browser_options.get_chrome_options` function.`
+      |         `It then navigates to the specified URL, and registers the new driver instance`
+      |         `with the Robot Framework's SeleniumLibrary to be used as the default browser.`
+      | 
+      |         `Args:`
+      |             `url (str): The web address to open in the browser.`
+      |             `download_dir (str): The directory path to set as the default download location.`
+      | 
+      |         `Returns:`
+      |             `None: This method does not return any value.`
+      |         `"""`
+      |         `options_chrome = browser_options.get_chrome_options(download_dir)`
+      |         `driver = webdriver.Chrome(options=options_chrome)`
+      |         `driver.implicitly_wait(20)`
+      |         `driver.get(url)`
+      |         `sel_lib = BuiltIn().get_library_instance("SeleniumLibrary")`
+      |         `sel_lib.register_driver(driver,alias='Default')`
+    [2023-12-08 13:52:25] Redon Halimaj: And this is my Robot Framework "Start Browser" keyword:
+      | 
+      | `Start Browser`
+      |     `[Documentation]    Opens a new browser with customized settings based on the browser type.`
+      |     `...    For headless Chrome, it initializes a session using a custom method.` 
+      |     `...    For a regular Chrome session, it sets the download directory and other preferences before opening the specified URL.`
+      |     `[Arguments]    ${URL}=${empty}    ${browser}=${BROWSER}`
+      |     `&{browser_args}=    Create Dictionary`
+      |     `IF    "${browser}" == "headlesschrome"`
+      |         `${DOWNLOAD_DIRECTORY}=    Set Download Directory`
+      |         `Start Custom Chrome Browser    ${URL}    ${DOWNLOAD_DIRECTORY}`
+      |     `ELSE IF    "${browser}" == "chrome"`
+      |         `${chrome_options}=    Evaluate    sys.modules['selenium.webdriver'].ChromeOptions()    sys`
+      |         `${DOWNLOAD_DIRECTORY}=    Set Download Directory`
+      |         `${chrome_prefs}=    Create Dictionary`
+      |         `...    download.default_directory=${DOWNLOAD_DIRECTORY}`
+      |         `...    download.prompt_for_download=False`
+      |         `...    pageLoadStrategy=eager`
+      |         `Call Method    ${chrome_options}    add_experimental_option    prefs    ${chrome_prefs}`
+      |         `Set To Dictionary    ${browser_args}    options=${chrome_options}`
+      |         `SeleniumLibrary.Open Browser    ${URL}    ${browser}    &{browser_args}`
+      |     `END`
+      |     `Maximize Browser Window`
+    [2023-12-08 13:57:17] Ed Manlove: Interesting that the selenium works with `options.add_argument('--headless')` . I was expecting that to be `--headless=new` although I am not sure if Chrome has now switched over their argument as outlined here (https://developer.chrome.com/docs/chromium/new-headless#try_out_the_new_headless).
+      | 
+      | I have some meeting this morning so I might not get a chance to dive into this till later. Chrome’s Headless mode gets an upgrade: introducing --headless=new  |  Chromium  |  Chrome for Developers
+    [2023-12-08 14:01:25] Redon Halimaj: I tried everything, its a two weeks (Even Staurdays and Sundays) long SAGA, where I did debug, and retries, build over build, just to bring it to the current solution, which interestingly enough works somehow. And to be fair the Open Browser was working, until it just did not work anymore, and to my recollection, there wasn't any new build or related code change, but who knows. So it might sound crazy, but it just "broke" and did never work again in the jenkins server.
+    [2023-12-08 14:02:31] Redon Halimaj: only if I downgrade it to selenium == 4.9.1 and RobotFramework-SeleniumLibrary == 6.1.1
+    [2023-12-08 14:02:57] Redon Halimaj: which as you said its not optimal, because its always better to work and be up to date with latest versions
+    [2023-12-08 14:03:39] Ed Manlove: [.. just realized this is the coninuation of the conversation we were having in the RF Slack .. sorry sometimes I forget till I start to realize I was haing a similar conversation with someone else .. and it turns out to be the same person :slightly_smiling_face: ]
+      + :white_check_mark: Redon Halimaj
+    [2023-12-08 14:04:03] Ed Manlove: I understand that. Better having a working system then an ideal broken one
+      + :heart: Redon Halimaj
+    [2023-12-08 14:05:26] Redon Halimaj: dont worry, Im sorry I dont have anything concrete to confirm if its a potential bug or a system issue on the server side (dont have the necessary permissions there), but yeah I appreciate your help a lot and to be fair the community has been a great help.
+[2023-12-08 10:45:40] -> Satyabrata Das replied in thread started 2023-12-01 10:28:19 (see 2023/12/01.txt)
+[2023-12-08 12:17:49] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 13:03:05] -> titusfortner replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 13:03:38] -> titusfortner replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 13:28:33] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 13:32:58] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 13:33:34] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 15:15:55] -> titusfortner replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 15:16:28] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 15:30:13] -> Velo replied in thread started 2023-12-07 04:55:38 (see 2023/12/07.txt)
+[2023-12-08 15:57:16] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 16:02:42] -> titusfortner replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 16:17:46] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 16:19:54] -> titusfortner replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)
+[2023-12-08 16:20:28] -> Satyabrata Das replied in thread started 2023-12-06 16:07:07 (see 2023/12/06.txt)

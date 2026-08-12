@@ -1,0 +1,53 @@
+[2024-02-28 03:15:24] -> Mike V replied in thread started 2024-02-22 22:20:43 (see 2024/02/22.txt)
+[2024-02-28 14:25:08] p0deje: Wohoo, first Ruby integration test with Chrome passing on EngFlow (https://gypsum.cluster.engflow.com/invocations/default/fd4c3ef2-ae8f-4477-b8be-6dae6a263841)
+  + :tada: diemol, simonstewart, titusfortner, Puja Jagani
+    [2024-02-28 17:40:18] simonstewart: This is amazing!
+[2024-02-28 16:00:25] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+[2024-02-28 16:50:35] titusfortner: Diego & I are at our company kickoff tomorrow. Should we remove these reminders since we aren't really doing this consistently right now?
+  + :+1: diemol, Puja Jagani
+[2024-02-28 17:15:36] diemol: @titusfortner @AutomatedTester do you know what the issue in this one might be?
+  | https://github.com/SeleniumHQ/selenium/issues/13639 #13639 [:bug: Bug]: Retrieving the text content of an element with screenreader-only text returns inconsistent results
+[2024-02-28 17:23:07] titusfortner: @jimevans how does Selenium use `Dispose()`? Does it call `Quit()` automatically?
+  | I'm suddenly starting to see a lot of code like:
+  | ```    chromeDriver.Close();
+  |     chromeDriver.Dispose();```
+    [2024-02-28 17:28:26] jimevans: The contents (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/WebDriver.cs#L406) of the `Quit()` method are as follows:
+      | 
+      | `this.Dispose();`
+      | 
+      | That's it. The first thing (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/WebDriver.cs#L676) that the `Dispose()` method does is execute the wire protocol command for quit. At the end of that method, it calls `Dispose` on the command executor, which, in the case of a service-based command executor (like a local `chromedriver.exe`), will also shut down the executable. WebDriver.cs (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/WebDriver.cs ) WebDriver.cs (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/WebDriver.cs )
+    [2024-02-28 17:33:58] titusfortner: Thanks. So is recommended practice for .NET to call `Dispose()` instead of `Quit()`?
+    [2024-02-28 17:36:38] jimevans: Not really. It depends on the .NET developer's preference. Many people take it as read that any object that implements the `IDisposable` pattern (finding docs on that are left as an exercise to the reader) should be disposed of by actually calling `Dispose()`. There's really no difference between the two in the case of Selenium.
+      + :+1: titusfortner
+    [2024-02-28 17:41:56] titusfortner: thank you
+[2024-02-28 19:08:50] diemol: @AutomatedTester @simonstewart @titusfortner @jimevans @Puja Jagani @p0deje are Relative Locators used widely enough? Would it make sense to consider this?
+  | https://github.com/SeleniumHQ/selenium/issues/13634 #13634 [:rocket: Feature]: Relative Locators support for ShadowRoot SearchContext
+    [2024-02-28 19:38:21] titusfortner: It's low priority at the very least
+    [2024-02-28 19:39:52] diemol: Makes sense. I haven’t heard much of relative locators usage. Maybe we can do a poll and see if we can remove them?
+    [2024-02-28 19:53:28] titusfortner: I mean, it's in the support packages and I still think we should consider moving/removing all of it :smile:
+    [2024-02-29 15:50:07] simonstewart: I’m staying out of this discussion, but removing them would be unfortunate, imo
+[2024-02-28 19:37:01] Nikolay Borisenko: I found good example how to design bidi events .Net. My concern was that events in are not async, kind of `async void` is bad, and even if event handler wants to produce new commands, which is async, then event handler should be async by design. So I am targeting to (pseudo-code):
+  | ```bidi.Network.BeforeRequestSent += async args =>
+  | {
+  |     if (args.IsBlocked)
+  |     {
+  |         await bidi.Network.ContinueRequestAsync(new Network.ContinueRequestParameters
+  |         {
+  |             Request = args.Request.Id,
+  |             //Method = "POST"
+  |         });
+  |     }
+  | };```
+  | if user doesn't want to make event handler as async, then he should return Task:
+  | ```bidi.Network.BeforeRequestSent += args => return Task.Completed;```
+  | It resolves "sync over async" anti-pattern. Now I targeting just to how it can be implemented.
+  | 
+  | ps: it also may resolve issue like "fire and forget". Event handlers in .net are supposed to be fast, and seems it is possible to make them even simultaneously invoked (what is good for end user).
+  | 
+  | ps: @jimevans
+[2024-02-28 19:54:46] jimevans: @Nikolay Borisenko I've been spending more time thinking about this too, and I think there may be an alternative or augmenting solution. We might consider creating a helper class (say, `EventHandlerHelper<T> where T:EventArgs`, though that's a terrible name). This helper class would provide a (read-only) property that is the delegate for connecting to the event, but its implementation wraps the user's handler function in exception handling. That could manage the "exceptions from async void methods are not catchable" problem. It could also contain a synchronization primitive so the user could wait for an event to have been raised (useful in testing scenarios). But it could also assure that if the user requires an async handler, it all "just works." It's hard for me to describe in text; an example would be far more instructive. I'll try to find time to code one up.
+[2024-02-28 20:00:05] Nikolay Borisenko: good to hear that we are on the page.. async bidi events are tricky part.. we have to align before even releasing a preview version. This is core question.
+[2024-02-28 22:03:35] jimevans: @Nikolay Borisenko Here's a _very_ rough first pass at what I was thinking. Now, I've not _actually_ tried this to see if it would work, but I _think_ it would do the trick, for both synchronous and asynchronous event handlers. https://gist.github.com/jimevans/da633ab80c3d55b7b08fd83890675655
+[2024-02-28 22:04:17] jimevans: Might need a few revisions, or API tweaks, but even if it's not an exactly elegant solution, it's workable.
+[2024-02-28 22:06:58] jimevans: It still gives the user tha chance to shoot themselves in the foot if they want to use a direct event handler with an anonymous method (lambda), but it does provide a type-safe alternative that would have a chance of solving the problem.
+[2024-02-28 22:20:55] jimevans: If you wanted to get super fancy, you could add another custom function for exception handling to let the user customize that experience too. Just depends on how much control vs. convenience one wants to give the user.

@@ -1,0 +1,30 @@
+[2024-06-01 20:52:00] Scott Babcock: I just noticed that some of the methods defined in the WebElement interface don't appear in the W3C WebDriver spec (e.g. - `WebElement.isDisplayed()`
+  | What should I do with these methods in my driver server? I haven't been able to find route specs for these (apparently deprecated) methods.
+    [2024-06-01 20:54:09] Scott Babcock: Well... I did find a definition for `isDisplayed` in an isolated area of the spec... which is odd.
+    [2024-06-01 21:15:19] Scott Babcock: It took a bit of digging, but I figured out that `WebElement.getAttribute()` gets translated into a JavaScript invocation (`getAttribute.js`)
+    [2024-06-01 22:04:48] Scott Babcock: Augh! The `isDisplayed()` method is performed via JavaScript as well, and it's not working on HtmlUnitDriver.
+    [2024-06-01 22:27:59] Scott Babcock: https://w3c.github.io/webdriver/#element-displayedness
+      | The "typical" route indicated in the W3C spec doesn't get called. *RemoteWebDriver* always executes its own JavaScript atom instead. WebDriver
+    [2024-06-02 16:43:03] jimevans: You are correct about both methods. There is no single web spec primitive that means the same thing Selenium means when it asks, “Is this element displayed to the user?” The W3C working group that wrote the spec recognized this and declined to put a stake in the ground about defining a command for `isDisplayed`, opting instead to point to the Selenium atom and mentioning the end point in an appendix.
+    [2024-06-02 16:48:43] jimevans: As for `getAttribute`, that had a longer history, but it comes from many Selenium users being… less sophisticated than spec authors and consumers, in that they often conflate element “attributes” (which are defined in the actual HTML markup of an element) and element “properties” (defined by the DOM). So historically, Selenium had a single “do what I mean” style method that Did the Right Thing™ based on what most users probably wanted, and not forcing them into learning the distinction between attributes and properties. This method, as you’ve discovered, is implemented via a JavaScript atom. The Selenium API has since created specific, separate methods for proper properties and attributes, for cases where the user knows exactly what they want.
+    [2024-06-02 17:59:32] Scott Babcock: @jimevans Thanks for the history lesson! These should be archived somewhere, if they're not already.
+    [2024-06-02 18:20:16] Scott Babcock: Where can I find the source for the atoms? I wasn't able to make heads or tails of the minified version. The target hidden element looks like `<p id='find-me' hidden>`. The native `WebElement.isDisplayed()` method correctly responds with `false`, but the Rhino engine returns `true` when it executes the `isDisplayed` atom. This is most likely a Rhino bug, but I need to understand what the atom is looking for so I can log it correctly.
+    [2024-06-02 20:03:23] jimevans: Atoms are located in the `javascript` directory. There used to be a way to execute the atoms in a browser context (unminified), but I don’t recall how to do that.
+    [2024-06-03 09:46:30] simonstewart: You can run the test server using: `bazel run //javascript/atoms:test_debug_server`
+    [2024-06-03 09:46:47] simonstewart: And then you can navigate to http://localhost:2310/filez/_main/javascript/atoms/ to get to the atoms.
+    [2024-06-03 09:46:58] simonstewart: Clicking on the `test` link will take you to the tests
+    [2024-06-03 09:47:44] simonstewart: The Selenium java bindings handle the translation of things like `isDisplayed` and `getAttribute` for you behind the scenes (they end up being an `executeScript` IIRC)
+    [2024-06-03 09:48:06] simonstewart: So as long as you use the selenium bindings, you’ll be fine if you’ve implemented the w3c end points
+    [2024-06-03 15:18:05] Scott Babcock: The current implementation of the `isDisplayed` atom fails on *HtmlUnitDriver*. The native `isDisplayed` method works, though, so the issue seems to be in the way that the Rhino engine handles the `hidden` attribute.
+    [2024-06-03 16:20:34] simonstewart: If you use that `bazel run` command I posted above, you should be able to point to the relevant test with htmlunit and debug your way to victory
+    [2024-06-03 16:20:53] simonstewart: Which should be easier, since the tests don’t use minified atoms
+      + :+1: Scott Babcock
+    [2024-06-03 18:03:45] Scott Babcock: ```PS C:\github\selenium> bazel run //javascript/atoms:test_debug_server
+      | Starting local Bazel server and connecting to it...
+      | ERROR: C:/github/selenium/MODULE.bazel:353:17: name 'use_repo_rule' is not defined
+      | ERROR: Error computing the main repository mapping: error executing MODULE.bazel file for <root>```
+    [2024-06-03 19:10:52] Scott Babcock: I figured it out... I needed to run `bazelisk` instead.
+    [2024-06-04 11:07:22] simonstewart: It’s pretty common to just make `bazel` be a symlink to `bazelisk` these days. I recommend doing that too
+    [2024-06-04 15:37:15] Scott Babcock: Symlinks on Windows are a PITA. I haven't found a strategy that works properly in all contexts.
+    [2024-06-05 06:59:23] simonstewart: Just copy the bazelisk binary and rename it bazel. That’ll work too :)
+    [2024-06-05 07:04:01] Scott Babcock: Sacrilege! :astonished:

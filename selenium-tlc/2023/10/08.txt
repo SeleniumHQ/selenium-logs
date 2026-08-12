@@ -1,0 +1,59 @@
+[2023-10-08 02:31:34] titusfortner: Hmm, I can't build .NET on my VM :confused:
+  | ```ERROR: C:/code/selenium/dotnet/src/webdriver/BUILD.bazel:97:11 Action dotnet/src/webdriver/webdriver-intermediate.zip failed: (Exit 1): apphost_shimmer.dll.bat failed: error executing command (from target //third_party/dotnet/devtools/src/generator:generator)```
+[2023-10-08 02:31:50] titusfortner: And it looks like the "passing" tests in the CI are doing this:
+  | >  FAILED: Build did NOT complete successfully (1 packages loaded)
+  | Before showing as passing
+    [2023-10-08 08:27:03] simonstewart: Probably something that EngFlow can help us with.
+    [2023-10-08 12:08:22] titusfortner: The ones on EngFlow are working! So this is the normal Bazel on GitHub Actions
+    [2023-10-08 12:08:38] titusfortner: (since I want us to be running something of .NET on Windows still :slightly_smiling_face: )
+[2023-10-08 02:44:47] titusfortner: Looks like I can build the artifacts on engflow and download them
+[2023-10-08 03:29:58] titusfortner: But I can't run tests with Rider any longer. Looks like it doesn't know how to manage `using Bazel` I downloaded Bazel nuget, but that doesn't look like it is the right thing
+    [2023-10-08 08:27:34] simonstewart: This is why we’ve asked for that package to be published to nuget.
+      + :+1: titusfortner
+    [2023-10-08 11:55:48] titusfortner: Is the package in our third party libraries? We can reference it locally if it's available
+    [2023-10-08 20:57:52] simonstewart: It’s in the bazel-out directory somewhere once you’ve run a build.
+    [2023-10-08 21:01:41] titusfortner: are we changing it as part of the build, or could we put it in the third party directory?
+    [2023-10-08 21:05:07] titusfortner: or the `/dotnet/library` directory
+    [2023-10-09 09:03:04] simonstewart: It ships as part of `rules_dotnet`.
+    [2023-10-09 09:03:39] simonstewart: @jimevans brought this up at the time we were making the changes: https://seleniumhq.slack.com/archives/CBH302726/p1696274428268899?thread_ts=1696250606.661129&cid=CBH302726 The runfiles library needs to be published to NuGet as a usable dependency.
+    [2023-10-09 11:44:25] titusfortner: Just saying it's good enough for what I need in the short term if I just have the nupkg file in a local directory. If we know the locating in the output
+    [2023-10-09 11:53:14] simonstewart: I think Jim suggested just linking to the csproj file in the directory that bazel makes available
+[2023-10-08 03:46:53] titusfortner: trying to run .NET bazel tests on my mac I'm getting:
+  | > 1) SetUp Error : OpenQA.Selenium.ClearTest
+  | > System.ComponentModel.Win32Exception : The FileName property should not be a directory unless UseShellExecute is set.
+    [2023-10-08 08:28:17] simonstewart: That’s weird. I’ll try and have a look on Monday.
+[2023-10-08 08:26:06] -> simonstewart replied in thread started 2023-10-07 18:46:02 (see 2023/10/07.txt)
+[2023-10-08 08:26:37] -> simonstewart replied in thread started 2023-10-07 21:44:43 (see 2023/10/07.txt)
+[2023-10-08 08:34:54] -> Mohab Mohie replied in thread started 2023-10-07 18:46:02 (see 2023/10/07.txt)
+[2023-10-08 08:57:09] -> Nikolay Borisenko replied in thread started 2023-10-07 21:44:43 (see 2023/10/07.txt)
+[2023-10-08 09:27:42] -> simonstewart replied in thread started 2023-10-07 21:44:43 (see 2023/10/07.txt)
+[2023-10-08 11:18:53] -> Nikolay Borisenko replied in thread started 2023-10-07 21:44:43 (see 2023/10/07.txt)
+[2023-10-08 15:26:49] titusfortner: BiDi implementation question...
+  | 
+  | We implemented this with CDP, which presumably is "BiDi API" (future compatible):
+  | ```    CopyOnWriteArrayList<ConsoleEvent> logs = new CopyOnWriteArrayList<>();
+  |     ((HasLogEvents) driver).onLogEvent(consoleEvent(logs::add));```
+  | but then this is what we implemented for BiDi:
+  | ```    CopyOnWriteArrayList<ConsoleLogEntry> logs = new CopyOnWriteArrayList<>();
+  |     try (LogInspector logInspector = new LogInspector(driver)) {
+  |       logInspector.onConsoleEntry(logs::add);
+  |     }```
+  | Is the reason for this because we haven't figured out how to support BiDi & CDP at the same time? Or is there something important about the AutoClosable implementation that we didn't consider in the BiDi API CDP implementation?
+    [2023-10-09 05:54:45] Puja Jagani: It's mainly because we haven't figured out how to support BiDi and CDP at the same time
+    [2023-10-09 09:02:31] simonstewart: Do you need a hand with that?
+    [2023-10-09 10:13:41] Puja Jagani: Thank you for offering help :slightly_smiling_face: I will try it out first then shout for help as required
+    [2023-10-09 10:15:52] simonstewart: :+1:
+    [2023-10-09 11:38:54] titusfortner: Is having an autoclosable implementation a technical improvement?
+    [2023-10-09 11:39:17] simonstewart: Only if it cleans up after itself
+    [2023-10-09 12:11:58] titusfortner: Maybe a better question is, do we need it to be autoclosable? From an ease of use / minimum change perspective, the first example seems preferable to me, so is there is a technical advantage for preferring users implement with the second?
+    [2023-10-09 12:16:42] simonstewart: We don’t want users to be aware of which mechanism we’re using to gather there logs, and we want to be able to clean up any handlers we register
+    [2023-10-09 12:17:24] simonstewart: So I’d suggest that it’s wise for us to make things at least `Closeable`, and if you’re doing that, why not make it play nicely with try-with-resources?
+    [2023-10-09 12:41:56] titusfortner: That makes sense. So we should probably deprecate `HasLogEvents`?
+    [2023-10-10 04:29:39] Puja Jagani: +1 to Simon's comment. Titus, I think we can.
+      + :+1: titusfortner
+    [2023-10-16 15:49:18] titusfortner: yeah, looks like `HasLogEvents` never implemented the JS exception messages the way other bindings did
+    [2023-10-16 15:50:17] titusfortner: Let's hold off on marking it deprecated until we agree how we're working with BiDi going forward (yay London meeting)
+      + :heart: Puja Jagani
+    [2023-10-16 15:50:40] titusfortner: but I'll make a note of it in the docs
+    [2023-10-17 04:28:46] Puja Jagani: Makes sense. Thank you!
+[2023-10-08 15:30:54] titusfortner: (i.e., do we want to get rid of `HasLogEvents` now that we have `LogInspector` or should we have re-implemented `HasLogEvents` with BiDi now that it is available)

@@ -1,0 +1,168 @@
+[2020-11-20 02:24:23] titusfortner: So, how do I use Firefox's full page screenshot via Java's RemoteWebDriver?
+[2020-11-20 05:23:58] rajendra: @AutomatedTester - this is the PR for bazel issue that we discussed yesterday on team call.
+  | https://github.com/SeleniumHQ/selenium/pull/8865
+  | 
+  | Tried cleaning `node_modules` too, but the issue does not go away.
+  | 
+  | Steps to reproduce:
+  | 1. `cd javascript/grid-ui`. Run `jest` this will run all tests and works.
+  | 2. Run `bazel run test` - This shows the error related to jest not found but is installed.
+[2020-11-20 05:24:50] rajendra: [file: file]
+[2020-11-20 09:13:14] AutomatedTester: @rajendra what's the error that you're getting?
+[2020-11-20 09:13:39] AutomatedTester: and now the screenshot loads
+[2020-11-20 09:13:51] AutomatedTester: I will leave comments to move you forward
+[2020-11-20 09:16:58] rajendra: Cool
+[2020-11-20 09:17:07] AutomatedTester: @rajendra I've left comments that will get you further
+[2020-11-20 09:18:19] rajendra: on the PR? :thinking_face:
+  | Cant see them.
+[2020-11-20 09:20:54] rajendra: Got the comments :+1:
+  | Taking a look
+[2020-11-20 09:31:06] simonstewart: @titusfortner It’s on the firefox driver as `getFullPageScreenshotAs`
+[2020-11-20 09:31:47] simonstewart: So we need to lift that up to either its own interface, or add it to `TakesScreenshot`
+  + :+1: titusfortner
+[2020-11-20 09:38:39] AutomatedTester: @rajendra I've added another comment to that PR
+  + :+1: rajendra
+[2020-11-20 09:47:26] AutomatedTester: @diemol I was about to move this https://github.com/SeleniumHQ/selenium/issues/8887 to the docker repo but I feel like this was a grid issue we fixed this week #8887 [Grid] Dynamic grid is not able to parse docker image other than default domain
+[2020-11-20 09:48:00] diemol: They created the issue on both repos
+[2020-11-20 09:48:12] diemol: but it is something that needs to be fixed in the selenium repo
+[2020-11-20 09:48:28] AutomatedTester: Am I misremembering
+[2020-11-20 09:49:18] diemol: it happens :)
+  | at least we are getting some feedback about the new grid
+[2020-11-20 09:49:33] AutomatedTester: definitely...
+[2020-11-20 10:05:56] diemol: @Puja Jagani
+  | I was checking the queue/queuer code, and it seems to me that the Distributor, after listening to the event, it is doing an HTTP call to the queue to get all the session details, is that right?
+    [2020-11-20 10:07:40] Puja Jagani: Yes, it makes an HTTP call to the queuer to poll the queue.
+    [2020-11-20 10:09:37] diemol: this is because we:
+      | 1. Get the session request
+      | 2. Add it to the queue
+      | 3. Send it to the distributor through the bus
+      | 4. The distributor makes a HTTP call to remove it from the queue
+      | In the end, we need to remove the session from the queue, and that is how we do it, right?
+    [2020-11-20 10:11:36] Puja Jagani: Yes, exactly. We send a signal to the Distributor that there is a new request in the queue then the Distributor has to make a call to get the request from the queue.
+    [2020-11-20 10:13:29] diemol: I am sorry that I am commenting this until now
+    [2020-11-20 10:13:44] diemol: but I think we need to find a way to remove that HTTP call
+    [2020-11-20 10:16:07] diemol: would it make sense that the router forwards directly the new session request to the distributor, and if the distributor cannot create the session, it gets sent to the queue?
+    [2020-11-20 10:16:55] diemol: but also, the queue sends the whole session information to the distributor, so there is no need for an extra http call
+      | and when the session creation fails, then it gets back to the queue
+    [2020-11-20 10:17:20] diemol: maybe the latter suggestion is easier for now?
+    [2020-11-20 10:20:53] simonstewart: The new session request can be pretty huge.
+    [2020-11-20 10:21:04] simonstewart: Sending that over the event bus may not be the best idea.
+    [2020-11-20 10:21:32] simonstewart: Sending the id of the item in the session queue is a little lighter
+    [2020-11-20 10:21:48] diemol: right, but we should find a way to get rid of that extra http call
+    [2020-11-20 10:22:18] simonstewart: Do we?
+    [2020-11-20 10:22:35] simonstewart: Things sit in the queue until the distributor is ready to grab it
+    [2020-11-20 10:23:28] diemol: the distributor grabs it as soon as it gets the event
+    [2020-11-20 10:23:29] simonstewart: So what we need to do is add the request to the queue, send the token identifying it on the event bus, and the distributor can take the item from the queue when it’s good and ready
+    [2020-11-20 10:24:03] simonstewart: So the event gets sent when the new session is on the queue, and it gets grabbed immediately?
+    [2020-11-20 10:24:09] diemol: yes
+    [2020-11-20 10:24:58] simonstewart: Then why have the queue at all?
+    [2020-11-20 10:25:07] simonstewart: The queue is a staging area for incoming requests
+    [2020-11-20 10:25:29] diemol: https://github.com/SeleniumHQ/selenium/blob/trunk/java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java#L130 java/server/src/org/openqa/selenium/grid/distributor/local/LocalDistributor.java:130
+    [2020-11-20 10:26:02] simonstewart: Well, that’s a mistake :slightly_smiling_face:
+    [2020-11-20 10:26:26] simonstewart: We should be running the slot selector in a loop, pulling a new session whenever we’re ready
+    [2020-11-20 10:26:31] diemol: >  the distributor can take the item from the queue when it’s good and ready
+      | what does this mean for you?
+    [2020-11-20 10:26:46] simonstewart: Consider the case where the grid is full
+    [2020-11-20 10:27:02] simonstewart: The distributor will wait until a node becomes free before asking the queue for a session
+    [2020-11-20 10:27:05] Puja Jagani: When we say Distributor should ready, do we want to check if there are slots available and then poll?
+    [2020-11-20 10:27:30] simonstewart: Yeah
+    [2020-11-20 10:27:45] simonstewart: There’s no point trying to schedule something if there are no slots
+    [2020-11-20 10:28:30] diemol: what if we sent the request directly to the distributor, and if no slots available, we place it into the queue?
+    [2020-11-20 10:28:49] simonstewart: (Work call)
+    [2020-11-20 10:29:03] Puja Jagani: I think the mistake stems from me not understanding how the event bus functions correctly :see_no_evil:  If no slots are there, there would be additional calls to do retry the request and place it back in the queue
+    [2020-11-20 10:29:07] diemol: and we poll when there is availability again
+    [2020-11-20 10:29:11] simonstewart: But as a rule of thumb, having everything be consistent would be nice
+    [2020-11-20 10:29:46] simonstewart: Back in a bit
+      + :+1: diemol
+    [2020-11-20 10:31:45] diemol: what does “having everything be consistent” means?
+      | like, the only way to get a new session request to the distributor is through the queue?
+    [2020-11-20 10:32:29] simonstewart: Yes
+    [2020-11-20 10:32:34] simonstewart: Always through the queue
+    [2020-11-20 10:32:46] simonstewart: It makes the mental model really simple
+    [2020-11-20 10:33:00] simonstewart: If we find it’s a bottleneck, then we can look at optimisations
+    [2020-11-20 10:33:11] simonstewart: (Scaling a k8s cluster)
+    [2020-11-20 10:33:25] diemol: I agree on that
+      | but I am not a fan of that extra http call
+      | it could hurt the performance in a distributed env
+    [2020-11-20 10:34:20] simonstewart: Let’s worry about that when we’ve measured things
+    [2020-11-20 10:34:39] simonstewart: I suspect sending 300MB blobs over the event bus to everything listening on it will be slower than the single http call
+    [2020-11-20 10:34:53] simonstewart: And it’ll nuke the memory of everything listening on the bus
+    [2020-11-20 10:35:14] simonstewart: (Just imagine some fool sending an entire firefox/chrome profile in the new session request)
+    [2020-11-20 10:41:07] Puja Jagani: So far I understand, when the queue fires an event, upon receiving the event, the distributor should wait until a node is free  and then poll the queue.  To check if the a slot is available, we leverage the Distributor status?
+    [2020-11-20 10:41:31] diemol: ok, let’s wait for feedback before making more changes
+    [2020-11-20 10:41:32] Puja Jagani: If the grid is full for a long time, the request can just time out? But we don't want to be blocking the event-bus thread in the Distributor listener as well, so maybe session can be retried after a timeout. :confused:
+    [2020-11-20 10:43:12] diemol: so, if I understand correctly…
+      | the queue sends the event, the distributor saves the id of the request, loops though the requests ids, and polls only when there is capacity in the Grid
+    [2020-11-20 10:47:35] Puja Jagani: Aah okay, so it keeps saving the ids locally in the order it receives them and then uses that request list?
+    [2020-11-20 10:51:35] diemol: that is how I would do it, yes
+      + :+1: Puja Jagani
+    [2020-11-25 11:43:22] Puja Jagani: Circling back to this, I am thinking this is how I would do it.  
+      | 1. When LocalDistributor receives the new session request event, it adds the request it to a local list. 
+      | 2. Meanwhile, LocalDistributor keeps checking if any slot is available at regular intervals (leveraging Regularly) by using the DistributorStatus.hasCapacity(). 
+      | 3. If the Grid is full, it will check again in sometime.
+      | 4. If the Grid is not full, LocalDistributor removes the first request-id from the list and then polls the NewSessionRequest queue using that request-id.
+      | 5. Once the request is received, a new session creation is attempted. 
+      | Do I have the correct mental model of how things should be ? @diemol I don't fully understand the part about looping through the request-ids stored locally in the LocalDistributor. I might be have missed something. Thank you!
+    [2020-11-25 11:56:41] simonstewart: The distributor knows how many slots are available. There’s no need for step 2 to be polling. I imagine this as a take from a blocking queue.
+    [2020-11-25 11:57:22] simonstewart: The distributor just sits in a loop, pulling the next request from the queue and attempting to match it.
+    [2020-11-25 11:58:40] simonstewart: You can model the whole thing as a producer/consumer problem, with the queue being the producer and the distributor being the consumer
+      + :+1: Puja Jagani
+    [2020-11-25 12:21:01] Puja Jagani: Alright, this definitely helps me understand better. Thank you so much :slightly_smiling_face:
+    [2020-11-25 12:39:59] Puja Jagani: So the distributor will consume based on the condition that a new request exists and the grid has capacity, then poll from the queue and create a session.
+    [2020-11-25 12:41:46] simonstewart: Basically, yes.
+    [2020-11-25 12:41:59] simonstewart: There’s some common cases we need to think about
+    [2020-11-25 12:42:30] simonstewart: Such as “the first new session request in the queue cannot be fulfilled with the available slots, but a later one can”
+    [2020-11-25 12:42:47] simonstewart: and “how do we quickly indicate that there is no chance a session can be matched”
+    [2020-11-25 12:43:06] simonstewart: We definitely don’t want the new session queue also maintaining a model of the grid
+    [2020-11-25 12:43:12] simonstewart: That’ll likely go wrong in all sorts of ways
+    [2020-11-25 12:56:20] Puja Jagani: Yeah, the only way to check would be on the Distributor side. I think it will be good idea to fix how the Distributor handles new session request events currently, else no point having the queue. Then we can circle back to handling the cases mentioned.
+    [2020-11-25 13:14:36] simonstewart: SGTM
+[2020-11-20 10:11:11] diemol: @simonstewart
+  | I left some comments and small edits in the document about the Distributor
+  | to me it seems that we are talking about Nodes and Distributor, so that was a bit confusing
+[2020-11-20 16:39:22] AutomatedTester: [file: file]
+[2020-11-20 16:40:23] simonstewart: Oh! There’s a debugger url!
+[2020-11-20 16:40:27] simonstewart: Is that in a release yet?
+[2020-11-20 16:42:09] AutomatedTester: no, it's a "nightly"
+[2020-11-20 16:42:18] AutomatedTester: going to get it working and then will share my notes
+[2020-11-20 17:04:22] jimevans: looks like we’ll need a way to determine what version of CDP to instantiate, based on the version of firefox (since the browser version numbers won’t line up)
+[2020-11-20 17:17:04] simonstewart: I’d been putting that off.
+[2020-11-20 17:20:18] barancev: interesting... property names are case-sensitive, but the current implekentation of `getAttribute` allows to use "wrong" names like `colspan` instead of `colSpan`
+[2020-11-20 17:20:30] barancev: *implementation
+[2020-11-20 17:20:40] simonstewart: Yes. Yes it does
+[2020-11-20 17:20:48] simonstewart: Because we used to get bug reports about that
+[2020-11-20 17:20:59] AutomatedTester: The Firefox folk are using the CDP version
+[2020-11-20 17:21:01] simonstewart: You’ll also see it attempts to fully qualify URLs you grab from it
+[2020-11-20 17:21:15] simonstewart: @AutomatedTester but _which_ CDP version
+[2020-11-20 17:21:17] simonstewart: ?
+[2020-11-20 17:21:33] barancev: @simonstewart and what about the brand-new `getProperty` and `getHtmlAttribute` operations? should they be case-tolerant too?
+[2020-11-20 17:21:36] simonstewart: So you do something like `driver.get(element.getAttribute("url"))`
+[2020-11-20 17:21:44] simonstewart: They should be absolute bastards
+[2020-11-20 17:21:49] simonstewart: And be correct
+[2020-11-20 17:22:07] simonstewart: We may want `getProperty` to be `getHtmlProperty` for the sake of consistency
+[2020-11-20 17:22:19] AutomatedTester: Simon they are doing the protocol version, so currently doing 1.3
+[2020-11-20 17:22:37] simonstewart: They don’t have `Fetch`?
+[2020-11-20 17:23:45] AutomatedTester: They only have 66% of the API surface done iirc
+[2020-11-20 17:24:21] AutomatedTester: https://puppeteer.github.io/ispuppeteerfirefoxready/
+[2020-11-20 17:26:00] AutomatedTester: but if you've implemented the versioning based off chrome version we should be fine for a while
+[2020-11-20 17:26:09] AutomatedTester: Chrome is 87 and Firefox is 85
+[2020-11-20 17:26:22] barancev: @simonstewart what specification says about case-sensitivity? did you discuss this aspect?
+[2020-11-20 17:27:39] barancev: ```Let property be the result of calling the element.[[GetProperty]](name)```
+[2020-11-20 17:27:51] barancev: so it is case-sensitive
+[2020-11-20 17:28:57] barancev: ```To get an attribute by name given a qualifiedName and element element, run these steps:
+  | 
+  | If element is in the HTML namespace and its node document is an HTML document, then set qualifiedName to qualifiedName in ASCII lowercase.
+  | 
+  | Return the first attribute in element's attribute list whose qualified name is qualifiedName, and null otherwise.```
+[2020-11-20 17:29:14] barancev: but the attribute name is case-insensitive
+[2020-11-20 19:21:57] simonstewart: `getAttribute`, by us may well be case-insensitive.
+[2020-11-20 19:22:06] simonstewart: For commands from the spec, we should just do what the spec says
+[2020-11-20 19:22:44] simonstewart: `getAttribute` by us is meant to be relatively forgiving of QA folks who don’t know the difference between an attribute and a property, and who may not be sure of the casing to use
+[2020-11-20 19:25:10] jimevans: if we’re considering changing the name of getProperty to getHtmlProperty, can we use getDomProperty and getDomAttribute instead?
+[2020-11-20 19:25:44] jimevans: (the pedant in me says “HTML doesn’t have properties”)
+[2020-11-20 19:26:07] barancev: true :)
+[2020-11-20 19:27:40] simonstewart: I like a little pedantry
+[2020-11-20 19:27:49] simonstewart: Right then. I’m done for the day.
+[2020-11-20 19:27:51] simonstewart: Toodle pip!
+[2020-11-20 20:01:21] AutomatedTester: If we’re going to be pedant, let’s call it `getIDLAttribute` and `getDOMAttribute`  :trollface:
+  + :sunglasses: jimevans

@@ -1,0 +1,68 @@
+[2025-12-16 09:01:02] -> Dominique replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-12-16 09:04:55] -> AutomatedTester replied in thread started 2025-10-23 16:35:52 (see 2025/10/23.txt)
+[2025-12-16 09:58:32] Max Bradley: Hi guys, I use the .C# .NET bindings. I just tried updating from 4.38.0 to 4.39.0 and am now getting a lot of different exceptions from the SixLabors.ImageSharp library that I use to process screenshots of my browsers that I use Selenium to take. I had a look at the change list in Selenium but I couldn't see anything that looked relevant. This is how I am taking screenshots in Selenium:
+  | 
+  | ```public Stream TakeScreenshot()
+  | {
+  |     if (_webDriver is not ITakesScreenshot screenshotTaker)
+  |         throw new DriverActionException("Driver does not support taking screenshots");
+  | 
+  |     return new MemoryStream(screenshotTaker.GetScreenshot().AsByteArray);
+  | }```
+  | Getting exceptions when trying to load the screenshots like this:
+  | ```using var observedImage = await Image.LoadAsync(screenCapture);```
+  | Exceptions:
+  | ```System.IO.InvalidDataException : The archive entry was compressed using an unsupported compression method.
+  | SixLabors.ImageSharp.InvalidImageContentException : Unknown filter type.
+  | SixLabors.ImageSharp.ImageFormatException : Bad method for ZLIB header: cmf=0
+  | SixLabors.ImageSharp.InvalidImageContentException : CRC Error. PNG IDAT chunk is corrupt!```
+  | Any ideas if anything has changed around screenshot feature?
+[2025-12-16 10:14:41] -> Pär Holmdahl replied in thread started 2025-12-12 15:00:13 (see 2025/12/12.txt)
+[2025-12-16 16:08:05] Corey Goldberg: @Max Bradley I don't think we changed anything (we just get the screenshot from the browser), but Chrome did. See this: https://github.com/SixLabors/ImageSharp/issues/2977
+    [2025-12-17 07:59:07] Max Bradley: Interesting. Those people are reporting the issue back in August though. Given that I was on 4.38 I assume that would have been using a version of Chrome that was newer than August and it was working fine. Besides I am seeing the issue happen on Firefox (as well as Chrome and Edge) so not sure the blame can be pointed just at Chrome. So I am using version 4.39.0-20251202 of Docker images. All I have to do is change the Selenium NuGet package from 4.38 to 4.39 and the issue occurs. Not changing any other dependencies.
+    [2025-12-27 21:30:19] Zoltán Lehóczky: I'm seeing similar things. I _think_ that setting the following Chrome flags at least reduces the prevalence of these issues (no idea about Firefox):
+      | 
+      | --no-experiments
+      | --enable-benchmarking
+    [2025-12-27 21:32:56] Zoltán Lehóczky: But I can confirm that this started to happen with 4.39.0. Just by updating from 4.38.0, we're seeing this, with no Chrome changes.
+      | 
+      | BTW the ImageSharp 3.x version of that bug was opened by my colleague. That being fixed, we didn't see the same issue until 4.39.0.
+    [2025-12-27 21:52:10] Zoltán Lehóczky: I suspect that the image loading issues are due to screenshot taking issues, which in turn are due to some JSON parsing issue. See https://seleniumhq.slack.com/archives/C0ABCS03F/p1766871796995219. *.NET JSON parsing failures with 4.39.0*
+      | 
+      | Hello everyone, very strange issue, with the only thing changing in my .NET test project that I updated Selenium.WebDriver from 4.38.0 to 4.39.0: JSON parsing, with `Sytem.Text.Json`, started failing in my app in various places. The errors hint on the JSON files being corrupted, or that the app is not reading the JSON files it should (and could read without issues with 4.38.0). E.g.
+      | 
+      | ```OrchardCore.Setup.Services.SetupService: Unable to import a recipe during setup.System.Text.Json.JsonReaderException: '0x00' is an invalid start of a property name. Expected a '"'. LineNumber: 0 | BytePositionInLine: 1.
+      |    at System.Text.Json.ThrowHelper.ThrowJsonReaderException(Utf8JsonReader& json, ExceptionResource resource, Byte nextByte, ReadOnlySpan`1 bytes)
+      |    at System.Text.Json.Utf8JsonReader.ReadSingleSegment()
+      |    at System.Text.Json.JsonDocument.Parse(ReadOnlySpan`1 utf8JsonSpan, JsonReaderOptions readerOptions, MetadataDb& database, StackRowStack& stack)
+      |    at System.Text.Json.JsonDocument.Parse(ReadOnlyMemory`1 utf8Json, JsonReaderOptions readerOptions, Byte[] extraRentedArrayPoolBytes, PooledByteBufferWriter extraPooledByteBufferWriter)
+      |    at System.Text.Json.JsonDocument.ParseAsyncCore(Stream utf8Json, JsonDocumentOptions options, CancellationToken cancellationToken)
+      |    at OrchardCore.Recipes.Services.RecipeExecutor.ExecuteAsync(String executionId, RecipeDescriptor recipeDescriptor, IDictionary`2 environment, CancellationToken cancellationToken)```
+      | Note that these errors come from code completely independent of Selenium, as if Selenium were to set some global (static) STJ configuration.
+      | 
+      | But I also sometimes get JSON exceptions from Selenium itself:
+      | 
+      | ```System.Text.Json.JsonReaderException: 'm' is invalid after a value. Expected either ',', '}', or ']'. LineNumber: 0 | BytePositionInLine: 147346.
+      |    at System.Text.Json.ThrowHelper.ThrowJsonReaderException(Utf8JsonReader& json, ExceptionResource resource, Byte nextByte, ReadOnlySpan`1 bytes)
+      |    at System.Text.Json.Utf8JsonReader.ConsumeNextToken(Byte marker)
+      |    at System.Text.Json.Utf8JsonReader.ReadSingleSegment()
+      |    at System.Text.Json.JsonDocument.Parse(ReadOnlySpan`1 utf8JsonSpan, JsonReaderOptions readerOptions, MetadataDb& database, StackRowStack& stack)
+      |    at System.Text.Json.JsonDocument.ParseUnrented(ReadOnlyMemory`1 utf8Json, JsonReaderOptions readerOptions, JsonTokenType tokenType)
+      |    at System.Text.Json.JsonDocument.ParseValue(ReadOnlyMemory`1 json, JsonDocumentOptions options)
+      |    at OpenQA.Selenium.Response.FromJson(String value)
+      |    at OpenQA.Selenium.Remote.HttpCommandExecutor.CreateResponse(HttpResponseInfo responseInfo)
+      |    at OpenQA.Selenium.Remote.HttpCommandExecutor.ExecuteAsync(Command commandToExecute)
+      |    at OpenQA.Selenium.Remote.DriverServiceCommandExecutor.ExecuteAsync(Command commandToExecute)
+      |    at OpenQA.Selenium.WebDriver.ExecuteAsync(String driverCommandToExecute, Dictionary`2 parameters)
+      |    at OpenQA.Selenium.WebDriver.Execute(String driverCommandToExecute, Dictionary`2 parameters)
+      |    at OpenQA.Selenium.WebDriver.GetScreenshot()
+      |    at Lombiq.Tests.UI.Extensions.ScreenshotUITestContextExtensions.TakeScreenshot(UITestContext context) in ```
+      | And I also see screenshot issues as mentioned by @Max Bradley under https://seleniumhq.slack.com/archives/C0ABCS03F/p1765879112860629, which might be related.
+      | 
+      | Any ideas where these might originate from? I checked out the 4.39.0 release notes (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/CHANGELOG) and nothing in particular rings a bell. The following PRs look like they touch on JSON handling, but looking at the diffs, I don't see anything particularly risky:
+      | 
+      | • https://github.com/SeleniumHQ/selenium/pull/16691
+      | • https://github.com/SeleniumHQ/selenium/pull/16652
+      | • https://github.com/SeleniumHQ/selenium/pull/16649
+      | Thank you!
+    [2025-12-28 20:41:28] Zoltán Lehóczky: Opened: https://github.com/SeleniumHQ/selenium/issues/16801. I see similar data corruption issues not just with screenshots but also image files that are part of the app, and Excel files.

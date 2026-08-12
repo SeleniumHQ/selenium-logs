@@ -1,0 +1,97 @@
+[2026-04-22 06:34:04] uorbe001: Hi, I'm trying to deploy the latest version of selenium grid with traefik for ingress on an eks cluster, with autoscaling enabled. Mostly everything seems to be working fine, but every time I request more browsers than currently loaded (so the queue is used) I'm getting the same error - the client side gets an EoFError (ruby) which I believe means the server closed the connection. At that time, I see this error on the router's logs:
+  | ```06:19:48.483 DEBUG [JdkHttpClient.execute0] - Ending request (POST) /se/grid/newsessionqueue/session 288 bytes: "{
+  |   "metadata": {
+  |   },
+  |   "capabilities": [
+  |     {
+  |       "browserName": "chrome",
+  |       "goog:chromeOptions": {
+  |       }
+  |     }
+  |   ],
+  |   "enqueued": "2026-04-22T06:18:48.540787503Z",
+  |   "requestId": "c98ba572-a36a-4ba0-bedb-7ab9d56f9734",
+  |   "dialects": [
+  |     "W3C"... in 59,927ms
+  | 06:19:48.483 WARN [SpanWrappedHttpHandler.execute] - Unable to execute request: Build info: version: '4.43.0', revision: 'dd0f534'
+  | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '6.1.163', java.version: '21.0.10'
+  | Driver info: driver.version: unknown
+  | org.openqa.selenium.WebDriverException: Build info: version: '4.43.0', revision: 'dd0f534'
+  | System info: os.name: 'Linux', os.arch: 'amd64', os.version: '6.1.163', java.version: '21.0.10'
+  | Driver info: driver.version: unknown
+  | 	at org.openqa.selenium.remote.http.jdk.JdkHttpClient.execute(JdkHttpClient.java:424)
+  | 	at org.openqa.selenium.remote.tracing.TracedHttpClient.execute(TracedHttpClient.java:54)
+  | 	at org.openqa.selenium.grid.security.AddSecretFilter.lambda$apply$0(AddSecretFilter.java:40)
+  | 	at org.openqa.selenium.remote.http.Filter.lambda$andFinally$0(Filter.java:55)
+  | 	at org.openqa.selenium.grid.sessionqueue.remote.RemoteNewSessionQueue.addToQueue(RemoteNewSessionQueue.java:110)
+  | 	at org.openqa.selenium.grid.sessionqueue.NewSessionQueue.lambda$new$1(NewSessionQueue.java:68)
+  | 	at org.openqa.selenium.remote.http.Route$TemplatizedRoute.handle(Route.java:192)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | 	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:361)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | 	at org.openqa.selenium.grid.sessionqueue.NewSessionQueue.execute(NewSessionQueue.java:128)
+  | 	at org.openqa.selenium.remote.tracing.SpanWrappedHttpHandler.execute(SpanWrappedHttpHandler.java:87)
+  | 	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | 	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:361)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | 	at org.openqa.selenium.grid.router.Router.execute(Router.java:89)
+  | 	at org.openqa.selenium.grid.web.EnsureSpecCompliantResponseHeaders.lambda$apply$0(EnsureSpecCompliantResponseHeaders.java:34)
+  | 	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | 	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:361)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | 	at org.openqa.selenium.remote.http.Route$NestedRoute.handle(Route.java:271)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | 	at org.openqa.selenium.remote.http.Route$CombinedRoute.handle(Route.java:361)
+  | 	at org.openqa.selenium.remote.http.Route.execute(Route.java:69)
+  | 	at org.openqa.selenium.remote.AddWebDriverSpecHeaders.lambda$apply$0(AddWebDriverSpecHeaders.java:35)
+  | 	at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  | 	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | 	at org.openqa.selenium.remote.ErrorFilter.lambda$apply$0(ErrorFilter.java:44)
+  | 	at org.openqa.selenium.remote.http.Filter$1.execute(Filter.java:63)
+  | 	at org.openqa.selenium.netty.server.SeleniumHandler.lambda$channelRead0$0(SeleniumHandler.java:49)
+  | 	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+  | 	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+  | 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+  | 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+  | 	at java.base/java.lang.Thread.run(Thread.java:1583)
+  | Caused by: java.lang.InterruptedException
+  | 	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:386)
+  | 	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2073)
+  | 	at org.openqa.selenium.remote.http.jdk.JdkHttpClient.execute(JdkHttpClient.java:418)
+  | 	... 34 more```
+  | This seems to happen at a 60 second interval from the original create session request, and repeats until the session is successfully created (usually about 3 minutes), but in this case, as the client already got that error, it's making the automated tests I'm trying to run very unhappy. I'm almost certain there's some timeout I'm missing that is set to 60 seconds, but I just can't find it. Any chance someone can point me in the right direction?
+    [2026-04-22 12:26:43] VietND96: is it cluster on cloud with load balancer?
+    [2026-04-22 12:28:15] VietND96: traefik for ingress on an eks cluster
+      | => can you check traefik created a load balancer ELB or something? check the idle time, or timeout at AWS console to see
+    [2026-04-23 05:27:46] uorbe001: OMG that was it, the LB had a 60s idle timeout :face_palm:
+    [2026-04-23 05:29:03] uorbe001: Oddly enough, I had this on my ingress block, and the annotation for the idle timeout doesn't seem to be doing anything, is there a better way to set that idle timeout from the helm values.yaml?
+      | ```ingress:
+      |   enabled: true
+      |   enableWithController: true
+      |   className: traefik
+      |   annotations:
+      |     service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout: "2700"
+      |   hostname: "mydomain.com"
+      |   traefik:
+      |     service:
+      |       sticky:
+      |         cookie: 
+      |           enabled: true```
+    [2026-04-23 06:06:39] uorbe001: I just tried adding this second annotation, as I saw your comment on another issue mentioning it, but same effect, the load balancer is  ignoring it:
+      | ```  annotations:
+      |     alb.ingress.kubernetes.io/load-balancer-attributes (http://alb.ingress.kubernetes.io/load-balancer-attributes): idle_timeout.timeout_seconds=2700
+      |     service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout (http://service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout): "2700"```
+    [2026-04-23 06:08:35] uorbe001: According to AWS, the LB is a "Classic", so my original annotation *should* work as far as I understand? I've been looking through the helm templates and as far as I can tell, my ingress block should be correct: https://github.com/SeleniumHQ/docker-selenium/blob/a2aefd8e4316d8cd931d3f90a37dc2bf4c2c1200/charts/selenium-grid/templates/ingress.yaml#L24
+    [2026-04-23 06:14:29] VietND96: Let me check and get back to you. But lets workaround by adjust this on AWS console for now
+    [2026-04-23 06:29:55] uorbe001: Yeah that's what I did, and can confirm it works. Thanks.
+    [2026-04-23 06:30:25] uorbe001: I'd just like to figure out a way to do it declaratively.
+    [2026-04-27 10:04:02] uorbe001: @VietND96 have you been able to check this LB idle timeout? Something keeps resetting it to 60s for me, but I can't see anything that would do that, there isn't even a traefik pod restart when it happens or any changes to the helm, it seems to be totally random.
+    [2026-04-27 17:19:58] VietND96: In chart values of selenium-grid you can see config key `traefik` to pass config to sub-chart traefik
+      | I think the annotation should add there
+      | ```# -- Configuration for dependency chart traefik
+      | traefik:
+      |   # enabled: false
+      |   service:
+      |     annotations:
+      |       service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout (http://service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout): "3600"```
+    [2026-04-28 06:43:58] uorbe001: Ugh, I had the annotations outside the service block, it figures. Thank you for your help!

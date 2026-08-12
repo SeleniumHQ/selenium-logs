@@ -1,0 +1,121 @@
+[2020-11-06 09:28:57] AutomatedTester: we need to deprecate Firefox profiles and get people doing `Options`
+[2020-11-06 09:29:17] AutomatedTester: people can set their preferences etc and it's better for Geckodriver to do the heavy lifting than us
+[2020-11-06 09:36:16] diemol: probably that concept needs to be reflected into the docs properly
+[2020-11-06 09:36:51] AutomatedTester: yea
+[2020-11-06 09:37:14] AutomatedTester: @barancev I have asked in the Bazel slack if there is anything we can do to speed up the grid-ui build
+[2020-11-06 10:46:10] simonstewart: @barancev and @diemol how keen are we on junit5?
+[2020-11-06 10:46:32] simonstewart: I’ve been doing some hacking at work, and there are some junit5 patches coming, that we could use to get bazel running it nicely
+[2020-11-06 10:48:45] barancev: @AutomatedTester it's not the slowest part, according to the travis log
+[2020-11-06 10:49:08] barancev: look at these lines: https://travis-ci.com/github/SeleniumHQ/selenium/jobs/429078519#L312-L330 Travis CI - Test and Deploy with Confidence
+[2020-11-06 10:50:20] barancev: @simonstewart we're not too eager to implement junit5 support for bazel ourselves. but if it already implemented we can consider migration
+[2020-11-06 10:51:28] barancev: our java test harness is stable and solid and we'll hardly gain much benefit from migration to junit5
+[2020-11-06 10:53:53] simonstewart: That’s where I’m sitting too
+[2020-11-06 10:53:58] simonstewart: But I know that some people love it
+[2020-11-06 12:38:45] barancev: @p0deje I saw an issue in the tracker about camel casing -- I think it's related to the ruby unit test failures we have on travis, can you please review these results?
+    [2020-11-06 13:06:15] p0deje: I will
+    [2020-11-06 14:29:01] luke: Eeeep. I'm innocent :disappointed:
+    [2020-11-06 14:50:58] luke: If you need me to do something gents let me knwo.
+    [2020-11-06 15:19:31] p0deje: The fix has actually broke Chrome prefs
+    [2020-11-06 15:19:50] p0deje: https://travis-ci.com/github/SeleniumHQ/selenium/jobs/429623471#L1239-L1267 Travis CI - Test and Deploy with Confidence
+    [2020-11-06 15:20:11] p0deje: It should not camelize goog:chromeOptions.prefs but now it does
+    [2020-11-06 15:20:26] p0deje: Want to look into this? Should be easily reproduced with `./go //rb:unit-test`
+    [2020-11-06 15:36:29] luke: urm but we have the override for the prefs key?
+    [2020-11-06 15:39:34] luke: I'll look into it now :slightly_smiling_face: sure thing.
+    [2020-11-06 17:30:40] luke: Ok fixed this locally. But got 2 options.
+      | 
+      | #1 - revert back the change I made from titus' suggestion. Where we re-include the chrome specialisation>
+      | 
+      | #2 - Introduce a "previous" setting for camelize and then after overriding that in generate_as_json, we revert it back to what it was before.
+    [2020-11-06 17:30:57] luke: Override with cache looks like this
+      | 
+      | ```        if value.is_a?(Hash)
+      |           hsh = value.each_with_object({}) do |(key, val), hash|
+      |             if key == 'prefs'
+      |               @prev = camelize_keys
+      |               hash[convert_json_key(key, camelize: false)] = generate_as_json(val, camelize_keys: false)
+      |             else
+      |               hash[convert_json_key(key, camelize: camelize_keys)] = generate_as_json(val, camelize_keys: camelize_keys)
+      |             end
+      |           end
+      | 
+      |           if @prev
+      |             camelize_keys = @prev
+      |             @prev = nil
+      |           end
+      | 
+      |           hsh```
+    [2020-11-06 17:32:12] luke: Override in chrome part can be reverted to be
+      | 
+      | ```          if value.is_a?(Hash)
+      |             value.each_with_object({}) do |(key, val), hash|
+      |               key = convert_json_key(key, camelize: camelize_keys)
+      |               hash[key] = generate_as_json(val, camelize_keys: key != 'prefs')
+      |             end
+      |           else
+      |             super
+      |           end```
+    [2020-11-06 17:33:21] luke: The problem is I could fix it elegantly, but then because we're recursing, it would "un-snakecase" all subsequent keys. And as a hash is un-ordered. It meant we didn't know what would and what wouldn't.
+    [2020-11-06 17:34:10] luke: @titusfortner
+    [2020-11-06 17:39:21] titusfortner: Hey sorry, I committed a change earlier to put back what Alex had there originally
+    [2020-11-06 17:39:57] titusfortner: Looks like we still have a couple errors: https://travis-ci.com/github/SeleniumHQ/selenium/builds/198874596 Travis CI - Test and Deploy with Confidence
+    [2020-11-06 17:40:28] titusfortner: oops wrong one - https://travis-ci.com/github/SeleniumHQ/selenium/builds/198875268 Travis CI - Test and Deploy with Confidence
+    [2020-11-06 17:41:17] titusfortner: huh, it was failing as guarded with no error, and I removed the guard and now it is failing with error. :-/
+    [2020-11-06 17:41:48] titusfortner: Chrome failure is devtools related, so I'm not touching it. :-D
+    [2020-11-09 09:02:21] luke: So we're happy with the re-order change I did and altering some guards?
+[2020-11-06 13:04:40] barancev: @diemol server tests are green on travis
+  + :tada: diemol
+[2020-11-06 13:07:48] AutomatedTester: @barancev I have a local commit cleaning up the flake8 and docs
+[2020-11-06 13:08:27] AutomatedTester: and it's no longer "local"
+[2020-11-06 14:49:33] barancev: hm... someone broke `GraphqlHandlerTest`
+[2020-11-06 15:04:49] barancev: @AutomatedTester I see an exception:
+  | ```Nov 06, 2020 12:01:19 PM org.openqa.selenium.remote.RemoteWebDriver log
+  | INFO: Executed: (Response: SessionID: 36d620ca-b525-4f69-be84-4ca9cc536516, Status: 13, Value: org.openqa.selenium.WebDriverException: Failed to decode response from marionette```
+  | am I right that it's geckodriver can't decode response from the browser?
+[2020-11-06 15:14:42] AutomatedTester: Yes
+[2020-11-06 15:15:03] AutomatedTester: Somewhere between Firefox and geckodriver there was junk sent
+[2020-11-06 15:16:13] barancev: and I suppose there is no way to see what was the response that could not be decoded?
+[2020-11-06 15:17:05] AutomatedTester: If you set the logging to trace you will
+[2020-11-06 15:17:19] AutomatedTester: Either marionette or geckodriver will give you a hint
+[2020-11-06 15:18:54] barancev: what is the best strategy for a client library in case of this exception? sending the same command again?
+[2020-11-06 15:19:37] AutomatedTester: :shrug:
+[2020-11-06 15:19:47] AutomatedTester: It depends...
+[2020-11-06 15:20:22] AutomatedTester: Something could have happened but errored on the way back
+[2020-11-06 15:21:06] barancev: does this mean that the browser (or marionette) state is inconsistent and it can't be used anymore? or just a local failure that marionette can recover from?
+[2020-11-06 15:21:46] AutomatedTester: Local failure
+[2020-11-06 15:21:58] AutomatedTester: Unless the next command fails too
+[2020-11-06 15:22:05] AutomatedTester: Then it could be a crash
+[2020-11-06 15:22:06] barancev: :)))
+[2020-11-06 15:22:11] AutomatedTester: Sorry
+[2020-11-06 15:23:21] jimevans: @simonstewart where is the java implementation for “respond to DOM events via CDP?”
+[2020-11-06 15:46:40] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/devtools/events/CdpEventTypes.java#L69 java/client/src/org/openqa/selenium/devtools/events/CdpEventTypes.java:69
+[2020-11-06 15:46:50] simonstewart: I need to move that to somewhere more sensible
+[2020-11-06 15:48:30] jimevans: ah. right. thanks, mate.
+[2020-11-06 15:50:05] p0deje: Ruby implementation is in https://github.com/SeleniumHQ/selenium/blob/trunk/rb/lib/selenium/webdriver/common/driver_extensions/has_log_events.rb#L104-L138 just in case rb/lib/selenium/webdriver/common/driver_extensions/has_log_events.rb:104-138
+[2020-11-06 16:51:03] AutomatedTester: @simonstewart I'm looking at the apple linting stuff... whats the parts that I would need to care about to get a flake8 rule going?
+[2020-11-06 16:53:58] AutomatedTester: a `genrule` seems very easy for me to do the implemenation
+[2020-11-06 16:54:50] simonstewart: @AutomatedTester do you have a `flake8_test`?
+[2020-11-06 16:54:59] simonstewart: That you can add to a build file manually?
+[2020-11-06 16:55:17] simonstewart: If you do, then I can walk you through the rest
+[2020-11-06 16:55:50] AutomatedTester: I don't have a `flake8_test` yet
+[2020-11-06 16:56:33] AutomatedTester: does it need to be a specific rule that I create with a `genrule` or my own macro?
+[2020-11-06 17:01:10] AutomatedTester: @barancev https://bazelbuild.slack.com/archives/CEZUUKQ6P/p1604655403304600
+[2020-11-06 17:01:49] simonstewart: You need a `_test` so you can run it via `bazel test`
+[2020-11-06 17:03:17] AutomatedTester: thanks, I will have a look deeper then
+[2020-11-06 17:04:00] AutomatedTester: @barancev regarding the speed of the build, have you done a build with --profile ?
+[2020-11-06 17:04:25] AutomatedTester: the slack link I shared made me look that up
+[2020-11-06 17:10:16] barancev: yes, each bazel build on travis includes profile analysis
+[2020-11-06 17:11:08] barancev: btw, I have interesting data: test execution time with netty and reactor http clients
+  | https://docs.google.com/spreadsheets/d/1rVVdHZUjIXnKkOudbVHDORKqJRlNG9iHsFS8NlgdSps/edit?usp=sharing
+[2020-11-06 17:11:42] barancev: reactor is 25% faster
+[2020-11-06 17:25:51] simonstewart: That’s impressive
+[2020-11-06 18:13:39] barancev: @diemol what e2e tests fail if we use reactor-based client?
+[2020-11-06 18:14:05] barancev: what target can I run to reproduce the failures?
+[2020-11-06 18:15:39] barancev: nvm, figured them out
+[2020-11-06 18:16:27] barancev: "SocketException: maximum number of DatagramSockets reached"
+[2020-11-06 18:16:33] barancev: interesting...
+[2020-11-06 18:17:41] diemol: Good you figured it out because I did not remember
+[2020-11-06 18:18:43] barancev: I've never ever seen this exception in my life
+[2020-11-06 18:19:00] barancev: time to learn something new
+[2020-11-06 18:19:43] barancev: I suppose we forget to release resources somewhere
+[2020-11-06 18:23:59] simonstewart: That’s a new one to me too
+[2020-11-06 21:21:26] barancev: according to the log, it's a DnsNameResolver related issue. if we supply an optimized implementation instead of the default one it can resolve the issue

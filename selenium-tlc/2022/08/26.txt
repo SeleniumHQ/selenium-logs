@@ -1,0 +1,65 @@
+[2022-08-26 02:44:32] Todd Tarsi: Hey all, I have another question. A pain point on the side-runner is when instantiating a browser that doesn’t exist on the host. An example is this on my mac:
+  | 
+  | ```await new webdriver.Builder()
+  |   .withCapabilities({ ... })
+  |   .usingServer(...)
+  |   .forBrowser('edge')
+  |   .build()```
+  | The thing I’ve noticed is that I don’t have the edge webdriver, and this line never crashes. It just hangs forever. How do you guys handle this sort of thing in a reasonable way?
+[2022-08-26 03:36:59] Todd Tarsi: You know what, I’ll just do a timeout kinda thing haha :sweat_smile: Thanks @harsha509!
+  + :+1: harsha509
+    [2022-08-26 06:44:45] Todd Tarsi: @harsha509 - Even better. It turned out I was breaking my promise chain. Error bubbles up just fine!
+[2022-08-26 07:50:17] simonstewart: Do we want an API shared between CDP and Bidi for getting (eg) log events and js errors? My gut feeling is “we do”, but I thought I’d sound people out here. @Puja Jagani and @diemol, since you’re doing so much of the work, I’d value your inputs the most
+    [2022-08-26 08:40:27] Puja Jagani: :wave:  Good to see you around! I am going to need help understanding this. BiDi spec has `logEntryAdded` event and for Javascript logs it defines a  `JavascriptLogEntry` type. So what will the shared API do differently? We can always have user-facing API from Selenium side that provides js errors.  I think my confusion stems from the shared between CDP and BiDi part.
+      + :wave: simonstewart
+    [2022-08-26 08:43:02] simonstewart: Our users don’t care _how_ they’re getting things like the JS errors. They care that they get them
+    [2022-08-26 08:43:25] simonstewart: As a project, we want to be able to remove the CDP code once WebDriver Bidi is complete
+    [2022-08-26 08:43:40] simonstewart: So we really want our users to be isolated from the underlying protocol
+    [2022-08-26 08:44:16] simonstewart: That means that when we ask our users to go through `driver.getDevTools` or `driver.getBidi` we’re exposing something we don’t really want users to care about
+    [2022-08-26 08:44:50] simonstewart: The `NetworkInterceptor` is the right level of abstraction. Our users just call `new NetworkInterceptor(driver)` and under the covers we’ll Do The Right Thing
+    [2022-08-26 08:45:05] simonstewart: (that is, use Bidi if possible, otherwise fall back to CDP, otherwise give up)
+    [2022-08-26 08:45:20] simonstewart: But we don’t have a similar level of abstraction for the log events
+    [2022-08-26 08:45:28] simonstewart: Or JS events
+    [2022-08-26 08:45:38] simonstewart: So my question is: do we want that same level of abstraction?
+    [2022-08-26 08:45:46] simonstewart: And, if we do, what should that look like?
+    [2022-08-26 10:37:20] Puja Jagani: Thank you so much. I now completely understand your point. This is the main reason for the Selenium BiDi Tech spec. One idea to to first abstract based on the modules defined in the BiDi w3c spec so end users have that in handy.  The next and important part is then abstract based on what is currently defined in Selenium (ex: Network interception) and as the use cases are defined as discussed in the w3c meeting two days ago, we can adapt to those. Open to any suggestions or ideas about this.
+    [2022-08-26 10:50:20] Puja Jagani: Maybe we can keep the abstraction similar to `new NetworkInterceptor(driver)`
+    [2022-08-26 11:27:28] simonstewart: So how would that look to a user?
+    [2022-08-29 07:54:10] diemol: Yes to a single API
+    [2022-08-29 07:54:28] diemol: @Puja Jagani did you have the use cases mapped to the existing methods in the bindings?
+    [2022-08-29 07:58:51] Puja Jagani: Not yet. That is the next step. So far I have only added APIs based on what is present in the W3C BiDi spec.
+    [2022-08-29 08:02:03] diemol: I am swamped with docs and getting an overview for this week’s release. But if you need help, please let me. know.
+    [2022-08-29 08:04:31] Puja Jagani: To answer to Simon's question, maybe we can have something like `LogInspector logs = new LogInspector(driver); logs.OnConsoleLogs(logEntry -> {});` . This idea for rest of the modules and then use case wise abstraction.
+    [2022-08-29 08:06:07] Puja Jagani: Sure! Thank you so much, Diego. Really appreciate it. I think this thread has given me some direction to add things to the spec and abstract it properly. Once it is at that stage, I will ask for your review and thoughts. I don't want to overburden you any further :slightly_smiling_face:
+      + :+1: diemol
+    [2022-08-29 08:09:10] Puja Jagani: Let @Tamsil Amani and me know if you need a hand this week
+      + :+1: Tamsil Amani
+    [2022-08-29 09:34:55] simonstewart: We already have a `HasLogEvents` interface. Might be nice if we could build from that?
+    [2022-08-29 10:54:48] Puja Jagani: Sure, we can extend that and add to it
+[2022-08-26 07:59:27] simonstewart: If we do, how do we want that to look?
+[2022-08-26 08:25:46] whimboo: @simonstewart: thanks for the first review!
+[2022-08-26 08:28:02] whimboo: @simonstewart: maybe you can find some time to have a look at https://github.com/w3c/webdriver/pull/1653#issuecomment-1154280275 as well? There might be some more discussion coming up about this topic but it would be nice to get started so that we can continue with actions for BiDi Add the Element Origin concept by jgraham · Pull Request #1653 · w3c/webdriver
+[2022-08-26 08:33:49] simonstewart: Thanks for the link :slightly_smiling_face: Will look at it today
+[2022-08-26 08:48:36] simonstewart: BTW, Java people, did you know about `bazel run @maven//:outdated`?
+[2022-08-26 11:27:08] Puja Jagani: Yes, I had that command in my notes
+  + :+1: simonstewart
+[2022-08-26 11:48:42] simonstewart: The new release of `rules_jvm_external` has a maven_bom (https://github.com/bazelbuild/rules_jvm_external/blob/master/docs/api.md#maven_bom) rule. That’ll allow us to create a Maven BOM for all the Java maven jars we want to export. I know that some people have been asking for it, but do we want to implement it?
+[2022-08-26 11:49:00] simonstewart: I don’t mind either way, but I can hack the build file together pretty quickly
+[2022-08-26 12:37:36] titusfortner: Apparently the Java room had no issues with getting the build setup, but the .NET room is struggling...
+[2022-08-26 12:39:44] titusfortner: ```ERROR: /Users/nikolay/source/dotnet/selenium/dotnet/src/webdriver/BUILD.bazel:210:17: While resolving toolchains for target //dotnet/src/webdriver:net45: no matching toolchains found for types //third_party/dotnet/ilmerge:toolchain_type
+  | ERROR: Analysis of target '//dotnet/src/webdriver:net45' failed; build aborted:```
+[2022-08-26 12:39:54] titusfortner: @simonstewart you still around and about?
+[2022-08-26 12:40:59] harsha509: :wave:
+  | I see Windowtest fails in java CI too as in JavaScript
+  | 
+  | `/home/runner/.cache/bazel/_bazel_runner/cadd1087072ee0f41d9ecc1d7e82e154/execroot/selenium/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/WindowTest/test.log
+  | 340 (https://github.com/SeleniumHQ/selenium/runs/8015291343?check_suite_focus=true#step:9:342)
+  |   /home/runner/.cache/bazel/_bazel_runner/cadd1087072ee0f41d9ecc1d7e82e154/execroot/selenium/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/WindowTest/test_attempts/attempt_1.log
+  | 341 (https://github.com/SeleniumHQ/selenium/runs/8015291343?check_suite_focus=true#step:9:343)
+  |   /home/runner/.cache/bazel/_bazel_runner/cadd1087072ee0f41d9ecc1d7e82e154/execroot/selenium/bazel-out/k8-fastbuild/testlogs/java/test/org/openqa/selenium/WindowTest/test_attempts/attempt_2.log
+  | 342 (https://github.com/SeleniumHQ/selenium/runs/8015291343?check_suite_focus=true#step:9:344)`
+  | 
+  | all tests passes locally (tested in mac) but fails in CI
+    [2022-08-29 06:04:59] Puja Jagani: I have been looking into it last week. The Java tests does no fail locally for me :confused:
+[2022-08-26 15:41:41] harsha509: at last got one! :grin: [file: file]
+  + :tada: bonigarcia

@@ -1,0 +1,99 @@
+[2025-10-08 13:25:12] Corey Goldberg: :mega: as announced last week... branch protection is now enabled for trunk. All merges must be done through a Pull Request. Currently, PRs require 1 approval from a reviewer before merging. If this becomes too inconvenient, we can discuss removing the approval requirement.
+    [2025-10-09 19:03:52] Nikolay Borisenko: I propose to discuss. We merged 3300 PRs without approval, and 1600 approved PRs. Now just to change something very simple and obvious, I should wait approval. Right now I want to spend several hours to contribute, but I cannot - I am waiting until my previous PR is merged.
+      + :eyes: Andrei Solntsev
+    [2025-10-09 19:05:36] Corey Goldberg: It's been a pain for me too. I think requiring PR's is a good change, but we should remove the requirement for approvals. What do other people think?
+    [2025-10-09 19:07:46] Nikolay Borisenko: Disabling force push to trunk is good rule.
+    [2025-10-09 19:47:04] titusfortner: we did that a long time ago
+    [2025-10-09 19:49:33] Corey Goldberg: This new change disabled ALL pushing directly to trunk (force pushing to trunk is just cruel)
+      + :laughing: titusfortner
+    [2025-10-09 20:03:16] Michael Render: @Nikolay Borisenko Feel free to tag me more often in PRs. If the PRs are kept small and simple, I might be able to review quickly on my phone.
+    [2025-10-09 20:05:30] Michael Render: I know GitHub has some “area” feature where people get automatically pinged when files within eg. `dotnet/**` get changed. I’ve never used it so IDK the details there, but I’d gladly be there for dotnet related changes.
+    [2025-10-09 20:17:33] titusfortner: we could set this up - https://github.com/marketplace/actions/auto-request-review
+    [2025-10-09 20:19:49] Corey Goldberg: That would be cool... You can also wire in Slack notifications
+    [2025-10-09 20:25:05] titusfortner: Ooh, we should have a channel just for a PR bot that pops up PRs
+[2025-10-08 15:45:25] Corey Goldberg: @p0deje How does test caching work in Bazel? It looks like we run with `--cache_test_results=auto` and subsequent CI runs have tests cached.
+  | 
+  | Say I have a PR with a branch that CI has already run against and all tests passed. Then I commit some changes to the code (but not the tests). Bazel won't run the tests again because they already passed once and are cached?
+    [2025-10-08 16:10:55] simonstewart: If the (transitive) inputs to a test haven't changed, then test results will be cached
+    [2025-10-08 16:12:08] simonstewart: You can think of a bazel build as a set of "pure" functions (same input? same output) The inputs to a target include not only the source files, but also any toolchains, the OS, and env vars.
+    [2025-10-08 16:13:23] Corey Goldberg: so if code changed in source files that are called in the test, but not the test code itself, would it run again?
+    [2025-10-08 16:18:43] Corey Goldberg: I'm also seeing something weird with test caching on Windows.
+      | 
+      | I have a CI job that everything passed on the GHA runners. I re-ran the workflow without making any changes, and all the tests are cached and don't run on Ubuntu/Mac, but on Windows it runs them all again: https://github.com/SeleniumHQ/selenium/actions/runs/18345821631/job/52266088315
+    [2025-10-08 16:21:05] simonstewart: I'm not sure whether we're preserving the cache between runs on Windows?
+    [2025-10-08 17:06:20] titusfortner: We have a limit on how much cache we can store for all the different configurations we run. I think we talked about alternate ways to store the cache, but I'm not sure if we implemented them (I seem to remember it would need a paid Google account or something)
+    [2025-10-08 17:06:23] titusfortner: Alex will have the details
+    [2025-10-08 17:06:55] titusfortner: I'm guessing it takes money that requires SFC approval that is easier not to do unless we really need it :smile:
+    [2025-10-08 17:37:41] p0deje: @Corey Goldberg windows cache is empty for some reason https://github.com/SeleniumHQ/selenium/actions/runs/18345821631/job/52266088379#step:12:134 (https://github.com/SeleniumHQ/selenium/actions/runs/18345821631/job/52266088379#step:12:134)
+    [2025-10-08 17:39:18] p0deje: I’d remove it and try again
+[2025-10-08 17:27:25] Corey Goldberg: Can someone approve this? It's already been reviewed: https://github.com/SeleniumHQ/selenium/pull/16342
+[2025-10-08 17:29:26] titusfortner: are we sure we want to get rid of 3.9?
+    [2025-10-08 17:40:42] dude-x: I remember Dave Burns supporting the idea of following the Python life cycle of support.
+    [2025-10-08 17:42:35] titusfortner: We follow the life cycle of support pretty closely in Ruby, and we removed a bunch of support recently in .NET; Java took us forever to move past v8 and only because v11 had a feature we really needed
+    [2025-10-08 17:43:05] titusfortner: we had to go to 3.9 in Python because we needed it for Bazel support
+    [2025-10-08 17:43:15] titusfortner: if a lot of people use 3.9 still I'm not sure we should remove it
+    [2025-10-08 17:43:55] titusfortner: Are there cool things we can do if we remove that support? Is this something we can write a post about upgrading to give people warning?
+    [2025-10-08 17:45:02] dude-x: Only thing I see in favor of dropping 3.9 support is use of better type annotations.
+    [2025-10-08 17:45:43] dude-x: But we can probably not drop support if we use typing extensions lib and modernize type annotations
+    [2025-10-08 17:47:06] titusfortner: getting rid of the external dependency would be nice, though
+    [2025-10-08 17:47:38] dude-x: We can also probably modernize pyproject.toml
+    [2025-10-08 17:48:36] dude-x: I think libraries that backport features are good to use like typing extensions lib.
+    [2025-10-08 17:49:23] Corey Goldberg: 3.9 hasn't been actively supported by Python for over 3 years and will be fully EOL in a few weeks (no longer receiving security updates). I wouldn't mind still supporting it anyway, but some of our dependencies have already stopped supporting it... so we are declaring old versions.
+      | 
+      | The only way we can really continue to support it much longer is to change our packaging to conditionally install different dependency versions for different Python versions... but then what do we test with?
+      | 
+      | I'm sure some people will complain... but I think only supporting versions that Python core maintainers support is a pretty reasonable policy.
+    [2025-10-08 17:49:30] dude-x: It allows us to use modern implementations while still working with old Python versions.
+    [2025-10-08 17:50:04] titusfortner: Yeah if the dependency juggling affects us, it has to affect other libraries, and should force people to upgrade anyway?
+    [2025-10-08 17:51:39] Corey Goldberg: yes... a lot of popular libraries have already dropped 3.9 support and more will probably be doing so soon
+    [2025-10-08 17:51:42] dude-x: 3.10 is a good python to support. It’s faster than 3.9 and lots of little quality of life improvements.
+    [2025-10-08 17:52:34] titusfortner: is it worth giving notice about the change?
+    [2025-10-08 17:52:46] Corey Goldberg: No Linux distros ship 3.9 by default and Windows and Mac users tend to be on more recent versions
+    [2025-10-08 17:53:40] dude-x: I think we should only drop 3.9 if we explicitly use code that is not in 3.9. Otherwise I think it even works up to 3.7
+    [2025-10-08 17:54:54] Corey Goldberg: We currently don't use anything that requires > 3.9 ... it's more of an issue with dependencies than wanting to use new language features
+    [2025-10-08 17:55:57] Corey Goldberg: It might be worth giving notice and stating we are following the Python core support policy
+      + :+1: titusfortner, dude-x
+    [2025-10-08 17:56:29] titusfortner: Not that many people affected by it would read our blog / social media :smile:
+    [2025-10-08 17:56:59] Corey Goldberg: Where should we announce it.. on the blog?
+    [2025-10-08 17:58:26] Corey Goldberg: I can write up something. I think it only needs to be a few sentences. I use this for tracking it: https://endoflife.date/python  We can include a link.
+    [2025-10-08 18:03:37] Corey Goldberg: FWIW, we dropped 3.8 support 9 months ago without giving notice and I don't think anyone complained
+    [2025-10-08 18:16:39] titusfortner: Yeah, just kind of asking the questions to make sure we've thought through it
+    [2025-10-08 18:16:43] titusfortner: when is Security EOL?
+    [2025-10-08 18:17:13] Corey Goldberg: Oct. 31st ... so like 3 weeks from now
+    [2025-10-08 18:17:21] dude-x: Python 3.9 has security EOL this month.
+    [2025-10-08 19:20:21] Corey Goldberg: @diemol @titusfortner Here's a blog post if we want to announce it: https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2500
+    [2025-10-08 19:21:14] titusfortner: Let's wait until security eol to remove, then
+    [2025-10-08 19:21:51] titusfortner: I agree, I'm not sure it needs an announcement. It's eol is a good enough reason if we wait for that
+    [2025-10-08 19:24:05] Corey Goldberg: I don't care if we announce it or not... it's up to you guys. We can hold off on merging the PR for a little while, but I'd like to get it in the 4.37 release whenever that is... probably not until after the EOL date unless someone fixes the CDP 141 build thing soon
+[2025-10-08 17:30:00] titusfortner: Do we know how many people are still using it?
+[2025-10-08 17:30:36] titusfortner: @bonigarcia hmm, would it make sense to collect this info with Selenium Manager? Did we discuss that at one point?
+    [2025-10-08 17:37:15] bonigarcia: I believe we never discussed that. I’m not sure if it is important to gather with SM, especially if there are stats like PyPI
+    [2025-10-08 17:40:59] titusfortner: I'm not sure there are reports from all the languages
+    [2025-10-08 17:41:05] titusfortner: we lost all tracking in Java (at least for now)
+    [2025-10-08 17:41:13] titusfortner: and Ruby doesn't break out by language, not sure about .NET
+    [2025-10-08 17:41:29] titusfortner: but it would potentially be useful when deciding actual usage
+[2025-10-08 17:35:10] MichaelMintz: PyPI Stats has it: https://pypistats.org/packages/selenium PyPI Download Stats
+    [2025-10-08 17:52:08] titusfortner: Can we filter on language version people are using with the latest version of selenium?
+    [2025-10-08 17:52:24] titusfortner: lots of language usage from old versions that aren't relevant to our decision
+    [2025-10-08 17:54:54] MichaelMintz: It doesn't look like it tracks by version
+    [2025-10-08 17:55:47] titusfortner: @bonigarcia this is why it might be nice to add language version so we know when we can drop support in latest versions
+    [2025-10-08 17:56:05] titusfortner: I don't think adding it would affect our impressions, just another data point.
+    [2025-10-08 18:10:52] Corey Goldberg: I wouldn't trust any data from PyPI stats correlating to any kind of real usage.. it's like 99.9% bots and scripts doing archiving/mirroring. I have some personal packages that get several hundred thousand downloads a month that I really don't think anyone is actually using
+[2025-10-08 17:35:25] MichaelMintz: [file: file]
+[2025-10-08 17:36:48] MichaelMintz: 150K of downloads yesterday were for Python 3.9 (Higher than Python 3.13)
+[2025-10-08 17:38:35] MichaelMintz: SeleniumBase still supports Python 3.8 (I'll drop support for it after GitHub Actions drops support for 3.8)
+[2025-10-08 17:43:25] Nikolay Borisenko: Can somebody approve 16402? Not review, just approve.
+[2025-10-08 17:44:41] Nikolay Borisenko: And then 16403, as a continuation. Thanks.
+[2025-10-08 17:45:20] titusfortner: done
+[2025-10-08 17:45:27] Nikolay Borisenko: In my opinion we should remove this new rule
+[2025-10-08 17:46:03] titusfortner: Well, you're being held up by the tests not the reviews right now :smile:
+[2025-10-08 17:46:46] titusfortner: does 16402 need to be merged before evaluating 16403?
+[2025-10-08 17:49:37] Nikolay Borisenko: Yes, conflicts. Will do.
+[2025-10-08 17:50:07] MichaelMintz: I have no problems with selenium dropping support for 3.9, because I already pinned an earlier version of it for anyone still using 3.9 in seleniumbase.
+  | ```selenium==4.27.1;python_version<"3.9"
+  | selenium==4.32.0;python_version>="3.9" and python_version<"3.10"
+  | selenium==4.36.0;python_version>="3.10"```
+[2025-10-08 18:06:18] Corey Goldberg: ^^ that's exactly what I don't want to do with our dependency specifiers
+  + :+1: titusfortner
+[2025-10-08 18:09:41] MichaelMintz: I have no problems with that. I've got a lot of unit tests that tell me exactly when to start pinning dependencies to specific versions or specific ranges.
+[2025-10-08 19:30:51] Corey Goldberg: Can I get a review on this one? https://github.com/SeleniumHQ/selenium/pull/16396

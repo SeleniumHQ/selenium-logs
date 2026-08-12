@@ -1,0 +1,43 @@
+[2023-12-14 12:06:10] elgatov: @jimevans i wonder if  `SlowLoadableComponent{T}.Load()` (https://github.com/SeleniumHQ/selenium/blob/309eb41a8e70b65f7333e1f21a1506e8971ca75c/dotnet/src/support/UI/SlowLoadableComponent%7BT%7D.cs#L128) should throw a `LoadableComponentException` (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/support/UI/LoadableComponentException.cs) instead of a `WebDriverException`
+[2023-12-14 14:42:29] titusfortner: I'm working on our Windows Dev Environment documentation again, and it is a pain to deal with all the stamping, so I've set it not to build Selenium Manager if it is Windows.
+[2023-12-14 14:43:09] titusfortner: I think the next step is removing all Bazel Rust things
+[2023-12-14 14:44:31] titusfortner: Either way we need to figure out how to "get latest SM binary" without committing it to trunk if we can't reliably build it with bazel
+[2023-12-14 16:26:09] p0deje: It does build via `cargo` , anyone knows what’s wrong with Bazel?
+[2023-12-14 16:33:07] simonstewart: It doesn’t build with `cargo`, that’s the problem. I can’t build the Windows version on my Mac, and I don’t think you can build the Mac version on Windows or Linux
+[2023-12-14 16:56:36] titusfortner: Yeah, not sure why bazel + rust isn't working on Windows
+[2023-12-14 16:57:06] titusfortner: but also what we are building for testing on mac/linux isn't what we build for production release, so it doesn't feel like a good way to do it, anyway
+[2023-12-14 16:59:13] p0deje: I just had a successful build with cargo in my Windows 10 VM
+[2023-12-14 17:10:11] simonstewart: A successful build of SM for macOS while running on Windows?
+[2023-12-14 17:14:53] simonstewart: Rust + Windows with Bazel tends to fail because the VS toolchain has some hard-coded short path lengths that can’t be modified.
+[2023-12-14 17:41:58] p0deje: A successful build of SM for Windows while running Windows VM in macOS
+[2023-12-14 17:48:14] p0deje: How does it manage to build on CI then? https://github.com/SeleniumHQ/selenium/actions/runs/7208620310/job/19638235261
+    [2023-12-15 22:39:33] titusfortner: Oh, and this was working because we were stamping the build which was bypassing the rust compile
+    [2023-12-16 21:47:27] p0deje: Was it? I don’t think we had stamping enabled on `bazel test //rust/…`
+    [2023-12-16 21:52:41] titusfortner: In dotnet ci yaml that runs in windows we do.
+    [2023-12-16 21:53:17] titusfortner: Or we did until I removed it because I'm skipping it all on windows
+    [2023-12-16 21:59:13] p0deje: What I’m saying is that it builds on Windows on GHA
+    [2023-12-16 21:59:26] p0deje: Which means it’s doable :shrug:
+    [2023-12-16 22:03:56] titusfortner: No, it built when it was stamped which skipped rust
+      | Now it builds without stamp because I changed the bazel file not to ever build in on windows
+    [2023-12-16 22:08:20] p0deje: Can you point me? Looking at rust/BUILD.bazel - it would still build for `bazel test //rust/…`
+    [2023-12-17 19:59:55] titusfortner: Ah, I was referring to the .NET bindings tests that run on Windows, not the rust tests. I'm not sure what is different.
+[2023-12-14 17:53:59] Luis Correia: it probably builds on a Windows machine, as one can infer from pathnames
+  | > Temporarily overriding HOME='D:\a\_temp\462b237a-4fd0-46ce-8db9-5a16617bec48' before making global git config changes
+  | (unless I'm misreading the question)
+[2023-12-14 17:57:13] titusfortner: I'm on a windows VM and every bazel command fails
+[2023-12-14 17:57:16] titusfortner: I'm not sure what is breaking it
+[2023-12-14 17:57:32] titusfortner: I also don't think there is value in fixing it. :smile:
+[2023-12-14 18:11:25] p0deje: I think my error is because it picks a wrong cl.exe - I would expect it to use `Hostarm64`  instead of `HostX64` :shrug:
+  | ```error occurred: Command "C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.34.31933/bin/HostX64/x64/cl.exe" "-nologo" "-MD" "-Z7" "-Brepro" "/nologo" "/DCOMPILER_MSVC" "/DNOMINMAX" "/D_WIN32_WINNT=0x0601" "/D_CRT_SECURE_NO_DEPRECATE" "/D_CRT_SECURE_NO_WARNINGS" "/bigobj" "/Zm500" "/EHsc" "/wd4351" "/wd4291" "/wd4250" "/wd4996" "/showIncludes" "/MD" "/Od" "/Z7" "/wd4117" "-D__DATE__=\"redacted\"" "-D__TIMESTAMP__=\"redacted\"" "-D__TIME__=\"redacted\"" "-I" "zstd/lib/" "-I" "zstd/lib/common" "-I" "zstd/lib/legacy" "-fvisibility=hidden" "-DZSTD_DISABLE_ASM=" "-DZSTD_LIB_DEPRECATED=0" "-DXXH_PRIVATE_API=" "-DZSTDLIB_VISIBILITY=" "-DZDICTLIB_VISIBILITY=" "-DZSTDERRORLIB_VISIBILITY=" "-DZSTD_LEGACY_SUPPORT=1" "-FoC:\\msys64\\home\\alex\\_bazel_alex\\cb4z2zem\\execroot\\selenium\\bazel-out/x64_windows-fastbuild/bin/external/crates__zstd-sys-2.0.9-zstd.1.5.5/zstd-sys_build_script.out_dir\\zstd/lib/dictBuilder\\zdict.o" "-c" "zstd/lib/dictBuilder\\zdict.c" with args "cl.exe" did not execute successfully (status code exit code: 2).```
+[2023-12-14 18:13:03] p0deje: I suppose we’re also looking forward to https://github.com/bazelbuild/rules_rust/pull/1985, but it’s still a draft #1985 Test build zstd-sys
+[2023-12-14 20:47:51] Nikolay Borisenko: ```error: unexpected argument '--language-binding' found```
+  | can we push new SM binaries to the git?
+[2023-12-14 21:02:46] titusfortner: hah, of course
+[2023-12-14 21:03:04] titusfortner: though I'm trying to figure out an alternate way to do this :confused:
+[2023-12-14 21:35:45] Nikolay Borisenko: look at SM as separate project?
+    [2023-12-15 08:35:38] titusfortner: monorepos are useful to keep things in sync in when possible. SM is a little bit of an outlier since it can't use the build system.
+[2023-12-14 21:47:34] Nikolay Borisenko: I already touched this topic and truly cannot understand: "why I, as a developer, should build all dependencies locally, with problems, with workarounds, when it could be built by somebody else". Why smart guys should resolve building issues of something on Windows, when it is not even be supposed to built on Windows. Why we are building everything from sources again and again... why we are not building `Newtonsoft.Json` dotnet library from sources...
+    [2023-12-15 08:37:16] titusfortner: I can't tell what you are asking for here. I think this is more venting frustration that we are using bazel for everything instead of trying to work with native tools
+    [2023-12-15 08:38:36] titusfortner: and we're back to the same general answers... things are much better than they used to be... things continue to get better... the project has decided the tradeoffs are worth it overall... we still empathize with Windows pain.
+[2023-12-14 21:59:47] Nikolay Borisenko: and why selenium grid is a separate project (git repo).
+[2023-12-14 22:57:00] titusfortner: selenium grid shares a bunch of logic with Java bindings

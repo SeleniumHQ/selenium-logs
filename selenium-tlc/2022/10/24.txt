@@ -1,0 +1,106 @@
+[2022-10-24 15:32:05] diemol: Seems Chrome 107 comes out tomorrow, I can do the CDP update when it is available.
+  | Have we discussed about a date for 4.6?
+[2022-10-24 15:32:38] diemol: And now I remember that I committed to write down the meeting minutes from the last TLC meeting and I did not :see_no_evil:
+[2022-10-24 15:32:43] diemol: Will get on that
+[2022-10-24 15:35:58] diemol: aside of Selenium Manager, what else did we want to include on 4.6?
+[2022-10-24 15:42:23] AutomatedTester: looks like Node v18 is breaking a few things (including CDP usage)
+[2022-10-24 15:42:24] AutomatedTester: https://github.com/nightwatchjs/nightwatch/issues/3448 #3448 Nightwatch.js using ".registerBasicAuth() results into error (https://github.com/nightwatchjs/nightwatch/issues/3448)
+[2022-10-24 15:52:27] titusfortner: https://github.com/SeleniumHQ/selenium/milestones/4.6
+[2022-10-24 15:53:15] titusfortner: imo main thing is an implementation of Selenium Manager. I haven't had a chance to look at that yet
+[2022-10-24 15:58:01] Corina Pip: Is the documentation released separately? If so, where can one see the proposed one?
+[2022-10-24 16:07:15] titusfortner: https://www.selenium.dev/documentation/
+  | is generated from
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/
+  | So stuff in progress is in PRs The Selenium Browser Automation Project SeleniumHQ/seleniumhq.github.io
+[2022-10-24 16:07:25] titusfortner: or did I misunderstand your question?
+[2022-10-24 16:13:28] Corina Pip: It's perfect
+[2022-10-24 16:14:37] titusfortner: As best I can tell, in Java, you can't set the read timeout value in local driver sessions
+[2022-10-24 16:14:48] titusfortner: @Puja Jagani do I have this correct? ^^
+[2022-10-24 16:14:59] titusfortner: Do we have this logged as a bug anywhere?
+[2022-10-24 16:15:38] titusfortner: and I'm not sure which classes are controlling this behavior, so would the fix be different in our new Java 11 client?
+[2022-10-24 17:02:14] diemol: that should be possible for the Java 11 http client, for the other one not as it was hard coded
+  + :+1: Puja Jagani
+[2022-10-24 17:02:55] titusfortner: it isn't hard coded
+[2022-10-24 17:03:20] titusfortner: it works for remote because remote driver accepts a client config instance
+[2022-10-24 17:03:30] titusfortner: but only if we use the builder
+[2022-10-24 17:03:57] titusfortner: and the builder does weird things when used for local
+[2022-10-24 17:04:41] diemol: ah, I was thinking about the connect timeout
+[2022-10-24 17:05:06] diemol: didn’t you add the functionality to use the builder with local sessions?
+[2022-10-24 17:05:25] titusfortner: no, we set it to error if someone tries to use builder + local + config :smile:
+[2022-10-24 17:06:26] titusfortner: and I made it so that the driver instances could subclass it
+[2022-10-24 17:06:54] titusfortner: but yeah, the builder logic is... a lot :smile:
+[2022-10-24 17:09:47] diemol: ah ok, so all is good based on what we have spoken?
+[2022-10-24 17:13:16] titusfortner: I mean, no, I want to be able to set read timeout values for local drivers
+[2022-10-24 17:15:07] titusfortner: Hmm, and looks like Simon put back `connectionTimeout` setter as part of JDK 11
+[2022-10-24 17:15:18] titusfortner: so maybe that works now
+[2022-10-24 17:20:25] diemol: That is what I was saying :sweat_smile:
+[2022-10-24 17:24:44] titusfortner: I'm trying to figure out where we were ignoring connectionTimeout in the Netty code
+[2022-10-24 17:27:10] simonstewart: Because we couldn’t set it
+[2022-10-24 17:27:25] simonstewart: But the assumption that would be true for all http clients isn’t correct,
+[2022-10-24 17:28:29] diemol: that is correct, we removed it and it was wrong
+[2022-10-24 17:29:21] titusfortner: If I set a value for something, and the client can't respect it, I want it to error not pretend everything is good
+[2022-10-24 17:30:38] titusfortner: which gets complicated the way a lot of code is written :slightly_smiling_face:
+[2022-10-24 17:30:42] titusfortner: (not just Selenium)
+[2022-10-24 17:35:46] simonstewart: That’s a fine thing to do. It’s why we have `IllegalArgumentException` in java
+[2022-10-24 17:38:27] titusfortner: yeah, I just get in trouble in some places where I want to set reasonable defaults for things, but also want to know if things are changed in a way that can't be accommodated
+[2022-10-24 17:38:32] titusfortner: Software is complicated
+[2022-10-24 17:40:22] titusfortner: Would it make sense to add a constructor for local drivers to accept clientconfig instance?
+[2022-10-24 17:42:25] titusfortner: looks like .NET has constructors that just add `TimeSpan commandTimeout` parameter
+[2022-10-24 17:42:58] titusfortner: Ruby lets you set `http_client` instance; tbh I still don't understand what Python does
+[2022-10-24 17:45:44] simonstewart: @titusfortner you can feed in the `ClientConfig` using the `RemoteWebDriverBuilder`, which also handles local instances of drivers extending `RemoteWebDriver`
+[2022-10-24 17:46:06] titusfortner: yeah, except builder doesn't look at client config until after it checks if there is a local driver
+[2022-10-24 17:46:19] simonstewart: Well, you know what to do :slightly_smiling_face:
+[2022-10-24 17:46:26] titusfortner: there's no way to pass it
+[2022-10-24 17:46:28] titusfortner: I tried :smile:
+[2022-10-24 17:46:32] simonstewart: Ha!
+[2022-10-24 17:46:39] titusfortner: you don't have access to the info you need where you need it
+[2022-10-24 17:46:42] titusfortner: (as best I could figure out)
+[2022-10-24 17:46:54] titusfortner: there's weird magic
+[2022-10-24 17:48:01] simonstewart: Damn code
+[2022-10-24 17:51:12] titusfortner: oh, it is a constructor issue.
+  | You can initialize a `RemoteWebDriver` with a `CommandExecutor` but not a `ChromeDriver`, etc
+[2022-10-24 17:51:50] simonstewart: That’s a somewhat more problematic issue, because IIRC the `ChromeDriver` likes to register additional commands
+[2022-10-24 17:51:55] titusfortner: it does
+[2022-10-24 17:52:44] simonstewart: If I was writing that code again, I have a good idea of what I’d do
+[2022-10-24 17:52:49] simonstewart: But I’m not, so that’s fine
+[2022-10-24 17:52:52] titusfortner: lol
+[2022-10-24 17:55:41] titusfortner: I think the easiest change would be to add driver constructors with parameter for `ClientConfig` that gets passed along and used in the `HttpCommandExecutor` constructor
+[2022-10-24 17:56:05] titusfortner: wouldn't get in the way of the `additionalCommands`
+[2022-10-24 18:00:51] titusfortner: and turns out now we do have a bug report for this
+[2022-10-24 18:00:52] titusfortner: https://github.com/SeleniumHQ/selenium/issues/11158 #11158 [:bug: Bug]: Cannot set read timeout value in Local Drivers (https://github.com/SeleniumHQ/selenium/issues/11158)
+[2022-10-24 18:16:48] Dave Nicholas: Hi, where can we find release notes for Selenium 4.5.2?
+  | 
+  | Cc: @titusfortner
+[2022-10-24 18:18:00] diemol: BTW I released 4.5.3 today, as the portProber needed extra fix
+  | and I forgot to add things to the changelon (I am doing all things wrong these days, sorry)
+[2022-10-24 18:36:42] simonstewart: Be gentle with yourself, @diemol. Updating those things takes time and effort, and you’re damnably busy
+  + :100: titusfortner, Bill McGee, James Mortensen, Puja Jagani
+    [2022-10-25 11:52:00] diemol: Thanks for the sweet reminder :hug:
+[2022-10-24 18:40:28] titusfortner: lol, this project has a lot of moving parts
+[2022-10-24 18:41:49] simonstewart: That’s what makes it fun :slightly_smiling_face:
+[2022-10-24 18:41:59] simonstewart: Imagine how dull it would be if it was _easy_ all the time
+  + :rolling_on_the_floor_laughing: titusfortner, James Mortensen
+[2022-10-24 20:30:40] titusfortner: @simonstewart how hard would it be to get bazel working on windows/mac in Github Actions?
+[2022-10-24 20:32:26] titusfortner: ```brew install bazelisk
+  | choco install bazelisk```
+  | ??
+[2022-10-24 20:36:28] titusfortner: oh
+[2022-10-24 20:36:30] titusfortner: >  GitHub Actions includes Bazelisk by default as of actions/runner-images#490 (https://github.com/actions/runner-images/pull/490) #490 Add Bazelisk support to Linux and Windows (https://github.com/actions/runner-images/pull/490)
+[2022-10-24 20:56:33] titusfortner: @bonigarcia thanks for explaining the Java code for Selenium Manager.
+  | One more thing. I think the code in `DriverService` should have a try/catch for now so that if something goes wrong (e.g., no internet connection), the user still gets the "right" error message (`"The path to the driver executable must be set..."`)
+    [2022-10-25 08:27:23] bonigarcia: Hi @titusfortner. With the previous implementation of Java the user also got the `"The path to the driver executable ..."` error if something unexpected happened. In any case, I think the new changes allow to unify the behavior of the integration with Selenium Manager among different bindings (Ruby, etc.), so I am ok with it. I put three minor comments in it, thanks.
+    [2022-10-25 11:54:10] titusfortner: Did the new code break that? I only wrote unit tests for ruby.
+    [2022-10-25 11:55:23] bonigarcia: You add some changes in Java, that's what I meant
+      + :+1: titusfortner
+[2022-10-24 20:56:42] titusfortner: I'm doing an update of a bunch of things right now
+[2022-10-24 20:58:53] titusfortner: ```    if (exePath == null) {
+  |       try {
+  |         exePath = SeleniumManager.getInstance().getDriverPath(exeName);
+  |       catch (Exception e) {
+  |         // no-op for now
+  |       }
+  |     }```
+[2022-10-24 21:23:08] titusfortner: I guess you have custom exceptions in `getBinary()` and `runCommand()`
+[2022-10-24 21:26:20] titusfortner: I guess what's missing is what if path returned by `getDriverPath()` is not there/executable
+[2022-10-24 22:39:53] Bill McGee: Hello all, does anyone have a contact(s) at Stripe or - better yet - folks at Stripe involved in open source initiatives?
+[2022-10-24 22:41:39] Bill McGee: We would like to use ti.to (http://ti.to) for SeleniumConf registration and Stripe for credit card processing, and the Software Freedom Conservancy could use some help getting Stripe payment date imported into the open source bookkeeping tool they use, Beancount.

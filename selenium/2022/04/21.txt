@@ -1,0 +1,70 @@
+[2022-04-21 11:25:56] Mohammad: Hi every one
+[2022-04-21 11:26:18] Mohammad: What is the chrome option to increase selenium standalone timeout
+[2022-04-21 11:42:48] Puja Jagani: It you are looking to increase session timeout in the Standalone Grid then --session-timeout is the one https://www.selenium.dev/documentation/grid/configuration/cli_options/#node
+[2022-04-21 11:43:24] Puja Jagani: Which timeout are you looking for?
+[2022-04-21 12:34:48] qa guru: Is there a way to async await the methods inside the selenium API?  Selenium does not make its methods async task to await them....
+[2022-04-21 12:57:16] symonk: which language @qa guru?
+    [2022-05-17 16:53:43] qa guru: C#,  .NET
+[2022-04-21 12:58:07] symonk: py is largely sync/blocking and `urllib` is a synchronous library itself, there are _some_ `async` capabilities for some BIDI stuff but it's limited
+[2022-04-21 13:01:51] ardesco: sounds like C#
+[2022-04-21 13:04:35] ardesco: @qa guru it would probably be easier to provide a problem though, it’s unclear what you want to async, it doesn’t make sense for everything.
+    [2022-05-17 16:54:15] qa guru: I wanted to async / await this method.?
+    [2022-05-17 16:54:20] qa guru: using System.Collections.ObjectModel;
+      | 
+      | namespace OpenQA.Selenium
+      | {
+      |     public interface ISearchContext
+      |     {
+      |         IWebElement FindElement(By by);
+      | 
+      |         ReadOnlyCollection<IWebElement> FindElements(By by);
+      |     }
+      | }
+[2022-04-21 13:07:26] ardesco: e.g. if you want to click a button, you want to wait for it to click anyway before trying your next action, firing that off into an async doesn’t really make sense
+    [2022-05-17 16:54:35] qa guru: This is what I wanted to async / await
+    [2022-05-17 16:54:35] qa guru: using System.Collections.ObjectModel;
+      | 
+      | namespace OpenQA.Selenium
+      | {
+      |     public interface ISearchContext
+      |     {
+      |         IWebElement FindElement(By by);
+      | 
+      |         ReadOnlyCollection<IWebElement> FindElements(By by);
+      |     }
+      | }
+[2022-04-21 13:08:54] jimevans: Sigh. Once again for the people in the back. The .NET bindings do not implement `async/await` because historically, it was a requirement to support versions of the .NET Framework that couldn't support the construct. To do so now would require the bindings to either (1) duplicate the entire API surface, or (2) invalidate every code sample ever created for the .NET bindings and break every line of code in users’ existing .NET Selenium code. The maintainer of the .NET bindings (me!) is unwilling to do either.
+[2022-04-21 13:09:56] symonk: I think python pretty much echo's that ^ for similar reasons
+[2022-04-21 13:10:14] jimevans: People have attempted to make the case that duplicating the API surface is the correct approach, but it would require ugly constructs like adding `Async` to the end of every async method, and introducing a horrible maintenance nightmare of dual implementations.
+[2022-04-21 13:11:10] jimevans: The stridency and lack of tact used by those making those arguments has very neatly driven me away from contributing to open source software altogether.
+[2022-04-21 13:11:32] jimevans: s/neatly/nearly/
+[2022-04-21 13:12:54] jimevans: I'm on holiday at the moment, and made the mistake of opening the Slack mobile app just to clear unread messages, so if I do not respond, please understand that I'm just not looking at the channel right now.
+[2022-04-21 13:24:43] diemol: I make the same mistake very often :slightly_smiling_face:
+[2022-04-21 13:41:26] higgs: you know it sucks when your constantly having to sprinkle in async, awaits everywhere for them to not even work half the time... all frameworks are not created equal
+[2022-04-21 13:42:46] Alkim Cevik: I sometimes get NoSuchElement Exception due to sync issue (page loading fast or slow). Wasn't SeleniumBase taking care of this? How can I get rid of this issue. Can or use an implicit wait like we did in Selenium but for all the tests, not just for one?
+[2022-04-21 13:49:43] Alkim Cevik: ":white_check_mark: No More Flaky Tests:
+  | SeleniumBase methods automatically wait for page elements to finish loading before interacting with them (_up to a timeout limit_). This means you *no longer need* random *time.sleep()* statements in your scripts."
+[2022-04-21 14:22:59] symonk: can you share some context or a reproducible example? impossible to say
+[2022-04-21 14:29:04] MichaelMintz: @Alkim Cevik was it hitting a timeout value?
+[2022-04-21 14:44:24] Alkim Cevik: the code is:
+  | ```self.click_xpath(self.view_all_channels)
+  | # check if we are in the view all channels page
+  | # TODO change sleep with a better wait option
+  | #time.sleep(1)
+  | print(self.get_current_url())
+  | self.assert_true(self.get_current_url() == "https://www.nypl.org/blog/channels")```
+  | and the error is:
+  | ```    self.assertTrue(expr, msg=msg)
+  | E   AssertionError: False is not true```
+  | When I comment out 'time.sleep(1)', it doesn't wait for the new url which is /channels hence assertion fails, if I use sleep, it is all good
+[2022-04-21 14:54:56] Alkim Cevik: I think what issue is, when clicked on the url and after that when it gets the current url, they don't match. And I printed out the current url to make sure I am on the clicked url and it still prints out the previous url instead of the new one. So, the issue must be that it is not waiting for the current url to make the assertion. But, with a 'time.sleep(1)', it waits and everything is good.
+[2022-04-21 14:55:29] MichaelMintz: I think you should add a `self.wait_for_element(selector)` for an element that's on the new page. That will make sure is has loaded, and then you can assert the url.
+    [2022-04-21 15:43:24] Alkim Cevik: I used wait_for_element but even that sometimes doesn't work and I have to use it for each element and it is totally random if it is going to throw error or not. It passes now and then in 2 minutes if fails with the same assertion. I am trying to find a more general solution that will  wait until every webelement found for every assertion.
+    [2022-04-21 16:04:37] MichaelMintz: Might be fixed by determining the correct element to wait for.
+    [2022-04-22 00:13:09] higgs: whats the front end framework built in @Alkim Cevik? we also have a #seleniumbase channel here fyi
+      + :+1: Alkim Cevik
+[2022-04-21 14:57:15] MichaelMintz: And there's auto-detection of selectors now, which means you can use `self.click(selector)` instead of `self.click_xpath(xpath)` for the same selector.
+[2022-04-21 14:58:48] MichaelMintz: The `self.click_xpath(xpath)` stayed in the framework so that backwards-compatibility remained for scripts that were already using it.
+  + :+1: Alkim Cevik
+[2022-04-21 15:33:40] Martin Phillips: We use something called SitePrism (in Ruby) for defining our page-objects (rather than selenium directly), and it does a fairly decent job of doing the 'wait for element' stuff every time you look for something, with the easy option to override it to not wait.  I'm not saying SitePrism is the best thing out there, but it's decent!
+[2022-04-21 15:35:28] titusfortner: Capybara is doing the synchronization under the hood. Site prism is just organizing things

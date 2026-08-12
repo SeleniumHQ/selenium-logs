@@ -1,0 +1,65 @@
+[2025-06-03 00:03:38] -> titusfortner replied in thread started 2025-06-02 22:36:09 (see 2025/06/02.txt)
+[2025-06-03 00:21:36] GitHub Workflows: Notification from action run `1053`, which ran against commit `449a0b7cbd8c62535ba2160db33d3882ce7589b6` from branch `trunk` of `SeleniumHQ/selenium` repository.
+[2025-06-03 02:46:41] Scott Babcock: I have a philosophical question regarding the presentation of alerts in the WebDriver API. As it's implemented, automation has to switch to the alert to interact with it, but this seems weird given that alerts aren't actually search contexts. I know it's a bit late to fix this at a fundamental level, but might it be useful to wrap this weirdness in a higher level abstraction to make interacting with alerts a bit more rational?
+    [2025-06-03 02:47:26] titusfortner: search contexts are for doing findElement calls inside
+    [2025-06-03 02:47:55] titusfortner: alerts are a thing that you have to close/accept before you can do anything else, so you switch to it and handle it
+    [2025-06-03 02:48:59] Scott Babcock: Exactly! This isn't a feature of alerts, so why do I need to "switch" to an alert to interact with it? Also, why must I always handle a potential exception in the "switch"?
+    [2025-06-03 02:49:15] titusfortner: what do you do with your mouse?
+    [2025-06-03 02:49:20] titusfortner: you move over to it and click it
+    [2025-06-03 02:49:24] titusfortner: it isn't part of the page
+    [2025-06-03 02:49:27] titusfortner: so you aren't clicking the page
+    [2025-06-03 02:49:32] titusfortner: it isn't in the DOM
+    [2025-06-03 02:50:07] Scott Babcock: There's no switching involved in that. The alert is on top, or it's not present.
+    [2025-06-03 02:50:40] titusfortner: are you in the DOM? Are you in the search context of the html?
+    [2025-06-03 02:50:55] Scott Babcock: I know, this is my point. Why to I need to switch to something that isn't a search context?
+    [2025-06-03 02:50:56] titusfortner: No. So whatever you want to call moving out of that context to handle the alert is what is happening
+    [2025-06-03 02:51:04] titusfortner: because there is nothing to search for
+    [2025-06-03 02:51:14] titusfortner: the alert can't be searched for and there is nothing to search for in the alert
+    [2025-06-03 02:51:19] titusfortner: search context makes no sense either way
+    [2025-06-03 02:52:27] Scott Babcock: I'm not advocating for changing alerts to search contexts, although being able to wait for the appearance of an alert would be useful.
+    [2025-06-03 02:53:06] Scott Babcock: What I'm saying is that the "switchTo" requirement seems odd.
+    [2025-06-03 02:53:46] Scott Babcock: Either an alert is present or it's not. The methods associated with alerts aren't supported anywhere else.
+    [2025-06-03 02:54:34] Scott Babcock: Give me a method to check for the existence of the alert. If I call alert-specific methods when no alert is shown, throw an exception.
+    [2025-06-03 02:55:04] titusfortner: Switching to an alert and getting an error is essentially checking the existance
+    [2025-06-03 02:55:09] titusfortner: it's how it works for everything else
+    [2025-06-03 02:55:46] Scott Babcock: Sort of... But everything else is a search context, so switching makes sense.
+    [2025-06-03 02:56:18] titusfortner: but an alert is outside of a search context
+    [2025-06-03 02:56:28] titusfortner: so it doesn't make sense not to switch out of the search context you're in
+    [2025-06-03 02:56:43] Scott Babcock: Exactly! So why do I need to switch to the alert?
+    [2025-06-03 02:56:50] titusfortner: because it isn't in a search context
+    [2025-06-03 02:56:56] titusfortner: and you need to interact with it
+    [2025-06-03 02:57:06] titusfortner: and you can only interact with the current search context
+    [2025-06-03 02:58:33] Scott Babcock: Is there ever more then one alert? No, I don't think so. Do the alert-specific methods work in any other context? No, they certainly don't. So why require the switch at all?
+    [2025-06-03 02:59:18] Scott Babcock: Just using an alert-specific method is an implied context switch.
+    [2025-06-03 03:00:28] titusfortner: feel free to wrap the behavior in any user facing interface that interests you. Watir does it differently, I'm sure many other libraries do as well
+    [2025-06-03 03:01:42] Scott Babcock: OK, I'll take a look at Watir to see how they handle this. Thanks for taking time for this. I know you're far too busy.
+    [2025-06-03 03:02:27] titusfortner: and to be clear I wasn't there when the decision was made to make this the API, I just don't think it is fundamentally wrong or ill-conceived
+    [2025-06-03 03:03:28] Scott Babcock: It works... I've just always found it to be a bit clunky, whereas the rest of the API feels much smoother.
+    [2025-06-03 03:08:19] Scott Babcock: Yeah... I just looked at the Watir approach, and this is basically the way I think alerts should be handled. I'll see if I can transliterate this into my Java Selenium library.
+      + :+1: titusfortner
+    [2025-06-08 02:35:22] Scott Babcock: Here's what I came up with: https://github.com/sbabcoc/Selenium-Foundation/blob/master/src/main/java/com/nordstrom/automation/selenium/model/AlertHandler.java
+      | It's integrated with the page object model. Each page class that might present a modal creates a context-specific implementation of this abstract base class, and access to alert handler functions is provided through page class methods.
+    [2025-06-08 16:34:34] dude-x: As for your original question what does SwitchTo work on
+    [2025-06-08 16:36:37] Scott Babcock: `driver.switchTo().alert()`
+    [2025-06-08 16:37:42] dude-x: You wanted something that handles all the typical steps of handling alerts?
+    [2025-06-08 16:37:57] Scott Babcock: I haven't investigated what this does in the driver implementation, but it seems to just set the target for keyboard and mouse actions.
+    [2025-06-08 16:38:56] dude-x: An alert is a system dialog box. It’s not a part of the browser. It seems that when alert is in the way the driver can’t interact with the DOM.
+    [2025-06-08 16:40:36] dude-x: Do browsers still support entering text in alert box?
+    [2025-06-08 17:05:41] Scott Babcock: This is for interactions with browser application modals, not system dialogs.
+    [2025-06-08 17:07:05] dude-x: I just mean that the alert is an application modal box. I said system because I’m just thinking it’s part of some native API.
+    [2025-06-08 17:10:08] Scott Babcock: The Selenium API has a feature to interact with these modals, but the implementation always struck me as a bit odd. I think the way the class I linked to exposes this functionality is a bit more rational.
+    [2025-06-08 17:14:01] dude-x: I think I understand. What the driver provides is a little too basic and that you need to write a few wrappers to make common actions transition smoothly.
+    [2025-06-08 17:14:25] dude-x: Also the negative/failure case is a bit obscure.
+    [2025-06-08 17:15:51] dude-x: But this also feels like the iframe interface. You have to play with it to fully understand how it works.
+    [2025-06-08 17:39:47] Scott Babcock: As you indicated, these dialogs are not part of the DOM that web app automation is typically focused on, but the dialogs are an integral part of web apps that must be handled in some fashion.
+    [2025-06-08 17:49:17] Scott Babcock: I understand how it works, but the need to "switch to" the alert is odd. The interface implemented by the Alert class is not implemented anywhere else, so the mere fact of calling methods on this interface are sufficient to specify the target of the related actions. Even checking for the existence of an alert is clunky, requiring the client to handle a potential exception for a normal condition.
+    [2025-06-08 17:50:32] dude-x: Yes i agree it’s a clunky interface. But it’s probably a direct translation of what the driver provides.
+    [2025-06-08 18:38:26] Scott Babcock: Perhaps, but the packaging I just published integrates much better with the page model structure of my framework.
+    [2025-06-08 18:38:54] dude-x: It’s good. I’ve written something similar
+    [2025-06-13 07:47:51] Scott Babcock: Is your implementation published as open source? Curious to see someone else's take on this idea.
+    [2025-06-13 12:14:43] dude-x: Sadly it isn’t.
+[2025-06-03 05:11:55] Pallavi: @titusfortner @Corey Goldberg  - Selenium IDE works with Firefox browser. as of now - https://addons.mozilla.org/en-US/firefox/addon/selenium-ide/ Selenium IDE – Get this Extension for :fox_face: Firefox (en-US) [file: file]
+[2025-06-03 05:13:27] -> Pallavi replied in thread started 2025-06-02 22:36:09 (see 2025/06/02.txt)
+[2025-06-03 06:21:26] -> diemol replied in thread started 2025-06-02 22:36:09 (see 2025/06/02.txt)
+[2025-06-03 06:25:40] -> Pallavi replied in thread started 2025-06-02 22:36:09 (see 2025/06/02.txt)
+[2025-06-03 07:00:12] -> Pallavi replied in thread started 2025-06-02 22:36:09 (see 2025/06/02.txt)

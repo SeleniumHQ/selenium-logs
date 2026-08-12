@@ -1,0 +1,157 @@
+[2022-01-31 09:36:24] sternkern: Hi all! I would like to ask for some help. (latest Selenium, deployed with the k8s-deployment-full-grid.yaml file into k8s) I open a chrome session, set the timeouts, navigate to a page, perform a login action, get redirected, close the browser session. For all these steps I get 200 OK from the selenium router. Still I see the session being stuck and it never gets cleared. Any help would be
+[2022-01-31 09:36:27] sternkern: appreciated.
+[2022-01-31 10:04:09] diemol: What do you mean by “session being stuck and it never gets cleared”?
+  | How does your test script look like?
+[2022-01-31 10:05:36] cocorossello: Hi, one question about selenium4 grid. Selenium 3 supported rendering WebGL, but selenium 4 does not, at least out of the box. Is there any command line argument to make it work? (maybe it is due to new chrome versions, i'm not sure)
+  + :white_check_mark: Kaela
+[2022-01-31 10:05:48] cocorossello: Uploaded file: https://uploads.kiwiirc.com/files/630ec9285eb1e8609b02034e2d994e0c/pasted.txt
+[2022-01-31 10:06:16] cocorossello: That webgl test works with selenium 3 but not in selenium 4
+[2022-01-31 10:10:16] diemol: that is not related to Selenium, it should be the browser
+[2022-01-31 10:10:21] diemol: what docker images are you using?
+[2022-01-31 10:11:07] cocorossello: latest from today
+[2022-01-31 10:11:15] sternkern: Sorry, how can I upload files in this caht?
+[2022-01-31 10:11:18] sternkern: chat*
+[2022-01-31 10:11:41] diemol: and in which images was it working?
+[2022-01-31 10:11:50] diemol: sternkern
+  | use a :gist
+[2022-01-31 10:11:54] selbot2: Please paste >3 lines of code or text to https://gist.github.com if you have a github account, or https://pastebin.com if not, and share the resulting URL Pastebin.com - #1 paste tool since 2002!
+[2022-01-31 10:12:04] cocorossello: 3.141.59-20210929
+[2022-01-31 10:12:25] cocorossello: I will try without the grid, just a headless browser
+[2022-01-31 10:13:36] diemol: `3.141.59-20210929` has Chrome 94, today’s docker image has Chrome 97
+[2022-01-31 10:13:53] sternkern: Thanks. The simplified flow can be found here: https://gist.github.com/attiladobos/0071b0e23dc654453bf61003e14f7ae9
+[2022-01-31 10:14:33] diemol: can you share the Grid logs as well?
+[2022-01-31 10:14:48] diemol: I assume you are using the latest images
+[2022-01-31 10:15:18] sternkern: Yes, just a second. What is weird is that in the browser capabilities show the pageLoad time to be 300000 instead of the requested 30000. https://gist.github.com/attiladobos/bd571c03a78a5fa9f8dd2f5374796050
+[2022-01-31 10:17:54] diemol: that is the timeout set when the session is created, if you change them after the session was created, that won’t be part of the initial returned capabities
+[2022-01-31 10:17:56] cocorossello: It works with chrome 97 if I skip the grid, there is something with the grid I guess, I will try to see more in depth
+[2022-01-31 10:18:03] sternkern: Here are the logs: https://gist.github.com/attiladobos/806d04abfe3204f9127cd4b161247fb6
+[2022-01-31 10:19:24] diemol: cocorosello, the site seems to need GPU, and your machine has probably a GPU
+  | not sure what Chrome has changed to make this different, because I am not sure how well GPU gets emulated in a docker container
+[2022-01-31 10:21:20] diemol: sternkern, do you have the distributor logs?
+[2022-01-31 10:23:26] sternkern: diemol, I have updated the gist with the distributor logs.
+[2022-01-31 10:30:37] diemol: so the session gets stuck, but can you start any other sessions?
+[2022-01-31 10:31:01] sternkern: No, I can not. I have only one chrome node and since the session is stuck, it will not run.
+[2022-01-31 10:31:15] diemol: I see the Grid is getting some messages that get rejected, probably from your Kubernetes monitoring
+[2022-01-31 10:31:17] sternkern: I have a wireshark log between the client and the router node if that helps in any way
+[2022-01-31 10:31:44] sternkern: Yes, I had problems because of that earlier, but that has been fixed (Prometheus killed the nodes)
+[2022-01-31 10:32:04] sternkern: Now the nodes just disregard the requests for metrics
+[2022-01-31 10:32:17] diemol: but it seems it continues to work, as components do operations after that message is logged
+[2022-01-31 10:33:07] sternkern: Yes, I opened a ticket for it (#9959) it should be alright now
+[2022-01-31 10:33:09] selbot2: attiladobos closed [:bug: Bug]: Session still active after driver.quit() is called - https://github.com/SeleniumHQ/selenium/issues/9959 [C-grid C-java I-defect] [:bug: Bug]: Session still active after driver.quit() is called · Issue #9959 · SeleniumHQ/selenium
+[2022-01-31 10:42:28] cocorossello: Seems something related to the docker images, it works in selenium3 grid and local chrome (which is v97) but not in selenium4 grid. Do you mind if I open a issue?
+[2022-01-31 10:43:11] cocorossello: I've checked the arguments passed to the chrome and they seem the same
+[2022-01-31 10:44:23] diemol: which version of the browser works in Selenium Grid 3?
+[2022-01-31 10:46:12] cocorossello: ah nevermind, I found it
+[2022-01-31 10:46:31] cocorossello: you have to set       - START_XVFB=true
+[2022-01-31 10:46:31] cocorossello: in selenium4 and it works right away
+[2022-01-31 10:47:03] diemol: Ok, great
+[2022-01-31 11:02:23] sternkern: diemol, is there a way to some extra logs to see what the problem is?
+[2022-01-31 11:07:14] diemol: yeah, maybe enable debug level and let’s see
+  | I thought that was a solved issue
+[2022-01-31 11:12:58] sternkern: No, the solved issue was the nodes not dying on me anymore because of the unsolicited Prometheus metric requests
+[2022-01-31 11:15:59] sternkern: Could You tell me how I change the log level?
+[2022-01-31 11:24:54] diemol: https://github.com/seleniumhq/docker-selenium/#troubleshooting
+[2022-01-31 11:25:11] sternkern: Much appreciated
+[2022-01-31 12:43:50] sternkern: diemol: I got some extended logs : https://gist.github.com/attiladobos/442182ad58cf83a84501f2a4dfc55333
+[2022-01-31 12:44:42] sternkern: The router seem to have some exceptions, other than that I do not see much
+[2022-01-31 12:51:27] diemol: so which components are still monitored by Prometheus?
+[2022-01-31 12:55:59] sternkern: All pods are interrogated every minute or so, so all selenium nodes I would say.
+[2022-01-31 13:00:21] sternkern: Should I ask for the devops team to exclude these nodes?
+[2022-01-31 13:00:32] diemol: but I only see this `/metrics` call in the event bus
+[2022-01-31 13:00:33] sternkern: Should I ask the devops team to exclude these nodes?
+[2022-01-31 13:00:52] diemol: what do you mean by “nodes”?
+  | A Kubernetes node or a Grid node?
+[2022-01-31 13:02:02] sternkern: Sorry, I meant selenium related pods (said nodes as the browser pods are named nodes)
+[2022-01-31 13:02:20] diemol: ok
+[2022-01-31 13:02:42] diemol: maybe what we can try is to remove the monitoring for a moment, run tests and see if that is the cause
+[2022-01-31 13:03:14] diemol: if tests run fine without monitoring, then it is one of the Prometheus calls that is disturbing something
+[2022-01-31 13:03:21] sternkern: That might take a day or so because of access rights and all, but I shall ask them to remove the monitoring.
+[2022-01-31 13:03:36] sternkern: Thanks, I'll try it
+[2022-01-31 13:03:56] diemol: if so, can you please share the http traffic that shows the contents and path of the http request? So I can try that call locally and fix the issue.
+[2022-01-31 13:05:24] sternkern: Sure, I'll capture the traffic and share it in that case
+[2022-01-31 13:05:25] sternkern: Thanks again
+[2022-01-31 13:05:33] diemol: thanks
+[2022-01-31 13:33:51] MainaTumon: Hi...
+[2022-01-31 14:50:26] Satya Patra: Hi All, Is there a way i can execute a command like "dae.setloglevel(2) in Selenium 4 in browser console.  Appreciate all  for your help.
+[2022-01-31 17:18:47] joshin4colours: hello Python people like @AutomatedTester is there a set version in which you'll remove the `find_element_by*` methods in the Python bindings, or is it still TBD?
+[2022-01-31 17:27:39] AutomatedTester: Won't be 4.2.
+[2022-01-31 17:28:17] AutomatedTester: Hopefully 4.3. Deprecations appeared to have confused folks so stretching them out slightly
+[2022-01-31 17:29:30] joshin4colours: sounds good!
+[2022-01-31 17:31:27] Satya Patra: Hi All, Is there a way i can execute a command like "dae.setloglevel(2) in Selenium 4 in browser console. Appreciate all for your help. Can any one help me here.
+[2022-01-31 17:50:07] jimevans: @Satya Patra wouldn’t using `executeScript()` (or its equivalent in whatever language you’re using) work?
+[2022-01-31 17:51:01] Herisson: Hi
+[2022-01-31 17:52:10] Herisson: can anyone help me with a problem?
+[2022-01-31 17:58:29] Luis Correia: :ask
+[2022-01-31 17:58:33] selbot2: If you have a question, please just ask it. Don't look for topic experts. Don't ask to ask. Don't PM. Don't ask if people are awake, or in the mood to help. Just ask the question straight out, and stick around. We'll get to it eventually :)
+[2022-01-31 17:59:12] joshin4colours: you can tell me if this good or bad @AutomatedTester https://simplythetest.tumblr.com/post/674917293614039040/locate-your-locators-python-bindings-changes Locate Your Locators - Python Bindings Changes Upcoming
+[2022-01-31 18:05:23] diemol: if @AutomatedTester likes the content, we could probably have it as a guest post in the Selenium blog
+    [2022-01-31 18:42:21] joshin4colours: if the content is any good, please put this anywhere you like :slightly_smiling_face:
+    [2022-02-01 13:34:59] diemol: let us know, @AutomatedTester :slightly_smiling_face:
+    [2022-02-01 13:37:45] AutomatedTester: I skimmed it... but looks good
+    [2022-02-01 13:39:21] diemol: Nice
+      | @joshin4colours would you like to send a PR to this directory?
+      | https://github.com/SeleniumHQ/seleniumhq.github.io/tree/dev/website_and_docs/content/blog/2022
+      | 
+      | At the end you can put something like, “this post was originally posted at…”
+    [2022-02-01 14:40:16] joshin4colours: ]
+    [2022-02-01 14:40:17] joshin4colours: '[
+    [2022-02-01 15:25:30] joshin4colours: (sorry, small child)
+    [2022-02-01 15:30:32] diemol: :smile:
+    [2022-02-01 16:20:48] diemol: looking forward to the PR :slightly_smiling_face:
+    [2022-02-01 18:43:24] diemol: @joshin4colours can you use the same structure the other files have, please?
+      | https://raw.githubusercontent.com/SeleniumHQ/seleniumhq.github.io/dev/website_and_docs/content/blog/2022/ie-edge-support.md
+    [2022-02-01 18:57:25] joshin4colours: ah yes, totally
+[2022-01-31 18:21:19] mat001: Anyone has tips on how to set up selenium ide runner setup/teardown plugin? The docs are a bit sparse to me. Where does the emitting code go? In the .side file?
+[2022-01-31 18:31:54] qa guru: hi all,  has anyone experienced when trying to match an element using xpath in dev tools. First it gives zero matching for xpath.  But when a user inspects that element and then try the same xpath. Then it gives 1 matching.  Has anyone been through this experience?
+[2022-01-31 18:34:04] titusfortner: it might be a timing issue where the element is not yet in the DOM when Selenium tries to locate it
+[2022-01-31 18:45:52] qa guru: I have been trying to find this element for very long time. I am unable to interact with no matter what I try....
+[2022-01-31 18:48:35] titusfortner: is it inside an iframe?
+[2022-01-31 18:49:20] titusfortner: have you taken a screenshot or looked at page source to see what might be different from when you inspect it manually?
+[2022-01-31 18:49:48] titusfortner: not sure what language/IDE you are using, but you can put a debug point and query the DOM with Selenium in real time
+[2022-01-31 19:09:57] qa guru: It might be inside an iFrame. It used to work before. I am using Selenium 4 with C#.
+[2022-01-31 19:10:12] qa guru: what does this error mena? =>   OpenQA.Selenium.ElementNotInteractableException: element not interactable: [object HTMLBodyElement] has no size and location
+  |   (Session info: chrome=97.0.4692.99)
+[2022-01-31 19:11:25] titusfortner: looks like the element you are querying is styled such that it doesn't have any size
+[2022-01-31 19:11:35] titusfortner: perhaps you need the parent element?
+[2022-01-31 19:11:56] titusfortner: Selenium can't interact with an element that doesn't have dimensions such that a user can interact with it
+[2022-01-31 19:27:36] qa guru: you can put a debug point and query the DOM with Selenium in real time  <= how do I do this?
+[2022-01-31 19:30:25] titusfortner: what language are you using?
+[2022-01-31 19:30:31] titusfortner: it's up to your IDE
+[2022-01-31 19:42:20] qa guru: selenium 4 with C#
+[2022-01-31 19:47:40] titusfortner: I was afraid of that. That's the one language I haven't figured out how to debug mid-execution :slightly_smiling_face:
+[2022-01-31 19:50:59] qa guru: @titusfortner It is NOT your fault.  There is whole NOT a lot of support for selenium with C#. It is a well known fact.  Selenium is well know to work best with Java. Because it was designed for that ONLY.
+[2022-01-31 19:51:15] titusfortner: that's very untrue
+[2022-01-31 19:51:47] titusfortner: I'm speaking of a limitation with Rider specifically, which is the IDE I've used for C# development
+[2022-01-31 19:51:53] titusfortner: no idea how Visual Studio manages it
+[2022-01-31 19:52:05] diemol: yeah, I’d like to see what data and facts you have to support that comment, @qa guru
+[2022-01-31 19:52:51] titusfortner: Java does have some classes that the other languages don't have, but at this point, I'd argue that's a bad thing because people either aren't using them or are misusing them, so it is all extra stuff for us to maintain without benefit to community. :slightly_smiling_face:
+  + :+1: qa guru
+[2022-01-31 19:53:45] titusfortner: I'd love to make Java non-backward compatible and rip out all of the expected conditions and page factory stuff :slightly_smiling_face:
+  + :smile: qa guru
+[2022-01-31 19:54:11] titusfortner: or move them to a separate package like Jim did with .NET
+[2022-01-31 19:54:39] qa guru: @diemol  I have used Java a lot with selenium. It runs very well compared to C#.  I am just comparing the two.
+[2022-01-31 19:56:08] qa guru: I have BSOD'ed so much using Visual Studio.  VS uses tons of resources. It boggles down the pc.
+[2022-01-31 19:56:16] diemol: but you say it is a fact, so I’d like to understand better what data or analysis you have to mention that
+  | I know several people that have been successful and a couple of frameworks built on top of Selenium C# that work
+[2022-01-31 19:56:35] titusfortner: but that's the IDE, not "Selenium"
+[2022-01-31 19:58:18] qa guru: @diemol Java has more classes more resources than c#
+[2022-01-31 19:58:31] titusfortner: "I find C# development frustrating"
+  | is much different from:
+  | "There is whole NOT a lot of support for selenium with C#"
+[2022-01-31 19:59:01] titusfortner: now if you are talking about open source test libraries in the Selenium ecosystem
+[2022-01-31 19:59:22] titusfortner: or stack overflow answers for C# vs Java, it is true that there are a lot fewer C# users to ask/answer questions
+[2022-01-31 19:59:39] qa guru: yes, that is what I am talking about. ^^^
+[2022-01-31 19:59:49] qa guru: sorry, If I was not clear about it.
+[2022-01-31 20:00:42] qa guru: I have trying to find this element for so long. My brain has fried.
+[2022-01-31 20:02:17] titusfortner: You can always install ruby or python to use an interactive console :slightly_smiling_face:
+  + :slightly_smiling_face: qa guru
+[2022-01-31 20:42:55] qa guru: please, can anyone what this means =>   OpenQA.Selenium.WebDriverException: unknown error: session deleted because of page crash
+  |     from unknown error: cannot determine loading status
+[2022-01-31 20:43:07] * jimevans just sits here, trying to be sanguine about the fact that all of his efforts and attempts at community building seem to be just disregarded as entirely ineffective.
+  + :laughing: Todd Tarsi
+[2022-01-31 20:45:52] jimevans: and that’s okay. it lets me perpetuate two myths at the same time.
+[2022-01-31 22:48:33] Paula Martinez: I have Selenium standalone server with the IEDriver running on a Windows VM.  It seems like the tests only pass if I'm logged in to the VM via the remote desktop client.  If I'm not logged in I see the following error in the Selenium standalone server log and an open IE window with url "http://localhost:56763" and "This is the initial start page for the WebDriver server" displayed.  Does anyone know how to resolve this?
+  | "driver.url": "http:\u002f\u002flocalhost:50921","exception.message": "Error while creating session with the driver service. Stopping driver service: java.util.concurrent.TimeoutException"
+[2022-01-31 22:51:34] jimevans: @Paula Martinez that sounds right. IE (the app, not the driver) requires an active, logged in session to the machine to instantiate and work properly.
+    [2022-01-31 22:54:50] Paula Martinez: Ohhhh ok that's good to know although a bummer. Do you know if I have any options for automating test runs using IE other than using a third party service like SauceLabs / Browserstack?
+    [2022-01-31 23:19:33] jimevans: run the windows VM with a logged in client session? (not necessarily logged in from your machine)

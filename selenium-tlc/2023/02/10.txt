@@ -1,0 +1,70 @@
+[2023-02-10 14:57:44] titusfortner: TIL that chromedriver fails when you pass in a valid w3c capability
+  | > invalid argument: unrecognized capability: setWindowRect
+[2023-02-10 15:41:22] jimevans: @titusfortner That's not a valid capability to send; it's one returned by the remote end to indicate that the browser is capable of being resized/repositioned. The idea is to distinguish between, say, a mobile browser where the window size can't be set.
+[2023-02-10 15:42:53] AutomatedTester: yea, it's a returned only cap
+[2023-02-10 15:51:07] titusfortner: interesting. Geckodriver accepts it
+[2023-02-10 15:51:42] titusfortner: I thought it was a "matching" capability like browser version, where it needs to find a matching implementation to return
+[2023-02-10 15:52:24] titusfortner: geckodriver accepts "true" but will return session not created error if you pass in "false"
+[2023-02-10 15:53:13] titusfortner: are we... supposed to be doing anything with the capability in Selenium? What is the point of it? For users to know why trying to change window size/position fails?
+[2023-02-10 16:05:07] titusfortner: Selenium 2 implementation of Ruby would error when user attempted to call `#execute_script` method if `javascriptEnabled` capability wasn't `true`. It wasn't backwards compatible, but it seems like that's the kind of thing we would want to check to make this capability useful?
+[2023-02-10 16:22:00] AutomatedTester: yea we could do that
+[2023-02-10 16:22:33] AutomatedTester: The other thing to remember that `setWindowRect` is a guide to what you want. The browser might not actually do it in the way you expect
+[2023-02-10 16:23:00] AutomatedTester: e.g. Making the browser a mobile window size might not work on desktop
+[2023-02-10 16:23:13] AutomatedTester: since browsers have minimum window sizes
+[2023-02-10 16:23:31] AutomatedTester: same with going maximum. The Window Manager might tell the browser to bugger off
+[2023-02-10 16:24:05] titusfortner: right; it's just about whether it can be changed at all, not how well the values will/can be respected
+[2023-02-10 18:14:34] titusfortner: again, because I don't understand any of this. Why does Selenium now depend on slf4j if we're using the native library logger?
+[2023-02-10 18:16:01] simonstewart: @titusfortner the Augmenter will look at returned capabilities and add mixin interfaces based on those.
+[2023-02-10 18:16:27] simonstewart: The window sizing case is, admittedly, something we don’t act upon….
+  + :+1: titusfortner
+[2023-02-10 18:18:04] titusfortner: yeah, I know we do some things based on capabilities, which is the main reason why I tell people we don't support re-using Session IDs with new instances of a driver, because we can't ensure that the capabilities match
+[2023-02-10 18:19:18] titusfortner: oh interesting we did use slfj-api in 4.5, I wonder what I'm doing differently in this code I'm writing
+[2023-02-10 18:20:00] simonstewart: Wait. What? *sigh*
+[2023-02-10 18:21:04] simonstewart: We originally avoided taking a dep on a third party logging framework because Java has a billion of them and it’s Yet Another Thing that causes trouble on the class path.
+[2023-02-10 18:21:27] simonstewart: Java.until.logging isn’t great, but there’s never going to be a problem of clashing deps.
+[2023-02-10 19:08:59] titusfortner: I can't tell which library is actually using it
+[2023-02-10 19:11:51] titusfortner: aha, looks like `graphql-java` requires it
+[2023-02-10 19:19:58] titusfortner: One of the downsides of including slf4j is that you end up with this each time you run Selenium:
+  | ```SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+  | SLF4J: Defaulting to no-operation (NOP) logger implementation
+  | SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.```
+[2023-02-10 19:20:43] titusfortner: ... would it make sense to include slf4j-nop jar?
+[2023-02-10 19:20:51] titusfortner: or do we need to leave that to users to manage?
+[2023-02-10 19:21:29] titusfortner: (I'm working on my Selenium 4 workshop for Selenium Conf and slowly building a project from scratch again)
+[2023-02-10 19:26:34] titusfortner: Ooh, and people have asked about hiding this:
+  | ```Starting ChromeDriver 109.0.5414.74 (e7c5703604daa9cc128ccf5a5d3e993513758913-refs/branch-heads/5414@{#1172}) on port 26243
+  | Only local connections are allowed.
+  | Please see https://chromedriver.chromium.org/security-considerations for suggestions on keeping ChromeDriver safe.
+  | ChromeDriver was started successfully.```
+  | In Java, you can do that with:
+  | ```        ChromeDriverService service = ChromeDriverService.createDefaultService();
+  |         service.sendOutputTo(ByteStreams.nullOutputStream());
+  |         WebDriver driver = new ChromeDriver(service);```
+  + :+1: Mohab Mohie
+    [2023-02-12 05:43:31] JWik: They just need to apply the allowed IPs argument when launching the node, then it poofs
+[2023-02-10 21:53:06] AutomatedTester: Why do they want it hidden?
+[2023-02-10 21:55:12] Luis Correia: How do those messages improve my test?
+[2023-02-10 22:05:48] AutomatedTester: How do they make your test worse?
+[2023-02-10 22:07:08] Luis Correia: unneccessary visual clutter
+  | 
+  | (you should be on my meetings)
+[2023-02-10 22:18:43] AutomatedTester: Eh?
+[2023-02-10 22:19:12] AutomatedTester: Honestly… that makes no sense
+[2023-02-10 22:19:50] AutomatedTester: What if useful info gets missed because you deleted x lines of logs
+[2023-02-10 22:21:16] Luis Correia: what I mean is:
+  | Log only what's absolutely essencial, started, some warnings, the end
+  | 
+  | I absolutely don't care about any browser housekeeping messages, only true errors
+[2023-02-10 22:22:07] AutomatedTester: Then ignore all messages from the driver
+[2023-02-10 22:22:30] Luis Correia: I want to, can't shut them up
+[2023-02-10 22:22:32] titusfortner: that's what the code above does. :slightly_smiling_face:
+[2023-02-10 22:22:47] Luis Correia: but please all:
+  | have a nice weekend
+[2023-02-10 22:22:52] Luis Correia: a hug from me
+[2023-02-10 22:23:00] AutomatedTester: Selenium shouldn’t affect the messages
+[2023-02-10 22:23:05] AutomatedTester: That’s my point
+[2023-02-10 22:23:27] titusfortner: Selenium lets you ignore all output from the driver
+[2023-02-10 22:23:46] titusfortner: or send it to a file instead of stdout
+[2023-02-10 22:25:07] titusfortner: It makes sense to want to only see things that you need to do something about.
+  | If Chromedriver doesn't start normally, I'll get a nice error, I don't need stdout to tell me it worked :smile:
+[2023-02-10 22:25:27] titusfortner: anyway, I'm looking at ways to make things like that more configurable so you can choose what you want

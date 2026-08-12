@@ -1,0 +1,182 @@
+[2026-05-14 10:58:57] diemol: is selenium manager being released on each pr?
+    [2026-05-14 12:26:21] titusfortner: Every rust code change
+    [2026-05-14 12:27:15] titusfortner: It's why the repo is artifacts and not releases
+    [2026-05-14 12:28:27] diemol: ahh ok, then it is the same way it has been
+[2026-05-14 10:59:58] AutomatedTester: I don't know... what makes you ask that question?
+[2026-05-14 11:28:58] AutomatedTester: https://github.com/SeleniumHQ/selenium/pull/17455 because I like to cause problems...
+    [2026-05-14 11:40:44] titusfortner: I don't think we should force that.
+    [2026-05-14 11:42:57] AutomatedTester: why? it will bring down our actions times by preventing people from having to redo things because a linter failed
+    [2026-05-14 11:43:02] diemol: We should reply to the conversation only with memes or gifs
+    [2026-05-14 11:44:22] diemol: and microsoft windows?
+    [2026-05-14 11:44:46] diemol: the script is *nix only
+    [2026-05-14 12:00:12] Nikolay Borisenko: execute all tests as prehook
+    [2026-05-14 12:19:29] titusfortner: Well, I have that setup already for myself, and maybe it isn't a bad idea. The biggest impact will be on @Nikolay Borisenko and @Michael Render since dotnet formatting takes approximately forever
+    [2026-05-14 12:40:09] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/pull/17457 - 2x faster
+      + :fire: titusfortner
+    [2026-05-14 16:12:17] Nikolay Borisenko: I give up (bazel...)
+      | BTW `bazel run //dotnet:format` silently doesn't work on CI in trunk
+    [2026-05-14 16:15:04] titusfortner: Is it format or lint that is failing? Link to the failing run?
+    [2026-05-14 16:16:57] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/actions/runs/25870506148/job/76024428673?pr=17457
+      | in this PR it tries to work with error.
+    [2026-05-14 16:18:22] titusfortner: The fix should be in the PR code: the new Windows wrapper in `dotnet/private/dotnet_format.bzl` assumes `BUILD_WORKSPACE_DIRECTORY` is always set, and that breaks the new “format the solution” flow.
+      | 
+      | The failing path is here:
+      | 
+      | ```batch name=dotnet/private/dotnet_format.bzl url=https://github.com/SeleniumHQ/selenium/blob/f541dc997ef2bd294f47d7a919e70e96ae1c60d1/dotnet/private/dotnet_format.bzl#L88-L100 (https://github.com/SeleniumHQ/selenium/blob/f541dc997ef2bd294f47d7a919e70e96ae1c60d1/dotnet/private/dotnet_format.bzl#L88-L100)
+      | rem Set DOTNET_ROOT so MSBuild SDK resolver can find the SDK
+      | for %%I in ("!DOTNET!") do set "DOTNET_ROOT=%%~dpI"
+      | set "PATH=!DOTNET_ROOT!;!PATH!"
+      | 
+      | set "DOTNET_DIR=%BUILD_WORKSPACE_DIRECTORY%\dotnet"
+      | cd /d "!DOTNET_DIR!" || (
+      |     echo ERROR: Could not cd to !DOTNET_DIR! 1>&2
+      |     exit /b 1
+      | )
+      | 
+      | echo Running dotnet format %* on Selenium.slnx...
+      | "!DOTNET!" format %* Selenium.slnx
+      | if errorlevel 1 exit /b 1
+      | ```
+      | 
+      | ## Why this is the likely bug
+      | 
+      | Before this PR, Windows formatted each `.csproj` directly from runfiles, so it didn’t depend on opening the full solution. The PR changed behavior to:
+      | 
+      | - `cd` into a workspace path
+      | - run `dotnet format ... Selenium.slnx`
+      | 
+      | That means the script now depends on the workspace being correctly resolved on Windows. But unlike the Unix script, the Windows script has **no fallback** when `BUILD_WORKSPACE_DIRECTORY` is unset. In that case it builds an invalid path like `\dotnet`, and `dotnet format` ends up trying to open the solution in a broken environment, surfacing as:
+      | 
+      | - `Restore operation failed`
+      | - `OpenMSBuildWorkspaceAsync(...)`
+      | 
+      | Also, the Unix version already handles this correctly by falling back to runfiles:
+      | 
+      | ```bash name=dotnet/private/dotnet_format.bzl url=https://github.com/SeleniumHQ/selenium/blob/f541dc997ef2bd294f47d7a919e70e96ae1c60d1/dotnet/private/dotnet_format.bzl#L47-L56 (https://github.com/SeleniumHQ/selenium/blob/f541dc997ef2bd294f47d7a919e70e96ae1c60d1/dotnet/private/dotnet_format.bzl#L47-L56)
+      | DOTNET="$RUNFILES_DIR/{dotnet}"
+      | 
+      | # Find the workspace root
+      | WORKSPACE_ROOT="${BUILD_WORKSPACE_DIRECTORY:-$RUNFILES_DIR/_main}"
+      | DOTNET_DIR="$WORKSPACE_ROOT/dotnet"
+      | 
+      | cd "$DOTNET_DIR"
+      | 
+      | echo "Running dotnet format $@ on Selenium.slnx..."
+      | "$DOTNET" format "$@" Selenium.slnx || exit 1
+      | ```
+      | 
+      | The Windows script should mirror that logic.
+      | 
+      | ## Recommended code change
+      | 
+      | Update the Windows wrapper to resolve `WORKSPACE_ROOT` the same way Unix does: use `BUILD_WORKSPACE_DIRECTORY` when present, otherwise fall back to `!RF_DIR!\_main`.
+      | 
+      | Suggested patch:
+      | 
+      | ```diff
+      | --- a/dotnet/private/dotnet_format.bzl
+      | +++ b/dotnet/private/dotnet_format.bzl
+      | @@
+      |  rem Set DOTNET_ROOT so MSBuild SDK resolver can find the SDK
+      |  for %%I in ("!DOTNET!") do set "DOTNET_ROOT=%%~dpI"
+      |  set "PATH=!DOTNET_ROOT!;!PATH!"
+      | 
+      | -set "DOTNET_DIR=%BUILD_WORKSPACE_DIRECTORY%\dotnet"
+      | +if defined BUILD_WORKSPACE_DIRECTORY (
+      | +    set "WORKSPACE_ROOT=%BUILD_WORKSPACE_DIRECTORY%"
+      | +) else (
+      | +    set "WORKSPACE_ROOT=!RF_DIR!\_main"
+      | +)
+      | +
+      | +set "DOTNET_DIR=!WORKSPACE_ROOT!\dotnet"
+      |  cd /d "!DOTNET_DIR!" || (
+      |      echo ERROR: Could not cd to !DOTNET_DIR! 1>&2
+      |      exit /b 1
+      |  )
+      | ```
+      | 
+      | ## Full replacement snippet
+      | 
+      | ```starlark name=dotnet/private/dotnet_format.bzl url=https://github.com/SeleniumHQ/selenium/blob/f541dc997ef2bd294f47d7a919e70e96ae1c60d1/dotnet/private/dotnet_format.bzl#L75-L103 (https://github.com/SeleniumHQ/selenium/blob/f541dc997ef2bd294f47d7a919e70e96ae1c60d1/dotnet/private/dotnet_format.bzl#L75-L103)
+      | script_content = """@echo off
+      | setlocal enabledelayedexpansion
+      | 
+      | rem Resolve runfiles (Windows: <name>.bat.runfiles, Unix: <name>.runfiles)
+      | set "RF_DIR=%~dp0%~nx0.runfiles"
+      | if not exist "!RF_DIR!" set "RF_DIR=%~dp0%~n0.runfiles"
+      | 
+      | set "DOTNET=!RF_DIR!\\{dotnet_path}"
+      | if not exist "!DOTNET!" (
+      |     echo ERROR: dotnet not found at !DOTNET! 1>&2
+      |     exit /b 1
+      | )
+      | 
+      | rem Set DOTNET_ROOT so MSBuild SDK resolver can find the SDK
+      | for %%I in ("!DOTNET!") do set "DOTNET_ROOT=%%~dpI"
+      | set "PATH=!DOTNET_ROOT!;!PATH!"
+      | 
+      | if defined BUILD_WORKSPACE_DIRECTORY (
+      |     set "WORKSPACE_ROOT=%BUILD_WORKSPACE_DIRECTORY%"
+      | ) else (
+      |     set "WORKSPACE_ROOT=!RF_DIR!\\_main"
+      | )
+      | 
+      | set "DOTNET_DIR=!WORKSPACE_ROOT!\\dotnet"
+      | cd /d "!DOTNET_DIR!" || (
+      |     echo ERROR: Could not cd to !DOTNET_DIR! 1>&2
+      |     exit /b 1
+      | )
+      | 
+      | echo Running dotnet format %* on Selenium.slnx...
+      | "!DOTNET!" format %* Selenium.slnx
+      | if errorlevel 1 exit /b 1
+      | 
+      | echo Done.
+      | """.format(
+      |     dotnet_path = dotnet_runfiles_path,
+      | )
+      | ```
+      | 
+      | ## Optional hardening
+      | 
+      | To make failures clearer, you could also add an existence check before invoking `dotnet format`:
+      | 
+      | ```batch
+      | if not exist "!DOTNET_DIR!\Selenium.slnx" (
+      |     echo ERROR: Selenium.slnx not found under !DOTNET_DIR! 1>&2
+      |     exit /b 1
+      | )
+      | ```
+      | 
+      | ## Bottom line
+      | 
+      | The PR’s new Windows script regressed path/workspace resolution.  
+      | **Fix the PR by adding the same workspace fallback the Unix script already uses.** That is the most targeted change consistent with the failure and with what this PR is modifying.
+    [2026-05-14 16:19:10] titusfortner: Sorry for the direct copy, I'm on my phone
+    [2026-05-14 16:19:59] titusfortner: But can use copilot in the actions interface to get more info about why things fail. Sometimes more useful than others
+    [2026-05-14 16:20:43] Nikolay Borisenko: continue vibecoding, thanks
+    [2026-05-14 16:23:46] titusfortner: troubleshooting errors is more than just vibes, even if the cause or solution isn't immediately understandable
+[2026-05-14 14:16:52] AutomatedTester: Claude desktop can't see and use the same MCPs that claude code can... why?
+    [2026-05-14 14:30:34] simonstewart: "Market segmentation"
+    [2026-05-14 15:23:14] titusfortner: I've ended up somewhat anti-MCP at this point as I've been very protective of my context window size. I like the idea, but I don't like having everything auto registered when I'm not going to be using things most of the time
+    [2026-05-14 17:05:46] AutomatedTester: They have zero influence on the context window. If you're offloading to `gh` binary that uses more context/tokens than MCP
+    [2026-05-14 17:31:57] titusfortner: every loaded MCP includes the complete tooling description at the beginning of every session and carries throughout
+    [2026-05-14 17:32:58] titusfortner: a tool I actually use in a session is fine. It's always loading a bunch of definitions that I rarely use in a session that is the issue. And since it is at the start, their impact on context window can be a lot over the course of the session
+    [2026-05-14 18:11:53] AutomatedTester: Agent/rules/skills are way worse
+    [2026-05-14 18:14:23] titusfortner: Where are you getting this? Skills don't front load the text, you have to call them
+    [2026-05-14 18:18:06] titusfortner: Though it looks like Claude is now lazy loading mcp definitions, that will help
+    [2026-05-14 18:20:01] titusfortner: But those kick in at 10% of context window which is still more tokens than I want to spend
+    [2026-05-14 19:14:01] AutomatedTester: When I loaded the skills for selenium my context window was 35% used without actually doing any prompting
+    [2026-05-14 19:14:56] titusfortner: what tool? It should only be loading the AGENTS/CLAUDE files by default
+    [2026-05-14 19:15:04] titusfortner: (and whatever those files said to load)
+    [2026-05-14 19:15:58] titusfortner: I have dozens of skills and none of them are in my context window
+    [2026-05-14 19:16:07] titusfortner: before prompting
+    [2026-05-14 19:25:39] AutomatedTester: I can't remember how but when I did and it read the files it loaded everything
+[2026-05-14 15:28:35] titusfortner: oops, api documentation hasn't been getting published properly. I'll fix this
+[2026-05-14 15:30:47] titusfortner: But it'll work for previous tags, so I'll run it for each release so it is all in git history for gh-pages
+[2026-05-14 15:57:56] titusfortner: I've updated https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium with how everything is supposed to work now
+  + :thankyou: diemol, Nikolay Borisenko
+  + :muscle: Andrei Solntsev
+[2026-05-14 19:28:57] AutomatedTester: @jlipps @Mykola Mokhnach https://github.com/SeleniumHQ/selenium/pull/17459 It's just a beginning but hopefully this is the thing and direction you want
+  + :heart: Mykola Mokhnach
+    [2026-05-14 19:47:45] Mykola Mokhnach: thanks, I appreciate your work

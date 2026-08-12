@@ -1,0 +1,59 @@
+[2026-03-19 03:11:02] Hantsy: Hi, I have encountered an issue when using the Arquillian Drone extension to test Jakarta Faces web pages. The Arquillain Drone is an extension of the Arquillian test framework, and the latest version used  Selenium 4.40.
+  | 
+  | And when I tried to use the Arquillian Drone to test web pages with Bootstrap v5.x(which removed jQuery, etc., and used its own plain JS instead) in my project https://github.com/hantsy/jakartaee-faces-sample,  I encountered a JS parsing error.
+  | 
+  | I have submitted an issue here, https://github.com/SeleniumHQ/selenium/issues/17150
+  | I have tried both the plain JS and compressed versions, and got the same exception.
+  | 
+  | (BTW, I have reverted to Bootstrap v4 now in my project)
+[2026-03-19 03:17:21] Hantsy: The syntax parsing error is from this line https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.js#272
+    [2026-03-19 18:49:13] Scott Babcock: Yes, this code will almost certainly be rejected or fail to execute in the standard *Rhino* engine used by *HtmlUnit*, unless you are using a very specific, modern configuration.
+      | The issue isn't the logic—it's the *ES6+ (ECMAScript 2015+) syntax*. Rhino is notorious for having "frozen in time" support that mostly targets *ES5*, and while it has added some ES6 features, it struggles with the specific combination you've used.
+      | The 3 Specific "Deal-Breakers"
+      | 1. *Arrow Functions (`=>`)*: While the very latest versions of Rhino (1.7.13+) have basic support for arrow functions, many older versions bundled with HtmlUnit do not. If you are on an older build of the `htmlunit-android` or standard `htmlunit` libraries, this will throw a `SyntaxError` immediately.
+      | 2. *Default Parameters (`args = []`)*: This is a major pain point. Rhino's support for default parameters is historically spotty. It often fails to parse the assignment within the function signature.
+      | 3. *Spread Operator (`...args`)*: This is the most likely point of failure. Using the spread operator inside a function call (or as a rest parameter) is an ES6 feature that Rhino frequently flags as an "unexpected token."
+      | The "Rhino-Safe" Refactor
+      | To ensure this works within the constrained environment of your `selenium-foundation` library (especially when running unit tests in a Proot or mobile context), you should revert to *ES5-compatible syntax*.
+      | 
+      | ```var execute = function(possibleCallback, args, defaultValue) {
+      |     // Handle default parameters manually
+      |     if (args === undefined) args = [];
+      |     if (defaultValue === undefined) defaultValue = possibleCallback;
+      | 
+      |     if (typeof possibleCallback === 'function') {
+      |         // Use .apply() instead of the spread operator (...)
+      |         return possibleCallback.apply(null, args);
+      |     }
+      |     return defaultValue;
+      | };```
+      | Why use `.apply()` instead of `.call()`?
+      | In your original snippet, you used `possibleCallback.call(...args)`. In the ES5 world:
+      | • *`.call()`* takes arguments individually: `fn.call(this, arg1, arg2)`.
+      | • *`.apply()`* takes arguments as an *array*: `fn.apply(this, [arg1, arg2])`.
+      | Since your `args` variable is an array, `apply` is the native ES5 way to achieve exactly what the spread operator does in ES6.
+    [2026-03-20 02:43:51] Hantsy: My testing code is here, https://github.com/hantsy/jakartaee-faces-sample/blob/master/src/test/java/com/example/it/HomeScreenTest.java
+      | 
+      | By default, I configured it to use HtmlUnit.
+      | 
+      | The parsing error from JSF Facelets, which used Bootstrap JS when I tried to upgrade to v5 (I have reverted to v4).
+    [2026-03-20 02:46:24] Hantsy: And is it possible to add some ES6 polyfill(like did in NodeJS project) to Rhino to overcome this issue with HtmlUnit? @Scott Babcock
+    [2026-03-20 02:47:13] Hantsy: Thank you for your detailed explanation, @Scott Babcock
+    [2026-03-20 03:01:31] Scott Babcock: Can't take credit for the explanation... This was produced by Google Gemini. The latest Selenium release is 4.41.0. The corresponding release of HtmlUnitDriver contains a new release of HtmlUnit, but I don't know if this new release will resolve the issue that's tripping you up.
+    [2026-03-20 03:02:45] Hantsy: Yeah, I noticed there is an open issue on HtmlUnit related to Bootstrap v5.
+    [2026-03-20 03:03:57] Hantsy: https://github.com/HtmlUnit/htmlunit/issues/1059
+[2026-03-19 13:26:58] Corey Goldberg: @Hantsy does it happen with any other drivers, or just `HtmlUnitDriver`?  If it's just the latter, open an issue in https://github.com/SeleniumHQ/htmlunit-driver/issues
+    [2026-03-20 02:38:53] Hantsy: Will try other drivers. So it is a specific issue for HTMLUnit?
+    [2026-03-20 02:53:06] Corey Goldberg: I have no idea... but your example shows HtmlUnitDriver, which is hosted in a different repo. If it happens with other drivers, then mention that in the original issue you opened.
+    [2026-03-20 02:56:38] Hantsy: Thanks @Corey Goldberg
+    [2026-03-20 02:57:19] Hantsy: Just see this issue on HtmlUnit, https://github.com/HtmlUnit/htmlunit/issues/1059
+[2026-03-19 15:29:21] -> Marcel Wilson replied in thread started 2026-03-18 19:51:52 (see 2026/03/18.txt)
+[2026-03-19 15:32:11] J.D.: Seeing weird issues with new chrome *146* where sometimes tests seem to open the site in the "footer" of the chrome window. I found a stackoverflow question talking about it but for them it is only happening in headless mode. Has anyone else seen this recently? I could not find things about it in the bug reports or searching here.
+[2026-03-19 15:42:44] J.D.: Example going to selenium github: [file: file]
+[2026-03-19 15:56:43] Corey Goldberg: @J.D. I vaguely remember someone else mentioning a similar issue, but I can't remember if it was in our repo or somewhere else. That's really weird
+[2026-03-19 15:57:45] J.D.: It's totally inconsistent as well. if you run the same test over and over it just does it sometimes.
+[2026-03-19 16:00:56] Corey Goldberg: ah.. found it... it was a StackOverflow question. The answer is totally unhelpful, but this sounds like what you are seeing: https://stackoverflow.com/questions/79888716/selenium-opens-page-in-the-chrome-footer Selenium opens page in the Chrome footer
+[2026-03-19 16:05:52] Corey Goldberg: try adding arguments `--disable-extensions` and `--disable-infobars`
+[2026-03-19 16:31:18] J.D.: Tried it but it's not working. Also `--disable-infobars` does not seem to work at all.
+[2026-03-19 16:34:28] Corey Goldberg: you should open an issue in chromium/chromedriver ... maybe they can fix it or offer a workaround
+  + :+1: J.D.

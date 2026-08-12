@@ -1,0 +1,99 @@
+[2025-07-17 08:52:49] diemol: @VietND96 can you please add details for Docker Selenium?
+  | https://github.com/SeleniumHQ/seleniumhq.github.io/pull/2383 #2383 Release 4 34
+    [2025-07-17 09:10:37] VietND96: I am adding it now
+      + :thankyou: diemol
+    [2025-07-17 12:14:26] VietND96: I merged and it goes live https://www.selenium.dev/blog/2025/selenium-4-34-released/ Selenium 4.34 Released!
+      + :thankyou: diemol
+[2025-07-17 10:25:13] -> maaretp replied in thread started 2025-07-14 13:58:48 (see 2025/07/14.txt)
+[2025-07-17 12:20:05] diemol: FYI, I updated the manual steps to complete the Java release https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium#java-1
+[2025-07-17 12:42:11] Swastik Baranwal: I am implementing emulation BiDi module in Java but I am having some issues while writing the tests
+[2025-07-17 12:43:46] Swastik Baranwal: ```  @Test
+  |   void setGeocoordinates() {
+  |     BrowsingContext context = new BrowsingContext(driver, driver.getWindowHandle());
+  |     String contextId = context.getId();
+  | 
+  |     String url = appServer.whereIs("blank.html");
+  |     context.navigate(url, ReadinessState.COMPLETE);
+  | 
+  |     SetGeolocationOverride setGeolocation = new SetGeolocationOverride(driver);
+  |     GeolocationCoordinates coords = new GeolocationCoordinates(
+  |       37.7749, -122.4194, 10.0, null, null, null);
+  |     setGeolocation.setGeolocationOverride(new SetGeolocationOverrideParameters(coords, null, List.of(contextId), null));
+  | 
+  |     Object result = GetBrowserGeolocation(driver);
+  |     Map<String, Object> r = ((Map<String, Object>) result);
+  | 
+  |     assert !r.containsKey("error");
+  |     assert abs((Double) r.get("latitude") - coords.getLatitude()) < 0.0001;
+  |     assert abs((Double) r.get("longitude") - coords.getLongitude()) < 0.0001;
+  |     assert abs((Double) r.get("accuracy") - coords.getAccuracy()) < 0.0001;
+  | 
+  |   }```
+  | works correctly and asserts true but I get `WebDriver must implement BiDi interface` somehow and I need to comment out
+  | 
+  | ``` if (!(driver instanceof BiDi)) {
+  |       throw new IllegalArgumentException("WebDriver must implement BiDi interface");
+  |     }```
+  | from my implementation for it to work
+[2025-07-17 12:44:37] diemol: Don’t you need to augment the driver first?
+[2025-07-17 12:45:22] Swastik Baranwal: I don't see it for BrowsingContext tests like this one
+  | 
+  | ```  @Test
+  |   @NeedsFreshDriver
+  |   void canCreateABrowsingContextForGivenId() {
+  |     String id = driver.getWindowHandle();
+  |     BrowsingContext browsingContext = new BrowsingContext(driver, id);
+  |     assertThat(browsingContext.getId()).isEqualTo(id);
+  |   }```
+[2025-07-17 12:46:12] diemol: But it has the `@NeedsFreshDriver` annotation
+[2025-07-17 12:46:42] Swastik Baranwal: it still gives the same issue
+[2025-07-17 12:52:14] Swastik Baranwal: nvm the condition was wrong
+[2025-07-17 12:52:38] Swastik Baranwal: it had to be `HasBiDi` not `BiDi`
+[2025-07-17 12:54:31] diemol: Where?
+[2025-07-17 12:54:50] Swastik Baranwal: ``` if (!(driver instanceof HasBiDi)) {
+  |       throw new IllegalArgumentException("WebDriver must implement BiDi interface");
+  |     }```
+  | is the correct condition
+[2025-07-17 12:55:57] diemol: But where?
+[2025-07-17 12:57:02] Swastik Baranwal: ```public SetGeolocationOverride(WebDriver driver) {
+  |     Require.nonNull("WebDriver", driver);
+  | 
+  |     if (!(driver instanceof HasBiDi)) {
+  |       throw new IllegalArgumentException("WebDriver must implement BiDi interface");
+  |     }
+  | 
+  |     this.bidi = ((HasBiDi) driver).getBiDi();
+  | 
+  |   }```
+  | this is the code which I am working on
+  + :+1: diemol
+[2025-07-17 19:07:48] Nikolay Borisenko: Thanks all for contribution, Selenium/.NET became better (https://github.com/SeleniumHQ/selenium/pull/16048)
+[2025-07-17 20:17:00] Corey Goldberg: I'm still getting some RBE failures in CI on my PR's because of that URL change for EdgeDriver from yesterday. I think it's because this PR needs to be merged to update pinned browsers: https://github.com/SeleniumHQ/selenium/pull/16064
+[2025-07-17 20:20:02] titusfortner: That PR doesn't change the link just the version
+[2025-07-17 20:20:15] titusfortner: is the old version no longer at that location?
+[2025-07-17 20:20:47] titusfortner: RBE doesn't use Selenium Manager at all, so it shouldn't be affected
+[2025-07-17 20:24:58] Corey Goldberg: I don't really understand what's happening. Only 1 set of tests is failing, and the error is coming from Selenium Manager using the old URL:
+  | ```selenium.common.exceptions.WebDriverException: Message: Unsuccessful command executed: /mnt/engflow/worker/work/1/exec/bazel-out/k8-fastbuild/bin/py/common-edge-bidi-test/selenium/webdriver/common/bidi_webextension_tests.py.runfiles/_main/py/selenium/webdriver/common/linux/selenium-manager --browser MicrosoftEdge --browser-path external/+pin_browsers_extension+linux_edge/opt/microsoft/msedge/microsoft-edge --language-binding python --output json; code: 65
+  | E           {'code': 65, 'message': 'error sending request for url (https://msedgedriver.azureedge.net/LATEST_RELEASE_138_LINUX)', 'driver_path': '', 'browser_path': ''}```
+[2025-07-17 20:26:59] Corey Goldberg: All the tests in `bidi_webextension_tests.py` fail. They have kind of a unique setup, so maybe they are doing something they aren't supposed to
+[2025-07-17 20:27:42] titusfortner: that is quite likely :smile:
+[2025-07-17 20:28:20] titusfortner: what's the link
+[2025-07-17 20:28:42] Corey Goldberg: The failures are here: https://gypsum.cluster.engflow.com/invocations/default/b958b505-412c-4573-ae99-d3f5cf18c3b4
+[2025-07-17 20:29:47] titusfortner: it should be exiting here:
+  | ```        if self._paths["driver_path"]:
+  |             return self._paths```
+[2025-07-17 20:29:54] titusfortner: for some reason it is empty
+[2025-07-17 20:30:56] Corey Goldberg: These tests don't use the normal driver fixture.  Is there some argument from bazel that tells them not to use selenium manager?
+[2025-07-17 20:31:28] titusfortner: yeah `--pin_browsers=true`
+[2025-07-17 20:31:57] titusfortner: that should set the hard coded locations included and the tests should be picking those up in fixture setup
+[2025-07-17 20:32:08] Corey Goldberg: ok.. I bet this fixture just never checks that
+[2025-07-17 20:32:18] titusfortner: is it a different fixture than the others?
+[2025-07-17 20:32:30] Corey Goldberg: yes
+[2025-07-17 20:37:09] Corey Goldberg: @Navin Chandra can you take a look at the fixture for launching the browsers you created for `bidi_webextension_tests.py` ? it's failing on RBE.  I'll take a look later if you can't.
+    [2025-07-18 05:20:58] Navin Chandra: The issue was selenium manager was getting downloaded in the CI for an old version (that had the azureedge download link) so the test was failing to fetch Edge browser via Selenium Manager.
+      | 
+      | I guess the other tests directly download browsers using `common/repositories.bzl`(which was updated in trunk) and thus were passing.
+      | The different option/driver class in `conftest.py` might still be using SM to fetch browsers, if you see the failing CI, the test - `//py:common-edge-test/selenium/webdriver/common/devtools_tests.py` also failed with the same SM error because it also uses `clean_driver` from `conftest.py`.
+      | 
+      | I updated `selenium_manager.bzl` and it passes https://github.com/SeleniumHQ/selenium/pull/16069 (other unrelated tests still fail).
+[2025-07-17 20:41:42] Nikolay Borisenko: @titusfortner can you please share the same requirements for .NET? We have the same problems, we have many ways to improve, but we don't understand requirements in internal testing. Like `pin-browser` , who is it? I am more interested in CI testing, or anything else I should be aware before big refactoring?

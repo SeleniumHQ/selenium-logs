@@ -1,0 +1,83 @@
+[2020-09-18 07:36:53] AutomatedTester: Titus the Java one was due to a bug in fluentwait
+[2020-09-18 07:37:13] AutomatedTester: So it’s something to do with threading models
+[2020-09-18 09:00:29] simonstewart: That happened again? I swore we had a test for that
+[2020-09-18 09:00:30] simonstewart: Furrfu
+[2020-09-18 09:01:07] simonstewart: That test case looks nice
+[2020-09-18 09:56:00] simonstewart: @Nivedha Senthil let’s chat relative locators. I think taiko calls them “proximity selectors”
+[2020-09-18 09:56:36] Nivedha Senthil: Yes they are referred as proximity selectors in taiko
+[2020-09-18 09:56:52] simonstewart: The way we’ve implemented them in Selenium so far is based on the bounding box of the “anchor” element
+[2020-09-18 09:57:27] simonstewart: So “to left of” means “the right edge of the bounding box of an element must be at an x coordinate lower than the left edge of the anchor element”
+[2020-09-18 09:57:36] simonstewart: Or “strictly left”
+[2020-09-18 09:57:43] simonstewart: We then order elements by their location in the DOM
+[2020-09-18 09:58:04] simonstewart: That first limitation of being “strictly left of” seems too much, and DOM ordering is always surprising
+[2020-09-18 09:58:15] simonstewart: Was curious about how Taiko went about the same thing
+[2020-09-18 09:58:45] simonstewart: The ideal would be “loosely left of” and ordered by proximity to the anchor element
+[2020-09-18 10:01:23] Nivedha Senthil: ya even taiko checks if the right edge of anchoring is greater than or equal to the left edge of  compared element.. we have had scenarios where element had same boundaries
+[2020-09-18 10:01:58] Nivedha Senthil: and once all matching elements are found they are sorted by their distance
+[2020-09-18 10:07:20] Nivedha Senthil: sorry lesser than
+[2020-09-18 10:07:58] simonstewart: OK. So the main difference right now is sorting by distance of the returned set of nodes?
+[2020-09-18 10:08:20] simonstewart: How do you define “distance”? Is that “edge of the bounding box” or “centre of the bounding box”? Or something else entirely?
+[2020-09-18 10:18:01] Nivedha Senthil: So currently taiko calculates the distance by finding the summation of differences between the corresponding edges
+  | ```const getPositionalDifference = async (nodeA, nodeB) => {
+  |   const r = await getBoundingClientRect(nodeA);
+  |   const v = await getBoundingClientRect(nodeB);
+  |   const topDiff = Math.abs(r.top - v.top);
+  |   const leftDiff = Math.abs(r.left - v.left);
+  |   const bottomDiff = Math.abs(r.bottom - v.bottom);
+  |   const rightDiff = Math.abs(r.bottom - v.bottom);
+  |   return topDiff + leftDiff + bottomDiff + rightDiff;
+  | };```
+[2020-09-18 10:18:55] Nivedha Senthil: this is not a fail proof solution but works for most of the cases…
+[2020-09-18 10:21:31] simonstewart: Ohhh.. That’s nice
+[2020-09-18 10:22:06] Nivedha Senthil: taiko’s proximity selector https://github.com/getgauge/taiko/blob/master/lib/proximityElementSearch.js and dom computation https://github.com/getgauge/taiko/blob/master/lib/handlers/domHandler.js lib/proximityElementSearch.js lib/handlers/domHandler.js
+[2020-09-18 10:22:37] Nivedha Senthil: surprisingly this logic worked well  with iframes and shadow doms as well
+[2020-09-18 10:24:27] simonstewart: Really? That’s nice to know
+[2020-09-18 10:25:04] simonstewart: So it’s not doing any trigonometry to figure out the distance.
+[2020-09-18 10:26:23] Nivedha Senthil: :slightly_smiling_face: nope
+[2020-09-18 10:30:39] simonstewart: Maths is hard, man :slightly_smiling_face:
+[2020-09-18 11:24:35] simonstewart: There is a chance I’ve broken quite a lot of stuff
+[2020-09-18 12:04:13] AutomatedTester: It shouldn't be surprising that it works with iframes and shadow DOMs with the logic you've picked
+[2020-09-18 12:04:33] AutomatedTester: does it work cross-origin/closed shadow doms?
+    [2020-09-21 01:14:17] Nivedha Senthil: with cross-origin yes but closed shadow doms are not accessible
+[2020-09-18 14:40:44] simonstewart: I’m about to modify `HostSelector` to return an `Optional<SlotId>` and I expect all hell to break loose
+[2020-09-18 14:41:33] simonstewart: Wish me luck, folks.
+[2020-09-18 14:42:37] diemol: Good luck to you, and mostly to us :slightly_smiling_face:
+[2020-09-18 14:42:48] simonstewart: Hahaha
+[2020-09-18 14:43:11] simonstewart: Anyone want a thread of the chaos as it unfolds, or are you “happy” to see the final stream of diffs land?
+[2020-09-18 14:43:32] simonstewart: Thread follows :thread:
+[2020-09-18 14:43:44] simonstewart: Hold on. I need an thread emoji
+[2020-09-18 14:45:55] simonstewart: Right then, :thread:
+    [2020-09-18 14:46:08] simonstewart: ```public interface HostSelector {
+      |   Optional<SlotId> selectHost(Set<NodeStatus> hosts, Capabilities capabilities);
+      | }```
+    [2020-09-18 14:46:20] simonstewart: `bazel build grid` Let’s start finding out how bad the damage is
+    [2020-09-18 14:46:40] simonstewart: As expected, the `DefaultHostSelector` now needs modifying
+    [2020-09-18 14:47:05] simonstewart: (I know this will ultimately change how the `LocalDistributor` works, but I’m going to let the code lead me there
+    [2020-09-18 14:47:05] simonstewart: )
+    [2020-09-18 14:48:00] simonstewart: One nice thing is that I think we’ll normalise the language used back to `Nodes` and `Slots` which is nice
+    [2020-09-18 14:51:44] simonstewart: Hmmm… I’m writing logic for figuring out whether some set of `Capabilities` match a stereotype. My spider-sense tells me we must have this logic somewhere already
+    [2020-09-18 14:55:12] simonstewart: Some copy-and-pasting later, we’re good to continue
+    [2020-09-18 14:56:17] simonstewart: Now wading into `getPrioritizedHostStream`. What’s the worst that could happen?
+    [2020-09-18 14:57:32] simonstewart: Frankly, I’m vaguely horrified about what’ll happen when we get to reserving hosts, but I’ll just keep on keeping on for now. Maybe this problem will melt like mist in the sunshine.
+    [2020-09-18 14:58:14] simonstewart: Well, well, well
+    [2020-09-18 14:58:18] simonstewart: First bug found
+    [2020-09-18 14:59:13] simonstewart: There is an assumption that all stereotypes have a `browserName` While probably true, it’s not a guarantee
+    [2020-09-18 15:01:33] simonstewart: I could try and use `WebDriverInfo` to help sort things out, but that’ll mean have every driver on the `Distributor` and I don’t want to force that just yet
+    [2020-09-18 15:01:52] simonstewart: So I’m going to create an unnamed bucket, and shovel anything without a browser name into that
+    [2020-09-18 15:04:54] simonstewart: Looking at the default implementation of `getBrowserName`, it _should_ return an empty string if there’s no name. However, since this is a default method on an interface that is implemented in several places, I’m not going to trust it
+    [2020-09-18 15:19:15] simonstewart: Pinar came home. Back again
+    [2020-09-18 15:21:12] simonstewart: I’m deliberately keeping logical changes to a minimum
+    [2020-09-18 15:21:32] simonstewart: `DefaultHostSelector` now compiles again. Progress!
+    [2020-09-18 15:22:31] simonstewart: Ah ha! Now I’ve run into problems in `Distributor`. This is fine.
+    [2020-09-18 15:22:42] simonstewart: ** insert meme here **
+      + :thisisfine: lukeis
+    [2020-09-18 15:30:06] simonstewart: Well, well, well. Right now, `NodeStatus` doesn’t tell you whether the Node is actually up or not
+    [2020-09-18 15:30:15] simonstewart: :man-shrugging:
+    [2020-09-18 15:33:59] simonstewart: `Distributor` compiles again. But I’ve broken all subclasses, so it’s something of a pyrrhic victory
+      + :tada: manoj9788
+    [2020-09-18 15:34:29] simonstewart: Still, progress, eh?
+    [2020-09-18 15:40:11] simonstewart: Time to deal with `LocalDistributor` This is going to be a lot of code
+    [2020-09-18 15:42:18] simonstewart: Oh. This is going to be nice
+    [2020-09-18 16:55:33] simonstewart: Distracted for a bit
+    [2020-09-18 16:55:35] simonstewart: Back again
+    [2020-09-18 17:03:35] simonstewart: And run out of steam

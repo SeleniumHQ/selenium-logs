@@ -1,0 +1,73 @@
+[2021-10-19 10:54:47] simonstewart: Well, co-variant return types work well for `findElement`, but I can’t switch `findElements` because type-erasure causes problems.
+[2021-10-19 11:22:12] simonstewart: Huh. I thought I understand Java, but apparently:
+  | ```<T extends WebElement> List<T> findElements(By locator);```
+  | is different from:
+  | ```List<? extends WebElement> findElements(By locator);```
+  | And now I have some reading to do….
+[2021-10-19 11:26:32] jimevans: Java generics have some confusing (to me) cases. Especially when compared to c# generics.
+[2021-10-19 12:07:33] simonstewart: Most of the confusion in java’s generics are from the chaos caused by type erasure
+[2021-10-19 12:16:23] AutomatedTester: @simonstewart is there magic required to call a rule type from within a `def _py_myrule_impl` method?
+[2021-10-19 12:16:50] AutomatedTester: ```davidburns in ~/development/selenium on trunk ● ● λ bazel build //py:sdist
+  | INFO: Invocation ID: f034980a-5a52-412c-a9a2-50739f3a5d3d
+  | ERROR: /Users/davidburns/development/selenium/py/BUILD.bazel:126:9: in py_sdist rule //py:sdist: 
+  | Traceback (most recent call last):
+  |         File "/Users/davidburns/development/selenium/py/private/sdist.bzl", line 125, column 12, in _py_sdist_impl
+  |                 pkg_tar(
+  |         File "/private/var/tmp/_bazel_davidburns/ee760a273fbaa30310e4e04981835b81/external/rules_pkg/pkg.bzl", line 490, column 17, in pkg_tar
+  |                 pkg_tar_impl(
+  | Error in pkg_tar_impl: 'pkg_tar_impl' can only be called during the loading phase
+  | ERROR: Analysis of target '//py:sdist' failed; build aborted: Analysis of target '//py:sdist' failed
+  | INFO: Elapsed time: 0.283s
+  | INFO: 0 processes.
+  | FAILED: Build did NOT complete successfully (1 packages loaded, 112 targets configured)```
+[2021-10-19 12:21:57] simonstewart: You can’t call another rule in a rule. You can only call rules from macros
+[2021-10-19 12:22:46] Luis Correia: no one rule to rule them all?
+  | _(seems like a missed opportunity)_
+[2021-10-19 12:23:20] * AutomatedTester goes to look up bazel macros
+[2021-10-19 12:24:07] AutomatedTester: ahhh magic with `genrule`
+[2021-10-19 12:24:10] AutomatedTester: I understand
+[2021-10-19 12:25:53] simonstewart: Yeah. It’s a PITA
+[2021-10-19 12:26:15] AutomatedTester: it's cool
+[2021-10-19 12:26:33] AutomatedTester: I need a slightly different version of `pkg_tar` so it's fine
+[2021-10-19 12:26:52] simonstewart: I bet it delegates to a tool that you can call yourself.
+[2021-10-19 12:29:10] simonstewart: @diemol, @barancev, @Puja Jagani I’ve created https://github.com/SeleniumHQ/selenium/pull/9953 to try and deal with the problem of people who want to subclass `WebDriver` and return their own element implementations. #9953 Make `SearchContext.findElements` have a generic return type (https://github.com/SeleniumHQ/selenium/pull/9953)
+    [2021-10-20 07:03:05] Puja Jagani: Looks good to me :slightly_smiling_face:
+    [2021-10-20 20:52:36] diemol: +1
+    [2021-10-21 00:44:26] simonstewart: I've asked a friendly Googler to patch the change in and let me know if anything there breaks.
+[2021-10-19 12:29:19] simonstewart: I’d really appreciate your thoughts before we land it
+[2021-10-19 12:37:57] simonstewart: (if we land it)
+[2021-10-19 13:47:08] titusfortner: Was this prompted by what appium has been doing?
+[2021-10-19 13:59:24] simonstewart: Yeah.
+[2021-10-19 13:59:39] simonstewart: Turns out, talking is always good. I had no idea this was a problem they were dealing with
+[2021-10-19 13:59:54] simonstewart: And relying on classpath ordering is _never_ a good idea, even if it does work sometimes
+[2021-10-19 14:00:51] * jimevans thanks the heavens and Anders Hejlsberg that type erasure isn’t a thing in C# generics…
+[2021-10-19 14:02:17] simonstewart: I can understand why Java does it, but sometimes I wish it didn’t
+[2021-10-19 14:47:52] AutomatedTester: @simonstewart coming back to macros... how do I call down to something when it's not `native`? e.g. I want to do something and then call `pkg_tar` in `rules_pkg`
+    [2021-10-19 16:00:02] simonstewart: In a macro? `load` the function from the `.bzl` file at the top of the file containing the macro, and then call it.
+    [2021-10-19 16:00:05] simonstewart: You can rename things too
+    [2021-10-19 16:00:48] simonstewart: eg: `load("//common/private:foo.bzl", magic = "pack_tar")`
+    [2021-10-19 16:01:12] simonstewart: would load the `pack_tar` function from `foo.bzl` and make it available to call as `magic`
+    [2021-10-19 16:03:11] AutomatedTester: I see what I was doing wrong
+    [2021-10-19 16:03:37] AutomatedTester: I was trying to do `py_sdist = rule()` when what I needed was `def py_sdist`
+    [2021-10-19 16:03:56] simonstewart: No `py_sdist = rule()` is the right way to declare a new rule
+    [2021-10-19 16:04:16] simonstewart: `def py_sdist` is the right way to declare a function you can call anywhere
+    [2021-10-19 16:10:17] AutomatedTester: I'm confused then by what I need and I feel like I am missing something fundamental in my bazel knowledge
+    [2021-10-19 16:10:27] AutomatedTester: I'm going to go read up more bazel then
+    [2021-10-19 19:03:16] simonstewart: We can chat tomorrow. I'll be in the office and can carve out a chunk of time to walk you through any and everything.
+[2021-10-19 14:48:05] AutomatedTester: I can't do `native.pkg_tar(....)`
+[2021-10-19 15:03:25] AutomatedTester: I shall ask in bazel slack
+[2021-10-19 15:06:56] jimevans: i wish i could create a bazel rule that didn’t create an output. (i can’t publish the .NET artifacts to nuget, because the command doesn’t actually produce anything, just pushes the already-built artifacts)
+    [2021-10-19 16:01:40] simonstewart: The output of the rule is the script that does the publishing.
+    [2021-10-19 16:02:04] simonstewart: So someone doing a `bazel build //…` doesn’t accidentally release a new version of the .Net artifacts
+    [2021-10-19 16:18:40] jimevans: that’s reasonable, though they’d be entirely unable to do so without the nuget api key…
+    [2021-10-20 09:14:59] simonstewart: Also, since build actions are cached, you can imagine a situation where the nuget upload doesn't work for some reason and needs to be repeated, but doing that would be freakishly hard.
+[2021-10-19 15:08:59] jimevans: and dear ${deity} i _despise_ cdp.
+  + :heavy_plus_sign: simonstewart
+[2021-10-19 15:13:56] AutomatedTester: you should be able to do that
+[2021-10-19 15:14:08] AutomatedTester: um...let me find an example
+[2021-10-19 15:14:16] AutomatedTester: I know of 1 command that does what you say
+[2021-10-19 15:17:02] AutomatedTester: @jimevans https://github.com/bazelbuild/rules_nodejs/blob/4291e20f15844d51a32ce21032997439aaddf260/internal/pkg_npm/pkg_npm.bzl#L388-L394 pkg_npm.bzl (https://github.com/bazelbuild/rules_nodejs/blob/4291e20f15844d51a32ce21032997439aaddf260/internal/pkg_npm/pkg_npm.bzl )
+[2021-10-19 15:17:12] AutomatedTester: walk back the rabbit hole from there
+[2021-10-19 15:18:10] AutomatedTester: that allows you to do `bazel run //:rule.publish` where `bazel build //:rule` does the building
+[2021-10-19 15:18:14] AutomatedTester: HTH
+[2021-10-19 16:03:17] simonstewart: We do the same thing with `java_export`: there’s the `.publish` implicit target we create that when built will create a script you can then call with `bazel run`

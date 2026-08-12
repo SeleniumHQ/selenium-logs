@@ -1,0 +1,180 @@
+[2020-11-23 04:24:04] rajendra: Ready for review - https://github.com/SeleniumHQ/selenium/pull/8865
+  | 
+  | Adds unit tests to components used in grid-ui and hooks it to `bazel run test` Just a beginning of react tests in the grid.
+[2020-11-23 08:01:06] simonstewart: You don’t need to modify the bazelrc. You can add a .bazlrc.local
+[2020-11-23 08:01:25] simonstewart: That “try-import” does that
+[2020-11-23 08:14:21] diemol: But wouldn’t that only “fix” it for me?
+[2020-11-23 08:51:37] barancev: @simonstewart passing `SELENIUM_BROWSER` variable to test env can be important for any run (local or CI) if you want to choose a browser to run JS tests in
+[2020-11-23 08:52:20] barancev: that makes adding this instruction to `.bazelrc` reasonable
+[2020-11-23 08:55:49] simonstewart: Sure
+[2020-11-23 08:55:56] simonstewart: Makes sense
+[2020-11-23 08:58:19] simonstewart: BTW, thank you @diemol and @barancev for getting the GH actions up and running so quickly
+  + :+1: diemol
+[2020-11-23 08:58:26] simonstewart: Amazing to see it working :slightly_smiling_face:
+[2020-11-23 08:59:34] diemol: Will try to have a look to Python or Ruby later today, we only have JS and Java so far
+  | but they seem to be working well :slightly_smiling_face:
+[2020-11-23 09:01:05] simonstewart: Are there any limits to the number of actions we can run?
+[2020-11-23 09:01:47] diemol: there is a limit of “only” 20 concurrent jobs for free plans
+[2020-11-23 09:02:14] diemol: macOS the limit is 5 concurrent jobs
+[2020-11-23 09:02:15] diemol: https://docs.github.com/en/free-pro-team@latest/actions/reference/usage-limits-billing-and-administration
+[2020-11-23 09:02:39] simonstewart: Good to know
+[2020-11-23 09:03:06] simonstewart: Do we get graced with console output anywhere? https://github.com/SeleniumHQ/selenium/actions/runs/378460489 seems less than helpful
+[2020-11-23 09:03:28] simonstewart: Found it :slightly_smiling_face:
+[2020-11-23 09:04:10] diemol: each item on the left is a job
+  | and a workflow can have several of them
+[2020-11-23 09:13:00] simonstewart: I did some poking around with our build on a bazel remote build environment the other day :thread:
+    [2020-11-23 09:13:19] simonstewart: On my local machine, building the Grid UI is always on the critical path
+    [2020-11-23 09:13:42] simonstewart: With enough remote workers, it falls off the critical path entirely. This is a Good Thing
+    [2020-11-23 09:14:10] simonstewart: The next thing that hits the critical path is building the atoms for the remote driver
+    [2020-11-23 09:14:49] simonstewart: We really do need to build those, so that's inescapable.
+    [2020-11-23 09:15:18] simonstewart: we may be able to speed things up by being a bit more fine-grained with our closure dependencies
+    [2020-11-23 09:16:24] simonstewart: The main reason _that_ happens is because the remote driver is a pinch-point in our build
+    [2020-11-23 09:16:32] simonstewart: And, again, that’s pretty hard to avoid
+    [2020-11-23 09:17:48] simonstewart: The wildcard builds (`//java/...`) also end up building a large number of targets, largely because each browser-based test ends up generating (chrome, edge, firefox, safari) x (local, remote) targets each
+    [2020-11-23 09:18:20] simonstewart: I’m tempted to limit the range to (chrome, edge, firefox, safari) x (local) + (firefox remote)
+    [2020-11-23 09:18:38] simonstewart: With a back up chrome check for the CDP stuff
+    [2020-11-23 11:35:40] barancev: I've changed the CI build target from `//java/..`. to `grid` to make it fast and reliable. when we run tests we build tests targets related to a specific browser only, and it's fast too
+    [2020-11-23 11:36:36] barancev: but `build //java/...` hangs on github actions in the same manner as we used to see on travis
+    [2020-11-23 11:41:00] simonstewart: Hahaha.
+    [2020-11-23 11:41:05] simonstewart: Damm it
+[2020-11-23 09:43:12] AutomatedTester: Firefox are not adding deprecated APIs which is fine... just looks like I used a deprecated API
+[2020-11-23 09:59:56] AutomatedTester: The Console API was nice in that you could filter different console messages... shame they deprecated it
+[2020-11-23 10:50:32] AutomatedTester: @diemol https://github.com/SeleniumHQ/selenium/issues/8897 (https://github.com/SeleniumHQ/selenium/issues/8897) #8897 Documentation down
+[2020-11-23 10:52:16] diemol: Yes?
+[2020-11-23 10:56:13] diemol: can you access this?
+  | https://www.selenium.dev/selenium/docs/api/javascript/index.html
+[2020-11-23 10:57:07] AutomatedTester: sorry, was in a call so couldn't check it
+[2020-11-23 10:57:19] AutomatedTester: that works but the python ones don't
+[2020-11-23 11:01:05] diemol: why are they not here?
+  | https://github.com/SeleniumHQ/selenium/tree/gh-pages/docs/api
+[2020-11-23 11:02:03] diemol: Is Python so intuitive that docs are not needed anymore? :troll:
+[2020-11-23 11:02:31] AutomatedTester: I thought I fixed the generate docs shell script
+[2020-11-23 11:02:37] AutomatedTester: clearly I broke it further
+[2020-11-23 11:02:44] AutomatedTester: will look after this meeting
+[2020-11-23 11:03:56] diemol: :thumbsup:
+[2020-11-23 11:04:28] diemol: Do you know any other open source projects around the same age as Selenium? or older?
+[2020-11-23 11:05:42] AutomatedTester: python/ruby/linux/Firefox/webkit
+  + :+1: diemol
+[2020-11-23 11:44:04] barancev: @diemol did you only start xvfb? is `DISPLAY` env var already set?
+[2020-11-23 11:46:20] diemol: No, I start `Xvfb :99 &`
+[2020-11-23 11:46:41] diemol: and the set the `DISPLAY` env var in the next step
+[2020-11-23 11:47:19] diemol: https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/javascript.yml#L27-L33 .github/workflows/javascript.yml:27-33
+[2020-11-23 12:06:53] barancev: of all small java tests `UrlCheckerTest` is the most flaky
+[2020-11-23 12:07:56] simonstewart: Any idea why? Is it any particular test method in it that’s failing the most?
+[2020-11-23 12:08:35] barancev: yes
+[2020-11-23 12:08:37] barancev: ```1) testWaitUntilUnavailableIsTimely(org.openqa.selenium.net.UrlCheckerTest)
+  | java.lang.NullPointerException
+  | 	at org.openqa.selenium.netty.server.NettyServer.stop(NettyServer.java:129)
+  | 	at org.openqa.selenium.environment.webserver.NettyAppServer.stop(NettyAppServer.java:84)
+  | 	at org.openqa.selenium.net.UrlCheckerTest.cleanup(UrlCheckerTest.java:89)```
+    [2020-11-23 12:15:24] Puja Jagani: @AutomatedTester ^ Not due to OpenTelemetry upgrade.
+    [2020-11-23 12:15:57] simonstewart: Pushed a fix that should stop the NPE from happening
+      + :+1: Puja Jagani
+    [2020-11-23 12:16:03] simonstewart: Whether it fixes the test is another thing entirely
+[2020-11-23 12:11:45] simonstewart: In the cleanup?
+[2020-11-23 12:12:14] simonstewart: There’s a quick fix for that
+[2020-11-23 12:12:56] simonstewart: Lemme push that for you
+[2020-11-23 12:16:44] diemol: why is there an NPE if the previous line checked if the `server` was not null?
+[2020-11-23 12:39:43] simonstewart: Presumably inside the server itself?
+[2020-11-23 12:40:05] barancev: yes. it can't stop because it's already stopped
+[2020-11-23 12:41:02] barancev: I'd suggest to change `NettyServer.stop` to throw something more meaningful than NPE
+[2020-11-23 13:11:37] barancev: one of the nice features we've got after migration to github is ability to see logs in real time
+[2020-11-23 13:31:23] AutomatedTester: didn't travis do that already?
+[2020-11-23 14:09:40] barancev: @AutomatedTester no, at least it could not handle bazel output properly
+[2020-11-23 14:11:09] barancev: I guess it's because we run it with `travis_wait`
+[2020-11-23 14:11:19] simonstewart: That’s exactly the problem
+[2020-11-23 14:11:38] simonstewart: We needed that for the early days of buck, but I don’t think we needed it for bazel
+[2020-11-23 14:24:43] simonstewart: @barancev how often are we hitting this code path? https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/test/org/openqa/selenium/environment/webserver/JettyAppServer.java#L176-L182 java/client/test/org/openqa/selenium/environment/webserver/JettyAppServer.java:176-182
+[2020-11-23 14:25:03] simonstewart: The “missing data dependencies” sounds like it might now be resolved
+[2020-11-23 14:25:10] simonstewart: But I suspect it might still be an issue on Windows
+[2020-11-23 14:27:04] barancev: was it me who wrote this piece of code?
+[2020-11-23 14:27:21] simonstewart: It was Jason
+[2020-11-23 14:27:25] barancev: it does not look familiar :)
+[2020-11-23 14:27:29] simonstewart: I think it’s safe to kill it with fire now
+[2020-11-23 14:29:42] barancev: le'ts try and watch the effect
+[2020-11-23 14:30:49] barancev: we've implemented a class that copies static resources, so I suppose this hack is not actual
+[2020-11-23 14:33:32] simonstewart: I’ve almost got rid of the JettyAppServer in my tree
+[2020-11-23 14:34:09] AutomatedTester: I can get rid of it quickly... `rm -rf selenium/java`
+[2020-11-23 14:34:10] AutomatedTester: :stuck_out_tongue:
+[2020-11-23 14:35:47] simonstewart: That would make my life easier too
+[2020-11-23 15:40:16] barancev: @AutomatedTester magically your commit labelled [py] broke Java build...
+[2020-11-23 15:41:39] barancev: ah, you pushed a log series of commits....
+[2020-11-23 16:48:45] AutomatedTester: What?
+[2020-11-23 16:55:20] simonstewart: ```ERROR: /Volumes/Dev/src/github.com/SeleniumHQ/selenium/java/server/src/org/openqa/selenium/grid/BUILD.bazel:45:12: error loading package 'javascript/grid-ui': Label '@npm//jest-cli:index.bzl' is invalid because 'jest-cli' is not a package; perhaps you meant to put the colon here: '@npm//:jest-cli/index.bzl'? and referenced by '//java/server/src/org/openqa/selenium/grid:generated-grid-lib'```
+    [2020-11-24 05:06:33] rajendra: I had this same error when I was working on grid-ui tests. The reason was bazel was referring to package.json at root level and not in subdirectory level,
+    [2020-11-24 09:59:46] simonstewart: The bazel build for `grid` should still pass, no matter what
+    [2020-11-24 10:00:40] simonstewart: I guess at some point, I need to find out how bazel and npm interact
+    [2020-11-24 10:02:25] rajendra: ok
+[2020-11-23 17:00:33] simonstewart: Also looks like there are build failures in the recent JS changes too
+[2020-11-23 17:02:26] simonstewart: b41ccd43bb9d1076f969c6685846fa91f49b7b1c broke the build
+[2020-11-23 17:03:07] simonstewart: Which makes sense, because that introduced a dep on jest-test
+    [2020-11-24 05:51:58] rajendra: How would introducing this would fail the builds :thinking_face: ?
+    [2020-11-24 09:59:27] simonstewart: Something, something, lock files
+    [2020-11-24 10:02:12] rajendra: ok
+[2020-11-23 17:03:12] simonstewart: @rajendra you around?
+    [2020-11-24 04:56:08] rajendra: Hey @simonstewart
+      | Sorry, was asleep around the timestamp of your message.
+      | Thanks for the revert
+    [2020-11-24 10:00:04] simonstewart: NP. I think @AutomatedTester landed it accidentally
+    [2020-11-24 10:02:29] rajendra: Yep
+[2020-11-23 17:03:49] simonstewart: I could do with a hand fixing this up
+[2020-11-23 17:11:18] simonstewart: I may have a fix
+[2020-11-23 17:12:34] AutomatedTester: I don’t remember committing that.
+[2020-11-23 17:12:49] AutomatedTester: I’m making my kids supper, will look later
+[2020-11-23 17:13:51] diemol: seems the commits from this PR landed in `trunk` by mistake
+  | https://github.com/SeleniumHQ/selenium/pull/8865 #8865 Grid UI Unit Tests
+[2020-11-23 17:14:10] diemol: I guess reverting all those should be ok
+[2020-11-23 17:14:26] AutomatedTester: Feel free to revert https://github.com/SeleniumHQ/selenium/commit/b41ccd43bb9d1076f969c6685846fa91f49b7b1c (https://github.com/SeleniumHQ/selenium/commit/b41ccd43bb9d1076f969c6685846fa91f49b7b1c)
+[2020-11-23 17:15:03] AutomatedTester: Not sure how that change got into my trunk, it should have been in a branch
+[2020-11-23 17:15:34] simonstewart: If I can get us compiling again, that’d be nice
+[2020-11-23 17:16:01] diemol: I need to bring my daughter to bed, but if no one has done it, I can revert in a couple of hours
+[2020-11-23 17:21:22] simonstewart: I’m prepping a revert commit for the whole stack of JS changes
+[2020-11-23 17:21:33] simonstewart: They look like they’re part of the same piece of work
+[2020-11-23 17:22:45] AutomatedTester: the Grid UI stuff shouldnt have been there
+[2020-11-23 17:22:53] AutomatedTester: have you done it or do you want me to do it?
+[2020-11-23 17:23:02] AutomatedTester: I am at a stage in cooking that I can help
+[2020-11-23 17:23:04] simonstewart: I’m doing a test build
+[2020-11-23 17:23:11] simonstewart: Then I’ll commit the revert
+[2020-11-23 17:23:59] simonstewart: It never ceases to surprise me that the slowest bits of our builds are around JS.
+[2020-11-23 17:24:25] AutomatedTester: The Bazel folks arent happy with JS since it's a black box to them in how it works
+[2020-11-23 17:24:31] AutomatedTester: and they can't improve it as such
+[2020-11-23 17:24:52] AutomatedTester: also, I think Alex isnt at Google anymore (well at least for the last 6 months)
+[2020-11-23 17:24:53] simonstewart: Pushed the revert
+[2020-11-23 17:25:01] AutomatedTester: thank you kindly and sorry about that
+[2020-11-23 17:25:19] simonstewart: NP.
+[2020-11-23 17:25:22] simonstewart: It happens
+[2020-11-23 17:25:33] simonstewart: Would have been nice to fix-forward, but, meh.
+[2020-11-23 17:26:08] AutomatedTester: The "fix forward" would be landing the Grid UI tests which have some changes that I want in there
+[2020-11-23 17:31:06] simonstewart: They’ll form a lovely squashed diff at some point :slightly_smiling_face:
+[2020-11-23 18:27:29] AutomatedTester: Java folk, is Java 17 the next LTS?
+[2020-11-23 18:27:35] simonstewart: Yes
+[2020-11-23 18:27:43] simonstewart: It’s a still a little way away
+[2020-11-23 18:28:52] AutomatedTester: that's cool, was just checking my maths
+[2020-11-23 18:29:13] simonstewart: Really, we’re waiting until a sizeable number of Java devs are on Java 11
+[2020-11-23 18:31:43] AutomatedTester: It is and isnt related to Selenium...
+[2020-11-23 18:32:00] simonstewart: Really, the whole world should have moved to Java 11 by now
+[2020-11-23 18:33:06] AutomatedTester: It's kinda like Python 2 -> Python 3
+[2020-11-23 18:33:15] AutomatedTester: Perl 5
+[2020-11-23 18:33:28] simonstewart: Far less destructive than that
+[2020-11-23 18:33:33] simonstewart: The real leap was 5 -> 8
+[2020-11-23 18:33:57] AutomatedTester: I'm hoping Py4 isnt so destructive
+[2020-11-23 18:39:25] AutomatedTester: Someone in another slack shared this... https://www.reddit.com/r/dataisbeautiful/comments/jzfrf2/oc_result_of_6_days_of_job_hunting_as_an/ [OC] Result of 6 days of job hunting as an experienced ICU nurse searching for a travel nurse contract.
+[2020-11-23 18:45:06] simonstewart: I’d not realised that the ReferrerTest was quite so tightly coupled to jetty
+[2020-11-23 18:46:17] * simonstewart untangles things
+[2020-11-23 18:48:03] AutomatedTester: I feel like that might have been might fault
+[2020-11-23 18:51:37] simonstewart: It grew organically
+[2020-11-23 18:51:45] simonstewart: Before we had an alternative
+[2020-11-23 18:57:00] simonstewart: Perkele
+[2020-11-23 18:57:42] titusfortner: weird w3c question...
+  | "webdriver1" (https://www.w3.org/TR/webdriver1/)
+  | shows "W3C Recommendation"
+  | "webdrier2" (https://www.w3.org/TR/webdriver2/)
+  | shows "W3C Working Draft"
+  | shouldn't a "published version" be different from an "editor's draft?" WebDriver WebDriver
+[2020-11-23 18:58:17] titusfortner: (i.e. is this named wrong, or do I misunderstand the distinction?)
+[2020-11-23 19:33:41] simonstewart: So close to getting this done, but falling at the final hurdle
+[2020-11-23 19:33:48] simonstewart: Will come back to this tomorrow, fresher
+[2020-11-23 19:33:54] simonstewart: But Jetty is almost gone
+  + :confetti_ball: titusfortner, diemol
+[2020-11-23 23:55:08] titusfortner: I know I'm nitpicking, but shouldn't this be singular to match both the singular `setCookie` as well as the Selenium method?
+  | https://github.com/SeleniumHQ/selenium/blob/14b918361176e3ba6e55ec8f1fb4471c3960e954/common/devtools/chromium/v87/browser_protocol.pdl#L4880 common/devtools/chromium/v87/browser_protocol.pdl:4880

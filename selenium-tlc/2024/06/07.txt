@@ -1,0 +1,137 @@
+[2024-06-07 00:19:35] -> p0deje replied in thread started 2024-06-06 20:46:23 (see 2024/06/06.txt)
+[2024-06-07 00:20:15] -> p0deje replied in thread started 2024-06-06 20:46:23 (see 2024/06/06.txt)
+[2024-06-07 00:20:40] -> p0deje replied in thread started 2024-06-06 20:46:23 (see 2024/06/06.txt)
+[2024-06-07 00:25:56] -> titusfortner replied in thread started 2024-06-06 20:46:23 (see 2024/06/06.txt)
+[2024-06-07 00:26:44] -> titusfortner replied in thread started 2024-06-06 20:46:23 (see 2024/06/06.txt)
+[2024-06-07 04:00:58] Scott Babcock: Who are the Grid 4 SMEs? I'm trying to determine if I need anything beyond a basic Jetty REST server for my remote *HtmlUnitDriver* wrapper.
+    [2024-06-07 06:11:59] Krishnan: The SME would be @diemol and @simonstewart on the Grid. 
+      | 
+      | The htmlunitdriverserver just needs to be a light weight http server. So a basic Jetty Rest server should do IMO.
+    [2024-06-07 12:12:47] simonstewart: You shouldn’t need anything fancy
+    [2024-06-07 12:13:00] simonstewart: We just use the `NettyAppServer` that ships with the project
+    [2024-06-07 13:12:05] Krishnan: @simonstewart are you referring to https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/webserver/NettyAppServer.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/webserver/NettyAppServer.java)
+      | 
+      | This class seems to be a test class utility. 
+      | 
+      | @Scott Babcock is basically building the htmlunitdriverserver so that we can support htmlunitdriver in the Grid mode. 
+      | 
+      | Would this class still be available for consumption via a dependency? NettyAppServer.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/environment/webserver/NettyAppServer.java )
+    [2024-06-07 13:37:23] simonstewart: Apologies. It’s the NettyServer (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/netty/server/NettyServer.java) you can use. NettyServer.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/netty/server/NettyServer.java )
+      + :+1: Krishnan
+    [2024-06-07 13:38:46] simonstewart: Which is part of the `selenium-grid` artifact
+    [2024-06-07 13:39:07] Krishnan: Thank You Simon. That helps.
+    [2024-06-07 17:30:12] Scott Babcock: Thanks!
+    [2024-06-10 16:46:01] Scott Babcock: I found *NettyServer*, which should work fine for my remote *HtmlUnitDriver*. This appears to lack support for servlets. Do we ever publish test JARs? It would be awesome if I could use *NettyAppServer* for my unit tests rather than having to pull in some other package like *Jetty*.
+    [2024-06-10 16:47:35] simonstewart: We have our own abstraction over HTTP so we don’t use servlets at all these days.
+    [2024-06-10 16:48:13] simonstewart: And we don’t publish test jars.
+    [2024-06-10 16:48:43] simonstewart: What you could do is start the standalone server in-process and just use some basic test pages with the netty server.
+    [2024-06-10 16:49:11] simonstewart: Handlers for serving static content are in the main server jar.
+    [2024-06-10 16:52:55] Scott Babcock: Standalone server is quite large, and dependency clashes seem likely. It's also not published to the Maven repos.
+    [2024-06-10 17:01:15] simonstewart: It’s published as part of the `org.seleniumhq.selenium:selenium-grid` dependency
+    [2024-06-10 17:05:56] Scott Babcock: I'll take a look. I thought you were referring to the all-in-one uber-JAR that's used in typical Grid installations.
+    [2024-06-10 17:59:56] Scott Babcock: @simonstewart You're suggesting something like what's found in *OverallGridTest*?
+    [2024-06-10 18:49:48] simonstewart: I’m suggesting using the `NettyServer`, not the `NettyAppServer`
+    [2024-06-10 18:50:46] Scott Babcock: Yes, NettyServer will be perfect for the remote driver implementation. I also need static pages for my unit tests, though.
+    [2024-06-10 18:51:30] Scott Babcock: You mentioned this, but I'm hoping there are examples of this in action.
+    [2024-06-10 18:51:48] simonstewart: Look at how we do the Grid UI
+    [2024-06-10 18:52:15] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/ResourceHandler.java
+    [2024-06-10 18:52:35] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/PathResource.java
+    [2024-06-10 18:52:52] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/JarFileResource.java
+    [2024-06-10 18:52:58] Scott Babcock: Thanks! I was flailing around in the code but hadn't found these yet.
+    [2024-06-10 18:53:28] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/grid/web/GridUiRoute.java ties everything together into an http handler you can pass to `NettyServer`
+    [2024-06-10 18:54:31] Scott Babcock: Do the Selenium unit tests use static pages served this way?
+    [2024-06-10 18:57:11] simonstewart: We should. It’d make life simpler.
+    [2024-06-10 18:57:52] simonstewart: The tests existed before our http abstraction and we’ve never reworked them.
+    [2024-06-10 18:58:50] Scott Babcock: What you have works well enough. There are always higher priorities than rewriting stuff that works.
+    [2024-06-11 16:04:37] Scott Babcock: So, there are loaders for content at specified file system paths (absolute and relative) and content in specified JAR files. *GridUiRoute* loads content resources from the class path.
+      | I also encountered a method in my wanderings that builds a page of file links dynamically. I'm sure all of this would be immediately recognizable if I'd ever worked on back end implementation.
+    [2024-06-11 17:54:14] Scott Babcock: For the HtmlUnitDriver unit tests, I'll define a set of routes that serve the content I need to verify correct browser behavior. Static content will probably be sufficient for the vast majority of this, but the ability to provide feedback that shows the results of user actions will be useful in some scenarios. If I keep poking at this long enough, I may eventually learn a thing or two.
+    [2024-06-11 19:36:11] simonstewart: You can always use JS in the pages, but if you need something truely dynamic, the `HttpHandler` interface is effectively a `Function<HttpRequest, HttpResponse>` so you can just shovel in a lambda and do what needs to be done inline
+    [2024-06-12 05:05:38] Scott Babcock: Is there a subclass of *TemplateGridServerCommand* that would simply serve static pages and trivial dynamic content? I don't need the Grid functionality supplied by *Standalone*.
+      | For example, would *EventBusCommand* be able to perform as a simple web server?
+    [2024-06-12 06:52:53] simonstewart: I think you’re overthinking this, Scott. All you need is a `main` which spins up the `NettyServer` with the routes you want in it. All the other stuff in the `TemplateGridServerCommand` is for handling bits you don’t care about in your tests, like populating the configs, parsing command line arguments, and so on. For a test, you don’t need all of that.
+    [2024-06-12 06:53:33] simonstewart: You will need a `BaseServerOptions`, and that takes a `Config` as an argument in its constructor, but you can use a `MapConfig` to set that up.
+    [2024-06-12 06:54:25] simonstewart: And that can be pretty lightweight: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/internal/WebSocketTestBase.java#L140-L144 WebSocketTestBase.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/remote/internal/WebSocketTestBase.java )
+    [2024-06-12 16:35:12] Scott Babcock: Thanks! I'll see how much trouble I can get into.
+    [2024-06-12 16:43:23] simonstewart: Good luck!
+    [2024-06-12 22:00:05] Scott Babcock: ```	@BeforeClass
+      | 	public static void setup() {
+      | 		server = new NettyServer(defaultOptions(), createHandlers().httpHandler);
+      | 		server.start();
+      | 	}
+      | 	
+      | 	private static Handlers createHandlers() {
+      |         return new Handlers(Route.combine(
+      |         		get("/").to(() -> req -> new HttpResponse()
+      |         				.setContent(Contents.utf8String("<html><head></head><body><div>Hello, World!</div></body></html>"))),
+      |                 get("/readyz").to(() -> req -> new HttpResponse().setStatus(HTTP_NO_CONTENT))),
+      |                 null);
+      | 	}```
+    [2024-06-12 22:27:15] Scott Babcock: This can obviously benefit from factoring, but I can build out as many pages as I want from here. *ResourceHandler* and friends will allow me to save the source for my test pages in resource files for easier maintenance.
+    [2024-06-12 22:28:46] Scott Babcock: And, yes... The *HtmlUnitDriver* tests are still running in JUnit 4.
+    [2024-06-12 22:53:03] Scott Babcock: ```	@BeforeClass
+      | 	public static void setup() {
+      | 		server = new NettyServer(defaultOptions(), createHandlers().httpHandler);
+      | 		server.start();
+      | 	}
+      | 	
+      | 	private static Handlers createHandlers() {
+      |         return new Handlers(Route.combine(
+      |         		get("/").to(() -> req -> getPageFromResource("ExamplePage.html")),
+      |                 get("/readyz").to(() -> req -> new HttpResponse().setStatus(HTTP_NO_CONTENT))),
+      |                 null);
+      | 	}
+      | 	
+      | 	private static HttpResponse getPageFromResource(final String resource) {
+      | 		return new HttpResponse().setContent(Contents.utf8String(_getFileContent(resource)));
+      | 	}```
+    [2024-06-13 03:10:20] Scott Babcock: This also gives me the basic ingredients I'll need for my remote driver.
+    [2024-06-13 09:46:53] simonstewart: You may want to quit the server nicely at the end of the test, but that looks like the right idea.
+    [2024-06-13 15:53:20] Scott Babcock: I have that in an `@AfterClass` method, but I didn't show it. so much easier than what I was using previously, which required managing a separate process.
+      + :+1: simonstewart
+    [2024-06-13 21:29:33] Scott Babcock: I now have all of my test pages being served by the embedded NettyServer instance. I need to revise the startup and teardown code so I don't need to start a new server for each test class, though. This isn't as easy in JUnit 4 as it is in JUnit 5, but not terribly complicated.
+    [2024-06-13 21:31:26] Scott Babcock: Is a double-checked lock still a viable way to ensure thread safety? I'm not currently running these tests in parallel, but I want it to work reliably if I ever do.
+    [2024-06-13 22:48:17] Scott Babcock: The other options is the good ol' enum singleton.
+    [2024-06-13 23:27:11] Scott Babcock: initialization-on-demand holder idiom it is. With that and a shutdown hook, I start the server on the first page request and shut it down when the JVM is about to close.
+    [2024-06-14 01:11:11] Scott Babcock: https://github.com/sbabcoc/htmlunit-remote/blob/master/src/test/java/org/openqa/selenium/htmlunit/WebDriverTestCase.java#L61-L113 WebDriverTestCase.java (https://github.com/sbabcoc/htmlunit-remote/blob/master/src/test/java/org/openqa/selenium/htmlunit/WebDriverTestCase.java )
+    [2024-06-14 09:16:22] simonstewart: You can use the `PortProber` to start the server on a new port, so one per class isn’t so bad.
+    [2024-06-14 09:16:53] simonstewart: But if you really want to create a singleton, double-checked locking is the way to go, assuming all the tests are in the same JVM
+    [2024-06-14 09:54:36] Krishnan: Enum based singletons are eager loading ones but the DCL based singleton or the inner class based singleton can be made to be lazy loading
+    [2024-06-14 16:29:20] Scott Babcock: I think that way it's coded will give me one server per JVM, because the static initializer will run every time the class gets loaded. The on-demand strategy is inherently lazy, which is exactly what I need.
+    [2024-06-14 16:30:29] Scott Babcock: Well, technically... It's one server per class loader... but that's being a bit pedantic. :smirk:
+    [2024-06-14 16:44:10] Scott Babcock: The idiom I used is described here: https://en.wikipedia.org/wiki/Initialization-on-demand_holder_idiom Initialization-on-demand holder idiom
+    [2024-06-14 17:56:51] Scott Babcock: I'll be managing an in-process server in my *DriverService* that will host instances of *HtmlUnitDriver*. I'll either need to either ignore calls to the `usingPort()` method of *DriverService.Builder* or throw an exception (*UnsupportedOperationException* or *IllegalStateException)* if the server is already running.
+    [2024-06-14 18:07:28] Scott Babcock: It seems that this may be a moot issue, though, since the Node server doesn't call this method. In the unlikely event that someone calls, I'll honor the request if the server isn't running and ignore it otherwise.
+    [2024-06-16 07:02:58] Scott Babcock: Well... I got my remote *HtmlUnitDriver* wrapper working. My driver service maintains a server that keeps running as long as the Node that loaded it is active. That way, requests for new sessions get completed quickly. The driver service, the server it launches, and all of the active driver sessions run within the Node process.
+    [2024-06-16 19:09:44] Scott Babcock: The project is currently published in my personal GitHub collection at https://github.com/sbabcoc/htmlunit-remote.
+      | As a companion to *HtmlUnitDriver*, I think it would make sense for it to live directly in the Selenium collection instead.
+      | I'm working on a README that describes what this project is and how to use it.
+      | Is there a standard process to request adoption of a new project into the official Selenium collection? sbabcoc/htmlunit-remote
+[2024-06-07 04:22:00] -> Puja Jagani replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 06:15:29] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 06:15:45] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 06:16:04] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 06:16:31] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 06:17:09] -> Mykola Mokhnach replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 07:39:25] -> Puja Jagani replied in thread started 2024-05-22 06:14:42 (see 2024/05/22.txt)
+[2024-06-07 08:15:10] -> AutomatedTester replied in thread started 2024-06-06 15:37:39 (see 2024/06/06.txt)
+[2024-06-07 12:10:35] -> simonstewart replied in thread started 2024-06-05 20:00:21 (see 2024/06/05.txt)
+[2024-06-07 12:11:42] -> simonstewart replied in thread started 2024-06-06 15:37:39 (see 2024/06/06.txt)
+[2024-06-07 13:31:16] bonigarcia: The error `note: LINK : fatal error LNK1181: cannot open input file 'windows.0.52.0.lib'` happens in the CI - Rust workflow (in Windows) from time to time
+    [2024-06-07 13:31:26] bonigarcia: See an example: https://github.com/SeleniumHQ/selenium/actions/runs/9417285089/job/25942379181
+    [2024-06-07 13:31:41] bonigarcia: I looked for a solution for it but no luck :disappointed:
+    [2024-06-07 13:31:47] bonigarcia: @p0deje we discussed it during the last Dev Summit. Do think it can be related with something about Bazel?
+    [2024-06-07 16:39:54] p0deje: Likely related to Bazel, worth asking in Bazel’s Slack #rust channel
+      + :+1: bonigarcia
+    [2024-06-10 14:03:00] bonigarcia: I asked in Bazel's Slack #rust channel about it. But I did not get any clue about the problem.
+    [2024-06-10 14:03:08] bonigarcia: On the other hand, today it's been published a new release of the rules_rust:
+      | 
+      | https://github.com/bazelbuild/rules_rust/releases/tag/0.46.0
+    [2024-06-10 14:03:15] bonigarcia: I have just updated the WORKSPACE file to use it. And seems to work. The CI Rust Window workflow is green again:
+      | 
+      | https://github.com/SeleniumHQ/selenium/actions/runs/9449292162
+      + :+1: p0deje
+    [2024-06-12 15:43:38] bonigarcia: the same error is back :disappointed:  https://github.com/SeleniumHQ/selenium/actions/runs/9482848571/job/26129083211
+[2024-06-07 16:41:02] p0deje: FTR I’ve merged sync WebSocket communication for Python, I’ll try to build `script` module on top of it
+  + :fire: titusfortner, diemol, Puja Jagani
+  + :tada: titusfortner, diemol, Puja Jagani

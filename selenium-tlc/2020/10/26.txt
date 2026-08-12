@@ -1,0 +1,98 @@
+[2020-10-26 10:19:49] AutomatedTester: @barancev one of my team fixed a "bad" issue I spotted on Sonarcube. It looks correct to me but could you cast your eyes over https://github.com/SeleniumHQ/selenium/pull/8817? TIA! #8817 [event-bus] Fix the double check for lazy initialisation of EventBus instance in EventBusOptions.
+[2020-10-26 10:39:07] barancev: lgtm
+[2020-10-26 10:40:52] barancev: except for the expression
+  | `bus = localBus = createBus();`
+  | I'd rewrite it in two statements, for clarity
+[2020-10-26 10:41:11] AutomatedTester: @Puja Jagani ^
+[2020-10-26 10:48:00] Puja Jagani: Thank you! Fixing it right away
+[2020-10-26 12:51:06] diemol: How do you all feel if I pass the `BaseServerOptions` to the `ZeroMqEventBus`?
+[2020-10-26 12:52:33] simonstewart: Why?
+[2020-10-26 12:52:49] simonstewart: Generally, I prefer to pass “The Thing the Thing Needs” rather than the mechanism to load these things
+[2020-10-26 12:52:53] diemol: we need the certificates to secure zeromq
+[2020-10-26 12:53:06] simonstewart: Lemme just open up the project in IJ
+[2020-10-26 12:54:18] simonstewart: TL;DR: I feel bad about it, and we shouldn’t do it
+[2020-10-26 12:54:24] diemol: otherwise I would need to copy & paste some of the code that is in there
+[2020-10-26 12:54:42] simonstewart: Eh?
+[2020-10-26 12:54:59] simonstewart: Why not just use `ZeroMqEventBus.create(Config)` ?
+[2020-10-26 12:56:03] simonstewart: (I’ve a meeting in 5 minutes)
+[2020-10-26 12:56:14] simonstewart: (So will disappear for a few hours when that starts_
+[2020-10-26 12:56:26] diemol: I need from `BaseServerOptions` 3 things
+  | • If the server is using HTTPS or not
+  | • If so, the certificate and private key
+[2020-10-26 12:56:37] simonstewart: For the event bus?
+[2020-10-26 12:56:39] diemol: yes
+[2020-10-26 12:56:50] diemol: we want to secure it, right?
+[2020-10-26 12:56:56] simonstewart: Then in `ZeroMqEventBus.create` new up a new `BaseServerOptions`
+[2020-10-26 12:57:10] diemol: yes, that one I did
+[2020-10-26 12:57:19] simonstewart: We do want it to be secure, but I thought that was achieved in a slightly different way for zmq
+[2020-10-26 12:57:30] simonstewart: Since it doesn’t listen on https or http, but raw tcp
+[2020-10-26 12:57:37] diemol: true
+[2020-10-26 12:58:10] diemol: but we need a certificate, and the idea from Adam G, which makes sense, is to reuse the certificates provided by the user when they ask for HTTPS
+[2020-10-26 12:58:12] simonstewart: http://wiki.zeromq.org/topics:encryption
+[2020-10-26 12:58:18] simonstewart: That does make sense
+[2020-10-26 12:58:47] simonstewart: And the place to do that is in `ZeroMqEventBus.create`
+[2020-10-26 12:58:55] simonstewart: Where else do we need to extract the information?
+[2020-10-26 12:58:57] diemol: otherwise we would need to create yet one more certificate/secret/etc…, and we need to pass it around between the different components
+[2020-10-26 12:59:15] diemol: just to pass them to the unbound and bound bus classes
+[2020-10-26 12:59:33] simonstewart: Meeting time. Back in two hours
+[2020-10-26 13:00:38] diemol: ok, I will pass only the things we need
+  | with that no need to mess with bazel files
+[2020-10-26 13:04:20] AutomatedTester: hey @diemol, would you be against putting a NPS type question on selenium docs for the pages that people are on?
+[2020-10-26 13:05:17] diemol: It won’t hurt
+[2020-10-26 13:05:37] diemol: I am working, whenever I have 1 hour free time to move the site and docs to a single site
+[2020-10-26 13:06:00] diemol: I want to use https://www.docsy.dev/ Docsy
+[2020-10-26 13:06:17] diemol: Also Hugo based, but has site and docs in one
+[2020-10-26 13:06:33] diemol: right now we have a mess, pages do not even have a proper html structure
+[2020-10-26 13:13:44] diemol: oh no, I have a cycle in dependency graph….
+  | server has zeromq as a dependency, so I cannot add server to zeromq
+[2020-10-26 13:18:35] diemol: why is the event bus part of the server?
+  | maybe the event bus should be extracted from the server…
+  | and then the event bus can have the server as a dependency?
+[2020-10-26 13:34:04] simonstewart: Server has EventBus as a dep already
+[2020-10-26 13:34:27] simonstewart: Because the server needs to use the event bus
+[2020-10-26 13:34:35] simonstewart: The event bus does not need to use the server
+[2020-10-26 13:34:57] simonstewart: Maybe we need a `SecretsOptions`?
+[2020-10-26 13:35:09] simonstewart: That’s what you’re actually trying to configure
+[2020-10-26 13:35:25] simonstewart: It just so happens that they’ve only been used in the server, so they live there for now
+[2020-10-26 13:35:46] diemol: but when I start the event bus on its own, I am using the server, isn’t it?
+[2020-10-26 13:37:07] diemol: anyway, this is not a “couple of hours” task anymore :confused:
+[2020-10-26 13:40:25] diemol: probably a `SecurityOptions` makes sense
+[2020-10-26 13:46:15] diemol: bu then that would leave the `BaseServerOptions` with the port, threads and URI…
+[2020-10-26 13:47:06] diemol: maybe there is a way to pass that information at the `EventBusOptions`…
+[2020-10-26 14:53:18] simonstewart: An EventBus doesn’t need a server
+[2020-10-26 14:53:38] simonstewart: It’s fine if the `BaseServerOptions` are a little anaemic
+[2020-10-26 14:53:54] simonstewart: Port, threads, and URI sounds about right
+[2020-10-26 15:13:20] diemol: yeah, probably that is the right way to do it
+[2020-10-26 16:35:40] diemol: I am adding `SecutiryOptions` to the `security` package, and I need to use them in the `NettyServer`, while being in the process, bazel tells me:
+  | ```java_library rule //java/server/src/org/openqa/selenium/netty/server:server: target '//java/server/src/org/openqa/selenium/grid/security:security' is not visible from target '//java/server/src/org/openqa/selenium/netty/server:server'```
+[2020-10-26 16:36:31] diemol: am I heading in the wrong direction?
+  | `NettyServer` needs the certificate to use ssl
+[2020-10-26 16:37:03] diemol: or where should I alter the visibility of the `//java/server/src/org/openqa/selenium/grid/security:security` target?
+[2020-10-26 16:37:13] simonstewart: You can make that package visible to the netty server
+[2020-10-26 16:39:05] diemol: :thumbsup:
+[2020-10-26 16:42:45] diemol: oh, this is leading so small changes in many parts
+[2020-10-26 16:44:24] AutomatedTester: @diemol don't make a PR with a million file changes... :wink:
+[2020-10-26 16:46:50] diemol: No, no
+  | Il make a many PRs with a few lines changed
+  | Only problem is that they won’t compile :slightly_smiling_face:
+[2020-10-26 16:47:46] simonstewart: Well, I’ve now got 13 minutes until my next meeting
+[2020-10-26 16:47:50] simonstewart: It’s been a long day
+[2020-10-26 16:47:57] AutomatedTester: :joy:
+[2020-10-26 16:49:04] diemol: I don’t like this part of the year at all, it gets dark so early
+  | sometimes you go in a meeting, and when you go out, it is already dark
+[2020-10-26 16:49:17] diemol: after 10 years in Europe, I still cannot get used to that
+[2020-10-26 16:49:42] AutomatedTester: @diemol I've been in Europe for 16 years in December... I am still not used to it
+[2020-10-26 16:49:54] simonstewart: I was born here. Still not fond of it
+[2020-10-26 17:27:03] diemol: seems the EndToEnd tests are broken
+[2020-10-26 17:27:51] simonstewart: Eh?
+[2020-10-26 17:28:35] diemol: I stashed my changes to be sure it is not me
+[2020-10-26 17:28:46] diemol: Are they passing if you run them?
+[2020-10-26 17:29:12] simonstewart: Trying now
+[2020-10-26 17:32:24] simonstewart: Passes for me on tip of tree
+[2020-10-26 17:32:42] diemol: ok, so it is me, maybe it is my env
+[2020-10-26 17:35:16] diemol: `Caused by: zmq.ZError$IOException: java.io (http://java.io).IOException: Too many open files`
+[2020-10-26 17:35:21] diemol: it is my env
+[2020-10-26 17:39:58] simonstewart: Someone else saw that recently too
+[2020-10-26 17:42:22] lukeis: inotify limits need to be increased… it’s like our first step for all new machines here… always painfully low for developemnt. https://unix.stackexchange.com/a/13757 Kernel inotify watch limit reached
+[2020-10-26 17:53:06] diemol: I need to take a break but I will have a look at that error later
+[2020-10-26 19:11:06] AutomatedTester: https://www.w3.org/2020/10/26-webdriver-minutes.html

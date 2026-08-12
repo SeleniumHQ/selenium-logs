@@ -1,0 +1,318 @@
+[2023-02-21 12:00:02] Shiva: Hi :slightly_smiling_face:
+  | 
+  | Can some one please help me on this query ?
+  | 
+  | Grid Queue size becomes double when nodes are busy
+  | 
+  | We are running automation test cases in GRID, when all the nodes are busy, queue doubles and finally fails with
+  | Failed to invoke configuration method setupDriver:Could not start a new session. Unable to parse remote response:
+  | 504 Gateway Time-out
+  | org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Unable to parse remote response:
+  | 504 Gateway Time-out
+  | ```at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:130)
+  | at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:102)
+  | at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:67)
+  | at org.openqa.selenium.remote.HttpCommandExecutor.execute(HttpCommandExecutor.java:156)
+  | at org.openqa.selenium.remote.TracedCommandExecutor.execute(TracedCommandExecutor.java:51)
+  | at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:547)
+  | at org.openqa.selenium.remote.RemoteWebDriver.startSession(RemoteWebDriver.java:242)
+  | at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:157)
+  | at org.openqa.selenium.remote.RemoteWebDriver.<init>(RemoteWebDriver.java:139)```
+  | My Questions are as follows
+  | 1. How to disable the retry in Queue if a session is not found?
+  | 2. How to increase the Queue Wait time until the node is free
+  + :raised_hands: Deepak Gunasekaran
+    [2023-02-21 12:39:37] diemol: Please check this page with the options https://www.selenium.dev/documentation/grid/configuration/cli_options/ CLI options in the Selenium Grid
+    [2023-02-21 12:40:25] diemol: For example, `--session-request-timeout` controls how long a request can stay in the queue
+    [2023-02-21 12:42:45] Shiva: I have set that --session-request-timeout but still  same issue
+    [2023-02-21 12:43:12] diemol: What timeout are you setting on the client side?
+    [2023-02-21 12:44:04] Shiva: Ohhh, I haven't set anytime out from client side. What option should I set ?
+    [2023-02-21 12:44:22] Shiva: [file: file]
+    [2023-02-21 12:44:27] Shiva: These are all the timeouts I had set
+    [2023-02-21 12:45:42] diemol: no, the remote webdriver timeout
+    [2023-02-21 12:46:06] diemol: You can use the RemoteWebDriverBuilder to configure it in a easier way
+    [2023-02-21 12:47:30] Shiva: Oh Ok, I will explore that. Thank you for your input :bow:
+    [2023-02-21 13:05:40] Shiva: ```package org.openqa.selenium.remote.http;
+      | 
+      | import java.io.UncheckedIOException;
+      | import java.net.MalformedURLException;
+      | import java.net.Proxy;
+      | import java.net.URI;
+      | import java.net.URISyntaxException;
+      | import java.net.URL;
+      | import java.time.Duration;
+      | import org.openqa.selenium.Credentials;
+      | import org.openqa.selenium.internal.Require;
+      | 
+      | public class ClientConfig {
+      |     private static final Filter RETRY_FILTER = new RetryRequest();
+      |     private static final Filter DEFAULT_FILTER = new AddSeleniumUserAgent();
+      |     private final URI baseUri;
+      |     private final Duration connectionTimeout;
+      |     private final Duration readTimeout;
+      |     private final Filter filters;
+      |     private final Proxy proxy;
+      |     private final Credentials credentials;
+      | 
+      |     private ClientConfig(URI baseUri, Duration connectionTimeout, Duration readTimeout, Filter filters, Proxy proxy, Credentials credentials) {
+      |         this.baseUri = baseUri;
+      |         this.connectionTimeout = Require.nonNegative("Connection timeout", connectionTimeout);
+      |         this.readTimeout = Require.nonNegative("Read timeout", readTimeout);
+      |         this.filters = (Filter)Require.nonNull("Filters", filters);
+      |         this.proxy = proxy;
+      |         this.credentials = credentials;
+      |     }
+      | 
+      |     public static ClientConfig defaultConfig() {
+      |         return new ClientConfig((URI)null, Duration.ofSeconds(10L), Duration.ofMinutes(3L), DEFAULT_FILTER, (Proxy)null, (Credentials)null);
+      |     }
+      | 
+      |     public ClientConfig baseUri(URI baseUri) {
+      |         return new ClientConfig((URI)Require.nonNull("Base URI", baseUri), this.connectionTimeout, this.readTimeout, this.filters, this.proxy, this.credentials);
+      |     }
+      | 
+      |     public ClientConfig baseUrl(URL baseUrl) {
+      |         try {
+      |             return this.baseUri(((URL)Require.nonNull("Base URL", baseUrl)).toURI());
+      |         } catch (URISyntaxException var3) {
+      |             throw new RuntimeException(var3);
+      |         }
+      |     }
+      | 
+      |     public URI baseUri() {
+      |         return this.baseUri;
+      |     }
+      | 
+      |     public URL baseUrl() {
+      |         try {
+      |             return this.baseUri().toURL();
+      |         } catch (MalformedURLException var2) {
+      |             throw new UncheckedIOException(var2);
+      |         }
+      |     }
+      | 
+      |     public Duration connectionTimeout() {
+      |         return this.connectionTimeout;
+      |     }
+      | 
+      |     public ClientConfig readTimeout(Duration timeout) {
+      |         return new ClientConfig(this.baseUri, this.connectionTimeout, (Duration)Require.nonNull("Read timeout", timeout), this.filters, this.proxy, this.credentials);
+      |     }
+      | 
+      |     public Duration readTimeout() {
+      |         return this.readTimeout;
+      |     }
+      | 
+      |     public ClientConfig withFilter(Filter filter) {
+      |         Require.nonNull("Filter", filter);
+      |         return new ClientConfig(this.baseUri, this.connectionTimeout, this.readTimeout, filter.andThen(DEFAULT_FILTER), this.proxy, this.credentials);
+      |     }
+      | 
+      |     public ClientConfig withRetries() {
+      |         return new ClientConfig(this.baseUri, this.connectionTimeout, this.readTimeout, this.filters.andThen(RETRY_FILTER), this.proxy, this.credentials);
+      |     }
+      | 
+      |     public Filter filter() {
+      |         return this.filters;
+      |     }
+      | 
+      |     public ClientConfig proxy(Proxy proxy) {
+      |         return new ClientConfig(this.baseUri, this.connectionTimeout, this.readTimeout, this.filters, (Proxy)Require.nonNull("Proxy", proxy), this.credentials);
+      |     }
+      | 
+      |     public Proxy proxy() {
+      |         return this.proxy;
+      |     }
+      | 
+      |     public ClientConfig authenticateAs(Credentials credentials) {
+      |         return new ClientConfig(this.baseUri, this.connectionTimeout, this.readTimeout, this.filters, this.proxy, (Credentials)Require.nonNull("Credentials", credentials));
+      |     }
+      | 
+      |     public Credentials credentials() {
+      |         return this.credentials;
+      |     }
+      | 
+      |     public String toString() {
+      |         return "ClientConfig{baseUri=" + this.baseUri + ", connectionTimeout=" + this.connectionTimeout + ", readTimeout=" + this.readTimeout + ", filters=" + this.filters + ", proxy=" + this.proxy + ", credentials=" + this.credentials + '}';
+      |     }
+      | }```
+      | I think its not possible to set the connection timeout in client config, because we cannot create an object for ClientConfig and we cannot set a value for ConnectionTimeOut
+    [2023-02-21 13:08:08] diemol: Of course you can
+    [2023-02-21 13:08:11] diemol: ```ClientConfig.defaultConfig().connectionTimeout(Duration.ofMinutes(5))```
+    [2023-02-21 13:41:56] Shiva: Not Sure, In the above pinged source *connectionTimeout* doesn't allow to pass parameter. I will debug more. Thank you :bow:
+    [2023-02-21 13:42:34] diemol: You need to set read timeout
+    [2023-02-21 13:43:16] diemol: Connection is the timeout to establish the connection, read timeout is the one to hold the connection open while it waits
+    [2023-02-21 13:50:41] Shiva: Awesome, Thanks a lot. I will try that now :bow:
+    [2023-02-22 01:49:23] Shiva: ```ClientConfig clientConfig = ClientConfig
+      |         .defaultConfig()
+      |         .connectionTimeout(Duration.ofMinutes(5L))
+      |         .readTimeout(Duration.ofMinutes(5L));
+      | 
+      | driver = (RemoteWebDriver) RemoteWebDriver
+      |         .builder()
+      |         .oneOf(options)
+      |         .config(clientConfig)
+      |         .address(remote)
+      |         .build();```
+      | com.indeed.selenium.org (http://com.indeed.selenium.org).openqa.selenium.remote.http.ConnectionFailedException: Unable to establish websocket connection to http://10.117.181.28:4444/session/e3fc48fb104f93c6d0f6baee31685818/se/cdp
+      | Build info: version: '4.8.0', revision: '267030adea'
+      | System info: os.name: 'Mac OS X', os.arch: 'x86_64', os.version: '10.16', java.version: '1.8.0_292'
+      | Driver info: driver.version: unknown
+      | I tried this, this is throwing an error
+    [2023-02-22 01:59:05] Shiva: I found a solution, and I am trying this now
+      | 
+      | I am setting {
+      |                           name  = "SE_NODE_GRID_URL"
+      |                           value = "http://localhost:4444"
+      |                         }
+    [2023-02-22 07:32:46] Shiva: ```ClientConfig clientConfig = ClientConfig
+      |         .defaultConfig()
+      |         .connectionTimeout(Duration.ofMinutes(5L))
+      |         .readTimeout(Duration.ofMinutes(5L));
+      | 
+      | driver = (RemoteWebDriver) RemoteWebDriver
+      |         .builder()
+      |         .oneOf(options)
+      |         .config(clientConfig)
+      |         .address(remote)
+      |         .build();```
+      | I added above code and I added to the hub
+      | ```"environment" : [
+      |         {
+      |           "name" : "SE_SESSION_REQUEST_TIMEOUT",
+      |           "value" : "400"
+      |           }, {
+      |           "name" : "SE_SESSION_RETRY_INTERVAL",
+      |           "value" : "60"
+      |         }
+      |       ]```
+      | nothing worked,
+      | 
+      | ```org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Unable to parse remote response: <html>
+      | 12:56:25      <head><title>504 Gateway Time-out</title></head>
+      | 12:56:25      <body>
+      | 12:56:25      <center><h1>504 Gateway Time-out</h1></center>
+      | 12:56:25      </body>
+      | 12:56:25      </html>
+      | 12:56:25   
+      | 12:56:25      
+      | 12:56:25          at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:134)
+      | 12:56:25          at org.openqa.selenium.remote.ProtocolHandshake.createSession(ProtocolHandshake.java:106)
+      | 12:56:25          at org.openqa.selenium.remote.RemoteWebDriverBuilder.getRemoteDriver(RemoteWebDriverBuilder.java:399)
+      | 12:56:25          at org.openqa.selenium.remote.RemoteWebDriverBuilder.build(RemoteWebDriverBuilder.java:372)```
+      | @diemol
+    [2023-02-22 08:29:24] diemol: 5 minutes is the default timeout in Grid. 300s -> 5minutes
+    [2023-02-22 08:29:54] diemol: ```SE_SESSION_RETRY_INTERVAL```
+      | leave this with the default value, only change one thing at a time and monitor
+    [2023-02-22 08:53:43] Shiva: sure :+1:
+    [2023-02-22 13:58:40] Shiva: @diemol I tried all the possible combinations, since morning. Tests were in queue only for 60 seconds, after 60 seconds then the queue is getting doubled
+    [2023-02-22 14:10:45] diemol: but how many tests do you want to run in parallel and how many slots available do you have?
+    [2023-02-22 14:12:57] Shiva: We are running 500 tests in parallel, we have only 20 nodes.  We use ECS step scaling. When CPU utilisation is between 20% to 30% it will take 60 more nodes
+    [2023-02-22 14:13:22] Shiva: Until new nodes gets up, the tests should be in Queue
+    [2023-02-22 14:13:37] diemol: Has that worked before or you are in the process of figuring it out?
+    [2023-02-22 14:13:57] Shiva: We are trying for the first time
+    [2023-02-22 14:14:22] diemol: And how do you measure CPU utilization
+    [2023-02-22 14:14:31] diemol: which CPU?
+    [2023-02-22 14:14:38] Shiva: In AWS, we have Cloud Watch Alarm
+    [2023-02-22 14:14:47] diemol: But which CPU?
+    [2023-02-22 14:15:05] Shiva: I didn't get you :slightly_smiling_face:
+    [2023-02-22 14:15:24] Shiva: Average of all Nodes CPU
+    [2023-02-22 14:15:32] diemol: Ah ok
+    [2023-02-22 14:15:36] Shiva: :slightly_smiling_face:
+    [2023-02-22 14:16:02] diemol: and how long does that take? the scale up
+    [2023-02-22 14:16:02] Shiva: Only thing blocking is, Grid queue should hold until the nodes are free and up
+    [2023-02-22 14:16:07] Shiva: 60 seconds
+    [2023-02-22 14:16:14] Shiva: to 2 minutes
+    [2023-02-22 14:16:23] diemol: and how long does it take until all nodes are registered?
+    [2023-02-22 14:16:43] Shiva: maximum less than 90 seconds or 120 seconds
+    [2023-02-22 14:16:57] diemol: Can you share the Grid logs where it shows that the session request is being kicked out of the queue?
+    [2023-02-22 14:17:45] Shiva: Grid logs are so huge
+      | 
+      | Shall I get the Grid logs using LOG LEVEL set as FINE ?
+    [2023-02-22 14:18:30] diemol: There is no need to have FINE log level
+    [2023-02-22 14:18:57] Shiva: Ok, I will get the grid logs
+    [2023-02-22 14:19:14] diemol: I mean, have you seen a request staying less than 5 minutes on the queue?
+    [2023-02-22 14:19:24] diemol: in the Grid logs
+    [2023-02-22 14:19:55] Shiva: I have been observing the Queue numbers on GRID
+    [2023-02-22 14:19:59] Shiva: not in logs
+    [2023-02-22 14:20:17] Shiva: I will get the logs
+    [2023-02-22 14:20:51] diemol: paste them in https://gist.github.com/
+    [2023-02-22 14:20:53] diemol: not here
+    [2023-02-22 14:21:04] Shiva: Ok
+    [2023-02-22 15:17:06] Shiva: https://gist.github.com/ShivaNaga4570/5c2346a56ea3111368418b49f4d6743f
+    [2023-02-22 15:17:29] Shiva: @diemol Pasted the complete log :slightly_smiling_face:
+    [2023-02-22 16:52:51] Shiva: Please let me know if you need extra information :slightly_smiling_face:
+    [2023-02-22 17:00:07] Shiva: I just ran 14 test cases here with two nodes for better understanding the log
+    [2023-02-22 17:00:36] Shiva: I searched for string "will retry session" in the logs, I see there were ~342 occurrences
+    [2023-02-22 17:25:27] diemol: I do not see anything weird in the logs
+    [2023-02-22 17:25:55] diemol: OK, so they are in the queue, why didn’t your Grid scale? They are in the queue for too long
+    [2023-02-22 17:47:11] diemol: @Shiva
+    [2023-02-23 01:54:38] Shiva: Ohhh, It scaled up. I think something went wrong in logs copying. Let me run again with 80 tests and ping you the logs @diemol
+    [2023-02-23 05:00:17] diemol: but I do not see any Nodes getting registered in the logs
+    [2023-02-23 05:00:48] diemol: Check first if it is scaling up and nodes getting registered
+    [2023-02-23 06:07:43] Shiva: Okay, Sure :+1:
+    [2023-02-28 10:59:45] Shiva: @diemol Autoscaling is on with larger number of tests :slightly_smiling_face: Uploaded logs
+    [2023-02-28 10:59:56] diemol: What does that mean?
+    [2023-02-28 11:00:49] Shiva: Ohh Sorry, I will upload in https://gist.github.com
+    [2023-02-28 11:01:09] Shiva: This is regarding the logs where tests are not sitting in Queue for longer time
+    [2023-02-28 11:01:20] Shiva: They are getting timeout
+    [2023-02-28 11:01:53] Shiva: https://gist.github.com/ShivaNaga4570/01bcc8228ddf5e3cf92dfb6c1a63a959
+    [2023-02-28 11:02:51] Shiva: Currently only one issue, tests should sit in Queue for given time when nodes are not found
+    [2023-02-28 11:04:38] Shiva: @diemol Can you please help me on adding timeout to Grid Queue
+    [2023-02-28 11:09:46] diemol: That log is truncated
+    [2023-02-28 11:09:50] diemol: is that the Hub?
+    [2023-02-28 11:11:18] Shiva: yes
+    [2023-02-28 11:11:38] Shiva: [file: logs_latest.txt]
+    [2023-02-28 11:13:20] diemol: Gist please
+    [2023-02-28 11:14:14] diemol: This is very confusing, I do not understand what you are posting
+    [2023-02-28 11:14:58] diemol: Seems you post truncated logs from Grid and client side randomly and expect me to understand them, sorry
+    [2023-02-28 11:15:56] Shiva: Sorry for that
+      | 
+      | Here is the https://gist.github.com/ShivaNaga4570/01bcc8228ddf5e3cf92dfb6c1a63a959 Which is a Grid Logs
+    [2023-02-28 11:16:05] Shiva: I mean logs in HUB
+    [2023-02-28 11:39:50] diemol: When the queue times out a session request you should see it in the logs, and I do not see that
+    [2023-02-28 11:39:51] diemol: https://github.com/SeleniumHQ/selenium/blob/ce1b3b180ec21c6d8938ef1c4b98022d128c00[…]enqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/ce1b3b180ec21c6d8938ef1c4b98022d128c00f7/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java#L202) LocalNewSessionQueue.java (https://github.com/SeleniumHQ/selenium/blob/ce1b3b180ec21c6d8938ef1c4b98022d128c00f7/java/src/org/openqa/selenium/grid/sessionqueue/local/LocalNewSessionQueue.java )
+    [2023-02-28 11:39:59] diemol: `New session request timed out`
+    [2023-02-28 11:40:11] diemol: that should be seen
+    [2023-02-28 11:40:50] diemol: So maybe you are not setting a long enough timeout on the client side
+    [2023-02-28 11:40:52] diemol: @Shiva
+    [2023-02-28 12:42:06] Shiva: Oh Ok, Thank you @diemol I will take look at it :bow:
+    [2023-03-14 14:41:36] John Diverse: @Shiva did you fixed the problem? I have a similar issue, getting 504 Gateway error.
+    [2023-03-16 10:27:37] John Diverse: So in the end it seemed to be an issue outside Selenium Grid. The timeout on the ingress controller of Kubernetes cluster was set to 60 seconds. By making it higher I have no more 504 errors.
+      + :raised_hands: Deepak Gunasekaran
+    [2023-03-16 10:34:27] diemol: I imagined, someone reported a very similar issue yesterday and they had nginx on top of the Grid. Same timeout issue.
+    [2023-03-17 16:40:32] Shiva: Hi @John Diverse
+      | 
+      | No, I tried with many things, after 60 seconds tests in queue gets failed and it gets doubled and it ended up with 504 errors. You are right, no matter how much timeout we set, queue just holds maximum of 60 seconds
+    [2023-03-20 12:04:26] Shiva: @diemol Since many people facing this issue, could you please help us in fixing this issue ?
+    [2023-03-20 12:06:23] diemol: How?
+    [2023-03-20 12:06:37] diemol: @Shiva
+    [2023-03-20 12:07:33] diemol: the timeout is coming from something put on top of the Grid, isn’t it?
+      + :+1: Deepak Gunasekaran
+    [2023-03-20 14:29:47] Deepak Gunasekaran: I have the same issue , I am working on adjusting ingress timeout . Will keep this thread posted
+    [2023-03-20 15:32:57] Deepak Gunasekaran: @Shiva I confirm that in my case increasing the idle timeout of ALB works great. @John Diverse thank you so much ! @diemol Thank you as always for your unyielding support.
+    [2023-03-20 16:12:39] Shiva: Ah Ok, Thank you @Deepak Gunasekaran  :slightly_smiling_face:
+      | 
+      | Thank you @diemol :slightly_smiling_face:
+[2023-02-21 12:00:46] Shiva: [file: file]
+[2023-02-21 15:35:58] Muhammad Islam (NS): hi i need CDP examples with selenium javascript, how to fetch a specific Graphql call response only from dev tools
+[2023-02-21 15:36:08] Muhammad Islam (NS): any reference
+[2023-02-21 15:55:57] Sunny: Hi all. any suggestion for Installing certificates for Chromium based browsers. seeing a error when building the image certutil: unable to open "/etc/certs/companeca.pem [file: file]
+[2023-02-21 20:42:25] Chris B: @jimevans do you know if there are any plans to remove `system.drawing.common` from the .net bindings in light of this breaking change? https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/6.0/system-drawing-common-windows-only (https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/6.0/system-drawing-common-windows-only) Breaking change: System.Drawing.Common only supported on Windows - .NET
+[2023-02-21 20:52:07] jimevans: @Chris B I'd suppose the .NET bindings will have to take on another dependency, mostly for handling screenshots. The rectangle and point implementations should still be viable.
+[2023-02-21 20:59:57] Chris B: @jimevans any thoughts on what that might be? We are currently looking at SkiaSharp for some internal projects that have been similarly affected. I also noticed that `Size` is `system.drawing` as well, although much easier to replace.
+[2023-02-21 21:03:32] jimevans: Nope. No idea. I have given it exactly zero thought, and am unlikely to be able to spend any effort on the issue anytime in the near-to-intermediate future.
+[2023-02-21 21:38:05] Chris B: I appreciate the honest answer.
+[2023-02-21 22:20:27] OnkelTem: Hi all. I cannot get selenium-webdriver working. I'm getting this error:
+[2023-02-21 22:20:28] OnkelTem: SessionNotCreatedError: session not created: This version of ChromeDriver only supports Chrome version 105
+[2023-02-21 22:20:35] OnkelTem: Current browser version is 110.0.5481.100 with binary path /usr/bin/google-chrome
+[2023-02-21 22:21:11] OnkelTem: However, I do have the proper version in my PATH. For example I can launch it from the command line
+[2023-02-21 22:21:28] OnkelTem: Also, I tried passing the path to the chromedriver directly, but it looks it's being ignored completely
+[2023-02-21 22:21:33] OnkelTem: const service = new chrome.ServiceBuilder("/home/user/bin/chromedriver");
+[2023-02-21 22:21:38] OnkelTem: let driver = await new Builder().forBrowser(Browser.CHROME).setChromeService(service).build();
+[2023-02-21 22:21:47] OnkelTem: Any ideas what the heck?
+[2023-02-21 22:28:09] Vinny: Hi All, I want to run selenium tests on kubernetes pods. I want to spin 10 pods on the run and distribute 100 tests among those 10 pods. Is there a way I can do this without selenium grid? I just want to build an alpine image with chrome installed and distribute and run the tests there.
+  | 
+  | Please help
+    [2023-02-21 22:49:58] Luis Correia: Use Selenium Grid, that's what it was made for
+    [2023-02-21 22:54:48] Vinny: yeah but I do not want to use the Grid, I want to run the tests local to the pods

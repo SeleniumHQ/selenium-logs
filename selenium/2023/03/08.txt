@@ -1,0 +1,350 @@
+[2023-03-08 05:05:06] Artur Signell: Was there a new Chrome release or something as suddenly all tests fail with
+  | 
+  | ```ChromeDriver was started successfully.
+  | Mar 08, 2023 4:56:55 AM org.openqa.selenium.remote.http.WebSocket$Listener onError
+  | WARNING: Invalid Status code=403 text=Forbidden
+  | java.io.IOException: Invalid Status code=403 text=Forbidden
+  | 	at org.asynchttpclient.netty.handler.WebSocketHandler.abort(WebSocketHandler.java:92)```
+  + :heavy_plus_sign: baflQA
+[2023-03-08 05:17:48] Artur Signell: Oh, Chrome 111. Seems I am not alone https://groups.google.com/g/chromedriver-users/c/xL5-13_qGaA?pli=1 (https://groups.google.com/g/chromedriver-users/c/xL5-13_qGaA?pli=1)
+  | 
+  | Is it a Selenium or Chromedriver issue?
+    [2023-03-08 05:20:03] MichaelMintz: I see `111.0.5563.64` is the latest Chrome version. I just upgraded and my Python Selenium tests are running normally. Latest selenium version.
+    [2023-03-08 05:21:11] Artur Signell: https://bugs.chromium.org/p/chromedriver/issues/detail?id=4361&sort=-id (https://bugs.chromium.org/p/chromedriver/issues/detail?id=4361&sort=-id)
+    [2023-03-08 05:21:22] Artur Signell: Mentions it is a Java only issue
+    [2023-03-08 05:23:40] MichaelMintz: They mentioned a Java solution:
+      | ChromeOptions ops = new ChromeOptions();
+      | ops.addArguments("--remote-allow-origins=*");
+    [2023-03-08 05:27:37] Artur Signell: Well.. ”solution” :grinning:
+    [2023-03-08 05:27:52] Artur Signell: But yeah a workaround is great, I will have to try that
+    [2023-03-08 07:57:42] Artur Signell: Sounds a bit similar to https://github.com/mozilla/geckodriver/issues/2048 .. #2048 Connections from local IP address (127.0.0.1, ::1) aren't allowed with `localhost` as allowed origin
+    [2023-03-08 10:19:34] baflQA: @Artur Signell did You have a chance to try the workaround already? Does that work for You?
+    [2023-03-08 11:58:49] baflQA: ok, just checked, and it does help indeed
+    [2023-03-08 13:14:48] Artur Signell: Yes, the workaround works
+    [2023-03-08 13:33:53] Artur Signell: The reference to https://github.com/chromium/chromium/commit/0154caeefc74530d5cb57ce71608beb1b77bca39 in the ChromeDriver issues makes it even more like the issue fixed by @titusfortner for geckodriver
+    [2023-03-08 14:56:45] titusfortner: The difference is one is set on the driver when it is started and the other is sent to the driver for when the browser is started
+    [2023-03-08 14:57:05] titusfortner: I'm mostly curious why it is different in different langauges
+    [2023-03-08 16:03:36] titusfortner: Oh, except this *can be set on the service... hmmm
+    [2023-03-08 17:14:06] Artur Signell: So the chromedriver issue was closed as wontfix
+    [2023-03-08 17:26:57] titusfortner: Can you see if updating to the latest Java http client fixes it? https://www.selenium.dev/blog/2022/using-java11-httpclient/ Using Java 11+ HTTP Client in Selenium 4.5.0 and beyond
+    [2023-03-08 17:44:45] Artur Signell: Adding
+      | ```        <dependency>
+      |             <groupId>org.seleniumhq.selenium</groupId>
+      |             <artifactId>selenium-http-jdk-client</artifactId>
+      |         </dependency>```
+      | and
+      | ```        System.setProperty("webdriver.http.factory", "jdk-http-client");```
+      | and suddenly the tests are running :tada:
+    [2023-03-08 17:45:24] titusfortner: Everyone should be running that, anyway :smile:
+    [2023-03-08 17:45:41] Artur Signell: Nice way of encouraging people to upgrade. Required some coordination :wink:
+    [2023-03-08 17:46:29] Artur Signell: Will you make it the default mode?
+    [2023-03-08 17:48:35] titusfortner: not until we drop support for Java 8 & 9
+    [2023-03-08 17:50:09] Artur Signell: I was thinking more like "If we find the classes we need, then we use that modern way"
+    [2023-03-08 17:56:41] titusfortner: We looked for a more automated way to do it, and this was the best we could do
+    [2023-03-08 18:11:44] Artur Signell: At least to me, discoverability is a big problem. I thought we were using the new client but apparently we were not.
+      + :100: titusfortner
+    [2023-03-08 18:14:31] titusfortner: I get it
+    [2023-03-08 18:14:38] titusfortner: Our blog is not the best way to promote it
+    [2023-03-08 18:14:41] titusfortner: but it's what we have?
+    [2023-03-08 18:15:05] titusfortner: https://twitter.com/titusfortner/status/1633524991848243207 For #selenium users in #java 
+      | 
+      | There is a new requirement in Chrome 111 that causes problems with our default HTTP Client (for *reasons*)
+      | 
+      | Please update your code to use the new Java 11 client if you can. Details here: https://www.selenium.dev/blog/2022/using-java11-httpclient/#integrating-the-java-11-client
+    [2023-03-08 18:15:16] Artur Signell: I would have seen any warning printed to the console, but of course you do not want to print those for Java < 11
+    [2023-03-08 18:16:31] titusfortner: Exactly
+    [2023-03-08 18:16:49] titusfortner: I mean, we're going to drop support for Java < 11 "soon?"
+    [2023-03-08 18:17:01] titusfortner: We'll discuss it at Selenium Conference how we want to do it.
+    [2023-03-08 18:17:14] titusfortner: I'd *love to do a Selenium 5 release at the end of the year that rips out a bunch of stuff :smile:
+[2023-03-08 06:12:27] Vignesh: I run my sample test script via docker in the selenium grid. After test completion, the session log is empty instead of sessions. Anything I need to update or any issues currently in the selenium grid? Kindly help me to resolve
+[2023-03-08 06:12:28] Vignesh: Details:
+[2023-03-08 06:12:28] Vignesh: Selenium Grid Version: 4.8.1 (revision 8ebccac989)
+[2023-03-08 06:12:29] selbot2: diemol 18 days ago - Updating changelogs and bumping version to 4.8.1 | https://github.com/SeleniumHQ/selenium/commit/8ebccac Updating changelogs and bumping version to 4.8.1 · SeleniumHQ/selenium@8ebccac
+[2023-03-08 06:12:29] Vignesh: Docker Version: 23.0.1, build a5ee5b1
+[2023-03-08 06:12:29] Vignesh: Selenium Version: 3.141.59
+[2023-03-08 08:52:16] diemol: What happens if you use Selenium 4?
+[2023-03-08 08:52:29] diemol: Maybe it is helpful if you share a script that shows the issue?
+[2023-03-08 09:02:00] Sana Khairi: Hi,
+[2023-03-08 09:08:13] Sana Khairi: We had an application that automated login through powershell to open a website in edge with auto login feature to let the user log in. The website used to open to IE. Since IE is not used anymore we had to make a change in the application and we are using selenium for that autologin feature which is working fine. The problem we are having is before after logging in user had to enter machine code once and then everytime user opens the website though the application, they didn't need to enter that machine code again. But now since we changed it to work with selenium, it keeps asking for machine code every time. Is there any help in selenium that can help us fix this problem. The website we open is a third party application and they say they haven't seen any problem like this before.
+    [2023-03-08 09:11:36] Luis Correia: This answer does NOT help you resolve the problem but all automation software is really affected https://www.selenium.dev/documentation/test_practices/discouraged/captchas/ Captchas
+[2023-03-08 12:27:32] Sana Khairi: when selenium opens up Edge, it appears to be in it's own managed session which disappears after closing that edge window down and cookies saved are removed when it runs again.
+[2023-03-08 12:28:27] Sana Khairi: How can we open user's desktop edge using selenium so we can save cookies once and not need to add them everytime.
+[2023-03-08 12:47:46] diemol: Some people create profiles for that. But usually adding cookies is more predictable because sometimes profiles are heavy to manage.
+  + :+1: Christian Baumann
+[2023-03-08 13:27:26] Sana Khairi: var edgeDriverService = EdgeDriverService.CreateDefaultService(".", "msedgedriver.exe");
+[2023-03-08 13:27:37] Sana Khairi: driver.Navigate().GoToUrl("url");
+[2023-03-08 13:28:17] Sana Khairi: This is opening edge as a separate window every time.
+[2023-03-08 13:29:52] Sana Khairi: Can we open edge from windows installed location?
+[2023-03-08 13:29:56] Sana Khairi: Maybe that can help?
+[2023-03-08 13:33:18] diemol: Edge is opening from its installed location
+[2023-03-08 13:33:54] diemol: but when you open it with Selenium WebDriver, each time you get a complete new browser session, without any data
+[2023-03-08 13:47:48] Sana Khairi: Can't we make it work with installed location or use cookies so that it keep the data every time the application is run?
+[2023-03-08 13:48:05] Sana Khairi: Or will it also loose cookies every time?
+[2023-03-08 14:00:49] diemol: what do you mean by “installed location”?
+[2023-03-08 14:02:14] Sana Khairi: Path where edge is installed. So we don't need to create a new browser session.
+[2023-03-08 14:03:23] Sana Khairi: path to msedge.exe from machine
+[2023-03-08 14:03:42] Christian Baumann: The path where Edge is installed, and the paths where the profiles are stored, are two different things.
+  | Everytime Selenium starts a browser, it starts with a totally fresh profile.
+  | So you could tell Selenium to use the same profile directory every time, or you set a cookie with the session/ login information manually.
+[2023-03-08 14:04:11] Sana Khairi: Is there any good example for that to try?
+[2023-03-08 14:10:41] diemol: To set cookies or to use profiles?
+[2023-03-08 14:10:56] diemol: https://www.selenium.dev/documentation/webdriver/interactions/cookies/ Working with cookies
+[2023-03-08 14:12:49] Sana Khairi: Both actually, as we don't know what will work.
+[2023-03-08 14:15:38] diemol: I’d recommend to try first with cookies, because it is easier to maintain
+[2023-03-08 14:53:28] Sana Khairi: Sorry, we cannot use cookies as the cookies values will be different depending on machine.
+[2023-03-08 14:58:56] diemol: But then the values in the profile would be different as well?
+[2023-03-08 15:00:20] Sana Khairi: Yes
+[2023-03-08 15:01:11] diemol: Hm, so the same thing.
+[2023-03-08 15:01:20] diemol: Where are you running your tests?
+[2023-03-08 15:01:52] Sana Khairi: We don't have any tests written
+[2023-03-08 15:07:31] diemol: So no test cases at all? Not even manual tests?
+[2023-03-08 15:10:51] Sana Khairi: Manual testing we are doing.
+[2023-03-08 15:14:13] diemol: I guess you need to write down those test cases and understand how they can be coded
+[2023-03-08 15:14:30] diemol: I guess you have the cookies set because you use your own laptop?
+[2023-03-08 15:16:13] Sana Khairi: Yes
+[2023-03-08 15:19:58] diemol: and why does the cookie value change depending on the machine?
+[2023-03-08 15:42:19] baflQA: hey - can I create a new chrome session with the new headless enabled with desired window size?
+  | ```--window-size```
+  | chrome argument seems not to be working anymore
+    [2023-03-08 15:52:42] Pratyush deshpande: You can set window size using :
+      | ```driver.manage().window().setSize(new Dimension(300, 700));```
+    [2023-03-08 15:53:24] baflQA: hey, yes, I know, but It used to be possible to create a new browser session with desired window size before Chrome ~110
+    [2023-03-08 15:59:01] baflQA: ok, looks like I'm not alone by looking at stackoverflow
+    [2023-03-08 16:01:45] Pratyush deshpande: yes looks like a bug there and also it is already being looked at :
+      | https://bugs.chromium.org/p/chromium/issues/detail?id=1416398
+      + :+1: baflQA
+      + :heavy_check_mark: baflQA
+[2023-03-08 15:54:59] Anil Fidan: hi everyone. i have any problem about chromewebdriver with selenium.  i get this error (org.openqa.selenium.remote.http.WebSocket$Listener onError). can anyone help me for that ?
+[2023-03-08 15:56:00] Anil Fidan: i downloaded firefox than firefoxDriver is working but with chome don’t work
+[2023-03-08 15:56:50] simonstewart: There’s probably more to the stacktrace than what you’ve posted. Knowing the actual error would be useful
+    [2023-03-08 16:25:39] diemol: You should tweet that
+      + :heart: simonstewart
+[2023-03-08 16:07:52] Anil Fidan: [file: Untitled]
+[2023-03-08 16:09:28] Pratyush deshpande: You can add this argument to Chrome options to get away with the ConnectionFailedException:
+  | ```ChromeOptions ops = new ChromeOptions();
+  | ops.addArguments("--remote-allow-origins=*");```
+    [2023-03-08 16:11:38] Anil Fidan: [file: Untitled]
+    [2023-03-08 16:11:52] Anil Fidan: thank u but again same problem
+    [2023-03-08 16:13:20] Artur Signell: Check again that you are actually passing  `ops` somewhere, so that the option is used. Then it will work
+    [2023-03-08 16:14:42] Pratyush deshpande: Hopefully you are passing "ops" to the driver
+    [2023-03-08 16:26:18] Anil Fidan: u mean like foto? [file: file]
+    [2023-03-08 16:27:15] Pratyush deshpande: you need to pass the options to ChromeDriver, something like this :
+      | ChromeOptions ops = new ChromeOptions();
+      | *ops.addArguments("--remote-allow-origins=*");*
+      | _wd_ = new ChromeDriver(ops);
+    [2023-03-08 16:34:13] Anil Fidan: thank u very very much :pray::pray:.   it is working again.
+      + :+1: Pratyush deshpande
+[2023-03-08 16:11:06] Leela Chandana: Hi Team, We have our application which is running from longtime and rite now the Selenium Webdriver is not connecting and our acceptance tests are failing which we are trying to login to the application URL. Docker team suggested its Selenium Server Configuration issue. Unable to figure out the issue. Can anyone help me understand the issue ?
+    [2023-03-08 16:14:15] MichaelMintz: Chrome 111 and Java? Here's the workaround:
+      | ```ChromeOptions ops = new ChromeOptions();
+      | ops.addArguments("--remote-allow-origins=*");```
+    [2023-03-08 16:16:40] Leela Chandana: @MichaelMintz We are using Python 3.9  and Selenium 3.14.0
+    [2023-03-08 16:16:55] Leela Chandana: Selenium 3.141.0
+    [2023-03-08 16:17:30] MichaelMintz: What's the exception message?
+    [2023-03-08 16:19:54] Leela Chandana: while login to the url the subproces.CalledProcessError returned non-zero exit status 143
+    [2023-03-08 16:24:06] Leela Chandana: File /usr/local/lib/python3.9.dist-packages/selenium/webdriver/support/wait.py line 80 in until raise TimeoutException(message,scrren,stacktrace)
+    [2023-03-08 16:26:36] MichaelMintz: Is there something keeping you from upgrading to a newer version of selenium? `Selenium 3.141.0` is several years old now.
+    [2023-03-08 16:26:45] MichaelMintz: Many issues have been fixed
+    [2023-03-08 16:27:23] Leela Chandana: which version is the latest one which supports and runs on Chrome 110?
+    [2023-03-08 16:27:35] Leela Chandana: we are using Python 3.9
+    [2023-03-08 16:28:10] MichaelMintz: `4.8.2`
+    [2023-03-08 16:30:04] Leela Chandana: you mean to say Slenium 4.8.2 will work with existing Python 3.9 and chrome 110 ?
+    [2023-03-08 16:31:40] MichaelMintz: yes
+    [2023-03-08 16:32:09] Leela Chandana: @MichaelMintz Other than upgrading to 4.8.2 do we need to install any Chrome drivers to install in our environment ?
+    [2023-03-08 16:32:45] MichaelMintz: it includes a driver manager. You'll need a chromedriver that matches chrome 111
+    [2023-03-08 16:34:54] Leela Chandana: Is chromedriver path needs to be setup in the Selenium driver ?
+    [2023-03-08 16:36:32] MichaelMintz: it should be automatic
+    [2023-03-08 16:37:12] MichaelMintz: selenium manager is in the latest selenium
+    [2023-03-08 16:37:43] Leela Chandana: Thanks will try to install Selenium 4.8.2 and see how it works
+      + :+1: MichaelMintz
+    [2023-03-08 17:51:46] Leela Chandana: @MichaelMintz After changing to 4.8.2 the HTTPConnectionPool(host='chrome', port=4444) Max retried exceed with url: /wd/hub/session (Caused by NewConnectionError ) Failed to establish new connection :Errno 111) Connection refused error is popping up
+    [2023-03-08 17:54:51] Leela Chandana: @MichaelMintz we are using driver = webdriver.Remote(command_executor="http://chrome:4444/wdhub", desired _capabilities=capabilities)  Is this needs to be changed ?
+    [2023-03-09 16:00:44] Leela Chandana: @MichaelMintz Any update ?
+    [2023-03-09 16:05:37] MichaelMintz: Looks like you have a typo: `desired _capabilities=capabilities` (you added a space)
+    [2023-03-09 16:27:57] Leela Chandana: @MichaelMintz driver = webdriver.Remote(command_executor="http://chrome:4444/wd/hub", desired_capabilities=capabilities) there is no space
+    [2023-03-09 16:33:11] MichaelMintz: Your command executor: `command_executor="http://chrome:4444/wdhub"` has `chrome` instead of a server name or ip address.
+    [2023-03-09 16:57:14] Leela Chandana: @MichaelMintz This was configured with old version that time it worked but now with new version its not working.Changing to localhost also not working, How can we know on which server it runs inside the Docker Container ?
+    [2023-03-09 17:12:24] Leela Chandana: @MichaelMintz I have used Selenium Standalone Chrome:latest docker image and that has server Ip http://172.17.0.2:4444
+    [2023-03-09 17:13:38] MichaelMintz: Use `http://172.17.0.2:4444` instead of the chrome one
+    [2023-03-09 17:14:00] MichaelMintz: `http://172.17.0.2:4444/wdhub`
+    [2023-03-09 17:15:26] Leela Chandana: But again HTTPConnectionPool(host:'172.17.0.2', port=4444)  Max reties exceeded with Url : /wd/hub/session (Caused by NewConnectionError.Failed tp establish a new connection:[Errno 110] connectin timed out
+    [2023-03-09 17:16:02] Leela Chandana: @MichaelMintz "http://172.17.0.2:4444/wd/hub"
+    [2023-03-09 17:17:21] MichaelMintz: Why does it show `host:'172.17.0.2'`  instead of. `host='172.17.0.2`  ?
+    [2023-03-09 17:20:43] Leela Chandana: @MichaelMintz sorry typo its showing host='17.17.0.2',port==4444)
+    [2023-03-09 17:21:31] Leela Chandana: failed to establish new connection.Connection timed out
+    [2023-03-09 17:22:42] MichaelMintz: First you said it was '172.17.0.2', then you said it was '17.17.0.2'
+    [2023-03-09 17:25:01] MichaelMintz: And then you wrote `port==4444` instead of `port=4444`.
+    [2023-03-09 18:08:01] Leela Chandana: @MichaelMintz host='172.17.0.2', port=4444
+    [2023-03-09 18:08:33] Leela Chandana: checking into another system and typing is creating type issues
+    [2023-03-09 18:08:40] Leela Chandana: typo*
+    [2023-03-09 18:11:29] MichaelMintz: If still a bug, open a ticket with https://github.com/SeleniumHQ/selenium SeleniumHQ/selenium
+[2023-03-08 16:18:50] Olu Rasaq: Hi @here,
+  | 
+  | Please, i need help on Edge in IE Mode using Selenium with C#
+  | 
+  | Whenever it launches Edge In IE Mode it always timeOut while initialising the WebDriver.
+  | 
+  | Anyone knows why I'm getting this is happening:
+  | 
+  | Below is a screenshot and Edge in IE Mode Implementation:
+  | 
+  | `public IWebDriver Create(IObjectContainer objectContainer)`
+  |         {
+  | 
+  | 
+  |               var dir = "\bin\\Debug\\net6.0";
+  |                  var ieDriver = "IEDriverServer.exe";
+  | 
+  |                if (!Directory.Exists(dir) || !File.Exists(Path.Combine(dir, ieDriver)))
+  |                {
+  |                  Console.WriteLine("Failed to find {0} in {1} folder.", dir, ieDriver);
+  | 
+  |                }
+  | 
+  |             IWebDriver driver;
+  | 
+  |             var ieOptions = new InternetExplorerOptions();
+  |             ieOptions.AttachToEdgeChrome = true;
+  | 
+  |             ieOptions.EdgeExecutablePath = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+  |            ieOptions.IntroduceInstabilityByIgnoringProtectedModeSettings = true;
+  |             ieOptions.IgnoreZoomLevel = true;
+  |             driver = new InternetExplorerDriver(ieOptions);
+  | 
+  |             driver.Manage().Window.Maximize();
+  |             objectContainer.RegisterInstanceAs<IWebDriver>(driver);
+  |             return driver;
+  |         } [file: file]
+    [2023-03-08 16:42:21] Pratyush deshpande: I think you need to pass the
+      | ```InitialBrowserUrl```
+      | to the options specifying the url you want to open
+    [2023-03-08 20:57:32] titusfortner: With latest IE Driver, you don't need to set Zoom Level or the location of Edge, and if it is Windows 11 or IE Mode is automatic, you don't need to set AttachToEdgeChrome, either.
+      | The registry settings you need to change can be found here: https://titusfortner.com/2022/09/28/edge-ie-mode.html Running Selenium in Edge With IE Mode
+    [2023-03-09 09:14:02] Olu Rasaq: @Pratyush deshpande, Thank you so much.
+      | So the InitialBrowserUrl should replace normal ->  driver.Navigate().GoToUrl(url); ?
+    [2023-03-09 11:00:33] Olu Rasaq: @titusfortner. Thanks a lot.
+      | Your article is very helpful. The InitialBrowserUrl works, although I'm still facing some issues after applied *InitialBrowserUrl. i'm investigating..
+    [2023-03-09 11:39:27] Olu Rasaq: I'm getting timed out issue on IE mode, but when i used only Edge the test working fine.
+      | 
+      | Please do you know why ? @Pratyush deshpande, @titusfortner
+      | 
+      | -> error: The HTTP request to the remote WebDriver server for URL http://localhost:54739/session/651ef9db-709b-4067-ab31-3d829f8e589b/element/a7c75dc2-93a9-4545-bdd5-fc6f3fed0e30/click timed out after 60 seconds. (67.0s)
+    [2023-03-09 12:23:41] titusfortner: Did you adjust the registry settings from the article?
+    [2023-03-09 14:14:27] Pratyush deshpande: What version of driver you are using?
+    [2023-03-09 14:16:53] Olu Rasaq: @titusfortner, no, i don't want to do that because if someone else want to run tests or on pipeline we have to keep worrying about registry settings. I like the InitialBraowserUrl approach.
+    [2023-03-09 14:17:18] titusfortner: that doesn't fix the problem
+    [2023-03-09 14:17:22] titusfortner: only gets you around the first
+    [2023-03-09 14:17:45] Olu Rasaq: @Pratyush deshpande IE Version 4.7, i updated it to 4.8 is the same prob
+    [2023-03-09 14:17:55] Olu Rasaq: @titusfortner Ah okay.
+    [2023-03-09 14:18:13] titusfortner: it might be enough for people, but if you're still having problems, you need the registry settings
+    [2023-03-09 14:29:13] Olu Rasaq: Oh okay, i might give that a try, @titusfortner you mentioned making video on the registry setting, please could you share it? Thanks
+    [2023-03-09 14:30:39] titusfortner: There is a play button overlaying the image for the post that links to YouTube
+    [2023-03-09 14:31:45] Olu Rasaq: Ok great.
+      | Thanks
+    [2023-03-09 15:28:34] Olu Rasaq: @titusfortner I have followed your video to set the registry but still having the same issue. seems like is not initialising the webdriver. just timeout:
+      | 
+      | Exception thrown: 'OpenQA.Selenium.WebDriverException' in WebDriver.dll
+      | An exception of type 'OpenQA.Selenium.WebDriverException' occurred in WebDriver.dll but was not handled in user code
+      | The HTTP request to the remote WebDriver server for URL http://localhost:60020/session/7ef5f4ad-1103-4556-8004-db6331d424c2/url timed out after 60 seconds.
+    [2023-03-09 16:13:51] titusfortner: Can you turn on Internet Explorer tracing?
+    [2023-03-09 16:20:06] titusfortner: Like this I think:
+      | ```var service = new InternetExplorerDriverService();
+      | service.loggingLevel = InternetExplorerDriverLogLevel.TRACE;
+      | var driver = new InternetExplorerDriver(service);```
+    [2023-03-09 16:20:25] titusfortner: I don't have my windows machine open to check
+    [2023-03-10 09:00:20] Olu Rasaq: Ok @titusfortner, Please, why is that InternetExplorerDriverService is not recognised? [file: file]
+    [2023-03-10 16:33:07] titusfortner: Oh, constructor is private, you have to use the static method:
+      | ```var service = InternetExplorerDriverService.CreateDefaultService();
+      | service.LoggingLevel = InternetExplorerDriverLogLevel.Trace;```
+    [2023-03-13 10:17:50] Olu Rasaq: Hi @titusfortner Thanks.
+      | 
+      | Please, where do you expect the log: below is the error after my test failed:
+      | 
+      |   `Message:` 
+      | OpenQA.Selenium.WebDriverException : The HTTP request to the remote WebDriver server for URL http://localhost:51031/session/578fb424-7b09-4362-885f-6736b62f317c/screenshot timed out after 60 seconds.
+      |   ----> System.Threading.Tasks.TaskCanceledException : The request was canceled due to the configured HttpClient.Timeout of 60 seconds elapsing.
+      |   ----> System.TimeoutException : The operation was canceled.
+      |   ----> System.Threading.Tasks.TaskCanceledException : The operation was canceled.
+      |   ----> System.IO.IOException : Unable to read data from the transport connection: The I/O operation has been aborted because of either a thread exit or an application request..
+      |   ----> System.Net (http://System.Net).Sockets.SocketException : The I/O operation has been aborted because of either a thread exit or an application request.
+      | TearDown : OpenQA.Selenium.WebDriverException : The HTTP request to the remote WebDriver server for URL http://localhost:51031/session/578fb424-7b09-4362-885f-6736b62f317c/window timed out after 60 seconds.
+      |   ----> System.Threading.Tasks.TaskCanceledException : The request was canceled due to the configured HttpClient.Timeout of 60 seconds elapsing.
+      |   ----> System.TimeoutException : The operation was canceled.
+      |   ----> System.Threading.Tasks.TaskCanceledException : The operation was canceled.
+      |   ----> System.IO.IOException : Unable to read data from the transport connection: The I/O operation has been aborted because of either a thread exit or an application request..
+      |   ----> System.Net (http://System.Net).Sockets.SocketException : The I/O operation has been aborted because of either a thread exit or an application request.
+      | 
+      |   Stack Trace: 
+      | HttpCommandExecutor.Execute(Command commandToExecute)
+      | DriverServiceCommandExecutor.Execute(Command commandToExecute)
+      | WebDriver.Execute(String driverCommandToExecute, Dictionary`2 parameters)
+      | WebDriver.GetScreenshot()
+      | Context.TakeScreenshotAtThePointOfTestFailure(String scenarioName) line 77
+      | CommonStepsDefinition.StepsInTheReport() line 137
+      | TestExecutionEngine.FireEvents(HookType hookType)
+      | TestExecutionEngine.FireScenarioEvents(HookType bindingEvent)
+      | TestExecutionEngine.OnStepEnd()
+      | TestExecutionEngine.ExecuteStep(IContextManager contextManager, StepInstance stepInstance)
+      | <39 more frames...>
+      | HttpConnection.SendAsyncCore(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+      | HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)
+      | RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+      | HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+      | --IOException
+      | AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)
+      | Int32>.GetResult(Int16 token)
+      | HttpConnection.InitialFillAsync(Boolean async)
+      | HttpConnection.SendAsyncCore(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+      | --SocketException
+    [2023-03-13 10:20:29] Olu Rasaq: `public IWebDriver Create(IObjectContainer objectContainer)`
+      |         `{`
+      | 
+      |             `IWebDriver driver;`
+      | 
+      |             `var ieOptions = new InternetExplorerOptions();`
+      |            
+      |            `ieOptions.IntroduceInstabilityByIgnoringProtectedModeSettings = true;`
+      |             `ieOptions.IgnoreZoomLevel = true;`
+      |             `ieOptions.InitialBrowserUrl = "http://envqa01-w1/AppFrame.aspx";`
+      |             `driver = new InternetExplorerDriver(ieOptions);`
+      | 
+      |             `var service = InternetExplorerDriverService.CreateDefaultService();`
+      | 
+      |             `service.LogFile = "C:\\IE.log";`
+      |             `service.LoggingLevel = InternetExplorerDriverLogLevel.Trace;`
+      | 
+      |             `driver.Manage().Window.Maximize();`
+      |             `objectContainer.RegisterInstanceAs<IWebDriver>(driver);`
+      |             `return driver;`
+      |         `}`     
+      | 
+      | 
+      | @titusfortner this is how i implemented it, is that correct although it didn't generate the log in the log file, i copied the error from Visual Studio error section.
+[2023-03-08 17:37:01] Tina2: New to Selenium IDE - trying to avoid having to login into the application each time I run a test case.  I am already logged in and want to execute another test case after I am logged into the application.
+[2023-03-08 17:46:35] Tina2: is there a setting that controls that?  I enter the base location
+[2023-03-08 17:46:48] Tina2: when I create the test case
+[2023-03-08 17:47:13] Tina2: I go to run the next one and it reopens the base location and requires me to run the login script again
+[2023-03-08 17:47:38] Tina2: once I am logged in; I just want to run the other scripts to go thru all the screens
+[2023-03-08 17:50:30] Tina2: basically I want to run several scripts after I have logged into the Application
+[2023-03-08 18:07:20] SeleniumUser: For creating a new Selenium Project with C#, .Net core is the best? Or .Net Framework is the best?
+  + :white_check_mark: Selenium User
+[2023-03-08 19:21:52] jimevans: Given that .NET has moved on from the distinction between “Framework” and “Core” as of .NET 5, I’d recommend starting your project with at least .NET 5 (if not 6 or 7).
+[2023-03-08 20:05:15] Matt Thurston: Unless you have a very specific needs for a Windows only packages, I'd opt for .Net 6.
+  | Net 5 is out of support, and even #s are Long Term Support from microsoft.
+[2023-03-08 20:05:40] Leela Chandana: ]
+[2023-03-08 20:12:03] Tim Mitchell: We've switched over to running Grid 4 on an EC2 instance that is based on the Amazon Linux 2 AMI and I'm running into trouble with it locating the chrome binary when I run our CD pipeline. Has anyone else faced issues with this?
+    [2023-03-08 22:15:54] Tim Mitchell: I am running hub and node on the EC2 instance.
+[2023-03-08 20:39:49] Sunny: Hi team. Any ideas why im getting Connection Reset errors when running test in Parallel with docker-compose-v3.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3.yml) docker-compose-v3.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3.yml ) [file: file]
+[2023-03-08 21:24:07] PDHide: Hi https://www.selenium.dev/blog/2023/headless-is-going-away/
+  | 
+  | as part of new headless argument , the document doesnt mention anything about firefox and safari . for those browsers we can use the selenium chrome.options().headless ? (nodejs)  or for that also we have to start passing arguments Headless is Going Away!
+[2023-03-08 21:31:30] SlamJammington: Howdy! I'm working for a new company so I don't have much information, but our Selenium is only running headlessly, even without the headless flag. We can't view the browser window anywhere, but it does successfully run. Anyone got any ideas?
+[2023-03-08 21:39:15] titusfortner: @PDHide as part of the discussion for how we were going to support old vs new Chrome Headless, we agreed that it didn't make sense to support a specific headless method for any of the browsers, since everyone can just use `add_argument('--headless')` as necessary
+  + :white_check_mark: PDHide
+    [2023-03-08 21:41:33] PDHide: @titusfortner thanks for the fast reply
+[2023-03-08 21:39:44] titusfortner: Safari doesn't support headless, but the method in the Firefox Options will be going away
+[2023-03-08 21:41:14] titusfortner: @SlamJammington is it running on a Linux machine with XVFB?
+[2023-03-08 21:43:10] SlamJammington: @titusfortner Sorry I should've added more details. It's running on a windows machine, using php-webdriver
+[2023-03-08 21:43:11] selbot2: titusfortner 9 months ago - [rb] allow specifying which button gets clicked in pointer action class methods | https://github.com/SeleniumHQ/selenium/commit/added52
+[2023-03-08 21:46:07] titusfortner: we don't maintain php-webdriver, so I can't speak to how it is doing what it is doing.
+[2023-03-08 21:48:00] SlamJammington: @titusfortner Yeah I knew it was a shot in the dark, I appreciate your response thought

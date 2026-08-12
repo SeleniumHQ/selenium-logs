@@ -1,0 +1,170 @@
+[2022-07-10 00:28:43] Imran Ali: Hi All, I am trying to see if there is a way to query Selenium Grid to get the TIMEOUTS being used. For e.g the SE_NODE_SESSION_TIMEOUT on nodes etc. Is there a way to do this?
+[2022-07-10 09:51:35] divine chelladurai: Hi team
+  | https://github.com/SeleniumHQ/docker-selenium#execution-modes
+  | 
+  | i have to start below 2 images in the same machine machine
+  | `docker run -d -p 4444:4444 --shm-size="2g" selenium/standalone-firefox:4.3.0-20220706`
+  | 
+  | `docker run -d -p 4444:4444 --shm-size="2g" selenium/standalone-chrome:4.3.0-20220706`
+  | 
+  | currently i'm using devfile spec (https://devfile.io/docs/devfile/2.1.0/user-guide/api-reference/) to load the container images, this spec doesnot allow `sourcePort:targetPort` mapping. This spec allows only to use the `targetPort`.
+  | As both the above containers use the same targetPort, it's unable for me to run both containers in the same machine.
+  | 
+  | is there any way to change the `targetPort` and create the dockerImage locally for any 1 of these images? [file: file]
+[2022-07-10 16:42:43] Anjas Muhammad Bangun: Hi team, I just run selenium with selenium/video image, but the video is always corrupted, her is my configuration following selenium documentation here (https://github.com/SeleniumHQ/docker-selenium) . I also attached my corrupted video. Need your help and thank you team :pray: [file: file]
+    [2022-07-10 16:43:39] Anjas Muhammad Bangun: Here is my configuration:
+      | ```# To execute this docker-compose yml file use `docker-compose -f docker-compose-v3.yml up`
+      | # Add the `-d` flag at the end for detached execution
+      | # To stop the execution, hit Ctrl+C, and then `docker-compose -f docker-compose-v3.yml down`
+      | version: "3"
+      | services:
+      |   chrome:
+      |     image: selenium/node-chrome:4.3.0-20220706
+      |     shm_size: 2gb
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       - SE_NODE_MAX_SESSIONS=3
+      |       - SE_NODE_MAX_INSTANCE=2
+      |     ports:
+      |       - 5900:5900
+      | 
+      |   edge:
+      |     image: selenium/node-edge:4.3.0-20220706
+      |     shm_size: 2gb
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      | 
+      |   firefox:
+      |     image: selenium/node-firefox:4.3.0-20220706
+      |     shm_size: 2gb
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      |       
+      |   chrome_video:
+      |     image: selenium/video:latest
+      |     volumes:
+      |       - /tmp/videos:/videos
+      |     depends_on:
+      |       - chrome
+      |     environment:
+      |       - DISPLAY_CONTAINER_NAME=chrome
+      |       - FILE_NAME=chrome_video.mp4
+      | 
+      |   selenium-hub:
+      |     image: selenium/hub:4.3.0-20220706
+      |     container_name: selenium-hub
+      |     ports:
+      |       - "4442:4442"
+      |       - "4443:4443"
+      |       - "4444:4444"```
+    [2022-07-10 17:36:44] diemol: How are you stopping the containers?
+    [2022-07-10 19:35:41] Arsen Miqayelyan: I use this example https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-video.yml
+      | With following steps
+      | 1. docker-compose -f docker-compose-v3-video.yml up 
+      | 2. inside of code `docker stop video && docker rm video`
+      | 3. docker run -d --net grid --name video -v /tmp/videos:/videos selenium/video:ffmpeg-4.3.1-20220706
+      | 4. docker stop video && docker rm video
+      | it works for me docker-compose-v3-video.yml (https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docker-compose-v3-video.yml )
+    [2022-07-11 04:38:36] diemol: the video gets corrupted if you do not stop the containers gracefully
+    [2022-07-11 05:22:52] Anjas Muhammad Bangun: I see... now my video is not broken after stopping the video container. Is there any automatic way to record video on every test without stopping the container? Because of if we have to stop the video on every test and start the docker video again, it's very tricky [file: file]
+    [2022-07-11 05:52:28] diemol: That's the main purpose of Dynamic Grid
+    [2022-07-11 06:16:28] Anjas Muhammad Bangun: Hi @diemol I have current file and directory structure like the following image below and here is my `docker-compose-v3-dynamic-grid.yml` configuration (based on https://github.com/SeleniumHQ/docker-selenium#dynamic-grid instruction). But when I run command `docker-compose -f docker-compose-v3-dynamic-grid.yml up` , I got error `Error response from daemon: not a directory` like the second attached image below . Need your help and thank you very much :pray:
+      | 
+      | ```version: "3"
+      | services:
+      |   node-docker:
+      |     image: selenium/node-docker:4.3.0-20220706
+      |     volumes:
+      |       - ./assets:/opt/selenium/assets
+      |       - ./NodeDocker/config.toml:/opt/bin/config.toml
+      |       - /var/run/docker.sock:/var/run/docker.sock
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      | 
+      |   selenium-hub:
+      |     image: selenium/hub:4.3.0-20220706
+      |     container_name: selenium-hub
+      |     ports:
+      |       - "4442:4442"
+      |       - "4443:4443"
+      |       - "4444:4444"``` [file: file] [file: file]
+    [2022-07-11 06:18:04] Anjas Muhammad Bangun: When I change the mount file `./NodeDocker/config.toml:/opt/bin/config.toml` to directory `./NodeDocker:/opt/bin` I got another error [file: file]
+    [2022-07-11 08:11:14] Anjas Muhammad Bangun: Cany anyone help me guys? :pray:
+    [2022-07-11 10:19:23] diemol: What operating system is that?
+    [2022-07-11 10:20:37] diemol: If it is Windows, can you use PowerShell?
+    [2022-07-11 10:24:11] Anjas Muhammad Bangun: Im using wsl2 on windows 10
+    [2022-07-11 10:33:16] diemol: Can you use PowerShell and report back?
+    [2022-07-11 12:18:02] Anjas Muhammad Bangun: When Im running it on windows using this command:
+      | ```# To execute this docker-compose yml file use `docker-compose -f docker-compose-v3-dynamic-grid.yml up`
+      | # Add the `-d` flag at the end for detached execution
+      | # To stop the execution, hit Ctrl+C, and then `docker-compose -f docker-compose-v3-dynamic-grid.yml down`
+      | version: "3"
+      | services:
+      |   node-docker:
+      |     image: selenium/node-docker:4.3.0-20220706
+      |     volumes:
+      |       - /c/Users/anjas/OneDrive/Desktop/RemoteDriver/seleniumgriddocker/assets:/opt/selenium/assets
+      |       - /c/Users/anjas/OneDrive/Desktop/RemoteDriver/seleniumgriddocker/NodeDocker/config.toml:/opt/bin/config.toml    
+      |       - //var/run/docker.sock:/var/run/docker.sock
+      |     depends_on:
+      |       - selenium-hub
+      |     environment:
+      |       - SE_EVENT_BUS_HOST=selenium-hub
+      |       - SE_EVENT_BUS_PUBLISH_PORT=4442
+      |       - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      | 
+      |   selenium-hub:
+      |     image: selenium/hub:4.3.0-20220706
+      |     container_name: selenium-hub
+      |     ports:
+      |       - "4442:4442"
+      |       - "4443:4443"
+      |       - "4444:4444"```
+      | I got no error, but the session still on queue and not executed well. But, in cucumber maven, I got error message like this one:
+      | 
+      | ```[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 189.118 s <<< FAILURE! - in com.CucumberJvmTest
+      | [ERROR] runScenario(com.CucumberJvmTest)  Time elapsed: 183.927 s  <<< FAILURE!
+      | org.openqa.selenium.SessionNotCreatedException:
+      | Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.
+      | Build info: version: '4.1.1', revision: 'e8fcc2cecf'
+      | System info: host: 'DESKTOP-0FHT2R8', ip: '172.29.80.1', os.name: 'Windows 10', os.arch: 'amd64', os.version: '10.0', java.version: '11.0.14'
+      | Driver info: org.openqa.selenium.remote.RemoteWebDriver
+      | Command: [null, newSession {capabilities=[Capabilities {browserName: firefox, browserVersion: 102.0, se:name: Ayam ayam, se:recordVideo: true, se:screenResolution: 1440x900, se:timeZo
+      | ne: US/Pacific}], desiredCapabilities=Capabilities {browserName: firefox, browserVersion: 102.0, enableVNC: true, se:name: Ayam ayam, se:recordVideo: true, se:screenResolution: 1440x9
+      | 00, se:timeZone: US/Pacific, session: ayam session}}]
+      | Capabilities {}
+      | Caused by: java.lang.RuntimeException: NettyHttpHandler request execution error
+      | Caused by: java.util.concurrent.ExecutionException: java.util.concurrent.TimeoutException: Request timeout to localhost/127.0.0.1:4444 after 180000 ms
+      | Caused by: java.util.concurrent.TimeoutException: Request timeout to localhost/127.0.0.1:4444 after 180000 ms
+      | 
+      | [INFO]
+      | [INFO] Results:
+      | [INFO]
+      | [ERROR] Failures: 
+      | [ERROR]   CucumberJvmTest.runScenario » SessionNotCreated Could not start a new session....
+      | [INFO]
+      | [ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+      | [INFO]
+      | [INFO] ------------------------------------------------------------------------
+      | [INFO] BUILD FAILURE``` [file: file] [file: file]
+    [2022-07-11 12:29:41] Anjas Muhammad Bangun: I also run dynamic grid with docker command:
+      | ```docker run --rm --name selenium-docker -p 4444:4444 -v ${PWD}/config.toml:/opt/bin/config.toml -v ${PWD}/assets:/opt/selenium/assets -v /var/run/docker.sock:/var/run/docker.sock selenium/standalone-docker:4.3.0-20220706```
+      | but the result still stuck on queue (the queue is still not executed)
+    [2022-07-11 12:53:53] diemol: remove the `browserVersion` from the request, there is none in the Grid so it would never match
+    [2022-07-12 03:54:31] Anjas Muhammad Bangun: Thank you @diemol. Now it's working well :pray: I really appreciate your help :thumbsup:

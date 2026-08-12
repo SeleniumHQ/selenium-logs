@@ -1,0 +1,270 @@
+[2023-06-05 07:59:15] -> simonstewart replied in thread started 2023-06-03 20:48:24 (see 2023/06/03.txt)
+[2023-06-05 08:19:09] diemol: Adding CDP v114 now, then checking CI
+[2023-06-05 08:28:10] simonstewart: If you’d like to come and work on WebDriver at Apple, there’s a job role available: https://jobs.apple.com/en-us/details/200482392/web-developer-tools-engineer?team=SFTWR
+    [2023-06-05 08:28:49] simonstewart: DM me, and I can refer you in, which may make things a little easier
+[2023-06-05 08:51:55] diemol: Ruby gem for v114 has been pusblished
+  + :tada: titusfortner
+[2023-06-05 10:54:23] simonstewart: Almost there with the java tests on EngFlow: https://gypsum.cluster.engflow.com/invocation/172918c2-6897-439e-bc0c-f72094bffe56
+[2023-06-05 10:57:11] simonstewart: The `WindowSwitchingTest` is failing because the test is trying to reach selenium.dev (http://selenium.dev). That’s an easy fix
+  + :joy: titusfortner
+[2023-06-05 12:16:09] simonstewart: Is it just me, or should this test always be failing? https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/CookieImplementationTest.java#L203-L213
+[2023-06-05 12:17:03] simonstewart: We set the URL for the cookie to be `/common/animals` and then grab a top-level page (`/frameWithAnimals.html`), and then we’re surprised when the cookie isn’t set.
+[2023-06-05 12:17:17] simonstewart: Can someone just check my logic here?
+[2023-06-05 12:21:55] titusfortner: I think we're verifying that it is not set when not in the subdirectory path, but is set when you switch to the frame, which I presume is on the path we attached to the cookie
+[2023-06-05 12:22:45] simonstewart: That frame is located under `/animals`, not `/common/animals`
+[2023-06-05 12:23:28] simonstewart: I think we’re probably seeing how things shifted as we changed the server implementation
+  + :+1: titusfortner
+[2023-06-05 12:23:58] simonstewart: Sure enough, changing the `path` to `/animals` magically gets the test passing
+[2023-06-05 13:01:53] diemol: Checking now why .NET is failing plus the Java failing tests
+[2023-06-05 13:08:32] titusfortner: .Net started failing with the change to the old windows runner
+[2023-06-05 13:12:38] diemol: Fixed a typo on the change I did for .NET CDP v114
+[2023-06-05 13:13:06] diemol: So changing .NET to the old runner makes the build work but Firefox to fail?
+  + :100: titusfortner
+[2023-06-05 13:18:20] diemol: I see, all Firefox tests are passing on my Windows machine
+[2023-06-05 13:22:17] titusfortner: Mine too
+  + :+1: diemol
+[2023-06-05 14:45:53] Christian Biesinger: what chrome version do selenium's (java) test run against? and how can I update it to a newer one, at least locally?
+[2023-06-05 14:48:34] titusfortner: Some bindings send commands that older browser drivers don't recognize. I'm not sure how far back is supported. Just download the latest browser
+[2023-06-05 14:49:29] Christian Biesinger: but how do I make the test suite use the latest browser, so I can verify that my new selenium function works
+[2023-06-05 14:49:38] Christian Biesinger: (the command was added to chromedriver in v115)
+[2023-06-05 14:50:18] simonstewart: @whimboo I’ve got some interesting test failures when trying to add and remove extensions in Firefox when running remotely. You can see some of them here: https://gypsum.cluster.engflow.com/invocation/32c1e754-965f-462d-92fc-e422eecc4b13
+  | 
+  | Any tips on how I can debug this and get the tests passing nicely?
+    [2023-06-05 14:52:31] whimboo: @simonstewart: i would suggest to enable trace logs to see what's going on
+[2023-06-05 14:50:43] titusfortner: @Christian Biesinger I'm not following. You can't just upgrade the version of Chrome on your computer?
+    [2023-06-05 14:51:02] Christian Biesinger: when I run `bazel test` it seems to use an old version
+    [2023-06-05 14:51:12] Christian Biesinger: I don
+    [2023-06-05 14:51:14] Christian Biesinger: I don'
+    [2023-06-05 14:51:22] Christian Biesinger: t know how it picks the chrome version to run
+    [2023-06-05 14:51:30] Christian Biesinger: are you saying it uses whatever is in $PATH?
+    [2023-06-05 15:07:17] titusfortner: oh, you are running bazel with Selenium tests
+    [2023-06-05 15:07:20] titusfortner: that is also different
+    [2023-06-05 15:07:29] titusfortner: we pin the version of the browser
+    [2023-06-05 15:07:46] titusfortner: What in Selenium tests needs v115?
+    [2023-06-05 15:16:01] Christian Biesinger: ...the FedCM support I want to add in https://github.com/SeleniumHQ/selenium/pull/12096 #12096 Add support for FedCM commands
+    [2023-06-05 15:16:11] Christian Biesinger: so where does that pinning happen?
+    [2023-06-05 15:21:49] Christian Biesinger: seems related to https://github.com/SeleniumHQ/selenium/blob/trunk/java/browsers.bzl browsers.bzl (https://github.com/SeleniumHQ/selenium/blob/trunk/java/browsers.bzl )
+    [2023-06-05 15:26:37] Christian Biesinger: looks like common/repositories.bzl
+    [2023-06-05 15:39:47] titusfortner: @simonstewart is the pinned browser being used locally by default, or should Christian be able to download Beta and specify it in the test?
+      | (Or do we just need to wait a few weeks) :smile:
+    [2023-06-05 15:41:06] Christian Biesinger: it looks like it is used, but it also looks like https://chromedriver.storage.googleapis.com/LATEST_RELEASE is too old for me, argh
+    [2023-06-05 15:42:09] simonstewart: OK. By default, we’ll use whatever is on your machine. You need to opt into the pinned browsers
+    [2023-06-05 15:42:13] titusfortner: Selenium Manager explicitly supports "beta"
+    [2023-06-05 15:42:36] titusfortner: So you really should be able to `options.setBrowserVersion("beta")` and have it find beta if it is on your computer
+    [2023-06-05 15:42:39] simonstewart: You can do that using `bazel test --pin_browsers` and then the target of your test
+      + :+1: titusfortner
+    [2023-06-05 15:43:07] simonstewart: If you _always_ want pinned browsers (like me!) you can set up a `.bazelrc.local` file.
+    [2023-06-05 15:43:10] simonstewart: Mine looks like this:
+    [2023-06-05 15:43:18] titusfortner: Do we do that in the CI?
+    [2023-06-05 15:43:24] titusfortner: (or are we planning to do that in the CI)
+    [2023-06-05 15:43:24] simonstewart: ```build --//common:pin_browsers
+      | build --//common:headless
+      | build:remote --//common:headless=False```
+    [2023-06-05 15:43:44] titusfortner: or we'll do that when we move to Remote runs?
+    [2023-06-05 15:43:46] simonstewart: When we move tests to EngFlow, yes, we will be using that
+      + :+1: titusfortner
+    [2023-06-05 15:43:56] titusfortner: coolcool
+    [2023-06-05 15:43:57] simonstewart: I’m almost done with the Java side of things
+      + :tada: titusfortner
+    [2023-06-05 15:44:14] titusfortner: .NET is next? :rolling_on_the_floor_laughing:
+    [2023-06-05 15:44:52] Christian Biesinger: wait so if it uses what's on my system, are you talking about the chrome binary or the chromedriver binary?
+    [2023-06-05 15:44:58] Christian Biesinger: because the latter is not in my $PATH
+    [2023-06-05 15:45:53] simonstewart: It will use both, but I suspect that if `chromedriver` isn’t available, it’ll use Selenium Manager to grab that. @titusfortner, is that right?
+    [2023-06-05 15:46:16] titusfortner: If you have the Chrome Beta binary, and you specify "beta" Selenium Manager knows where to look for it and will just use it
+    [2023-06-05 15:46:35] Christian Biesinger: ok so if I include ~/chromium/src/out/Release in my $PATH it will use whatever I built locally?
+    [2023-06-05 15:46:37] titusfortner: Or you could `options.setBinary("/path/to/beta")` and that will work as well
+    [2023-06-05 15:46:42] titusfortner: ignore $PATH
+    [2023-06-05 15:46:44] titusfortner: no more $PATH
+    [2023-06-05 15:47:17] titusfortner: oh wait
+    [2023-06-05 15:47:20] titusfortner: hmmm....
+    [2023-06-05 15:47:23] titusfortner: shoot
+    [2023-06-05 15:47:32] titusfortner: you have to use `options.setBinary("/path/to/beta")`
+    [2023-06-05 15:47:57] Christian Biesinger: is that for the chrome binary or chromedriver?
+    [2023-06-05 15:48:04] titusfortner: browser
+    [2023-06-05 15:48:15] Christian Biesinger: so how does selenium find chromedriver?
+    [2023-06-05 15:48:16] titusfortner: and Selenium will download the right driver for it
+    [2023-06-05 15:48:21] titusfortner: it's smart now
+    [2023-06-05 15:48:22] Christian Biesinger: ah
+    [2023-06-05 15:48:55] titusfortner: "beta" *should work, but we don't have it wired up for Selenium to tell the newly obtained driver which binary to use :disappointed:
+    [2023-06-05 15:51:38] Christian Biesinger: ok so if I write a test based on https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/virtualauthenticator/VirtualAuthenticatorTest.java#LL40C39-L40C39 I should just call createNewDriver with the right capabilities/options I want?
+    [2023-06-05 15:52:07] titusfortner: `DriverFinder` class is getting the driver based on the `Options` instance, but then needs to update `Options` instance and it isn't
+    [2023-06-05 15:52:59] titusfortner: it'll look like https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/chrome/ChromeOptionsFunctionalTest.java#L47-L49 ChromeOptionsFunctionalTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/chrome/ChromeOptionsFunctionalTest.java )
+    [2023-06-05 15:54:09] Christian Biesinger: ok perfect. I wonder why that calls seleniumExtension.createNewDriver instead of the one from the superclass
+    [2023-06-05 15:58:47] Christian Biesinger: fwiw https://github.com/SeleniumHQ/selenium/blob/f949736e68dcb8a984966f6deb6ad68e7664fa[…]3/java/src/org/openqa/selenium/remote/service/DriverFinder.java (https://github.com/SeleniumHQ/selenium/blob/f949736e68dcb8a984966f6deb6ad68e7664fab3/java/src/org/openqa/selenium/remote/service/DriverFinder.java#LL16C30-L16C46) looks like it does check $PATH for chromedriver
+    [2023-06-05 16:00:35] Christian Biesinger: or maybe I don't understand this code, idk
+    [2023-06-05 16:13:14] titusfortner: No, it does
+    [2023-06-05 16:13:29] titusfortner: but we want it not to be necessary
+    [2023-06-05 16:13:47] titusfortner: If it has to be on PATH, we're doing it wrong
+    [2023-06-05 16:13:53] simonstewart: If you’re creating a new driver with additional capabilities, then you  don’t want to call `JupiterTestBase.createNewDriver`, since that’ll replace the driver used in all the subsequent tests in that JVM
+    [2023-06-05 16:22:15] Christian Biesinger: hmm? how so? that seems to only create one for that instance?
+    [2023-06-05 16:23:00] Christian Biesinger: oh SeleniumExtension.instances is static...
+    [2023-06-05 16:23:58] titusfortner: `@NoDriverBeforeTest` annotation lets you create one for the test you're in I think is the right way, even though I don't think I've done that everywhere
+    [2023-06-05 16:24:33] simonstewart: That’s not terribly efficient, though, since we like to keep the driver running
+    [2023-06-05 16:24:52] Christian Biesinger: so how are you supposed to create a driver with additional capabilities?
+    [2023-06-05 16:24:59] simonstewart: And `NoDriverAfterTest` is also needed, to force the _next_ test to start a new, clean driver
+    [2023-06-05 16:25:37] simonstewart: Assign to `localDriver`
+    [2023-06-05 16:25:45] Christian Biesinger: aha
+    [2023-06-05 16:25:57] Christian Biesinger: ah I see
+    [2023-06-05 16:26:00] simonstewart: Just like @titusfortner pointed out earlier (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/chrome/ChromeOptionsFunctionalTest.java#L47-L49) ChromeOptionsFunctionalTest.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/chrome/ChromeOptionsFunctionalTest.java )
+    [2023-06-05 16:26:03] simonstewart: Yeah :slightly_smiling_face:
+    [2023-06-05 16:26:14] simonstewart: There’s a ton of stuff that’s not immediately obvious
+    [2023-06-05 16:26:15] Christian Biesinger: I missed that that assigns to localDriver, thanks for pointing that out
+    [2023-06-05 16:26:28] simonstewart: NP. Welcome to the code base :slightly_smiling_face:
+    [2023-06-05 16:26:36] Christian Biesinger: heh thanks :slightly_smiling_face:
+    [2023-06-05 16:27:02] simonstewart: It’s been worked on since 2007, through three or four build systems, so there’s a few places where things are a little weird sometimes.
+    [2023-06-05 16:27:19] Christian Biesinger: it feels like JupiterTestBase.createNewDriver needs some sort of warning
+    [2023-06-05 16:27:20] simonstewart: (And feel free to comment on areas we can improve it, btw)
+    [2023-06-05 16:27:31] simonstewart: Just like that! :slightly_smiling_face:
+    [2023-06-05 16:27:36] Christian Biesinger: :slightly_smiling_face:
+    [2023-06-05 16:28:14] Christian Biesinger: I am also still unsure how to go ahead with this test that requires beta for the pull request, but I know enough for local testing for now, so thanks for all the help so far!
+    [2023-06-05 16:28:56] Christian Biesinger: also I'm really curious. why Jupiter?
+    [2023-06-05 16:29:37] simonstewart: That’s the codename JUnit5 gave itself
+    [2023-06-05 16:29:48] simonstewart: That class used to be called `JUnit4TestBase`
+    [2023-06-05 16:30:02] Christian Biesinger: ah ok
+    [2023-06-05 16:31:53] Christian Biesinger: so wait, JupiterTestBase.createNewDriver assigns to an instance variable. why does that have effects beyond the test (or beyond the tests in that class)?
+    [2023-06-05 16:34:30] simonstewart: Hmmm…
+    [2023-06-05 16:34:34] simonstewart: Lemme read the code
+    [2023-06-05 16:35:15] simonstewart: The obvious thing is that we quit the driver in `localDriver`, but not the one in `driver`, so we can leak running browsers
+    [2023-06-05 16:35:48] Christian Biesinger: ah
+    [2023-06-06 14:28:44] Christian Biesinger: hmm
+      | `java/test/org/openqa/selenium/federatedcredentialmanagement/FederatedCredentialManagementTest.java:50: error: seleniumExtension is not public in JupiterTestBase; cannot be accessed from outside package`
+    [2023-06-06 14:30:14] simonstewart: If you’re extending `JupiterTestBase`, then you should be able to access the field
+    [2023-06-06 14:30:20] simonstewart: It’s marked `protected`
+    [2023-06-06 14:33:06] Christian Biesinger: javac disagrees with you... hm...
+    [2023-06-06 14:33:39] simonstewart: Got a PR I can peek at?
+    [2023-06-06 14:37:06] Christian Biesinger: https://github.com/SeleniumHQ/selenium/pull/12096 #12096 Add support for FedCM commands
+    [2023-06-06 14:37:36] Christian Biesinger: specifically https://github.com/SeleniumHQ/selenium/pull/12096/files#diff-2e0a0d71dc441c4816d5588bbd502c512fed777c28cc8f5d389284e679671d07
+    [2023-06-06 14:38:00] simonstewart: Lemme have a look. One moment please
+    [2023-06-06 14:38:21] Christian Biesinger: (don't look too closely at testDismissDialog yet)
+    [2023-06-06 14:39:02] simonstewart: I’ll just try and get the code compiling :slightly_smiling_face:
+    [2023-06-06 14:43:50] simonstewart: I think you just need to do a rebase on current `HEAD` of `trunk`
+    [2023-06-06 14:45:15] Christian Biesinger: oh I just noticed the same thing
+    [2023-06-06 14:45:20] Christian Biesinger: thanks!
+    [2023-06-06 14:47:41] simonstewart: Here to help :slightly_smiling_face:
+    [2023-06-06 14:52:54] Christian Biesinger: if I want to add a new ExpectedCondition for fedcm, should I add a new function to ExpectedConditions or do something separate in selenium/federatedcredentialmanagement/?
+    [2023-06-06 14:56:34] titusfortner: We are avoiding that whole module right now
+    [2023-06-06 14:56:47] simonstewart: We’re trying to avoid extending `ExpectedConditions` right now, so adding to your package might be best
+    [2023-06-06 14:57:05] titusfortner: lambdas ftw! :joy:
+    [2023-06-06 15:09:16] simonstewart: There’s nothing to prevent you exposing some expected conditions from `FederatedCredentialManagementExpectedConditions`
+    [2023-06-06 15:21:03] Christian Biesinger: ok sounds good
+    [2023-06-06 15:21:20] Christian Biesinger: I wanted to avoid having users of this code write their own lambdas
+    [2023-06-06 15:22:18] Christian Biesinger: perhaps within the federatedcredentialmanagement module I can use the FedCm abbreviation...
+    [2023-06-06 15:22:51] simonstewart: Our builds will assign a module ID based on the maven coordinates
+    [2023-06-06 15:25:48] Christian Biesinger: ah, well, I guess java devs are used to long names
+    [2023-06-06 15:34:05] simonstewart: Aren’t they just
+    [2023-06-06 15:34:34] titusfortner: > I wanted to avoid having users of this code write their own lambdas
+      | #FeatureNotABug :laughing:
+    [2023-06-06 15:36:11] titusfortner: But I dislike expected conditions classes for a number of reasons, so...
+    [2023-06-06 15:38:11] simonstewart: There’s the natural tension between us supplying things for users, and them writing it themselves. Since we’re using `Function` as the conditions, if people can use a straight lambda, that’s best. If not, then there’s a stronger case for writing expected conditions for people.
+    [2023-06-06 15:38:29] simonstewart: For something specialised and tightly constrained, the choice is a little simpler
+    [2023-06-06 15:39:41] Christian Biesinger: hmm this one is just `getFederatedCredentialManagementDialog() != null` so I guess I shouldn't add this?
+    [2023-06-06 15:40:52] simonstewart: You can probably skip that
+    [2023-06-06 15:41:05] simonstewart: If we find that users are clamouring for it, we can always add it then
+    [2023-06-06 15:41:12] Christian Biesinger: ok
+    [2023-06-06 15:41:18] Christian Biesinger: now I get to learn how lambdas work in java! :slightly_smiling_face:
+    [2023-06-07 22:10:00] Christian Biesinger: what is "spotbugs"? `bazel test` runs a -spotbugs version of my test
+    [2023-06-08 06:46:03] simonstewart: It’s a longer that checks for common errors and mistakes and warns you about them. If the test passes, there’s nothing to worry about.
+    [2023-06-13 21:26:28] Christian Biesinger: thanks for all your help last week; https://github.com/SeleniumHQ/selenium/pull/12096 should be ready for review now, I think #12096 Add support for FedCM commands
+[2023-06-05 14:50:57] titusfortner: Oh, v115
+[2023-06-05 14:51:40] titusfortner: download Beta, and set `browserVersion` to "beta" and Selenium should get v115 driver for you
+[2023-06-05 14:51:50] Christian Biesinger: aha thanks
+[2023-06-05 14:52:13] titusfortner: Which reminds me we should document this use case :smile:
+[2023-06-05 14:53:52] Christian Biesinger: this seems little used :smile:
+  | ```$ grep -r setBrowserVersion java/test
+  | java/test/org/openqa/selenium/chrome/ChromeOptionsTest.java:        .setBrowserVersion("99")```
+[2023-06-05 14:55:33] -> Christian Biesinger replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-06-05 14:58:00] -> diemol replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-06-05 15:05:24] titusfortner: well, Chrome itself doesn't look at browser Version at all
+[2023-06-05 15:05:44] titusfortner: you can `setBrowserVersion("banana")` and it will give you a session with whatever Chrome is installed
+[2023-06-05 15:06:06] titusfortner: I'd like for Selenium to complain now that it is managing the drivers for users
+[2023-06-05 15:27:30] -> Christian Biesinger replied in thread started 2023-05-25 18:57:52 (see 2023/05/25.txt)
+[2023-06-05 15:31:09] simonstewart: This is getting tantalising close to working as we hope it will: https://gypsum.cluster.engflow.com/invocation/e2223ab5-38e7-4150-bb33-b80cbe89f15b
+[2023-06-05 15:31:59] simonstewart: The `CookieImplementationTest` is currently failing, and I’m chipping away at that
+[2023-06-05 15:32:48] simonstewart: Quite why `//java/test/org/openqa/selenium:JavascriptEnabledDriverTest-chrome` is failing is beyond me: the clicks are being reported as executing on stale elements, but _they’re not stale when we’re clicking_
+[2023-06-05 15:33:23] simonstewart: My guess is that we’re in some kind of race, and the workers aren’t particularly powerful, so we’re losing that race, but that’s a) pretty tenuous, and b) pretty unlikely.
+[2023-06-05 15:37:15] titusfortner: @bonigarcia / @diemol what happens in this code if the exception is hit? we're catching and logging, but is it hard exiting? Wouldn't we want to throw a different exception? https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/manager/SeleniumManager.java#L112-L123 SeleniumManager.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/manager/SeleniumManager.java )
+[2023-06-05 15:37:41] titusfortner: (like what does a user need to know / do if that error happens for some reason?)
+[2023-06-05 15:54:11] simonstewart: How do people feel about me tagging the last few tests failing on EngFlow in some way so that we can come and dig into them when we have energy? Or should we just make the Damn Things Work Now?
+    [2023-06-05 15:54:48] p0deje: I am fine with tagging
+      + :100: titusfortner
+    [2023-06-05 20:28:27] simonstewart: Tagging, then
+[2023-06-05 16:16:20] simonstewart: I’m busy hacking on the “stamped builds use prebuilt Selenium Manager, regular builds compile if they can”, and it’s making the build files a little fugly to have the prebuilts be in `//common/manager` and the actual things in `//rust`
+[2023-06-05 16:16:45] titusfortner: would moving it be easier?
+[2023-06-05 16:16:59] titusfortner: from bindings perspective it doesn't really matter where it gets pulled from
+[2023-06-05 16:17:11] simonstewart: I can make this work, and if people look at it and go “eh?” we can move things
+[2023-06-05 16:17:19] titusfortner: if we're downloading and storing "common" seemed right
+[2023-06-05 16:18:42] simonstewart: Then I’ll press on leaving things where they are
+[2023-06-05 16:19:24] titusfortner: honestly, whatever is easiest
+[2023-06-05 16:19:31] titusfortner: I want to get away from checking them into the repo
+[2023-06-05 16:19:43] titusfortner: If for testing we *always build and use
+[2023-06-05 16:20:00] titusfortner: then for release we can have a step that downloads latest from git and packages it
+[2023-06-05 16:20:07] simonstewart: I’m currently working on the assumptions that things don’t compile on Windows
+[2023-06-05 16:20:22] simonstewart: “Things” == “//rust:selenium-manager”
+[2023-06-05 16:20:28] titusfortner: it compiles
+[2023-06-05 16:20:37] simonstewart: Great. That’ll be nicer
+[2023-06-05 16:20:53] titusfortner: https://github.com/SeleniumHQ/selenium/actions/runs/5144707877
+[2023-06-05 16:21:27] titusfortner: I think we're even compiling the x86-32 bit and letting it work for 32, 64 & ARM
+[2023-06-05 16:21:35] titusfortner: which seems to just work?
+[2023-06-05 16:21:57] simonstewart: Assuming Windows still ships with the 32 bit runtimes
+[2023-06-05 16:22:08] titusfortner: ¯\_(ツ)_/¯
+[2023-06-05 16:22:23] titusfortner: just hoping to support the most things with the fewest packaged binaries
+[2023-06-05 16:23:12] Luis Correia: speaking of which (hi), isn't there a C compiler available that doesn't require VS?
+[2023-06-05 16:25:38] p0deje: It even compiles on Windows ARM
+[2023-06-05 16:29:35] Christian Biesinger: yes, there's clang and mingw (gcc)
+[2023-06-05 16:43:16] simonstewart: Here’s the PR that uses a locally-compiled Selenium Manager if that’s possible, but defaults to the prebuilt binaries for a build executed using `--stamp`
+[2023-06-05 16:43:18] simonstewart: https://github.com/SeleniumHQ/selenium/pull/12147 #12147 Use prebuilt Selenium Manager when stamping, otherwise try and build
+[2023-06-05 16:43:48] titusfortner: awesome, thank you!
+[2023-06-05 16:43:59] simonstewart: Feel free to merge it if it makes sense to you.
+[2023-06-05 16:44:11] simonstewart: I _could_ push it straight to `trunk`, but another pair of eyes on this is good
+[2023-06-05 16:47:08] titusfortner: @p0deje or @diemol would be better :eyes: on it
+[2023-06-05 16:56:00] titusfortner: @harsha509 oh shoot, we removed the drivers from CIs and added your http_proxy commit at the same time. There's an issue with the SM tests in JS now — https://github.com/SeleniumHQ/selenium/actions/runs/5178693456/jobs/9331291298#step:14:7534
+    [2023-06-05 17:08:42] harsha509: oh! will fix it!
+      + :+1: titusfortner
+[2023-06-05 16:59:20] simonstewart: Anyone know how many CPUs the GitHub Actions machines have
+[2023-06-05 17:00:40] simonstewart: Probably a 2 core machine: https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners#supported-runners-and-hardware-resources
+[2023-06-05 17:02:07] titusfortner: not enough?
+[2023-06-05 17:05:37] simonstewart: https://github.com/SeleniumHQ/selenium/commit/f2c1192745ce937c006acbd84caad160d9c5d5cb It’s fine
+[2023-06-05 17:05:51] simonstewart: I just don’t want to drown the GHA machines when we build remotely
+[2023-06-05 17:06:24] MichaelMintz: `os.cpu_count()`
+[2023-06-05 17:07:31] MichaelMintz: (Python command to figure out the number of CPUs)
+[2023-06-05 17:07:55] MichaelMintz: Can figure out exactly by running that in GitHub Actions
+[2023-06-05 17:11:58] MichaelMintz: In one line: `import os; print(os.cpu_count())`
+[2023-06-05 17:12:36] titusfortner: how many executions are you looking to call out simultaneously? Pretty sure you can do a lot even with 2 CPUs.
+[2023-06-05 17:22:45] MichaelMintz: I just retrieved the exact CPU numbers. 3 CPUs for Mac, 2 CPUs for Ubuntu, 2 CPUs for Windows. @simonstewart [file: file] [file: file] [file: file]
+[2023-06-05 17:23:46] simonstewart: Thanks
+[2023-06-05 17:24:12] simonstewart: We can scale up the counts if we find that things are running Just Fine
+  + :white_check_mark: MichaelMintz
+[2023-06-05 20:14:12] simonstewart: @jimevans do we still need to run the IE tests, or are we no longer planning on making changes to it, and what people have, they have?
+    [2023-06-05 20:27:24] jimevans: There may be a need to make further changes, if critical bugs/issues arise. I do not, however, see things like implementing bidi in it.
+    [2023-06-05 20:27:57] jimevans: I wouldn't attempt to run tests against IE proper, though it might be a good idea to run at least something against Edge-in-IE-Mode.
+    [2023-06-05 20:28:15] simonstewart: I’m wondering whether we should drop the IE tests from the default set of browsers we use for all of our tests
+    [2023-06-05 20:29:20] jimevans: That would be an acceptable thing to do, in my opinion.
+    [2023-06-05 20:39:55] simonstewart: @jimevans, if you’re happy with this, then please merge it: https://github.com/SeleniumHQ/selenium/pull/12152 #12152 Remove IE from default list of browsers used for java tests
+[2023-06-05 20:15:46] simonstewart: Edge is obviously a Must Have.
+[2023-06-05 20:16:34] simonstewart: Good news, everybody! https://gypsum.cluster.engflow.com/invocation/6770fb2b-4e20-4e9d-a99a-026b333916a7
+[2023-06-05 20:23:27] simonstewart: @p0deje once my text PR lands, I think it’s time for us to try using EngFlow for the Java CI builds
+  + :tada: titusfortner, p0deje
+[2023-06-05 20:41:17] simonstewart: @diemol or @p0deje, if you’re happy with this one, please merge too: https://github.com/SeleniumHQ/selenium/pull/12147 #12147 Use prebuilt Selenium Manager when stamping, otherwise try and build
+    [2023-06-05 22:04:48] p0deje: So in order to build, let’s say, a Ruby gem with prebuilt binaries for every platform, we need to `bazel build --stamp //rb:selenium-webdriver`?
+    [2023-06-05 22:05:12] p0deje: If I omit `--stamp`, it would build the binary for the current platform, isn’t it?
+    [2023-06-05 22:27:37] simonstewart: Without stamping, you get the prebuilt for the other platforms and the compiled one for your current platform.
+    [2023-06-05 22:27:48] simonstewart: Stamping means prebuilt for all platforms.
+    [2023-06-05 23:39:26] p0deje: Ok, so we need to add `--stamp` to all bindings in https://github.com/SeleniumHQ/selenium/wiki/Releasing-Selenium
+      + :100: simonstewart
+[2023-06-05 20:42:31] -> simonstewart replied in thread started 2023-05-22 14:09:12 (see 2023/05/22.txt)
+[2023-06-05 20:46:52] simonstewart: @AutomatedTester if you need a hand getting up and running with EngFlow, just LMK.
+    [2023-06-05 20:54:49] simonstewart: The most important thing needed for this is for the python tests to use environment variables to get the drivers and browers.
+    [2023-06-05 20:55:34] simonstewart: I may need to do some futzing with the data blobs to do with the browsers, but I can do that
+[2023-06-05 20:48:07] simonstewart: Next question: what’s the next highest-value thing that I’m best at helping out at? I think @jimevans would suggest getting the .Net rules updated. Is that right?
+[2023-06-05 20:49:53] simonstewart: The other thing would be to get us to a point where the entire build runs on EngFlow.
+[2023-06-05 20:51:56] jimevans: I would say that, yes, @simonstewart. The biggest hurdle remaining is packaging (the equivalent of `dotnet pack` and `dotnet nuget push`). That's the last real hurdle to making the Bazel .NET build fully functional.
+[2023-06-05 21:05:19] simonstewart: OK. Thank you, @jimevans. Let’s see what needs to be done….
+[2023-06-05 21:52:11] titusfortner: I set up a new computer and was running selenium tests and didn't even realize I didn't have python and ruby installed
+[2023-06-05 21:52:36] titusfortner: I definitely don't have rust installed
+[2023-06-05 21:52:39] -> p0deje replied in thread started 2023-05-22 14:09:12 (see 2023/05/22.txt)
+[2023-06-05 21:52:54] -> p0deje replied in thread started 2023-05-22 14:09:12 (see 2023/05/22.txt)
+[2023-06-05 21:53:03] titusfortner: Anyway, some nice things about working with bazel. :)
+  + :+1: MichaelMintz, simonstewart
+[2023-06-05 22:28:22] -> simonstewart replied in thread started 2023-05-22 14:09:12 (see 2023/05/22.txt)
+[2023-06-05 22:28:49] -> simonstewart replied in thread started 2023-05-22 14:09:12 (see 2023/05/22.txt)
+[2023-06-05 22:28:54] -> simonstewart replied in thread started 2023-05-22 14:09:12 (see 2023/05/22.txt)

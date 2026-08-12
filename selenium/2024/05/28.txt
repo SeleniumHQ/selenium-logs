@@ -1,0 +1,235 @@
+[2024-05-28 09:01:21] Tommy Olsen: Hi. I am trying to set up a selenium grid for testing devices with chromium browsers which will almost always have an unknown chrome version. We use python, and I can do this locally with  `ChromeService` with `service_args=['--disable-build-check']`, but I cannot figure out how to set this option for a selenium grid/standalone. Is there a way to set custom chromedriver arguments in the toml `[[node.driver-configuration]]` , or can this be done in another way?
+    [2024-05-28 17:03:29] titusfortner: I do not recommend disabling build check. If you are using one of the latest versions of Selenium, the Selenium Manager should handle it for you
+      + :+1::skin-tone-2: Josh
+    [2024-05-28 17:04:25] titusfortner: You can set `--selenium-manager true` in your grid
+      | https://www.selenium.dev/documentation/selenium_manager/ Selenium Manager (Beta)
+    [2024-05-28 17:08:52] titusfortner: @Scott Babcock the parameter that he is looking to pass is on the startup of the driver (managed by service class), not the startup of the browser (managed by options class)
+      + :white_check_mark: Scott Babcock
+    [2024-05-29 11:06:54] Tommy Olsen: Thanks, I'll try using selenium-manager. Last I tried it, it did not work for this usecase. But we do use it for browsers that the manager download, so we're always using the latest for our other usecases :slightly_smiling_face:
+    [2024-05-29 11:20:52] Tommy Olsen: When I use selenium-manager, it still wants to use the latest chromedriver that selenium-manager has downloaded. It doesn't seem to care about which version of the browser is running on the device.
+    [2024-05-29 11:40:48] Tommy Olsen: Starting the grid like so:
+      | `/usr/bin/java -jar /home/labuser/selenium/selenium-server.jar standalone --port 4446  --selenium-manager true`
+      | 
+      | And this is how it fails:
+      | 
+      | `from selenium.webdriver import Remote`
+      | `from selenium.webdriver import ChromeOptions`
+      | `opts = ChromeOptions()`
+      | `opts.debugger_address = '<ip-address>:9222'`
+      | `driver = Remote(command_executor='<grid-url>:4446', options=opts)`
+      | 
+      | `SessionNotCreatedException: Message: Could not start a new session. Error while creating session with the driver service. Stopping driver service: Could not start a new session. Response code 500. Message: unknown error: cannot connect to chrome at <ip-address>:9222`
+      | `from session not created: This version of ChromeDriver only supports Chrome version 125`
+    [2024-05-29 11:55:33] titusfortner: This happens when an old version of chromedriver is found on the system. We need to update the logic because if you opt in to using Selenium manager it should fix this for you. In the meantime, take a look at the logs to see where the manager is finding an old driver and delete it
+    [2024-05-29 12:02:45] Tommy Olsen: It is actually downloading the latest chromedriver and then trying to use that
+    [2024-05-29 12:08:49] Tommy Olsen: If I do `export SE_DRIVER_VERSION=<version>`  before starting the grid, it works fine.
+      | 
+      | Where can I find the logs of which driver it tries to use? I used strace to find that it was using the selenium-manager cache
+    [2024-05-29 12:36:51] Tommy Olsen: If I do `opts.browser_version = '<version>'`  then the `driver = Remote..` call just hangs.
+    [2024-05-29 12:37:20] titusfortner: What Selenium Manager does is locate the browser, get the version, then get the correct driver for it
+      | If it is downloading the latest driver, it is either finding the latest browser, or not finding any browser and then downloading the latest browser & driver
+    [2024-05-29 12:38:36] titusfortner: Either way, it always should be passing the matching browser location to the driver to prevent mismatches like described
+    [2024-05-29 12:40:03] titusfortner: Here's how to turn on logging - https://www.selenium.dev/documentation/grid/configuration/cli_options/#logging CLI options in the Selenium Grid
+    [2024-05-29 12:40:53] titusfortner: Selenium Manager logs most things at the  `FINE` level
+    [2024-05-29 12:41:16] Tommy Olsen: Yeah, it looks like it is downloading the latest browser and driver on startup - during which time I get connection refused. Then afterwards I get the errors described above. There is no chrome or chromium or chromedriver installed on the system from before
+    [2024-05-29 12:41:27] titusfortner: Oh, that's interesting
+    [2024-05-29 12:41:43] titusfortner: No, hadn't considered that scenario
+    [2024-05-29 12:42:55] titusfortner: @bonigarcia / @diemol should Selenium Manager error out if it can't get the browser? I can see an argument for just trying it anyway, but then you end up in this situation where it doesn't work and it's not clear why
+    [2024-05-29 12:43:45] titusfortner: @Tommy Olsen why is connection refused? Is this a limitation on your system, or an intermittent problem?
+    [2024-05-29 12:44:08] Tommy Olsen: The connection refused happens while it is downloading the browsers (it seems)
+    [2024-05-29 12:45:07] titusfortner: right, but why there? Does your network restrict that host, or is the connection too slow, or is it an intermittent issue?
+    [2024-05-29 12:45:20] titusfortner: Or is the file too large
+    [2024-05-29 12:45:39] titusfortner: I think the right answer is not to set the driver version level, but to set the browser location and let Selenium get the right driver for it
+    [2024-05-29 12:45:48] Tommy Olsen: So clear the selenium cache and start the grid with selenum-manager. If you try connect to it "quickly", it will say connection refused
+    [2024-05-29 12:46:07] diemol: @Tommy Olsen you want to skip the build check, right?
+    [2024-05-29 12:47:08] titusfortner: No, wants it to match
+    [2024-05-29 12:47:14] Tommy Olsen: @diemol Ideally I would like to use the correct driver, but that seems quite hard at the moment. So the alternative is to skip the build check.
+    [2024-05-29 12:47:16] titusfortner: No one should be skipping build check
+    [2024-05-29 12:47:51] diemol: Didn’t you say that you do not know the browser version? Why is that?
+    [2024-05-29 12:48:00] titusfortner: Selenium Manager is not locating the existing browser install, so set `SE_BROWSER_PATH` or add the config file here
+      | https://www.selenium.dev/documentation/selenium_manager/#configuration Selenium Manager (Beta)
+    [2024-05-29 12:48:17] diemol: Ah, you are using Chromium
+    [2024-05-29 12:48:32] Tommy Olsen: re connection refused, between 14:45:03 and 14:45:31 I get connection refused
+      | ```$ /usr/bin/java -jar /home/labuser/selenium/selenium-server.jar standalone --port 4446 --selenium-manager true
+      | 14:45:02.639 INFO [LoggingOptions.configureLogEncoding] - Using the system default encoding
+      | 14:45:02.644 INFO [OpenTelemetryTracer.createTracer] - Using OpenTelemetry for tracing
+      | 14:45:03.152 INFO [NodeOptions.getSessionFactories] - Detected 16 available processors
+      | 14:45:31.005 INFO [NodeOptions.report] - Adding Chrome for {"browserName": "chrome","platformName": "linux"} 16 times
+      | 14:45:31.006 INFO [NodeOptions.report] - Adding Edge for {"browserName": "MicrosoftEdge","platformName": "linux"} 16 times
+      | 14:45:31.007 INFO [NodeOptions.report] - Adding Firefox for {"browserName": "firefox","platformName": "linux"} 16 times```
+    [2024-05-29 12:49:06] diemol: If you are using the standalone/chrome container, why do you need to skip the build check?
+    [2024-05-29 12:49:31] titusfortner: Because Selenium is downloading the latest driver
+      + :+1: Tommy Olsen
+    [2024-05-29 12:49:44] Tommy Olsen: @diemol I can't go into too many details, but we make devices with chromium on them, and it is often hard to know which browser is running on these.
+    [2024-05-29 12:49:54] diemol: That should not happen in the Docker containers
+    [2024-05-29 12:50:17] diemol: The drivers are already set and Selenium Manager is not executed
+    [2024-05-29 12:50:50] titusfortner: I don't think he's using our docker containers
+    [2024-05-29 12:50:53] titusfortner: no mention of them at least
+    [2024-05-29 12:51:17] Tommy Olsen: we are not using containers, we are making hardware devices, and we have test environment around these which can test "all the things" :slightly_smiling_face:
+    [2024-05-29 12:51:34] titusfortner: is the browser path at least consistent?
+    [2024-05-29 12:51:41] titusfortner: Is that something that can get passed in?
+    [2024-05-29 12:52:21] diemol: I misread that, then
+    [2024-05-29 12:54:29] Tommy Olsen: We can't run any custom software on the devices, so we are relying on the debugger port being open (hence the `opts.debugger_address)` - it is possible to figure out the browser version, and I did try to tell selenium about that via `opts.browser_version` but it was just hanging then.
+    [2024-05-29 12:54:51] diemol: but what browser version is output when the Chromium binary is queried?
+    [2024-05-29 12:56:05] Tommy Olsen: Oh, might it not be in the list of official driver versions perhaps... It is `122.0.6261.119`
+    [2024-05-29 12:57:01] diemol: What version of Selenium are you using?
+    [2024-05-29 12:57:29] Tommy Olsen: Both python and the grid is 4.20.0
+    [2024-05-29 13:00:23] titusfortner: Is the location constant? If you can pass in the location of the browser, Selenium Manager will get the right thing
+    [2024-05-29 13:00:24] diemol: Ah ok, so you have an older version of Chromium, and then Selenium Manager sees that, and tries to download latest
+    [2024-05-29 13:00:33] titusfortner: It does not see the browser
+    [2024-05-29 13:00:40] titusfortner: it tries to download a new browser
+    [2024-05-29 13:00:43] titusfortner: and gets stuck
+    [2024-05-29 13:00:47] titusfortner: and does not fail out
+    [2024-05-29 13:01:36] titusfortner: and the new chromedriver does find the old browser and fails
+    [2024-05-29 13:02:00] titusfortner: I don't think Selenium manager with `--browser-name chrome` looks for chromium?
+    [2024-05-29 13:02:06] titusfortner: but chromedriver does
+    [2024-05-29 13:07:25] diemol: It should work if you are able to set the browser binary location
+    [2024-05-29 13:08:42] Tommy Olsen: But ... the binary is on a different physical device, the filesystems can't see each other
+    [2024-05-29 13:10:11] diemol: https://www.selenium.dev/documentation/grid/configuration/toml_options/#configuring-and-customising-drivers TOML configuration options
+    [2024-05-29 13:10:27] diemol: You can create a configuration where you tell the Grid where to look
+    [2024-05-29 13:11:37] Tommy Olsen: Maybe I'm being stupid here, but how can the grid look at a filesystem it doesn't have access to?
+    [2024-05-29 13:13:35] Tommy Olsen: There are no selenium related things running on the device. Just the browser.
+    [2024-05-29 13:14:24] diemol: where is the Grid jar running?
+    [2024-05-29 13:18:05] Tommy Olsen: It is running on a VM.
+    [2024-05-29 13:18:22] diemol: is the browser on the same VM?
+    [2024-05-29 13:18:40] Tommy Olsen: No, the browser is on a physical hardware device.
+    [2024-05-29 13:20:03] Tommy Olsen: This kind of thing: https://www.webex.com/us/en/devices/room-devices.html Cisco Room Devices
+    [2024-05-29 13:21:29] diemol: How does the Grid know where the device is?
+    [2024-05-29 13:22:40] Tommy Olsen: By setting `options.debugger_address = '<ip>:9222'`
+    [2024-05-29 13:24:34] titusfortner: Right, which is essentially telling the driver to use an already running browser
+    [2024-05-29 13:24:39] titusfortner: interesting use case
+    [2024-05-29 13:27:46] diemol: When you run it locally, do you end up opening a local browser but connecting to the hardware device?
+    [2024-05-29 13:30:10] Tommy Olsen: No, the chromedriver connects directly to the open browser port on the device
+    [2024-05-29 13:31:18] diemol: OK, so what I can think, that may work, is that you start the Grid with `-Dwebdriver.chrome.disableBuildCheck=true`
+    [2024-05-29 13:31:49] Tommy Olsen: Ooh, I'll check that out
+    [2024-05-29 13:31:56] diemol: as in `java -Dwebdriver.chrome.disableBuildCheck=true -jar selenium-server-4.20.0.jar standalone`
+    [2024-05-29 13:32:02] diemol: or whatever options you were using
+    [2024-05-29 13:35:50] Tommy Olsen: That worked like a charm, thank you very much!
+    [2024-05-29 13:36:04] diemol: :tada:
+    [2024-05-29 13:36:34] diemol: You should propose that use case as a talk in a future Selenium Conference
+      + :face_with_monocle: Tommy Olsen
+    [2024-05-29 13:36:45] Tommy Olsen: I did find this mentioned around, but I could not figure out how to set the option! Too inexperienced with java I think
+    [2024-05-29 13:38:41] titusfortner: but you may still have issues with a chromedriver that doesn't work for the version of chrome being driven
+    [2024-05-29 13:39:12] diemol: Sure, they need to manage the versions themselves
+    [2024-05-29 13:39:36] diemol: Because it is not possible to check programmatically the browser version
+    [2024-05-29 13:41:00] titusfortner: `http://localhost:{debug_port}/json/version`
+      + :dart: diemol
+    [2024-05-29 13:42:41] Tommy Olsen: Yeah, I am aware we're likely to get some incompatibilities, but in a historical setup we have, a very old chromedriver that *does not check* the version has been used to test newer chromium versions without many issues
+    [2024-05-29 13:43:01] titusfortner: it's one of the things that works until it doesn't :slightly_smiling_face:
+    [2024-05-29 13:44:11] titusfortner: I was trying to think if there was a way to get Selenium Manager to determine it based on a debug port getting passed in, but I think the value to effort + maintenance complexity is too high
+    [2024-05-29 13:44:15] Tommy Olsen: But maybe getting `options.browser_version`  to work would not be impossible? :slightly_smiling_face:
+    [2024-05-29 13:44:39] Tommy Olsen: I can use our test framework to fish out the chromium version and then pass that along in there
+    [2024-05-29 13:44:42] titusfortner: the problem is in a grid, browser version needs to be in a stereotype to match
+    [2024-05-29 13:45:04] titusfortner: So can't generate it dynamically in the code and get a match
+    [2024-05-29 13:45:07] Tommy Olsen: Oh I see
+    [2024-05-29 13:45:48] titusfortner: but...
+    [2024-05-29 13:46:29] titusfortner: actually you should be able to set a system property now; Selenium Java is converting those to ENV  in the Selenium manager process
+    [2024-05-29 13:48:40] Tommy Olsen: Yeah when I tested with `SE_DRIVER_VERSION` it worked fine. But I feel like there are already a lot of tentacles to control :slightly_smiling_face:
+    [2024-05-29 13:49:11] titusfortner: What client code are you using? Java?
+    [2024-05-29 13:49:15] Tommy Olsen: python
+    [2024-05-29 13:49:25] titusfortner: ah, even easier
+    [2024-05-29 13:50:01] titusfortner: so
+    [2024-05-29 13:50:05] Tommy Olsen: But, it isn't running on the same VM as the grid. So we have tests <-> grid <-> device
+    [2024-05-29 13:50:25] titusfortner: Oh, right right
+    [2024-05-29 13:51:19] titusfortner: Is this a container?
+    [2024-05-29 13:51:38] Tommy Olsen: If a VM is a container then yes :smile:
+    [2024-05-29 13:52:48] titusfortner: I guess I'm trying to figure out the automation path for it. You are manually starting the device with the browser with a hard coded debug port, and manually starting the grid node, and then from the client code you are using the hard coded debug port
+    [2024-05-29 13:55:31] Tommy Olsen: The grid node is ideally always running and serving like >50 tests at once. We have hundreds of devices
+    [2024-05-29 13:55:57] titusfortner: Ah, so you are constantly starting and stopping devices
+    [2024-05-29 13:56:20] titusfortner: all on the same debug port so it matches the client code?
+    [2024-05-29 13:56:40] Tommy Olsen: Yeah
+    [2024-05-29 13:58:20] titusfortner: hmm, could you run a script as part of starting the device that gets the browser version then edits the selenium manager config file with the latest browser version?
+    [2024-05-29 13:58:26] titusfortner: that would be ugly, though
+    [2024-05-29 13:58:39] titusfortner: I just really hate disabling build checks :joy:
+    [2024-05-29 14:00:18] Tommy Olsen: Yeah, part of the original problem is just that - the version can often be different from device to device, we have a CI with tons of commits and then latest/beta/stable channels which all need to be tested. and we upgrade chromium as often as we can.
+    [2024-05-29 14:00:48] titusfortner: Right, but you're only doing one device at a time so the debug port can be held constant
+    [2024-05-29 14:00:54] Tommy Olsen: I get your aversion! :smile:
+    [2024-05-29 14:01:10] titusfortner: So at any given moment there is a correct browser version for the grid node
+    [2024-05-29 14:01:32] Tommy Olsen: No, there might be ~3 different version tested at any given time
+    [2024-05-29 14:01:48] titusfortner: how do the tests know which debug port to specify?
+    [2024-05-29 14:03:14] Tommy Olsen: each device has just one (and the same) debug port. the grid spawns new chromedrivers for each session, and chromedriver handles the connection from the grid side
+    [2024-05-29 14:03:54] titusfortner: but on a single grid node, only one device can be connected to a specific debug port at a time
+    [2024-05-29 14:04:26] Tommy Olsen: Hmm, no?
+    [2024-05-29 14:04:41] titusfortner: How does the chromedriver know which device it is connecting to if everything is on one port?
+    [2024-05-29 14:05:12] titusfortner: (and yes, you should definitely give a talk about this setup)
+    [2024-05-29 14:06:09] Tommy Olsen: They are all different network endpoints. For chromedriver is probably like starting a new chrome browser, "everything is a socket" or something :slightly_smiling_face:
+    [2024-05-29 14:07:58] Tommy Olsen: I have at least considered coming to a selenium conference, lets see what I can do :slightly_smiling_face:
+    [2024-05-29 14:08:20] titusfortner: I've only done a basic demo of starting a chrome instance on a debug port, then creating multiple drivers that connect to that already running browser by specifying the debug port
+    [2024-05-29 14:08:36] titusfortner: that doesn't work if you can have multiple browser instances started on the same debug port
+    [2024-05-29 14:09:09] titusfortner: so I'm missing something in your setup
+    [2024-05-29 14:13:48] Tommy Olsen: 1. Grid is running and knows how to start chromedriver with arguments
+      | 2. A device A is started listening on port 9222, and a test is started
+      | 3. The test tells the grid that it wants to talk to debugger_address A:9222
+      | 4. Grid launches chromedriver and connects, and the test can do its thing
+      | Repeat, but increase A by one for each time. Not sure if this made sense...
+    [2024-05-29 14:14:51] titusfortner: But do you have device A and B at the same time on 9222?
+    [2024-05-29 14:16:39] Tommy Olsen: For each of these, the grid will start a new chromedriver which connects to a different device. That the port is the same doesn't matter. The *local port* on the grid VM with chromedriver will be dynamically selected, but the device port can stay the same since `deviceA:port` is a separate thing from `deviceB:port`
+    [2024-05-29 14:17:37] titusfortner: oh, I see, I'm thinking everything is localhost
+    [2024-05-29 14:20:49] titusfortner: I guess the pattern we have in mind for this kind of thing is something more containerized where each device is established in its own container, which has its own node which gets spun up and connected to the grid hub as needed for testing
+    [2024-05-29 14:21:05] titusfortner: Since it is one device per container then you can set system properties
+    [2024-05-29 14:21:58] titusfortner: multiple devices with multiple versions on the same node isn't a use case we targeted
+    [2024-05-29 14:22:08] titusfortner: definitely interesting
+    [2024-05-29 14:27:27] Tommy Olsen: I bet there are many ways I don't know about, but without know too much about how the grid works this was a way that had already worked for us. But I see what you mean by each node configuring itself. I have always looked at it from the test side, having it configure what it wants the grid to do
+    [2024-05-29 14:55:00] Tommy Olsen: Thanks for the help anyway. I'll hang around :slightly_smiling_face:
+    [2024-05-29 15:35:01] titusfortner: thanks for sharing, sorry we don't have a more elegant answer available. Interesting to walk through the process either way
+[2024-05-28 15:21:26] aurelien: Hi everyone,
+  | 
+  | I know I've already posted a question related to this topic here (https://seleniumhq.slack.com/archives/C0ABCS03F/p1707915982542589) and received some suggestions however, I want to delve deeper and ask a specific question that applies regardless of frameworks or libraries on top of Selenium:
+  | - is the current implementation of Selenium capable of capturing API calls made by browsers?
+  | 
+  | I'm asking because I've seen many threads discussing this (using native code) and have encountered varying answers. For example, in my experience with Python we can use `driver.get_log("performance")` on Chrome but this doesn't work on Firefox (reference: Mozilla Geckodriver issue #330 (https://github.com/mozilla/geckodriver/issues/330)).
+  | 
+  | So, my question is straightforward: Is it possible to program UI navigation using Selenium across different browsers while also making assertions on API calls and responses? Or is what I'm trying to do simply not feasible?
+  | 
+  | If it's not feasible, what would you suggest as an alternative?
+  | 
+  | Thanks!
+    [2024-05-28 17:01:10] titusfortner: This will be possible once we have implemented the network module of https://w3c.github.io/webdriver-bidi/
+      + :eyes: aurelien
+      + :raised_hands::skin-tone-2: Josh
+    [2024-05-28 17:01:22] titusfortner: We're actively working on it
+    [2024-05-28 18:54:32] aurelien: thanks Titus don't want to push but do we have a rough idea on when more or less this feature will be available?
+    [2024-05-28 19:00:46] titusfortner: We weren't sure what the API was going to look like until 2 weeks ago. We finally got proof of concept for a backwards compatible sync version and @p0deje has started the work. He might be looking for assistance if you're interested.
+      + :raised_hands: aurelien
+    [2024-05-28 19:04:41] p0deje: @aurelien Is your concern about
+      | 1. Python code throwing error when used in Firefox, or
+      | 2. Firefox not provide providing meaningful data?
+      | For the 1st, you could wrap your code with `try/catch` , but the second is what Titus mentions where W3C works with browser vendors to implement certain APIs
+    [2024-05-28 20:00:30] aurelien: Hey @p0deje actually neither one nor the other. In fact, I am interested in being able to capture all the information regarding the API calls made by the browser, mainly Chrome and Firefox.
+      | 
+      | Example scenario:
+      | 1) I open the URL www.example.com (http://www.example.com).
+      | 2) I click on "Download PDF" button
+      | 3) I want to ensure that upon clicking:
+      |    - the API responded with 200 OK
+      |    - the response header is "Content-Type: application/pdf"
+      |    - the response header is "Content-Length: X" where X is > 0
+      | 
+      | I understand that this might seem like API testing, but it's not the case. I want to ensure that from a UI perspective, the click on the "Download PDF" button works as expected (the API responds correctly, with the correct headers, etc.).
+      | 
+      | Will your work be able to help achieve this kind of task?
+    [2024-05-28 20:01:17] titusfortner: Access to that information will be available as a response intercept handler
+    [2024-05-28 20:02:14] titusfortner: Chromedriver logs that for you at the unofficial logging endpoints right now
+      | Future versions will require setting up the handler
+    [2024-05-28 20:02:56] titusfortner: We're tracking the work here for now: https://github.com/SeleniumHQ/selenium/issues/13993 #13993 [:rocket: Feature]: Implement high level BiDi network commands
+    [2024-05-28 20:04:06] aurelien: nice, I imagine this implementation will be completely browser-agnostic right?
+    [2024-05-28 20:06:03] p0deje: @aurelien not really, the implementation is going to delegate to browser the actual implementation, so it might be straightforward in Chromium/Firefox and not working at all in, say, Safari
+    [2024-05-28 20:07:12] aurelien: I see, in my case I am using Chromium/Firefox but we were evaluating also Safari actually :joy: Anyway thanks for answering
+    [2024-05-28 20:19:09] titusfortner: The point of it being part of a specification is that the behavior should be cross-browser supported
+      + :+1::skin-tone-2: Josh
+    [2024-05-28 20:19:22] titusfortner: So the code the user writes, *should be the same for all browsers
+    [2024-05-29 08:21:33] aurelien: yes definitely :wink:
+[2024-05-28 18:12:12] Viktoriia: Hello everyone! I'm working on a project that involves running all of our Robot Framework tests in Gitlab CI/CD. To run the tests we use Docker. I have dockerfile for selenium_runners and that's where I'm having an issue.
+  | Is there a selenium_runner channel?
+  | Thanks in advance!
+    [2024-05-28 18:19:58] ddavison: This channel is typically where all Q&A, help-type topics go. Feel free to elaborate your issue!
+      + :+1: Viktoriia
+[2024-05-28 22:12:21] Jayant Tyagi: [VNC] Hi all. I am running selenium(image: seleniarm/standalone-chromium:4.8.2) on a VM inside a docker container while tests are running in another container. The tests are running fine, but I want to see live test execution. I am able to connect to vnc server on port 7900 from my laptop. (I added port forwarding to VM's ssh config to accomplish that.) But the vnc live stream just gets stuck at selenium home page i.e. I don't see tests running via vnc.
+  + :white_check_mark: Jayant Tyagi
+    [2024-05-28 22:12:58] Jayant Tyagi: [file: file]
+    [2024-05-28 22:14:39] Jayant Tyagi: This is what I see via vnc. There are tests running against the chrome browser on port 4444 but I don't see them execute in vnc. Any ideas/tips for troubleshooting this?
+    [2024-05-29 05:24:26] Pär Holmdahl: Might it be so, that you are starting your browsers with the headless option? Then you wont se anything in VNC, because its.. headless. :slightly_smiling_face:
+      + :+1::skin-tone-2: Josh
+    [2024-05-29 10:28:40] VietND96: +1 for above answer. I remember that also saw that screen when capabilities set args headless
+    [2024-05-29 19:48:50] Jayant Tyagi: Thanks. That was the issue. :face_palm:
+      + :white_check_mark: Josh

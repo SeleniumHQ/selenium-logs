@@ -1,0 +1,269 @@
+[2020-12-21 00:15:31] simonstewart: I hope it’s enough to do the same kind of wrapping we did when we had injected atoms, but for now, I’d just like something to work.
+[2020-12-21 08:33:35] barancev: FYI: I've reverted `FluentWait` changes, it's blocking again because it runs conditions in the same thread
+  + :+1: diemol, simonstewart, branko
+    [2020-12-21 12:40:10] diemol: @barancev would this mean that this PR can be closed? https://github.com/SeleniumHQ/selenium/pull/8713 #8713 Add withExecutor to FluentWait to support concurrent drivers in custom thread pools
+    [2020-12-21 13:04:41] barancev: I'm not sure yet... I'm thinking about another class like `FluentWaitAsync` that will run conditions in a separate thread, if we implement such a class then this PR will be actual
+    [2020-12-21 13:05:07] barancev: @simonstewart thinks that we don't need this new class
+    [2020-12-21 13:06:30] barancev: there are several bug reports related to use ThreadLocal variables in conditions, I'll try to find and close them soon
+    [2020-12-21 13:12:20] diemol: right, with the revert the PR should not be needed, thank you!
+    [2020-12-21 13:14:41] barancev: at least it should be reworked if we add a new class
+[2020-12-21 08:44:27] diemol: @Puja Jagani I’ve been trying to review https://github.com/SeleniumHQ/selenium/pull/8940, I fixed one test, which passes when I run it on its own, but when I run everything together, things fail with `org.openqa.selenium.WebDriverException: java.lang.IllegalStateException: failed to create a child event loop`, are you able to run all tests locally? #8940 [grid] Make distributor pick up session requests from the queue only if the grid is not full
+    [2020-12-21 08:54:21] Puja Jagani: Thank you Diego for reviewing and helping out :slightly_smiling_face:
+    [2020-12-21 08:54:47] Puja Jagani: I am able to run all the tests with the changes, just ran the tests
+    [2020-12-21 08:55:00] diemol: how are you running them?
+    [2020-12-21 08:56:05] Puja Jagani: Hang on, when you say run everything together, what do you mean?
+    [2020-12-21 08:58:13] diemol: First, running them from IntelliJ, the `NewSessionCreationTest` class, all at once
+    [2020-12-21 08:58:39] Puja Jagani: I ran the same way actually
+    [2020-12-21 08:59:10] diemol: and they all passed?
+    [2020-12-21 09:00:03] diemol: and I also run this to check everything before approving
+      | ```bazel build grid java/server/... && bazel test --test_size_filters=small grid java/{client,server}/test/... && bazel test java/server/test/org/openqa/selenium/grid/router:large-tests && bazel test --test_size_filters=small,medium --test_tag_filters=-browser-test //java/...```
+      + :+1: Puja Jagani
+    [2020-12-21 09:00:37] Puja Jagani: Let me run that and check
+    [2020-12-21 09:01:54] diemol: also, the GitHub actions runner is running out of memory, so I am not sure where the issue is
+    [2020-12-21 09:10:33] Puja Jagani: The test passed, there were 4 failures but Grid tests passed
+    [2020-12-21 09:24:31] Puja Jagani: ```bazel test --cache_test_results=no --runs_per_test=50 //java/server/test/org/openqa/selenium/grid/router:large-tests-ie --test_filter=org.openqa.selenium.grid.router.NewSessionCreationTest#```
+    [2020-12-21 09:24:37] Puja Jagani: This also passes
+    [2020-12-21 09:28:28] Puja Jagani: The failure had the error `Caused by: java.lang.IllegalStateException: The path to the driver executable The path to the driver executable must be set by the webdriver.gecko.driver system property;`  and other failures were due to missing GeckoDriver on my macchine
+    [2020-12-21 09:29:52] diemol: strange, then it could be my machine, but it also fails in GitHub actions
+    [2020-12-21 09:31:48] Puja Jagani: Then I think something is definitely amiss, if Github actions also fail :confused:
+    [2020-12-21 09:32:12] diemol: what are the specs of your machine? ram and cpu cores?
+    [2020-12-21 09:35:09] Puja Jagani: 8 GB ram and 3.1 GHz Intel Core i5
+    [2020-12-21 09:41:19] Puja Jagani: 2 cores
+    [2020-12-21 09:41:57] diemol: hehe, so kind of the same as GitHub runner
+      + :sweat_smile: Puja Jagani
+    [2020-12-21 09:42:05] diemol: I need to dig more into it
+    [2020-12-21 10:24:54] diemol: just out of curiosity, what was the reasoning to move the `exerciseDriver` to `NewSessionCreationTest`?
+    [2020-12-21 10:31:13] Puja Jagani: https://seleniumhq.slack.com/archives/CBH302726/p1607497932155300 One thing I faced is that the `exerciseDriver()` test in `EndToEndTest` set up fails anytime we quit a `RemoteWebDriver` and create another one due to how the capabilities are passed. I spend 2 days to figure out why and to fix and what is causing it but couldn't figure it out exactly. But when I moved the test to a similar set up in NewSessionCreationTest where only the capabilities passed is different (uses `WebDriverInfo` and `Browser.detect().getCapabilities()` ), it works as expected but issue springs up again it we pass capabilities as `new ImmutableCapabilities("browserName", "cheese", "type", "cheddar");` . I am suspecting it is a thread issue in the test environment set up :confused:
+    [2020-12-21 10:31:29] Puja Jagani: I went through it again and saw that Simon suggested it could be timing issue
+    [2020-12-21 10:31:46] Puja Jagani: Just added a thread.sleep(20000) between creating the drivers
+    [2020-12-21 10:31:52] Puja Jagani: and it worked like a charm
+    [2020-12-21 10:31:57] Puja Jagani: :sweat_smile:
+    [2020-12-21 10:33:27] Puja Jagani: I am moving the test back now
+    [2020-12-21 10:33:36] diemol: did it start failing like that when you made the changes for this PR?
+    [2020-12-21 10:33:55] diemol: or is it still failing like that when I use `trunk`?
+    [2020-12-21 10:34:23] diemol: (I can move it back if you’d like)
+    [2020-12-21 10:35:16] Puja Jagani: It started failing after the changes I made. It worked fine in the trunk. I did suspect the changes had some problem but then it seemed to work fine locally.
+    [2020-12-21 10:35:45] diemol: ok, let me quickly move it back and see what happens
+    [2020-12-21 10:36:10] Puja Jagani: Thank you! Let me know please, else I will re-think the implementation
+    [2020-12-21 10:37:38] Puja Jagani: ```@Test
+      | public void exerciseDriver() throws InterruptedException {
+      |   // The node added only has a single node. Make sure we can start and stop sessions.
+      |   Capabilities caps = new ImmutableCapabilities("browserName", "cheese", "type", "cheddar");
+      |   WebDriver driver = new RemoteWebDriver(server.getUrl(), caps);
+      |   driver.get("http://www.google.com");
+      | 
+      |   // The node is still open. Now create a second session. It will be added to the queue.
+      |   // An retry will be attempted and once request times out, it should fail
+      |   try {
+      |     WebDriver disposable = new RemoteWebDriver(server.getUrl(), caps);
+      |     disposable.quit();
+      |     fail("Should not have been able to create driver");
+      |   } catch (SessionNotCreatedException expected) {
+      |     // Fall through
+      |   }
+      | 
+      |   // Kill the session, and wait until the grid says it's ready
+      |   driver.quit();
+      | 
+      |   waitUntilReady(server, Duration.ofSeconds(200), true);
+      | 
+      |   Thread.sleep(20000);
+      | 
+      |   // And now we're good to go.
+      |   driver = new RemoteWebDriver(server.getUrl(), caps);
+      |   driver.get("http://www.google.com");
+      |   driver.quit();
+      | }```
+    [2020-12-21 10:38:03] diemol: I am copying the same version we have from `trunk`
+    [2020-12-21 10:38:27] diemol: running tests now
+      + :+1: Puja Jagani
+    [2020-12-21 10:38:47] Puja Jagani: That same version from trunk did not work for me locally now
+    [2020-12-21 10:39:07] Puja Jagani: Adding the `thread.sleep()` , made it work
+    [2020-12-21 10:39:19] diemol: where do you add it?
+    [2020-12-21 10:39:54] Puja Jagani: Shared the snippet above ^
+    [2020-12-21 10:40:09] diemol: right, I missed it, thank you
+    [2020-12-21 10:41:14] diemol: ok, I see it failing, let me have a look
+    [2020-12-21 10:42:02] Puja Jagani: What is the error?
+    [2020-12-21 10:43:29] diemol: `org.openqa.selenium.SessionNotCreatedException: Could not start a new session. Possible causes are invalid address of the remote server or browser start-up failure.`
+      | but I am going through the logs
+    [2020-12-21 10:44:25] Puja Jagani: I got the same error earlier without the sleep :confused:
+    [2020-12-21 10:52:54] diemol: I also see this stacktrace
+      | ```Dec 21, 2020 10:39:49 AM io.netty.channel.DefaultChannelPipeline onUnhandledInboundException
+      | WARNING: An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+      | io.netty.util.IllegalReferenceCountException: refCnt: 0, decrement: 1```
+    [2020-12-21 10:53:39] diemol: and the test runs for 3 different setups, and fails 2 times, so something needs to be tweaked
+    [2020-12-21 10:54:04] diemol: ah ok, now I get it failing for the 3 setups
+    [2020-12-21 11:04:51] diemol: ok, so with the sleep it passes, so it should be something related to the changes
+    [2020-12-21 11:05:00] diemol: I can check more after lunch
+      + :+1: Puja Jagani
+    [2020-12-21 11:05:21] Puja Jagani: Okay, so it was a timing issue then
+    [2020-12-21 11:06:36] Puja Jagani: I did try a few things when I moved the test initially, looking into it again
+    [2020-12-21 12:04:32] diemol: Ok, the good news is that I found how to make the tests pass without adding the sleep
+    [2020-12-21 12:04:58] Puja Jagani: Yay! What helped?
+    [2020-12-21 12:05:20] diemol: on the setup for the `EndToEndTest` we have `session-request-timeout = 2` , I extended that timeout to 10 seconds and the tests passed
+    [2020-12-21 12:05:48] Puja Jagani: Ahh okay
+    [2020-12-21 12:05:52] diemol: the extra good news is that we hit a corner case that made the test fail in the past
+      + :100: Puja Jagani
+    [2020-12-21 12:06:16] diemol: so, I guess, the distributor has the request id, and then tries to poll it from the queue
+    [2020-12-21 12:06:22] diemol: but it has expired
+    [2020-12-21 12:06:37] diemol: and that case is not handled well, so things fail
+    [2020-12-21 12:06:47] diemol: it is just my guess, without looking at the code
+    [2020-12-21 12:07:13] diemol: do you think that is the case?
+    [2020-12-21 12:10:37] Puja Jagani: It could be the case, but when that happens, when we poll the queue, it rejects the requests if it has timed-out and send back the response. The local distributor gets null and fires a session rejected event which gets ignored since response is given back.
+    [2020-12-21 12:13:00] diemol: ok, so in this case seems it makes sense the test failed due to the low timeout
+    [2020-12-21 12:13:13] diemol: what makes me wonder is the stacktrace I was seeing
+    [2020-12-21 12:13:20] Puja Jagani: I was also thinking the same
+    [2020-12-21 12:13:33] diemol: (not the client side stack trace)
+    [2020-12-21 12:13:54] Puja Jagani: The netty bit?
+    [2020-12-21 12:14:00] diemol: yes
+    [2020-12-21 12:18:49] Puja Jagani: Did you come across this again `io.netty.util.HashedWheelTimer reportTooManyInstances` ?
+    [2020-12-21 12:19:00] diemol: no, not that one
+    [2020-12-21 12:19:21] diemol: after moving the test back to `EndToEndTest` , that message is gone
+    [2020-12-21 12:21:00] Puja Jagani: but this one `io.netty.channel.DefaultChannelPipeline onUnhandledInboundException` ?
+    [2020-12-21 12:21:12] diemol: yeah, exactly
+    [2020-12-21 12:21:22] diemol: I was running the tests again to see the stacktrace
+    [2020-12-21 12:21:27] Puja Jagani: Can you share the stacktrace if possible?
+    [2020-12-21 12:21:39] Puja Jagani: Because I have not come across that one even earlier
+    [2020-12-21 12:21:41] diemol: I’ll get it in a second
+    [2020-12-21 12:21:45] Puja Jagani: Sure sure
+    [2020-12-21 12:22:33] diemol: ```Dec 21, 2020 12:21:54 PM io.netty.channel.DefaultChannelPipeline onUnhandledInboundException
+      | WARNING: An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+      | io.netty.util.IllegalReferenceCountException: refCnt: 0, decrement: 1
+      | 	at io.netty.util.internal.ReferenceCountUpdater.toLiveRealRefCnt(ReferenceCountUpdater.java:74)
+      | 	at io.netty.util.internal.ReferenceCountUpdater.release(ReferenceCountUpdater.java:138)
+      | 	at io.netty.buffer.AbstractReferenceCountedByteBuf.release(AbstractReferenceCountedByteBuf.java:100)
+      | 	at io.netty.buffer.DefaultByteBufHolder.release(DefaultByteBufHolder.java:111)
+      | 	at io.netty.util.ReferenceCountUtil.release(ReferenceCountUtil.java:88)
+      | 	at io.netty.channel.SimpleChannelInboundHandler.channelRead(SimpleChannelInboundHandler.java:106)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:379)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:365)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:357)
+      | 	at org.openqa.selenium.netty.server.WebSocketUpgradeHandler.handleWebSocketFrame(WebSocketUpgradeHandler.java:142)
+      | 	at org.openqa.selenium.netty.server.WebSocketUpgradeHandler.channelRead(WebSocketUpgradeHandler.java:77)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:379)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:365)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:357)
+      | 	at io.netty.channel.ChannelInboundHandlerAdapter.channelRead(ChannelInboundHandlerAdapter.java:93)
+      | 	at io.netty.handler.codec.http.HttpServerKeepAliveHandler.channelRead(HttpServerKeepAliveHandler.java:64)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:379)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:365)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:357)
+      | 	at io.netty.handler.codec.ByteToMessageDecoder.fireChannelRead(ByteToMessageDecoder.java:324)
+      | 	at io.netty.handler.codec.ByteToMessageDecoder.channelRead(ByteToMessageDecoder.java:296)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:379)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:365)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.fireChannelRead(AbstractChannelHandlerContext.java:357)
+      | 	at io.netty.channel.DefaultChannelPipeline$HeadContext.channelRead(DefaultChannelPipeline.java:1410)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:379)
+      | 	at io.netty.channel.AbstractChannelHandlerContext.invokeChannelRead(AbstractChannelHandlerContext.java:365)
+      | 	at io.netty.channel.DefaultChannelPipeline.fireChannelRead(DefaultChannelPipeline.java:919)
+      | 	at io.netty.channel.nio.AbstractNioByteChannel$NioByteUnsafe.read(AbstractNioByteChannel.java:166)
+      | 	at io.netty.channel.nio.NioEventLoop.processSelectedKey(NioEventLoop.java:714)
+      | 	at io.netty.channel.nio.NioEventLoop.processSelectedKeysOptimized(NioEventLoop.java:650)
+      | 	at io.netty.channel.nio.NioEventLoop.processSelectedKeys(NioEventLoop.java:576)
+      | 	at io.netty.channel.nio.NioEventLoop.run(NioEventLoop.java:493)
+      | 	at io.netty.util.concurrent.SingleThreadEventExecutor$4.run(SingleThreadEventExecutor.java:989)
+      | 	at io.netty.util.internal.ThreadExecutorMap$2.run(ThreadExecutorMap.java:74)
+      | 	at io.netty.util.concurrent.FastThreadLocalRunnable.run(FastThreadLocalRunnable.java:30)
+      | 	at java.base/java.lang.Thread.run(Thread.java:834)```
+    [2020-12-21 12:24:36] diemol: In the meantime, I will push the changes to see how the pipeline behaves
+    [2020-12-21 12:25:00] Puja Jagani: Yet somehow the test passed in the NewSessionCreationTest with 2 seconds request time out
+    [2020-12-21 12:25:26] diemol: Always?
+    [2020-12-21 12:26:27] diemol: because when I moved the test to `EndToEndTest`, it passes a few times, most of the time fails, but a few times it passed with the low timeout
+    [2020-12-21 12:29:59] Puja Jagani: Checking again
+    [2020-12-21 12:31:01] diemol: or sometimes it passes in one setup and fails in the other two
+    [2020-12-21 12:31:11] diemol: so clearly a timing issue
+      + :+1: Puja Jagani
+    [2020-12-21 12:31:32] Puja Jagani: Yes that I have seen earlier as well
+    [2020-12-21 12:35:27] Puja Jagani: Is it failing sometimes in `EndToEndTest`  with 10 seconds as well?
+    [2020-12-21 12:35:43] diemol: no, it always passes
+    [2020-12-21 12:36:02] diemol: what I meant is that with 2 seconds, it passes sometimes but most of the time it fails
+    [2020-12-21 12:37:20] Puja Jagani: Oh okay, got it
+    [2020-12-21 12:54:53] Puja Jagani: So it does pass if the test is run 50 times in the NewSessionCreationTest set up, but that is more of standalone set up. In the EndToEndTest we create all 3 setups and more hops are involved hence a higher timeout is required I am thinking.
+    [2020-12-21 12:55:05] Puja Jagani: Thanks a lot for the fix Diego :slightly_smiling_face:
+    [2020-12-21 12:55:15] Puja Jagani: Appreciate it
+    [2020-12-21 12:55:20] diemol: :slightly_smiling_face:
+    [2020-12-21 12:55:51] diemol: I think the higher timeout is needed, yes
+      | I am just trying to see if there is something to improve in the code to give a clearer message in the logs
+    [2020-12-21 12:56:29] diemol: also, I was wondering, what happens if for some reason we cannot process the request id?
+      | `RequestId reqId = requestIds.poll();`
+    [2020-12-21 12:56:53] diemol: we don’t put it back in the local queue, right?
+    [2020-12-21 13:04:16] Puja Jagani: Yep, we don't put it back
+    [2020-12-21 13:07:19] Puja Jagani: but that depends if the error occurs while creating the session, and slots are not available or unexpected error occurs we retry and put it back
+    [2020-12-21 13:08:02] Puja Jagani: but if poll the queue using the request id and for some reason we don't get the request id, we dont put it back
+    [2020-12-21 13:08:20] Puja Jagani: I am also thinking if I missed some edge case in the flow
+    [2020-12-21 13:11:21] diemol: right, then I think it looks fine
+    [2020-12-21 13:11:39] diemol: I will wait for GitHub actions to finish and then we can merge :slightly_smiling_face:
+    [2020-12-21 13:12:01] Puja Jagani: :smile:
+    [2020-12-21 13:25:44] diemol: oh no, now an unrelated test is failing :confused:
+      | I will check later
+    [2020-12-21 13:25:48] diemol: `shouldEnsureMessagesRequireSecret`
+    [2020-12-21 13:25:56] diemol: which has nothing to do with the PR
+      + :+1: Puja Jagani
+    [2020-12-22 06:31:13] Puja Jagani: ```ensureJsCannotCreateANewSession(org.openqa.selenium.grid.router.NewSessionCreationTest)
+      | java.lang.NullPointerException
+      | 	at org.openqa.selenium.grid.router.NewSessionCreationTest.stopServer(NewSessionCreationTest.java:94)```
+      | I am seeing this ^ now after pulling the latest changed, but where I remove the teardown and keep server as local variable for each test in NewSessionCreationTest, it passes :sweat_smile:  Any idea why would this happen?
+    [2020-12-22 07:03:30] diemol: In trunk?
+    [2020-12-22 07:03:49] diemol: But the CI was passing and running them locally too
+    [2020-12-22 07:22:09] Puja Jagani: Yep, in trunk as well. It's strange, it passes for GitHub actions but fails on my machine. But works on my machine if server is a local variable :confused:
+    [2020-12-22 07:22:12] Puja Jagani: ```bazel test --cache_test_results=no --runs_per_test=1 //java/server/test/org/openqa/selenium/grid/router:large-tests-ie --test_filter=org.openqa.selenium.grid.router.NewSessionCreationTest#```
+    [2020-12-22 07:22:18] Puja Jagani: This is how I run it
+    [2020-12-22 07:52:55] diemol: that is strange, I just ran that command in trunk with the latest changes and it passed
+    [2020-12-22 07:53:41] diemol: I will leave it running 50 times and check again
+    [2020-12-22 07:53:47] Puja Jagani: Thank you!
+    [2020-12-22 07:53:56] Puja Jagani: I am looking into it as well
+    [2020-12-22 08:06:55] diemol: all passed
+      + :+1: Puja Jagani
+    [2020-12-22 08:14:41] Puja Jagani: Sorry, it turned out to be a geckodriver issue. But it was not happening earlier. It's all good now. Thank you!
+    [2020-12-22 08:39:32] diemol: Good to know!
+[2020-12-21 08:46:32] diemol: Hm, I now notice this as well when `RemoteWebDriver` is used
+  | ```Dec 21, 2020 8:38:53 AM io.netty.util.HashedWheelTimer reportTooManyInstances
+  | SEVERE: You are creating too many HashedWheelTimer instances. HashedWheelTimer is a shared resource that must be reused across the JVM,so that only a few instances are created.```
+[2020-12-21 11:00:15] simonstewart: How many instances have you created?
+[2020-12-21 11:03:42] diemol: I don’t know, I was simply running the tests
+[2020-12-21 11:04:36] diemol: we are now trying to move the `exerciseDriver` test back to the `EndToEnd` tests, and figure out why it fails there
+[2020-12-21 11:15:20] simonstewart: That one is kind of important :)
+[2020-12-21 11:16:05] simonstewart: I’m on vacation until next year, but if I get a chance I can have a look too if that’d help.
+[2020-12-21 11:16:08] simonstewart: Just lmk
+[2020-12-21 15:55:52] simonstewart: For the pluggable locators, we’ve always had a way to do it locally (by extending `By`), and I’ve landed the server-side code too, which will look for an implementation of a named locator strategy on the classpath.
+[2020-12-21 15:56:48] simonstewart: What I want to do, however, is to have something that tries to use the JSON encoding first, then falls back to the local implementation of a `By` if the remote server doesn’t support the strategy
+[2020-12-21 15:58:13] simonstewart: So you’d end up with code in the driver that looks a little like:
+  | ```WebElement element = tryJsonEncoding(locator);
+  | if (element == null) {
+  |   element = locator.findElement(searchContext);
+  | }
+  | return element;```
+[2020-12-21 15:58:42] simonstewart: Except those things happen at very different levels of abstraction
+[2020-12-21 15:59:30] simonstewart: The JSON encoding is done at the `CommandExecutor` level. The retry would need to happen at the `WebDriver` level
+[2020-12-21 15:59:46] simonstewart: I may sleep on it a bit longer
+[2020-12-21 16:21:35] jimevans: @simonstewart you’re speaking here of the java implementation of pluggable locators, yes? because from the local end, we just need to send the json payload across the wire, right?
+[2020-12-21 16:21:57] simonstewart: At a minimum, yes
+[2020-12-21 16:22:17] simonstewart: But imagine a custom locator that sends an enormous JS payload
+[2020-12-21 16:22:32] simonstewart: It’d be nice to first try the remote end to see if it could use a baked-in implementation
+[2020-12-21 16:22:48] simonstewart: And only fall back to sending a massive JS payload if that fails
+[2020-12-21 16:26:13] jimevans: right. in the .NET bindings, there are two distinct cases. first is that the remote end you’re talking to understands your locator strategy (the `using` member of the json). that’s the simple case, and the one that _should_ be most common for custom locators (like “ai” locators that use a custom strategy to mark their find mechanism). the second is if your locator strategy doesn’t rely on an underlying call to a spec-compliant `findElement` wire command (like, say, finding an element via javascript). that requires a more involved overriding of `By`.
+[2020-12-21 16:27:29] simonstewart: That’s essentially what we have in Java too
+[2020-12-21 16:27:47] simonstewart: You extend `By` and then can do whatever you want
+[2020-12-21 16:28:06] simonstewart: But most of the `By` implementations can serialise to JSON
+[2020-12-21 16:29:17] simonstewart: But I’d love it if (for example) `ai` could use the same mechanism of encoding to JSON
+[2020-12-21 16:29:26] jimevans: yeah, i think we’re on the same page. i’m not entirely sure why there’s a need for a “fallback,” unless in the java case, you’ll want the java intermediate node to be able to use locator strategies “registered” somehow so it knows about it.
+[2020-12-21 16:29:29] simonstewart: The local and remote ends can both support it
+[2020-12-21 16:29:37] simonstewart: Right
+[2020-12-21 16:30:20] jimevans: we should probably extend the spec to allow “custom locators.”
+[2020-12-21 16:30:20] simonstewart: The selenium server scans the classpath for implementations of a `CustomLocator` class, which takes the JSON payload and creates a `By` instance
+[2020-12-21 16:31:01] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/remote/locators/CustomLocator.java
+[2020-12-21 16:31:20] simonstewart: There’s some sleight-of-hand to make that work in the server-side, but it works
+[2020-12-21 16:32:21] simonstewart: So now you can have a `ByAi` that can serialise to JSON `{"using": "ai", "value": "cheese"}`
+[2020-12-21 16:32:30] simonstewart: and the server can understand that and Do The Right Thing
+[2020-12-21 16:32:46] simonstewart: Except, for things like BS and Sauce, the server probably doesn’t understand that all
+[2020-12-21 16:33:14] simonstewart: Which is fine, because each `By` happens to have a method that takes a `SearchContext` and that does the right magic
+[2020-12-21 16:33:18] simonstewart: So, no problems!
+[2020-12-21 16:33:36] simonstewart: We just use that if the remote end indicates it has no idea what `ai` means as a locator strategy
+[2020-12-21 17:58:09] diemol: to be honest, I never paid so much attention to the pluggable locators thing, but after reading above, I get how much they could improve things
+[2020-12-21 19:47:46] AutomatedTester: https://github.com/SeleniumHQ/selenium/issues/8987 (https://github.com/SeleniumHQ/selenium/issues/8987) #8987 Selenium close Websocket with code 1006 randomly
+[2020-12-21 19:48:14] AutomatedTester: @diemol selenium does use a ws via chromedriver to chrome comms
+[2020-12-21 19:48:31] AutomatedTester: So it could be a chromedriver issue
+[2020-12-21 19:56:34] diemol: Good point, thank you @AutomatedTester
+[2020-12-21 19:56:58] diemol: somehow I was not seeing behind that fact, and I just used Firefox and the issue does not happen
+[2020-12-21 20:12:44] AutomatedTester: I only said it because the original post said chrome was used. If it was any other browser then “not our problem”

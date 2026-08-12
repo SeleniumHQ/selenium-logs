@@ -1,0 +1,148 @@
+[2022-05-26 12:51:51] symonk: re: python builds; the usual flaky tests however this one seems relatively new + consistently broken: `test_add_and_remove_virtual_authenticator`.
+  | 
+  | ```E       AssertionError: assert 'NotAllowedEr...t have focus.' == 'OK'
+  | E         - OK
+  | E         + NotAllowedError: The operation is not allowed at this time because the page does not have focus.```
+  | any ideas on that one @Harmandeep Singh?
+[2022-05-26 12:54:35] Harmandeep Singh: Is this a failing test on CI or local?
+[2022-05-26 13:01:44] Harmandeep Singh: AFAIK it is trying to run a async_script to register credential. And it is unable execute the JS coz page is not in focus.
+[2022-05-26 13:23:12] symonk: CI seems pretty consistently broken
+[2022-05-26 13:47:51] Harmandeep Singh: It is not only happening for `test_add_and_remove_virtual_authenticator`  but pretty much everywhere randomly where I’m using `execute_async_script`
+  | Have to check why the page is loosing focus.
+[2022-05-26 13:49:02] Harmandeep Singh: like here https://github.com/SeleniumHQ/selenium/runs/6595391576?check_suite_focus=true it failed for `test_get_credential`
+[2022-05-26 13:54:53] Harmandeep Singh: Aah! I think I got this https://github.com/SeleniumHQ/selenium/runs/6600306245?check_suite_focus=true here we can see the `executing_async_javascript_tests.py`  is failing. So it might be the case that executing JS scripts is flaky/takes time to respond.
+[2022-05-26 14:20:19] titusfortner: huh, interesting. I'm writing docs on using Actions classes in the different languages.
+  | It looks like Python doesn't support using multiple input devices in the same action builder
+[2022-05-26 14:21:15] titusfortner: Sigh. I better go back and see what API was for JWP to see where/if things changed
+[2022-05-26 14:29:26] titusfortner: Ruby:
+  | ```text_field = driver.find_element(id: 'textInput')
+  | driver.action.send_keys(text_field, 'Selenium!').perform```
+  | in Python, the methods return the input not the action, so you can only chain within the given pointer/keyboard...
+  | I actually think it's kind of a cool approach, but it's not as useful if we can't auto-synch between them.
+  | You can do the "ticks" explicitly with pause() if you know the number of actions in the other input
+  | ```text_input = driver.find_element(By.ID, "textInput")
+  | actions = ActionBuilder(driver)
+  | actions.pointer_action.click(text_input)
+  | actions.key_action.pause().pause().pause().send_keys("abc")
+  | actions.perform()```
+[2022-05-26 14:31:49] titusfortner: I guess it's not that hard to just call perform after each :
+  | ```text_input = driver.find_element(By.ID, "textInput")
+  | actions = ActionBuilder(driver)
+  | actions.pointer_action.click(text_input)
+  | actions.perform()
+  | actions.key_action.send_keys("abc")
+  | actions.perform()```
+[2022-05-26 14:34:09] titusfortner: in other interesting news, Ruby, Python & .NET kept the legacy convention of "move to element with offset" with origin in upper left corner of element by default, but Java changed the default to match the W3C approach of in-view center point
+  | .NET is the only one that provided a way for a user to toggle the behavior.
+[2022-05-26 14:36:18] titusfortner: oh, I'm using ActionBuilder instead of ActionChains
+[2022-05-26 14:37:55] titusfortner: This makes so much more sense
+[2022-05-26 14:39:26] titusfortner: There we go:
+  | ```text_input = driver.find_element(By.ID, "textInput")
+  | ActionChains(driver).send_keys_to_element(text_input, "abc").perform()```
+[2022-05-26 14:40:24] Luis Correia: Titus, does that fix text input for those JS riddled input fields or you're trying to fix other stuff
+[2022-05-26 14:41:15] titusfortner: Nothing to do with the JS
+  | >  I'm writing docs on using Actions classes in the different languages.
+[2022-05-26 14:41:32] titusfortner: We made some changes for 4.2 I wanted to document
+[2022-05-26 14:41:37] titusfortner: and that turned into updating all the documenteds
+[2022-05-26 14:42:32] Luis Correia: ok, that may solve some problems we have
+  | 
+  | will give it a go
+[2022-05-26 14:42:39] Luis Correia: thnaks
+[2022-05-26 19:18:39] titusfortner: oof, and our move_to_element_with_offset has other issues... Java is moving to center, which is great.
+  | The other languages are attempting to compensate for backward compatible behavior by moving the origin from center to the top left of the element by getting the rect and moving by half the height & width left/up... But...
+  | W3C puts pointer at the "in-view center of the element"
+  | Which means if the element is partially out of the viewport, our "fix" to move to upper left of the element does not work...
+[2022-05-26 19:20:44] titusfortner: So... is there a way to calculate the in-view center point of the element with Selenium so we can more accurately compensate for the upper left, or should we just rip the bandaid and move everyone to in-view center point?
+  + :heavy_plus_sign: diemol
+[2022-05-26 19:40:35] titusfortner: Oh there it is...
+  | ```Let rectangle be the first element of the DOMRect sequence returned by calling getClientRects() on element.
+  | Let left be max(0, min(x coordinate, x coordinate + width dimension)).
+  | Let right be min(innerWidth, max(x coordinate, x coordinate + width dimension)).
+  | Let top be max(0, min(y coordinate, y coordinate + height dimension)).
+  | Let bottom be min(innerHeight, max(y coordinate, y coordinate + height dimension)).
+  | Let x be floor((left + right) ÷ 2.0).
+  | Let y be floor((top + bottom) ÷ 2.0).
+  | Return the pair of (x, y).```
+[2022-05-26 19:41:31] titusfortner: wait, why are we calculating that, when we can move the pointer directly to the x, y value in the viewport
+[2022-05-26 19:41:37] titusfortner: except if the page is scrolled :confused:
+[2022-05-26 20:20:23] AutomatedTester: what's left to do a release?
+[2022-05-26 20:31:05] diemol: I think it is a matter of updating changelogs, anything else, @titusfortner?
+[2022-05-26 20:31:28] AutomatedTester: has CDP 102 been updated?
+[2022-05-26 20:34:03] diemol: Yes
+[2022-05-26 20:34:07] diemol: Titus did that
+[2022-05-26 20:34:28] AutomatedTester: :heart:
+[2022-05-26 20:34:35] AutomatedTester: he's a good egg
+[2022-05-26 20:40:57] diemol: I did it for CDP 101, and I did not get a :heart: ... :sob:
+[2022-05-26 20:42:06] AutomatedTester: :heart: for 101
+[2022-05-26 20:42:11] AutomatedTester: You too are a good egg
+  + :loveparrot: diemol
+[2022-05-26 20:42:52] titusfortner: I'm working on documenting the Actions stuff we did and finding various Actions issues I wanted to try to resolve
+[2022-05-26 20:43:07] * AutomatedTester hands out "Good Egg" awards to everyone
+  + :tada: titusfortner, diemol
+[2022-05-26 20:43:58] titusfortner: Like, the move by offset bug, I think we should just punt on trying to figure out the upper left corner that attempts to maintain backwards compatibility
+[2022-05-26 20:44:07] titusfortner: I can find the correct location if I have the driver
+[2022-05-26 20:44:31] titusfortner: but most languages don't have access to the driver to make calls in the middle of the action chain
+[2022-05-26 20:46:54] diemol: > Like, the move by offset bug, I think we should just punt on trying to figure out the upper left corner that attempts to maintain backwards compatibility
+  | +1 to that
+[2022-05-26 20:46:58] titusfortner: Like this gives the correct upper left corner of the element within the viewport
+  | ```viewport = driver.execute_script("return document.body.getBoundingClientRect();")
+  | body = driver.find_element_by('tag_name', 'body').rect
+  | element_viewport_coordinates_x = (element.rect.x + viewport["x"] - body.x).to_i
+  | element_viewport_coordinates_y = (element.rect.y + viewport["y"] - body.y).to_i```
+[2022-05-26 20:47:47] titusfortner: Java already broke backwards compatibility, i think the rest of the languages need to admit that they can't do what they purport. :disappointed: :disappointed:
+[2022-05-26 20:48:48] AutomatedTester: There is going to be fallout from that so let's not do it for this release
+[2022-05-26 20:50:13] diemol: this issue makes sense, right? https://github.com/SeleniumHQ/selenium/issues/10698 Just want extra eyes to confirm
+  | I will ask them for a PR #10698 [:bug: Bug]: (Java) S3-S4 W3C Mode Not Supported Using RemoteWebElement to getLocation and getSize (https://github.com/SeleniumHQ/selenium/issues/10698)
+[2022-05-26 20:50:36] titusfortner: Yeah, want to add a warning to the places in the code that it will change
+[2022-05-26 20:50:59] Luis Correia: this reminds me of a self doubt I have regarding "obscure uses" people make of certain parts of my framework:
+  | "who uses them?"
+  | I have no observability when it comes to class usage :slightly_smiling_face:
+[2022-05-26 20:52:37] AutomatedTester: @Luis Correia you should vote for @Puja Jagani’s selenium conf india talk...
+  + :+1: Luis Correia
+[2022-05-26 20:53:05] AutomatedTester: she is going to show how you can wire up o11y into your projects and selenium
+[2022-05-26 20:53:36] AutomatedTester: @diemol that issue, and the fix makes sense to me
+  + :+1: diemol
+[2022-05-26 20:54:02] diemol: nice, people are asking for docs on how to use o11y with docker, would be cool to make that part of the talk :slightly_smiling_face:
+    [2022-05-27 05:02:03] Puja Jagani: That is good idea!
+[2022-05-26 20:56:18] AutomatedTester: I am finishing a doc for work and then I will review more of @symonk’s PRs
+[2022-05-26 20:56:35] AutomatedTester: and then do the changelog
+[2022-05-26 20:59:45] titusfortner: @diemol we can support size & location by converting from `rect`
+[2022-05-26 21:00:40] titusfortner: Oh, Java didn't switch to that
+[2022-05-26 21:00:44] titusfortner: which is what he's saying
+[2022-05-26 21:00:44] titusfortner: right
+[2022-05-26 21:12:15] diemol: @AutomatedTester how hard would this be?
+  | https://github.com/SeleniumHQ/selenium/issues/10699#issuecomment-1139057197 Comment on #10699 [:bug: Bug]: Same error with every new chrome version when using bidi_connection() (https://github.com/SeleniumHQ/selenium/issues/10699#issuecomment-1139057197)
+[2022-05-26 21:13:29] titusfortner: @AutomatedTester something like this look ok?
+  | ```            warnings.warn(
+  |                 "move_to_element_with_offset() currently tries to use top left corner "
+  |                 "of the element as the origin; in 4.3 it will be the in-view center "
+  |                 "point of the element.",
+  |                 DeprecationWarning,
+  |                 stacklevel=2
+  |             )```
+  + :+1: symonk
+[2022-05-26 21:13:34] titusfortner: my formatting is probably wrong
+[2022-05-26 21:20:32] AutomatedTester: yea
+[2022-05-26 21:26:00] titusfortner: I don't see a way to log a warning in .NET
+[2022-05-26 21:26:47] titusfortner: I can make the enum obsolete, but the only people using the enum are asking for the new default behavior, so...
+[2022-05-26 21:28:42] symonk: @diemol what does java do there? does `102` work with the module for `101` for example?
+[2022-05-26 21:31:02] symonk: just looking at it, each time chrome releases a new version, bidi is no longer functional in the python bindings?
+[2022-05-26 21:33:14] titusfortner: Java will work with the closest one it finds
+[2022-05-26 21:33:18] titusfortner: same with .NET
+[2022-05-26 21:33:29] titusfortner: Ruby has a separate gem it releases to support them independent of Selenium code
+[2022-05-26 21:33:56] titusfortner: it's Python & JS that need to have new releases quickly to support the latest chrome versions
+[2022-05-26 21:34:30] symonk: what exactly is involved in supporting a new version?
+[2022-05-26 21:34:41] symonk: let's say `103` comes out; what exactly do we do on the python side for that
+[2022-05-26 21:35:13] symonk: we need to compile/build something + ship a release to pypi basically is that right?
+[2022-05-26 21:36:27] titusfortner: The whole process is here: https://github.com/SeleniumHQ/selenium/wiki/Updating-Chromium-DevTools
+[2022-05-26 21:37:00] titusfortner: Python & JS are the easiest to update
+[2022-05-26 21:37:07] titusfortner: so super simple if a patch is ready to go
+[2022-05-26 21:37:13] symonk: Thanks; I s'pose _trying_ to import the older module wouldn't _hurt_ ?
+[2022-05-26 21:37:25] titusfortner: ¯\_(ツ)_/¯
+[2022-05-26 21:38:15] titusfortner: It's weird. Every place we mention "center of the element"
+  | it's *actually "in-view center of the element"
+[2022-05-26 21:38:20] titusfortner: in Actions classes
+[2022-05-26 21:38:29] titusfortner: we probably need to clarify those at some point
+[2022-05-26 21:52:04] MichaelMintz: Is Python shipping in the next 3 hours?
+[2022-05-26 21:53:01] titusfortner: no
+[2022-05-26 21:54:09] MichaelMintz: Then my next SeleniumBase release won't wait for it. It'll have to wait until the next one.

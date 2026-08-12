@@ -1,0 +1,91 @@
+[2021-06-30 09:20:55] simonstewart: Hey folks. I just pushed a small pile of changes to `trunk`, and thought I'd talk about them a little bit
+[2021-06-30 09:21:24] simonstewart: First off, the biggest change is that I've temporarily removed the Redis-backed Distributor implemenation
+[2021-06-30 09:21:51] simonstewart: This was to allow me to bring back some invariants that we were trying to follow
+[2021-06-30 09:22:04] simonstewart: Notably that the classes in the `data` package are designed to immutable
+[2021-06-30 09:22:21] simonstewart: They're really there so that the distributed parts of the system can talk to each other.
+[2021-06-30 09:22:31] simonstewart: Once the message is sent, it makes no sense to try and alter it
+[2021-06-30 09:23:34] simonstewart: The second thing I did removing the redis-backed distributor did was to allow me to reduce the size of the standalone binary by 10MB or so. It's now hovering at about 23MB, so that's a significant saving
+[2021-06-30 09:24:04] simonstewart: That was caused by us adding a dep on redisson (the redis client) to the data package so that we could use two annotations.
+[2021-06-30 09:24:28] simonstewart: The size/benefit tradeoff didn't seem worth paying in this case.
+[2021-06-30 09:24:54] simonstewart: Finally, I moved what was the `LocalGridModel` to the `distributor` package and renamed it back to `GridModel`
+[2021-06-30 09:25:17] simonstewart: It's designed to listen out for messages and update the internal model that the distributor has.
+[2021-06-30 09:25:41] simonstewart: Its logic can be a little messy, and having it as an interface is a recipe for Things To Go Wrong In Interesting Ways
+[2021-06-30 09:26:20] simonstewart: It may be that it's an implementation detail of the `LocalDistributor`, and if that's the case, we can move it into that package
+[2021-06-30 09:26:59] simonstewart: If I get some time, I'll reimplement the Redis-backed Distributor. It's a great idea, and I think that larger customers will like it
+[2021-06-30 09:27:51] simonstewart: Finally, I removed the aggregating interfaces `IsRemoteWebDriver` and `IsRemoteWebElement`. These were being used by the `WebElementToJsonConverter`
+[2021-06-30 09:28:54] simonstewart: Turns out that there was logic in that to handle the case where this was being applied --- the `WrapsElement` interface was being used to get the underlying instance to call various methods on.
+[2021-06-30 09:29:15] simonstewart: The problem was that the WebDriverDecorator wasn't implementing those, so the unwrapping logic was never called.
+[2021-06-30 09:29:32] simonstewart: I've modified that to allow it to happen, and backed out the aggregating interfaces.
+[2021-06-30 09:36:00] diemol: thank you for digging into it, @simonstewart
+[2021-06-30 09:41:50] simonstewart: I suspect it might have been helpful if I'd been a little more vocal about things like immutability
+[2021-06-30 09:42:03] simonstewart: Or the reasoning behind wanting to centralise some logic
+[2021-06-30 09:55:15] AutomatedTester: I never realised how much immutability was key in code until I started using Rust in anger
+[2021-06-30 09:55:27] AutomatedTester: so I these changes sound good
+[2021-06-30 09:56:22] Puja Jagani: Thank you Simon for looking into this! :slightly_smiling_face:
+[2021-06-30 09:58:17] Puja Jagani: I am sorry, I did not realise that Redisson was so heavy-weight. Appreciate your efforts to fix it. We can always revisit the Redis-backed distributor at a later stage.
+[2021-06-30 09:59:18] simonstewart: I've not been talking a lot about wanting to keep the binary size down, and we've no automated test to verify that we've not made it bigger.
+[2021-06-30 09:59:21] simonstewart: I should add one :slightly_smiling_face:
+[2021-06-30 09:59:59] simonstewart: Once someone opts-in to use Redis, then I think it's totally legit to use libraries that make that easier for us to write.
+  + :heavy_check_mark: Puja Jagani
+[2021-06-30 10:00:30] simonstewart: (If we wrote a Distributor that scaled k8s pods directly, I'd expect us to use the k8s java bindings rather than write our own)
+[2021-06-30 10:01:11] simonstewart: The Docker stuff is a little different, largely because it's baked into the main server, and we only touch a fraction of what we could. The tradeoff for writing our own client was pretty easy to make.
+[2021-06-30 10:01:14] simonstewart: (IMO!)
+[2021-06-30 10:08:12] Puja Jagani: The changes look great! Writing a Redis backend distributor will be simpler with the latest `GridModel` changes :slightly_smiling_face:
+[2021-06-30 10:26:34] AutomatedTester: What feature do you think is the best to showcase Selenium 4 when I only have a few minutes to do it?
+[2021-06-30 10:26:40] AutomatedTester: DOM Mutation?
+[2021-06-30 10:27:38] diemol: people love the CDP stuff
+[2021-06-30 10:27:52] diemol: I have a repo with some code samples if you’d like
+[2021-06-30 10:28:04] diemol: `https://github.com/diemol/selenium-4-demo`
+[2021-06-30 10:30:47] Luis Correia: _is it ok not knowing for what CDP is useful?_
+[2021-06-30 10:33:10] simonstewart: @AutomatedTester I did a whole talk about this stuff.
+[2021-06-30 10:33:28] simonstewart: But relative locators and network interception are crowd-pleasers
+[2021-06-30 10:36:01] simonstewart: @Luis Correia we're working hard so that you don't even need to know it's being used
+[2021-06-30 10:36:34] AutomatedTester: BrowserStack is doing Summer of Learning where we show people how to get started with browser automation
+[2021-06-30 10:36:51] AutomatedTester: and I wanted to finish off with a cool Se4 feature
+[2021-06-30 10:41:47] Luis Correia: does that mean I won't have to use it directly?
+[2021-06-30 10:41:56] simonstewart: It means exactly that
+[2021-06-30 10:42:08] Luis Correia: oh, goodie good :slightly_smiling_face:
+[2021-06-30 10:43:33] simonstewart: We're putting the major use cases for CDP behind Selenium-owned APIs, so we can switch them to WebDriver Bidi when that finally ships
+[2021-06-30 10:43:43] simonstewart: Without you needing to rework your tests at all
+[2021-06-30 11:00:22] Slackbot: Reminder: tomorrow we have our Public Project meeting, check your calendars.
+[2021-06-30 11:48:47] J.D.: @AutomatedTester Basic Auth using CDP. Being able to do this is a godsend. We have a massive amount of applications which still use NTLM and have had to make sure selenium is started as a specific AD user in order to test them. If using Chromium we have to start it in private mode so that Ambient Authentication is off for it to work though else it just tries to use the current AD creds.
+[2021-06-30 11:50:29] J.D.: Without the Basic Auth CDP I can't run tests for any NTLM app from Linux since I could not ever handle the Basic Auth prompt.
+[2021-06-30 13:47:33] p0deje: We currently have network interception for requests, but not responses. I’m not sure how the API should look like for this, but I’d like to have a simple way to aggregate request-response pairs during the execution without using CDP directly. Would anyone else find it useful?
+[2021-06-30 13:53:45] titusfortner: Sauce has had clients asking for that functionality before
+[2021-06-30 13:55:07] simonstewart: @p0deje the Java stack just uses the HTTP primitives we have in place elsewhere for handling responses
+[2021-06-30 13:56:16] p0deje: Is there a way to gather responses of requests made in the browser?
+[2021-06-30 13:56:24] p0deje: I thought it’s only possible via proxy
+[2021-06-30 13:56:50] simonstewart: With the CDP it is
+[2021-06-30 13:57:35] p0deje: Let’s hide CDP for users and make it a part of NetworkInterception API
+[2021-06-30 13:57:47] simonstewart: That's what we did in Java!
+[2021-06-30 13:58:06] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/src/org/openqa/selenium/support/devtools/NetworkInterceptor.java
+[2021-06-30 13:58:26] simonstewart: The test is probably more helpful: https://github.com/SeleniumHQ/selenium/blob/trunk/java/client/test/org/openqa/selenium/support/devtools/NetworkInterceptorTest.java
+[2021-06-30 13:59:23] p0deje: This only intercepts requests from the browser, but then we either return stubbed response or “continue” the requests
+[2021-06-30 13:59:38] p0deje: There is no way to intercept to real response coming to the browser
+[2021-06-30 14:00:10] simonstewart: Ah! I see what you mean
+[2021-06-30 14:00:52] simonstewart: How do other frameworks handle this?
+[2021-06-30 14:01:21] p0deje: Either via proxy or not handling at all ¯\_(ツ)_/¯
+[2021-06-30 14:01:46] simonstewart: Do we need to inspect the incoming responses? Are you thinking of tweaking something randomly?
+[2021-06-30 14:01:59] p0deje: We could use https://chromedevtools.github.io/devtools-protocol/tot/Network/#event-responseReceived for gathering responses Chrome DevTools Protocol
+[2021-06-30 14:02:37] p0deje: I think it would be great to be able to inspect both request and response
+[2021-06-30 14:02:46] simonstewart: It's a good point.
+[2021-06-30 14:02:56] p0deje: But what I want at this stage is to just log request-response pairs
+  + :+1: J.D.
+[2021-06-30 14:03:10] p0deje: Work meeting, have to hop off
+[2021-06-30 14:04:03] simonstewart: Same
+[2021-06-30 14:05:15] AutomatedTester: I just spotted this [file: file]
+  + :joy: simonstewart, diemol, Puja Jagani, Todd Tarsi
+[2021-06-30 14:06:55] jimevans: @p0deje i just saw the earlier conversation. the .NET bindings allow capture of responses using CDP.
+[2021-06-30 14:07:16] jimevans: it’s part of its network interception classes.
+  + :eyes: p0deje
+[2021-06-30 14:20:34] jimevans: the .NET `NetworkManager` class raises the `NetworkResponseReceived` event. if a user wants to capture responses, they can subscribe to that event, which will give the response information. the implementation of firing that event is here: https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/NetworkManager.cs#L214 NetworkManager.cs (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/NetworkManager.cs )
+[2021-06-30 14:21:09] jimevans: under the covers, it uses the `Fetch` domain for that.
+[2021-06-30 15:06:00] p0deje: Thank you, I’ll have to read the code now
+[2021-06-30 15:24:22] p0deje: Ok, I see that it’s implemented with 2 requestPaused events but with different requestStage. This is smart
+[2021-06-30 15:25:28] p0deje: I’ll see how to implement the similar thing in Ruby and will post an update
+[2021-06-30 15:31:06] jimevans: yeah, when you enable the `Fetch` domain, you can enable it for requests or responses or both. if you don’t enable responses, you won’t intercept them. that was… a mild surprise.
+[2021-06-30 15:31:56] jimevans: and that the `requestPaused` event is fired for both requests and responses was likewise… a mild surprise.
+[2021-06-30 15:34:58] jimevans: originally, i attempted to handle requests via `Fetch` and responses via `Network`, but that was, of course doomed to failure.
+[2021-06-30 15:36:01] p0deje: that’s what I did as well, seemed to work except that it didn’t allow to change responses (but I don’t needed it anyway)
+[2021-06-30 15:40:28] jimevans: yeah, my thoughts were that if the user wanted to change responses, they’d need to use that feature of intercepting the requests with the  (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/NetworkRequestHandler.cs)`NetworkRequestHandler` NetworkRequestHandler.cs (https://github.com/SeleniumHQ/selenium/blob/trunk/dotnet/src/webdriver/NetworkRequestHandler.cs )
+[2021-06-30 20:52:23] diemol: Most likely, I won’t be able to run tomorrow’s public meeting, volunteers are appreciated

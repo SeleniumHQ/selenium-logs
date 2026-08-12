@@ -1,0 +1,155 @@
+[2023-08-24 07:32:58] -> Velo replied in thread started 2023-08-22 04:13:02 (see 2023/08/22.txt)
+[2023-08-24 07:43:59] Mk: Hi guys i am getting session timeout after 5 minutes. But it happens when there is a activity, the session id gets removed
+    [2023-08-24 07:46:15] diemol: #selenium channel I meant
+[2023-08-24 07:47:38] diemol: @Nikolay Borisenko do you know if it is possible to retry a failed test when using `dotnet test`?
+[2023-08-24 07:54:39] Nikolay Borisenko: there is no such of possibility out of the box
+[2023-08-24 07:56:40] diemol: I guess I need to check some logs and then retry failed on my own?
+[2023-08-24 08:20:28] Nikolay Borisenko: retry manually - yes.
+  | in general I am against retries in testing and will not share my knowledge how to automatically retry failed tests :slightly_smiling_face:
+[2023-08-24 08:25:50] Nikolay Borisenko: I discovered that the same instance of webdriver is reused by all tests in .net. Curious whether java and others do the same
+[2023-08-24 08:26:33] diemol: when the infrastructure has not much power like GH Actions, then I usually retry
+[2023-08-24 15:36:56] jimevans: Because starting a WebDriver session (launching a browser) used to be quite expensive (and still is, to some degree), and since we didn't have any good way to parallelize the execution of .NET tests, yes, the same driver instance is used for multiple tests. Things may have changed in the time since the infrastructure in the code for .NET testing was originally authored, but it was a conscious decision. And yes, it did, at the time, mirror the Java behavior for its tests. Again, I have no idea if things have changed to the point where changing that would be worthwhile, or if it would extend run times of the .NET suite dramatically.
+[2023-08-24 15:39:07] simonstewart: I don’t believe the current GH infrastructure is powerful enough to support a new browser per test.
+[2023-08-24 15:39:35] simonstewart: On the plus side, the RBE CI build starts a new browser per (java and python) test class, so it’s more isolated than before
+[2023-08-24 15:39:51] jimevans: This explanation ("The decision was conscious, and it made perfect sense at the time, but things may have changed in the interim, and that decision may be revisited, and a new decision may now be appropriate") applies to quite a bit of the .NET infrastructure.
+[2023-08-24 15:40:16] simonstewart: I hear you, @jimevans. Same applies to the Java tree, particularly in the test code
+[2023-08-24 15:42:22] whimboo: From my experience of the wdspec test suite I can second that starting a browser and here Firefox takes quite some time. And that still after we already did some great improvements
+[2023-08-24 15:42:41] whimboo: so keeping one instance open as long as possible is definitely a good idea
+[2023-08-24 15:42:49] simonstewart: Browsers really aren’t designed to be started often.
+[2023-08-24 15:43:17] Nikolay Borisenko: reusing browser is very good decision. Execution takes ~10minutes on my machine (pretty powerful), and the same timing we observe on  GitHub machines.
+  | We are getting annoying sporadic test failures, even locally. I think it might be related to isolation...
+[2023-08-24 15:43:35] simonstewart: We get those in the RBE builds too
+[2023-08-24 15:44:17] simonstewart: Some of our tests are timing sensitive, and those are the ones that tend to choke
+[2023-08-24 15:47:48] jimevans: Examples of such decisions:
+  | • Using ILMerge for the JSON dependency in the .NET Framework case (now-widespread use of NuGet or other package managers may make this obsolete)
+  | • Targeting multiple versions of the .NET code base (.NET Standard didn't exist for a long time, and targeting individual .NET versions made sense; maybe just targeting .NET Standard 2.0 makes sense now)
+  | • Being really reluctant to take on additional dependencies in the code base (.NET users being unsophisticated about dependency management led to widespread loud complaints when used; modern widespread use of a common, better dependency management system may mean this reluctance no longer makes sense)
+  | Personally, as I've said previously, I don't care anymore. The project is welcome to make entirely different decisions going forward; I've abdicated my responsibility on those, due to the need to constantly defend previously made ones.
+[2023-08-24 15:52:31] jimevans: If I had a Windows development environment, I would do more to think about revisiting these decisions, and to fix things like the abysmal WebSocket client implementation in the .NET bindings that is leading to issue reports and questions about bidi-based features not working. But I don't.
+[2023-08-24 15:57:20] Nikolay Borisenko: it's not about this, I see reasons of previously made decisions.
+  | we have flaky tests, I am watching how Diego is running it again and again. Just curious how we can improve here
+[2023-08-24 15:59:02] Nikolay Borisenko: is it specific set of tests which is flaky, or obsoletely random test may fail
+[2023-08-24 15:59:27] jimevans: @Nikolay Borisenko I'm aware of the context. I'm simply pointing out that the reuse of browsers across tests is a deliberately-made architecture decision, one of several. I'm also pointing out that I allow that decision, while it made sense at the time, may no longer do so. In that vein, I'm also trying to point out other decisions that fit that same category. It's a meta-discussion, set off by the original topic.
+[2023-08-24 16:00:30] simonstewart: One positive thing we could do is finish the work of updating `rules_dotnet` to get the .Net code building in the RBE
+[2023-08-24 16:00:49] simonstewart: I think that’ll help with test stability, since we scale horizontally, and there’s better isolation
+[2023-08-24 16:01:09] simonstewart: But I really need to pair with someone who knows .Net well to get there.
+[2023-08-24 16:26:44] diemol: I did not know about this repository…
+  | > The WebKit Open Source Project (https://webkit.org/) uses this GitHub repository (https://github.com/WebKit/standards-positions) to come to consensus on various web specification proposals. We do this through issues in this repository (https://github.com/WebKit/standards-positions/issues/).
+  | We should come together as a project and post something about our position. Does someone want to take a stab?
+  | https://github.com/WebKit/standards-positions/issues/240 WebKit
+[2023-08-24 17:08:29] Nikolay Borisenko: ok, my plan is the following: in my fork I will execute tests many times just to reveal which tests are flaky.
+[2023-08-24 17:10:33] Nikolay Borisenko: @diemol `ShouldAllowScrollingFromElementByGivenAmountWithOffset` test is always failing
+[2023-08-24 17:17:15] titusfortner: Can't be, I wrote that one :stuck_out_tongue_winking_eye:
+[2023-08-24 17:20:16] Nikolay Borisenko: now it's explainable, something wrong in logic
+  + :joy: titusfortner
+[2023-08-24 17:45:19] jimevans: Okay, I managed to find a Windows machine I wasn't using. Build fails, mostly trying to compile Rust binaries. What's the magic incantation I need to make that work?
+[2023-08-24 17:48:00] jimevans: (Thankfully, Bazel worked just fine finding the VS2022 C++ compiler toolchain. I guess they really did get that bug fixed in Bazel 6.whatever.)
+  + :+1: titusfortner
+[2023-08-24 17:50:27] simonstewart: Huh. I thought we were skipping compiling the Rust code on Windows because of exactly this reason
+[2023-08-24 17:50:56] simonstewart: In any case, you should be able to comment out this line (https://github.com/SeleniumHQ/selenium/blame/trunk/rust/BUILD.bazel#L16) to get the pre-built Selenium Manager binary
+[2023-08-24 17:51:57] jimevans: Please hold, caller...
+[2023-08-24 17:53:39] titusfortner: It seemed to be working on CI so we thought it was fixed
+[2023-08-24 17:53:54] titusfortner: And removed stamp
+[2023-08-24 17:54:18] jimevans: Much better. Thanks @simonstewart
+[2023-08-24 17:54:40] titusfortner: Guess we should put it back
+[2023-08-24 20:00:36] p0deje: I wonder why it works on CI - seems to compile just fine
+[2023-08-24 20:25:05] diemol: It only works sometimes, which puzzles me.
+[2023-08-24 20:29:39] jimevans: I've submitted https://github.com/SeleniumHQ/selenium/pull/12608 for consideration by anyone who cares. The PR removes targeting any .NET framework version other than .NET Standard 2.0. This makes the .NET bindings compatible with .NET Framework 4.6.x, 4.7.x, and 4.8.x, as well as .NET Core 2.x and 3.x, plus .NET 5, 6, and 7. It simplifies the Bazel build to only create and package a single binary, which will help with maintenance and the packaging rules we are trying to write. Merge it if you want, close it if you don't. One downside is that it does remove compatibility with .NET Framework 4.5.x, but those are frankly ancient versions of .NET. If I get time over the next few weeks, I'll try to fix up the WebSocket code for the bidi issues. #12608 [dotnet] Simplfy to only target .NET Standard 2.0
+  + :tada: titusfortner
+  + :heart: diemol
+[2023-08-24 20:30:08] jimevans: @Nikolay Borisenko, I suspect you'll find the above most interesting to you.
+[2023-08-24 20:31:17] titusfortner: it's interesting to me because I won't have to build as much on my Windows VM if I have to do a release :joy:
+[2023-08-24 20:33:19] jimevans: There is an edge case around screenshot handling that I've tried to work around, but on non-Windows platforms, if you're trying to save a screenshot to an image format other than PNG, there's a chance you'll get a runtime error, especially going forward with newer .NET versions. We can work around that by adding a dependency to ImageSharp (https://github.com/SixLabors/ImageSharp) or some other image processing library, but I've no idea how many people are attempting to do that anyway. SixLabors/ImageSharp
+[2023-08-24 20:34:07] titusfortner: At least in Ruby we only support png
+[2023-08-24 20:34:20] titusfortner: I think Java gets a stream and you can put it however you want?
+[2023-08-24 20:34:52] jimevans: Lastly, there is one other caveat, which is that I've removed the merging of the Json.NET (http://Json.NET) dependency into the assemblies in .NET Framework versions. This _could_ be an issue but with most people using NuGet now for dependency management, I'm hoping fewer people will be bitching about it.
+  + :+1: titusfortner
+  + :tada: Nikolay Borisenko
+[2023-08-24 20:34:54] titusfortner: Can we provide something so it is up to the user to use ImageSharp? (really not sure how it works)
+[2023-08-24 20:35:04] Nikolay Borisenko: thanks, it was planned to do it (removing unnecessary target frameworks). There are some places in code like screenshots where I have no strong arguments what to do
+[2023-08-24 20:37:06] jimevans: @titusfortner The Screenshot class already has properties on it that let you get the content as a base64-encoded string or a byte array. That should be sufficient to pass to whatever image library anyone would want to use.
+  + :+1: titusfortner
+[2023-08-24 20:38:52] Nikolay Borisenko: Symon is reworking dotnet rules, there is a chance of conflicts. But anyway thank you for your valuable input. Now it is easier to go further.
+    [2023-08-25 09:27:26] simonstewart: I’ll rebase on top of @jimevans’s work
+    [2023-08-25 09:27:46] simonstewart: We tend to run “first one to land the code wins” policy when it comes to diffs that touch the same area
+    [2023-08-25 09:28:04] simonstewart: Though if someone asks, we can coordinate changes better :slightly_smiling_face:
+[2023-08-24 20:45:18] jimevans: @titusfortner and yes, looking at ImageSharp's docs, you can create one of their `Image` objects by calling `.Load()` using either a `Stream` or a `ReadOnlySpan<Byte>`, either of which can easily be constructed from a byte array.
+[2023-08-24 20:46:42] titusfortner: Great so we can remove it and let the user decide if they want it :)
+[2023-08-24 20:47:13] Nikolay Borisenko: I think selenium's responsibility is just return bytes (or any other primitive representation of screenshot)
+  + :100: titusfortner
+[2023-08-24 20:47:33] jimevans: @Nikolay Borisenko I _think_ the changes made to the .NET rules in the PR are mostly orthogonal to those @simonstewart and I were working on for migration. There will be merge conflicts, because I know I'm touching the same files, but we can work through those.
+[2023-08-24 20:49:28] titusfortner: Probably easier for bazel with this
+[2023-08-24 20:50:01] jimevans: @Nikolay Borisenko Selenium gets a PNG image from the driver (encoded as a base64-encoded string). Changing it to a different format has always been a "convenience" thing for the .NET bindings, just because the (Windows-only) .NET Framework made it so easy to do. Once .NET Core made that not-so-convenient, there were conditional compilation directives added for that case, and we punted if anyone wanted to save the file as something other than PNG.
+[2023-08-24 20:50:21] Nikolay Borisenko: Some observations why .net build is failing sometimes (thread)
+    [2023-08-24 20:50:33] Nikolay Borisenko: ```[1,975 / 2,000] Generating v85 DevTools Protocol bindings for .NET; 4s local
+      | [1,976 / 2,000] [Prepa] Compiling netstandard2.1
+      | [1,976 / 2,000] Compiling netstandard2.1; 1s local ... (2 actions running)
+      | [1,976 / 2,000] Compiling netstandard2.1; 15s local ... (2 actions running)
+      | [1,977 / 2,000] Compiling netstandard2.0; 21s local ... (2 actions, 1 running)
+      | [1,979 / 2,000] Compiling netstandard2.0; 0s local ... (2 actions, 1 running)
+      | [1,980 / 2,000] Compiling net45assembly; 1s local ... (2 actions running)
+      | [1,980 / 2,000] Compiling net45assembly; 15s local ... (2 actions running)
+      | [1,981 / 2,000] Compiling net6.0; 19s local ... (2 actions, 1 running)
+      | [1,983 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 1s local ... (2 actions, 1 running)
+      | [1,983 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 2s local ... (2 actions running)
+      | [1,983 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 12s local ... (2 actions running)
+      | [1,984 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 17s local ... (2 actions, 1 running)
+      | [1,985 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 18s local ... (2 actions, 1 running)
+      | [1,985 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 20s local ... (2 actions running)
+      | [1,985 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 30s local ... (2 actions running)
+      | [1,986 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 33s local ... (2 actions, 1 running)
+      | [1,986 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 35s local ... (2 actions running)
+      | [1,986 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 45s local ... (2 actions running)
+      | [1,986 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 76s local ... (2 actions running)
+      | [1,986 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net45/net45/WebDriver.dll; 139s local ... (2 actions running)
+      | [1,987 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 112s local ... (2 actions, 1 running)
+      | [1,988 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 114s local ... (2 actions, 1 running)
+      | [1,988 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 115s local ... (2 actions running)
+      | [1,988 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 125s local ... (2 actions running)
+      | [1,989 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 131s local ... (2 actions, 1 running)
+      | [1,989 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 132s local ... (2 actions running)
+      | [1,989 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net48/net48/WebDriver.dll; 143s local ... (2 actions running)
+      | [1,990 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 18s local ... (2 actions, 1 running)
+      | [1,991 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 19s local ... (2 actions, 1 running)
+      | [1,991 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 20s local ... (2 actions running)
+      | [1,991 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 32s local ... (2 actions running)
+      | [1,992 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 36s local ... (2 actions, 1 running)
+      | [1,992 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 38s local ... (2 actions running)
+      | [1,992 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 47s local ... (2 actions running)
+      | [1,992 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 78s local ... (2 actions running)
+      | [1,992 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net46/net46/WebDriver.dll; 139s local ... (2 actions running)
+      | [1,993 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net47/net47/WebDriver.dll; 116s local ... (2 actions, 1 running)
+      | [1,994 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net47/net47/WebDriver.dll; 118s local
+      | [1,994 / 2,000] Merging assemblies into bazel-out/x64_windows-fastbuild/bin/dotnet/src/webdriver/merged/net47/net47/WebDriver.dll; 129s local```
+    [2023-08-24 20:50:49] Nikolay Borisenko: I don't see .net 6 here
+    [2023-08-24 20:51:21] Nikolay Borisenko: seems it starts packaging without waiting until all frameworks are built
+    [2023-08-24 20:54:10] Nikolay Borisenko: ah, this is "merged" frameworks.
+    [2023-08-24 21:02:14] titusfortner: Did you figure out why scrolling had an issue?
+    [2023-08-24 21:11:15] Nikolay Borisenko: yes, if debug test step by step, then you see that checkbox is really not in view
+    [2023-08-24 21:11:37] Nikolay Borisenko: something wrong with assertion
+    [2023-08-24 21:13:38] Nikolay Borisenko: returning back.. I don't see that .net6 is compiling in logs
+    [2023-08-24 21:14:15] Nikolay Borisenko: it explains why we see `Could not find a part of the path 'D:\_bazel\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\dotnet\src\webdriver\package'.`
+    [2023-08-24 21:17:19] Nikolay Borisenko: from other point of packaging of `Selenium.Support` package is always successful
+    [2023-08-24 21:45:53] Nikolay Borisenko: ok, we are lucky, build step passed. Now tests are going to be ran... but what I see: `dotnet test` command builds sources again...
+    [2023-08-24 21:48:24] Nikolay Borisenko: and weird staff here is that sdk builds each target framework in parallel
+    [2023-08-24 21:48:55] Nikolay Borisenko: which means bazel is executed several times in parallel
+    [2023-08-26 23:36:09] titusfortner: So, "could not find a part of the path" I think is related to bad cache, which we shouldn't see now.
+      | 
+      | I'm seeing an issue with `VirtualAuthenticatorTest`  still
+      | I tried bumping to 117 to see if these failures went away and they do https://bugs.chromium.org/p/chromedriver/issues/detail?id=4205
+      | (but obvs using 117 breaks the CDP tests that are hard coded to 116) :slightly_smiling_face:
+[2023-08-24 20:51:30] jimevans: But it's going to be up to someone else to merge that into trunk. I'm not going to do it myself, which is why I created a PR rather than just blithely committing to trunk.
+  + :+1: titusfortner
+[2023-08-24 20:54:37] titusfortner: Is there anything we can do to warn or deprecate first?
+  | 4.14 is when we plan to remove Java 8 support, might be good time to do this as well?
+[2023-08-24 21:24:29] Nikolay Borisenko: `Screenshot.Save` is a good candidate.
+[2023-08-24 22:08:05] Nikolay Borisenko: CI build for .Net really fails randomly. Jim, could you please help Simon?
+  + :joy: titusfortner
+    [2023-08-25 09:30:06] simonstewart: That’s part of the point of the update to `rules_dotnet` but — I say again — I need help from a .Net expert to get that landed
+    [2023-08-25 09:30:20] simonstewart: And we should Jim’s changes in before we finish futzing with the rules
+[2023-08-24 22:09:42] titusfortner: Are you saying bazel will fix things? :smile:
+[2023-08-24 22:11:07] Nikolay Borisenko: I am executing build on CI many times from the same commit and it might fail
+[2023-08-24 22:11:43] Nikolay Borisenko: (not the same commit, but not related to build process)
+[2023-08-24 22:12:14] Nikolay Borisenko: `Could not find a part of the path 'D:\_bazel\execroot\selenium\bazel-out\x64_windows-fastbuild\bin\dotnet\src\webdriver\package'.`
+[2023-08-24 22:12:26] Nikolay Borisenko: sometimes it passes
+[2023-08-24 22:14:05] Nikolay Borisenko: even locally, sometimes I don't see `net6.0` in the package (I thought it was something with my local setup, but now I se issues on CI)

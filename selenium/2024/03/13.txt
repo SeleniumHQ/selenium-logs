@@ -1,0 +1,89 @@
+[2024-03-13 07:43:20] -> Pär Holmdahl replied in thread started 2024-03-12 17:43:05 (see 2024/03/12.txt)
+[2024-03-13 08:55:46] -> Andrii replied in thread started 2024-03-12 18:40:34 (see 2024/03/12.txt)
+[2024-03-13 11:25:57] -> simonstewart replied in thread started 2024-03-12 17:43:05 (see 2024/03/12.txt)
+[2024-03-13 12:13:16] Luke: Anyone here take paid work to get this particular interaction working? Been stuck on it for a long time now, happy to pay for assistance!
+    [2024-03-13 12:48:14] Philip Becker: Is there a thread of what kind of work? People might be able to help if they knew the scope
+    [2024-03-14 11:53:01] Luke: Yes - wasn't sure how good the search/filtering in Slack was. Also @simonstewart and @titusfortner
+      | 
+      | Basically it's about a modal not appearing in Selenium drivers that would with a manual/desktop browser. See here: https://seleniumhq.slack.com/archives/C0ABCS03F/p1709118164818419 which also links to another thread within it. Unfortunately the tips shared here: slack thread here (https://seleniumhq.slack.com/archives/C0ABCS03F/p1703063411730549?thread_ts=1703003964.910399&cid=C0ABCS03F) did not have the desired effect! Well, some did. I managed to get the drivers working nicely, thank you.
+      | 
+      | I took screenshots now that the driver issues are resolved. It now looks like *the modal is not appearing.*
+      | 
+      | We're logging in with this link: https://app.companyABC.com/logon.jsp?a=3322462b-3ee8-49e5-8f43-2c158af47917 - which brings you to the modal page after log-in in the browser, but I wonder if it's not passing correctly or handling the same in the driver?
+      | 
+      | We can perhaps try to click further to manually pull up the modal, but I think this is the issue at this stage. Could anyone confirm whether tokens or params can be passed like this in Selenium?
+    [2024-03-14 12:39:56] Philip Becker: I didn't exactly follow what you're doing.
+      | 
+      | You're going to a page that requires authentication, did you automate the authentication process?
+    [2024-03-14 14:54:01] Aymen: @Luke how does the page render with Selenium running vs manually?
+    [2024-03-14 16:05:16] Luke: @Philip Becker - Authentication is fine, we log in. And then because we logged in using a link with a token, on the desktop we get a modal opening a specific job after login. That's not happening on Selenium drivers, I take a screenshot, it shows no modal, and the commands are not finding the IDs that I know are there and work in testing.
+      | 
+      | That should answer @Aymen's question too?
+    [2024-03-14 16:25:13] Philip Becker: So this modal isn't a web browser is it?
+    [2024-03-14 16:26:50] Luke: Is the modal a browser? I'm not following the question. it's an overlay on the page. I have code to try to select it, but it doesn't even appear.
+      | 
+      | What I thought might be happening was the page needed to load the link again (with the job token) to get it to appear, but that doesn't appear to be working either.
+    [2024-03-14 17:45:29] Aymen: I noticed the certificate on that host you posted isn't valid, I'm suspecting Selenium might be not loading some elements as it's not configured to accept that certificate. Otherwise, I'm also getting a blank page from that URL.
+    [2024-03-14 20:02:23] Luke: @Aymen are you referring to this: https://app.companyabc.com/logon.jsp?a=3322462b-3ee8-49e5-8f43-2c158af47917 ? I changed the URL for privacy
+    [2024-03-14 20:04:25] Luke: The real site has a valid cert and transacts a lot of business.
+    [2024-03-14 20:08:56] Luke: It could be to do with session auth though. It's logged in, but does it need cookies passing or something? Is this not taken care of by default in Selenium?
+    [2024-03-14 20:27:17] Aymen: That's strange. Can you load the URL in incognito mode, you really shouldn't see a difference from Selenium vs Incognito mode.
+    [2024-03-14 20:29:40] Luke: Thanks - unfortunately I can only operate on a live job offer, which we get email alerts for (the full chain uses email pings via MS Graph API, then runs the login and job accept script (based on criteria)). So I won't be able to test the overlay/modal without a new job.
+      | 
+      | I just read about something called a shadowdom on the pylenium website: https://docs.pylenium.io/element-commands/open_shadow_dom - it doesn't appear to be a frame I can switch to? open_shadow_dom | Pylenium.io
+    [2024-03-14 20:31:48] Luke: Oh, I managed to simulate it by opening an "assigned - waiting" project which seems to have the same overlay as "requested" - let me test with that
+      + :+1: Aymen
+    [2024-03-14 20:34:12] Luke: Hmm [file: file]
+    [2024-03-14 20:35:09] Luke: cookies and csrp are handled by Selenium? the request for the above requires them
+    [2024-03-14 20:35:33] Aymen: If this comes from the source code, you will have to understand first why your browser shows something different than Selenium, it's very likely you've got cookies that aren't in Selenium
+    [2024-03-14 20:36:30] Luke: it comes from the dev tools network tab when I specifically click the link to the job, bringing up the overlay. I mean selenium logs in, just no overlay.
+    [2024-03-14 20:36:40] Luke: (based on the token in the URL used to log in)
+    [2024-03-14 20:36:45] Aymen: When you open a link, right click it in Chrome and choose the Incognito option, that way you would get a page similar to what Selenium sees when starting from scratch.
+    [2024-03-14 20:37:22] Aymen: Right click that URL and pick: [file: file]
+    [2024-03-14 20:37:51] Luke: Using firefox! Let me log in in Chrome.
+    [2024-03-14 20:39:26] Luke: [file: file]
+    [2024-03-14 20:40:38] Luke: inspecting the link: [file: file]
+    [2024-03-14 20:42:57] Luke: This is the modal container. [file: file]
+    [2024-03-14 20:42:59] Aymen: That's probably not a link then... Likely a frame that's using your cookies, I'm just not sure why Selenium doesn't get the same page. Do you authenticate from Selenium after starting the new session?
+    [2024-03-14 20:43:30] Luke: I know, I don't get it. I reload the page (using the URL with token) after logging in, but no progress with that.
+    [2024-03-14 20:44:20] Luke: I wonder if there's a way I can traverse the DOM, the request sent that opens the modal gets the modal content back as response.
+    [2024-03-14 20:45:04] Aymen: I would store the page returned in Selenium, then compare the source code with what you have from your browser.
+    [2024-03-14 20:46:33] Luke: ah good idea. I guess I can't store the network requests and what failed/was tried?
+    [2024-03-14 20:47:31] Aymen: Hmm, you probably can if you increase the verbosity, I'm sure folks here can direct you.
+      + :+1: Luke
+    [2024-03-14 20:47:32] Luke: oh look, the request is pretty simple:
+      | 
+      | https://theurltothesite.com/rs/modal/job_modal__3_1889850?modal-params=%257B%2522job-id%2522%253A1889850%252C%2522tab%2522%253A0%252C%2522projekt-art%2522%253A3%257D
+    [2024-03-14 20:47:54] Luke: tbh just talking it through with you feels like progress :smile: thanks for the time
+    [2024-03-14 20:48:09] Aymen: Sure np :slightly_smiling_face:
+    [2024-03-14 20:48:16] Luke: I wonder if I can't convert the token I have in the URL to the above request
+    [2024-03-14 20:49:04] Aymen: The URL shouldn't be the issue if Selenium is clicking where it's supposed to
+    [2024-03-14 20:50:37] Luke: I'm not getting it to click yet - as I say, it should be opening the modal as it logs in, as with the browser, but there is an option to do 2 more clicks to attempt to get the modal open. that's probably the thing to try, or to access a URL like the one above to get it to open directly.
+      + :+1: Aymen
+[2024-03-13 12:34:19] simonstewart: Apologies. Mixed up about which particular interaction you’re asking about
+[2024-03-13 15:16:57] sfaxiano: Can anyone suggest a way to debug preStop random failure please?`Warning  FailedPreStopHook  165m  kubelet  Exec lifecycle hook ([bash -c /opt/selenium/nodePreStop.sh >> /proc/1/fd/1]) for Container "selenium-grid-selenium-chrome-node" in Pod "selenium-grid-selenium-chrome-node-25f9x-5b6dz_selenium(8ff39bf5-08ec-4467-b609-0db98b02ff8c)" failed - error: rpc error: code = Unknown desc = command error: time="2024-03-11T14:37:35-05:00" level=fatal msg="nsexec-1[153181]: failed to open /proc/187153/ns/ipc: No such file or directory"`
+    [2024-03-13 15:32:35] VietND96: which K8s environment are you using ?
+    [2024-03-13 15:34:45] sfaxiano: @VietND96: 4.12.49 openshift
+    [2024-03-13 15:37:06] VietND96: ok, probably `>> /proc/1/fd/1` not working in this env
+      | can you try disable preStop stdout to pod logs via `--set global.seleniumGrid.stdoutProbeLog=false`
+    [2024-03-13 15:43:15] sfaxiano: Thanks, I will give it a try but am I hiding that log or will I be able to get in a different way later? I'm asking as there is a bigger issue that I'm trying to understand where some chrome node pods are stuck in Terminating state. So will I still be able to debug with stdoutProbeLog disabled?
+    [2024-03-13 15:51:04] sfaxiano: <del>The other thing I need to mention is that the issue is not consistent so there exist several chrome nodes that are starting and finishing successfully with no preStop failures.</del>
+    [2024-03-13 17:57:59] VietND96: Whenever there are pods get stuck Terminating, are there sessions still alive able to be seen on Grid UI?
+    [2024-03-13 18:39:49] sfaxiano: @VietND96: I'm correcting myself, it seems that the system hits a state where every chrome node gets stuck terminating, although the sessions are able to run. So the nuisance is really in overwhelming the cluster resources with unnecessary pods. I will have to find out if sessions show up in the UI after seeing the first stuck pod.
+    [2024-03-13 22:19:29] sfaxiano: @VietND96: I see one Terminating pod, with `Startup probe failed:` & `PreStopHook failed` with this error in between `error killing pod: [failed to "KillContainer" for "selenium-grid-selenium-chrome-node" with KillContainerError: "rpc error: code = DeadlineExceeded desc = context deadline exceeded", failed to "KillPodSandbox" for "c4bffdc1-fc0b-46b2-9819-be49a0a47725" with KillPodSandboxError: "rpc error: code = DeadlineExceeded desc = context deadline exceeded"]`
+      | 2nd pod shows Running status but is really not doing anything it has `Startup probe failed:
+      | ` I suspect that it will eventually timeout and switch to Terminating.
+      | 
+      | The UI shows no active sessions at this point.
+[2024-03-13 18:25:49] lmoura: Hi all. I have a question regarding `bot.dom.getVisibleText` (IIUC the reference for WebDriver's `GetElementText` (https://w3c.github.io/webdriver/#dfn-get-element-text)) and elements with `overflow:hidden`.
+  | When called with an element that has part of the text visible, but some parts hidden, is the function expected to return the whole text value or only the text actually visible? (Not sure how hard it would be to get just the visible parts, though)
+  | 
+  | If the former, would it be good to add an extra note about it to the WebDriver spec?
+  | 
+  | While checking this, I added some atom tests to confirm this behavior, which results in similar errors in WPE (WebKit), Firefox and Chromium: https://github.com/lauromoura/selenium/commit/093fad71cbe8341a1385b2a0e5894d853e812a6e WebDriver Add atom tests for getVisibleText with overflow:hidden · lauromoura/selenium@093fad7
+    [2024-03-13 18:27:01] lmoura: (I found this while checking https://bugs.webkit.org/show_bug.cgi?id=270215 )
+    [2024-03-13 19:28:45] titusfortner: visibility is not part of the spec since there is no way to ensure it works all the time in all cases. The intention is to just get the visible parts.
+      | But "visible" does not mean "in the viewport" so if you can scroll to see it, it is considered visible
+    [2024-03-13 20:00:57] lmoura: Right, so it works as expected, thanks!
+    [2024-03-13 20:14:50] titusfortner: wdio for instance uses JS to determine if it is in the viewport or not, you might look into their implementation if you need that
+      + :ok_hand: Element Bridge

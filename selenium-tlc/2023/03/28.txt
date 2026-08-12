@@ -1,0 +1,80 @@
+[2023-03-28 02:32:07] titusfortner: Wait, the thought is to change the spec rather than supporting XPath in Shadow DOM? https://bugzilla.mozilla.org/show_bug.cgi?id=1822311 1822311 - Add support for "xpath" strategy for "WebDriver:FindElementFromShadowRoot" and "WebDriver:FindElementsFromShadowRoot" commands
+    [2023-03-28 06:45:45] whimboo: We cannot support xpath for document fragments when it is not supported by the spec.
+    [2023-03-28 06:47:19] titusfortner: ah, for the XPath spec itself?
+    [2023-03-28 06:47:20] titusfortner: :confused:
+    [2023-03-28 09:25:29] whimboo: @titusfortner: can you please file a spec bug for that on the classic repo?
+[2023-03-28 02:36:25] titusfortner: I mean the workaround in Watir (which isn't perfect) is to do:
+  | ```shadow_root.find_element(css: '*').find_element(xpath: my_xpath)```
+  | which seems to work (mostly) fine. Is it not supposed to?
+[2023-03-28 14:21:34] AutomatedTester: @simonstewart when do we need to care about the Bazel 6 and `bzlmod` stuff?
+    [2023-03-28 14:23:42] simonstewart: Not yet
+    [2023-03-28 14:23:51] simonstewart: Though we should probably bump to 6.1.1 when we get a chance
+[2023-03-28 14:24:05] simonstewart: .Net bazel work :thread:
+    [2023-03-28 14:24:23] simonstewart: @jimevans, what’s a good starting point in the .net code?
+    [2023-03-28 14:24:28] simonstewart: Something with minimal deps?
+    [2023-03-28 14:26:14] jimevans: Should probably start with /third_party/dotnet/devtools/generator
+    [2023-03-28 14:29:06] simonstewart: OK
+    [2023-03-28 14:29:10] simonstewart: What’s `packt`?
+    [2023-03-28 14:34:05] simonstewart: I have a nascent build file for the generator
+    [2023-03-28 14:34:18] jimevans: `packt` is a NuGet replacement.
+    [2023-03-28 14:36:33] jimevans: Current status: Downloading the Internet...
+    [2023-03-28 14:36:40] simonstewart: Me too!
+    [2023-03-28 14:42:31] simonstewart: I think I need to add some deps using `packt`
+    [2023-03-28 14:43:04] jimevans: I'm stuck trying to install Ruby 2.7.6 (?!)
+    [2023-03-28 14:44:09] simonstewart: It’s downloading and building Ruby
+    [2023-03-28 14:44:42] simonstewart: We really should get some prebuilt versions, but I think that Linux flavours will mess things up because it needs OpenSSL installed in a consistent location
+    [2023-03-28 14:44:56] simonstewart: (AIUI, @p0deje knows way more than I do about this)
+    [2023-03-28 14:46:37] p0deje: I’m trying to figure out prebuilt Rubies, gas some progress on Linux but macOS is harder
+    [2023-03-28 14:46:41] jimevans: I think packt may be a red herring...
+    [2023-03-28 14:46:58] p0deje: @jimevans can you give it 5-10 mins?
+    [2023-03-28 14:47:04] jimevans: Sure.
+    [2023-03-28 14:47:16] simonstewart: How are we meant to manage third party deps in .Net?
+    [2023-03-28 14:47:41] simonstewart: If it’s “use paket”, then that’s good. If it’s “use something else”, then we need to figure out how to set that up.
+    [2023-03-28 14:47:53] simonstewart: I thought *sigh* `nuget` was The Hotness
+    [2023-03-28 14:49:08] jimevans: It's supposed to be NuGet. But the rules support local, checked-in deps, as a good monorepo should.
+    [2023-03-28 14:49:38] simonstewart: Is there something like `rustup` for .net?
+    [2023-03-28 15:13:11] jimevans: @p0deje Any chance I can bypass the need to build this specific version of Ruby on MacOS? My build is dead until I can do so.
+    [2023-03-28 15:14:30] simonstewart: @jimevans you can brute force things by commenting out the ruby bits in the workspace and making sure you don’t touch anything in the ruby part of the tree
+      + :+1: jimevans
+    [2023-03-28 15:16:22] jimevans: @simonstewart I think I may have a way around the need for Paket.
+    [2023-03-28 15:16:35] jimevans: and using NuGet proper.
+    [2023-03-28 15:33:57] jimevans: @Daníel P. Purkhús Help me understand how to add references to a .NET-SDK-included assembly, without resorting to using Paket.
+    [2023-03-28 16:57:34] simonstewart: We’re making progress. Currently at the “works on my machine” stage
+    [2023-03-28 16:58:15] simonstewart: @Daníel P. Purkhús, how hermetic is `rules_dotnet`? Does it rely on anything being installed on the local machine? Presumably the .Net runtime is downloaded, right?
+    [2023-03-28 17:03:47] simonstewart: Progress! Jim can build the same things as I can.
+    [2023-03-28 17:05:26] simonstewart: Folks following along at home should take a look at this branch (https://github.com/seleniumhq/selenium/tree/dotnet-bazel)
+    [2023-03-28 17:22:34] Daníel P. Purkhús: Hey! I have a short answer now but can write a longer more detailed answer tomorrow if needed.
+      | (Also not sure if the Ruby stuff mentioned is Selenium related or rules_dotnet because rules_dotnet does not depend on any Ruby stuff)
+      | 
+      | @jimevans The wrapper around Paket is only used because a dependency lockfile is a pretty new concept in .Net proper. The ultimate goal is just to create a .bzl file with a `nuget_repo` repository rule that has a single version of every 3rdparty dependency and also the correct transitive deps for each package. If you don't want to use Paket to generate this file you will need to create some other way to generate the `nuget_repo` (https://github.com/bazelbuild/rules_dotnet/blob/master/dotnet/private/rules/nuget/nuget_repo.bzl)
+      | 
+      | @simonstewart The rules should be fully hermetic. If you encounter something that is not hermetic then let me know!
+    [2023-03-28 18:24:06] simonstewart: Thanks for the answers. We just got the first NUnit test running, and that’s very exciting. Nice work on the ruleset :slightly_smiling_face:
+    [2023-03-28 18:30:19] simonstewart: @Daníel P. Purkhús, can you use `publish_binary` to publish an nuget package?
+    [2023-03-28 18:36:31] Daníel P. Purkhús: Unfortunately not, publishing nuget packages is not currently implemented in the rules
+      + :+1: simonstewart
+    [2023-03-28 18:44:49] simonstewart: @Daníel P. Purkhús this may be an ignorant question, but how do we use the `target_frameworks` attribute to create a different output per target framework?
+    [2023-03-28 18:49:52] Daníel P. Purkhús: Putting kids to sleep, will answer in a bit
+    [2023-03-28 19:02:05] simonstewart: Thank you.
+    [2023-03-28 19:02:25] simonstewart: I guess I’m curious about how to get hold of the individual outputs for each of the listed target frameworks….
+    [2023-03-28 19:02:56] simonstewart: (In other news, it looks like we can now compile the production .Net code, and that’s a really nice place to be at)
+    [2023-03-28 19:49:03] Daníel P. Purkhús: So, we use transitions a lot in rules_dotnet. The thinking is that the terminating targets decide the outputs. E.g. if you have a `publish_binary`  target that has `target_framework=net6.0` and it's publishing a `csharp_binary`  that has `target_frameworks=[net6.0, net5.0]` then we do a transition in the top level target that kind of propagates down the tree always picking the closest compatible target framework for each dependency.
+      | 
+      | So in the case where you want to publish a nuget package the plan was to create a `nuget_package`  rule that can e.g. depend on a `csharp_library` and if the `csharp_library` has multiple target framework then the `nuget_package`  target would transition on all those frameworks and that way create the nuget structure
+    [2023-03-28 19:56:13] Daníel P. Purkhús: If you want to access the files in e.g. `bazel-bin`  you will have to use the `--@rules_dotnet//dotnet:target_framework=<TFM>` flag and build the library for each tfm
+    [2023-03-28 19:57:10] Daníel P. Purkhús: Which is kind of a pain both because the transition directories in `bazel-bin`  are not nice to navigate and if there are incompatibilities in the transition then the errors that bazel gives are not that great
+    [2023-03-28 20:00:25] simonstewart: Well, it’s nice to know that
+    [2023-03-28 20:00:32] simonstewart: And that explains a lot. Thank you
+    [2023-03-28 20:19:15] jimevans: @Daníel P. Purkhús So to fully clarify, such a `nuget_package` target does not yet exist, correct?
+    [2023-03-28 20:19:32] Daníel P. Purkhús: Correct
+    [2023-03-28 20:23:36] jimevans: Okay, that's gonna be a blocker for fully transitioning, because we do publish a package that contains assemblies for multiple target frameworks. _And_ it appears that there is no way to output all of those binaries to build the package without, as you say, explicitly building the library from the command line for every supported TFM.
+    [2023-03-28 20:29:55] simonstewart: If I understood you right, @Daníel P. Purkhús, we can use a transition on one of the target frameworks to the target generating the binary, and then grab the output of that to get everything we need for publishing for multiple different frameworks
+    [2023-03-28 20:30:31] simonstewart: Is that right?
+    [2023-03-28 20:33:18] simonstewart: Hmmm… I wonder if `csharp_test` can take `test_args`
+    [2023-03-28 21:13:26] Daníel P. Purkhús: Yeah, if you don't want to write a nuget publishing rule then you will need to use the transition flag to do multiple runs on the same target and grab the outputs and package them outside of bazel.
+    [2023-03-28 21:15:18] simonstewart: A publishing rule would be the best for us, I think
+    [2023-03-28 21:15:34] simonstewart: We’re closing in on getting a browser test running.
+    [2023-03-28 23:26:55] JWik: Is there a good spot in the code to look at for that you’re working on regarding nuget? I’ve been implementing auto generate nuget packages of class libraries on build, then using dotnet push command via powershell to push to a local nuget server (file system). Happy to see if I can find anything for this scenario.
+    [2023-03-29 14:07:21] simonstewart: One of the really nice things about `rules_dotnet` is that it’s made working on macOS a real pleasure. If we had a cross-platform solution to pushing nuget packages, that would be awesome.
+    [2023-03-29 17:10:52] Daníel P. Purkhús: Yeah, I want to fix the cross compilation story. There are limitations in .Net though so you can't cross compile from every platform to all others AFAIK
+[2023-03-28 23:16:01] -> JWik replied in thread started 2023-03-27 17:26:01 (see 2023/03/27.txt)

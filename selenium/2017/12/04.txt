@@ -1,0 +1,174 @@
+[2017-12-04 03:10:12] dude-x: lucast you're about
+[2017-12-04 03:10:24] lucast: yeah
+[2017-12-04 03:10:50] dude-x: i'm looking at the options code (basically the latest python bindings)
+[2017-12-04 03:10:53] jakehm: For Selenium IDE whey use peru rather than just basing on a fixed selenium version for now?
+[2017-12-04 03:11:37] dude-x: lucast firefox local driver prefers options; chrome is ... well it seems consistent...
+[2017-12-04 03:11:41] dude-x: i thought otherwise
+[2017-12-04 03:12:24] dude-x: lucast but the real question i have for you is that the chrome local binding has a thing that adds new commands for network settings
+[2017-12-04 03:12:50] dude-x: in the remote connection; if you just use Remote webdriver to connect to a chrome instance you can't get those new commands right?
+[2017-12-04 03:13:30] lucast: i'm not following what you're saying about options
+[2017-12-04 03:13:53] dude-x: i had a question about options, but i thought chrome preferred desired caps over options, but i was wrong
+[2017-12-04 03:14:00] lucast: ok
+[2017-12-04 03:14:21] lucast: you are correct about the special chrome endpoints, they are not in remote
+[2017-12-04 03:14:39] lucast: i believe this is how all bindings implement them
+[2017-12-04 03:15:05] dude-x: so this is a problem that is going to affect python in general... when different browsers start subclassing things, Firefox has Firefox WebElement, chrome has ChromeRemoteConnection
+[2017-12-04 03:15:24] dude-x: how do we get these things to bubble up to RemoteWebDriver?
+[2017-12-04 03:16:11] dude-x: well maybe Chrome can have this sorted out on the Java server
+[2017-12-04 03:16:27] lucast: i honestly dont know why we have FirefoxWebElement
+[2017-12-04 03:16:39] lucast: I believe it's solely for mozilla testing
+[2017-12-04 03:16:51] dude-x: is it?
+[2017-12-04 03:16:53] lucast: which probably shouldnt be in the bindings...
+[2017-12-04 03:16:56] dude-x: maybe...
+[2017-12-04 03:18:07] lucast: they're only for mozilla specific endpoints
+[2017-12-04 03:18:45] dude-x: but the chrome thing
+[2017-12-04 03:19:11] lucast: well they're techically the same boat
+[2017-12-04 03:19:20] lucast: there's also FirefoxRemoteConnection
+[2017-12-04 03:19:48] lucast: so I guess I don't know the answer :)
+[2017-12-04 03:20:12] dude-x: oh yeah interesting
+[2017-12-04 03:20:44] lucast: it would depend on what you want to do i guess
+[2017-12-04 03:20:46] dude-x: installing addons maybe broken on remote?
+[2017-12-04 03:21:14] dude-x: don't know what is get/set context
+[2017-12-04 03:21:18] lucast: yeah, i'm guessing the guidance there would be to install them in a profile
+[2017-12-04 03:21:55] lucast: not sure, and I'm also not sure where to find out about these endpoints...
+[2017-12-04 03:23:20] dude-x: ever since i saw the Firefox web element thing, i was thinking of restructuring the code a bit to use an ABC, and perhaps a thing that can register subclasses
+[2017-12-04 03:23:29] lucast: looks like you can at least subclass firefox webdriver without using FirefoxWebElement https://github.com/SeleniumHQ/selenium/blob/master/py/selenium/webdriver/firefox/webdriver.py#L54
+[2017-12-04 03:25:07] dude-x: yes you can, but when you're writing a test suite that uses a generic driver starter thing, and it does weird wrappings/subclassing around webelement, this gets in the way
+[2017-12-04 03:25:31] dude-x: and that's where I start cursing the traditional OOP model
+[2017-12-04 03:27:25] dude-x: i wish python had traits or protocols
+[2017-12-04 03:28:25] lucast: I'm open for changes :)
+[2017-12-04 03:29:01] dude-x: simple fix is that the Remote classes inspects the browser type and loads the right type
+[2017-12-04 03:34:47] dude-x: regular brain: have Remote load the right type. universe brain: use a metaclass so that subclasses will automatically set Remote
+[2017-12-04 03:35:02] dude-x: i wonder if i can do something works in python 2 and 3
+[2017-12-04 03:36:00] lucast: by remote loading the right type... you're talking like Remote() with caps browserName == 'chrome' then uses ChromeRemoteConnection?
+[2017-12-04 03:36:53] lucast: i'm getting confused by the use of "Remote" heh
+[2017-12-04 03:42:47] dude-x: lucast yes precisely
+[2017-12-04 03:43:31] dude-x: IE webdriver class has a superfluous create_options method
+[2017-12-04 03:46:18] dude-x: yeah this christmas break i will unify the capabilities in all the drivers
+[2017-12-04 03:46:31] lucast: k
+[2017-12-04 03:46:57] dude-x: it will make it easier to write a universal driver starter
+[2017-12-04 03:47:07] dude-x: i am trying to figure out what to do with options now...
+[2017-12-04 03:47:25] dude-x: in pytest; i have only chrome options as a fixture that can be overriden
+[2017-12-04 03:48:35] dude-x: but with 3.8.0 bindings, i can have a generic options fixture, that will discriminate on browser type and return the right options type
+[2017-12-04 03:49:07] dude-x: and if my company is going to use Sauce/CBT/browserstack this will be convenient for our end users
+[2017-12-04 03:53:20] lucast: yeah it's good to get that options change in... i havent pulled this in yet, but it made this change a lot cleaner https://github.com/lmtierney/selenium/commit/517395c12014bd9192dce56eba85fce5660194b9
+[2017-12-04 03:53:21] selbot2: `lmtierney` 2 days ago - *[py] add ability to specify browser binary, args, and driver executable in test suite* | https://github.com/SeleniumHQ/selenium/commit/517395c
+[2017-12-04 03:53:50] lucast: waiting on Carlos who does the webkit stuff to ok the changes
+[2017-12-04 03:55:37] lucast: will be nice when you get the capabilities stuff changed
+[2017-12-04 08:17:37] Aaron: Good morning, can anyone tell me when Selenium will be up to date and working for Firefox 57.0?
+[2017-12-04 08:19:21] p0deje: Aaron do you mean IDE?
+[2017-12-04 08:19:29] edin: good morning Aaron
+[2017-12-04 08:19:40] edin: for me its is working
+[2017-12-04 08:20:13] Aaron: Yes I mean IDE
+[2017-12-04 08:21:15] edin: .ide
+[2017-12-04 08:21:23] edin: :ide
+[2017-12-04 08:21:23] selbot2: The original Selenium IDE is no longer being maintained, and as of Firefox 55, will no longer work at all. Fortunately, IDE2 is under active development and is available to try out. Check it out, and please file issues: https://github.com/seleniumhq/selenium-ide. For a more detailed explanation regarding the original Selenium IDE: https://seleniumhq.wordpress.com/2017/08/09/firefox-55-and-selenium-ide/
+[2017-12-04 08:22:06] Aaron: Ah great, thanks for the information.
+[2017-12-04 08:22:31] edin: yw
+[2017-12-04 08:40:30] selbot2: KaL: note from lucast 2 days ago: https://github.com/lmtierney/selenium/compare/488ee62fd876...517395c12014
+[2017-12-04 08:40:30] selbot2: `lmtierney` 2 days ago - *[py] add request response data to debug logging* | https://github.com/SeleniumHQ/selenium/commit/488ee62
+[2017-12-04 08:40:30] selbot2: `lmtierney` 2 days ago - *[py] add ability to specify browser binary, args, and driver executable in test suite* | https://github.com/SeleniumHQ/selenium/commit/517395c
+[2017-12-04 08:47:05] arie_: Good day people. Today I will be making a driver provider for a test suite. It will associate each driver with a thread ID
+[2017-12-04 08:47:22] arie_: so that after each test, we can use the threadID of the test to close all drivers related to that thread!
+[2017-12-04 08:47:43] barancev: arie_: in what language?
+[2017-12-04 08:47:47] arie_: some people want me to use a ThreadLocal construction, but I think its heavy so I use a java hashmap instead
+[2017-12-04 08:47:55] arie_: also java
+[2017-12-04 08:48:19] barancev: you can look at my implementation if you like: https://github.com/barancev/webdriver-factory
+[2017-12-04 08:48:38] arie_: looking at it right now
+[2017-12-04 08:48:48] barancev: and, btw, ThreadLocal is not heavy :)
+[2017-12-04 08:52:35] barancev: it is essentialy a map, but a customized one (properly implemented to allow garbage collection)
+[2017-12-04 09:49:39] edin: @arie_ was doing something similar a while back and this was a good resource for in which direction to go https://rationaleemotions.wordpress.com/2013/07/31/parallel-webdriver-executions-using-testng/ Parallel WebDriver executions using TestNG
+[2017-12-04 10:11:13] whimboo: barancev: good morning
+[2017-12-04 10:11:49] whimboo: barancev: so it looks like no regressions have been caught from my interactability check changes for send_keys on Nightly the last days?
+[2017-12-04 10:54:15] barancev: whimboo: morning! nothing, as much as selenium test suite covers
+[2017-12-04 10:54:25] Luria: Hi everyone. Just set up the selenium server standalone 3.8.1 and IE driver server 3.8.0 and want to thank the developers: mouse move now works with Perl bindings. Unfortunately, there are two other problems: now IsDisplayed function is replaced in logs by execute/sync function with giant response string; driver can't get alert text if the alert has checkbox 'Do not allow this page to create alerts'. I thought that this error was fi
+[2017-12-04 10:54:38] whimboo: barancev: wonderful. so I will request an uplift for 58 now
+[2017-12-04 10:54:40] whimboo: thanks
+[2017-12-04 11:54:59] lucast: whimboo: got a sick kiddo so I'll have to look into that bug we talked about later
+[2017-12-04 12:08:46] whimboo: lucast: no worries. just let me know what the problem is by then
+[2017-12-04 13:45:48] hazmeister: .online Luria
+[2017-12-04 13:45:48] se-irc: 'Luria' matched the following users: Luria
+[2017-12-04 14:01:45] dude-x: whoa lucast python has a __subclasses__ dunder method. a base class can know it's subclasses
+[2017-12-04 14:01:50] dude-x: that's wild.
+[2017-12-04 14:02:14] dude-x: at least in the direct sense.
+[2017-12-04 14:02:59] dude-x: i wonder if the selenium library this works.
+[2017-12-04 14:05:58] dude-x: yes it knows...
+[2017-12-04 14:43:35] alpha_one_x86: Hi, I have firefox 57, how disable ESR version and use version 57 for selenium?
+[2017-12-04 14:44:44] WhereIsMySpoon_: alpha_one_x86: :ide
+[2017-12-04 14:44:45] selbot2: The original Selenium IDE is no longer being maintained, and as of Firefox 55, will no longer work at all. Fortunately, IDE2 is under active development and is available to try out. Check it out, and please file issues: https://github.com/seleniumhq/selenium-ide. For a more detailed explanation regarding the original Selenium IDE: https://seleniumhq.wordpress.com/2017/08/09/firefox-55-and-selenium-ide/
+[2017-12-04 14:45:40] WhereIsMySpoon_: alpha_one_x86: either you downgrade to 54 or lower (52 esr is a good choice) or try out IDE2
+[2017-12-04 14:46:16] alpha_one_x86: I prefer do it with webdriver
+[2017-12-04 14:47:17] WhereIsMySpoon_: oh
+[2017-12-04 14:47:24] WhereIsMySpoon_: i assumed you were using IDE
+[2017-12-04 14:48:06] WhereIsMySpoon_: in that case, what do you mean to disable esr version? 57 isnt esr
+[2017-12-04 14:48:37] Thatdudedaniel: 57 should work if your calling the right driver.
+[2017-12-04 14:49:35] WhereIsMySpoon_: oh, alpha_one_x86 do you mean you have esr AND 57 installed? And you want to use 57 but its defaulting to esr?
+[2017-12-04 14:49:56] Thatdudedaniel: its that set in capabilities?
+[2017-12-04 14:50:10] Thatdudedaniel: i know safari has an option to use tech preview
+[2017-12-04 14:50:21] alpha_one_x86: I have esr AND 57 installed
+[2017-12-04 14:50:30] alpha_one_x86: I want to use 57 but its defaulting to esr
+[2017-12-04 14:51:07] barancev: alpha_one_x86: new FirefoxDriver(new FirefoxOptions().setBinary(pathToFirefoxExe))
+[2017-12-04 14:51:09] jimevans: alpha_one_x86: you should be able to set a "binary" property telling the driver which firefox binary to launch.
+[2017-12-04 14:51:37] barancev: or somethig like this on the language you prefer
+[2017-12-04 14:54:18] alpha_one_x86: driver = webdriver.Firefox(firefox_profile=profile, new FirefoxOptions().setBinary("/usr/bin/firefox")), SyntaxError: invalid syntax
+[2017-12-04 14:55:18] barancev: yes, it was Java
+[2017-12-04 14:55:31] jimevans: alpha_one_x86: barancev was giving you the java syntax. if you're not using java, you'll need to use the correct syntax for your language of choice.
+[2017-12-04 14:55:43] barancev: read python API docs to find out how to use Options to configure FirefoxDriver in python
+[2017-12-04 14:55:57] alpha_one_x86: right
+[2017-12-04 14:56:13] alpha_one_x86: I'm few bit poor in python, I'm C++ dev
+[2017-12-04 14:56:27] alpha_one_x86: I try solve my high CPU usage
+[2017-12-04 14:56:38] alpha_one_x86: 100% during 30s for each page
+[2017-12-04 14:56:59] Thatdudedaniel: what you running on a core 2 duo?
+[2017-12-04 14:57:13] alpha_one_x86: No, AMD A4 Micro-6400T SoC
+[2017-12-04 14:57:24] alpha_one_x86: Then very more slow than a core2duoç
+[2017-12-04 15:02:31] alpha_one_x86: Well, include after reverted my code: selenium.common.exceptions.WebDriverException: Message: Can't load the profile. Profile Dir: /tmp/tmpdyPB_U If you specified a log_file in the FirefoxBinary constructor, check it for details
+[2017-12-04 15:47:08] rdenouden: Hi, I have some technical challenge testing a web application, I have some stuff running with selenium-server also with a grid, but we are building a black boxed livecd which contains only chrome and some neccesary tools based on fedora linux. Is there a way to use this client without having to put selenium into the live system? Can I let chrome connect to a remote selenium server?
+[2017-12-04 15:47:58] dude-x: this isn't soviet russia where chrome connects to selenium server; selenium server connects to chromedriver which controls Chrome
+[2017-12-04 15:50:38] Dritz: in soviet russia, tests automate you?
+[2017-12-04 15:51:02] dude-x: yes
+[2017-12-04 15:51:06] WhereIsMySpoon_: :D
+[2017-12-04 15:53:07] rdenouden: useless statement about soviet russia ;-)
+[2017-12-04 15:53:07] rdenouden: problem is that testing software in a release product is not done, and rebuilding the software might lead to tiny changes, so that's why I would want to keep it out
+[2017-12-04 15:54:10] dude-x: rdenouden i don't understand your question.
+[2017-12-04 15:54:40] dude-x: i think live cds let you install any software you want right? it uses a RAM disk for storage
+[2017-12-04 15:56:13] Dritz: I believe at minimum you'll need ChromeDriver installed on the same system as Chrome, and if you don't also install Grid node software, you'll need to open the driver to incoming remote connections, which I think is possible but have never had need to do myself
+[2017-12-04 15:57:21] Dritz: but I also think web isn't quite the same as built applications; if a particular version of a browser and OS renders a page in one way, it's more or less guaranteed to render in the same way no matter what else is on the system, or if that same version and OS are on another system
+[2017-12-04 15:57:36] Dritz: so you might be going a bit too far to ensure "no dependencies / exact system specs"
+[2017-12-04 15:58:57] Dritz: the only thing that might be different is how ChromeDriver interacts with the browser, but it attempts to simulate user input as closely as possible, afaik, and you're never going to get an automated test that doesn't have that point of difference
+[2017-12-04 16:26:04] arie_: barancev: just dropping by to mention that I like your driver factory
+[2017-12-04 16:26:35] arie_: I seem to have solved running parallel tests in a rather ugly manner which will do for now, but I'm now using some free time to look into this project.
+[2017-12-04 17:12:54] Tim: brrian: I put together a repro Python script for testing that issue with Safari and windowing / element visibility errors: https://gist.github.com/timsutton/e35fb7b9fbf261f388299facceb49400
+[2017-12-04 17:16:33] Tim: TL;DR: From what I can tell, Safari 11.1 (current TP) doesn't exhibit any issue. Safari 11.x (including 11.0.2 beta 2) doesn't seem to have issues with the 'no window found' error, but it still seems to error with locating an element. Safari 10.1.2 has this issue as well as throwing the 'no window found' error.
+[2017-12-04 17:17:35] Tim: What I was not able to do was identify exactly what kind of element causes the "element not visible" error - our simple regression tests only test against a text element, which seemed ok. The element I'm testing in the script is the shopping cart icon on amazon.com (http://amazon.com).
+[2017-12-04 18:01:18] bburg: @Tim: thanks i’ll take a look
+[2017-12-04 18:13:17] smccarthy: :changelog
+[2017-12-04 18:13:17] selbot2: .NET: http://goo.gl/t3faSQ | Java: http://goo.gl/5IVvjZ | Ruby: http://goo.gl/zNfSLK | Python: http://goo.gl/rHRdgk | IDE: http://goo.gl/NSHTwR | IE: http://goo.gl/LJ07LL | Javascript http://goo.gl/e6smYw
+[2017-12-04 18:39:49] chaitanya: Hi, When i am running selenium tests some of tests status are showing as UNKNOWN instead of PASS or FAIL . Anybody faced this issue ?
+[2017-12-04 18:40:18] chaitanya: I am seeing the status in extent reports
+[2017-12-04 18:42:53] rdenouden: Sorry for the delay but had to run
+[2017-12-04 18:42:53] rdenouden: No it is really stripped down, there is no way to put in extra software after it has been built, well, you can unpack it, put in new files and repack the initrd. It is really a closed system. We can tweak it for testing, but it would have been nice if I did not have to add additional stuff.
+[2017-12-04 18:42:53] rdenouden: But it isn't really my choice to do it that way or to guarantee near pixel-perfect as it is a hell to get it right on different platforms, but it's dictated by the legal office of my client. And believe me there will be differences, even on seemingly the same OS and browser.  But as it seems to be impossible then I have to advise to include the webdriver.
+[2017-12-04 19:29:08] jtriplett: I am seeing a permissions issue I didn't expect. Running this test on one of my machines requires sudo, the other does not require sudo. The script and the cwd are owned by the user running python `python3 test.py`. Why might selenium needs privledges? https://glot.io/snippets/ew3ok1nh2g
+[2017-12-04 19:30:03] jtriplett: (by 'requires' I mean otherwise does not return the desired results, instead returns the source of a blank page)
+[2017-12-04 19:48:39] bburg: @Tim
+[2017-12-04 19:48:52] bburg: oh wel
+[2017-12-04 19:49:04] bburg: if it's fixed in STP but not Safari 11, then there's nothing you need to do except wait :|
+[2017-12-04 19:49:20] Tim: haha, right :slightly_smiling_face:
+[2017-12-04 19:49:53] Tim: I was hoping the current Safari betas were closer to the STP train, but I imagine with STP being 11.1 we're still a few months out
+[2017-12-04 19:50:19] Tim: I am wondering at what point in the 10.x lifecycle the issue arose, though - we didn't used to have this issue
+[2017-12-04 19:51:56] chaitanya: Hi, My selenium tests are running very slow with Docker, I am having an Windows VM with 16GB RAM and 4 CPU's how can i use all these CPU's for running these tests any suggestions ?
+[2017-12-04 20:00:00] bburg: @chaitanya: what have you done to debug the issue?
+[2017-12-04 20:00:06] bburg: @Tim: wb
+[2017-12-04 20:02:22] bburg: @Tim: hard to say! we have two major releases a year for non-STP Safari
+[2017-12-04 20:02:41] bburg: safaridriver generally does not get updates in the minor point releases
+[2017-12-04 20:03:57] chaitanya: Tests are running perfectly fine when i attach a single chrome instance, but as soon as i spin up multiple chrome instances i am seeing an issue. each test normally take 10 min but when there are more chrome instances running in parallel execution time for a test is taking more than 1 hr
+[2017-12-04 20:04:23] Tim: bburg: Thanks.. do you think it's possible there is any workaround for an issue like this?
+[2017-12-04 20:04:40] bburg: @Tim: depends on the cause
+[2017-12-04 20:06:37] bburg: the resizing one I have no idea why it's failing
+[2017-12-04 20:07:25] bburg: thanks for writing such a detailed test case, though.
+[2017-12-04 20:10:30] Tim: Thanks for taking the time! You mentioned there was some way to get better visibility into the driver, and I noticed `automaticInspection` and `automaticProfiling` in the manpage the other day - is that what you were referring to?
+[2017-12-04 20:41:45] dude-x: anyone uses CrossBrowserTesting? i am not impressed with it compared to say Sauce.
+[2017-12-04 21:08:16] brrian: @Tim: no
+[2017-12-04 21:11:42] lucast: dude-x: we have CBT but I don't use it, we just use it for manual testing since we have enough local test environments
+[2017-12-04 21:18:40] jimevans: we really, really ought to standardize our passing of service-options across to grid nodes.
+[2017-12-04 22:36:09] dude-x: seems like browserstack doesn't let you run against linux?
+[2017-12-04 22:38:32] Zechtitus: Hey there, just checking if anyone else has encountered issues with the latest selenium chrome and working with extensions?

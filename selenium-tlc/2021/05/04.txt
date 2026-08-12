@@ -1,0 +1,143 @@
+[2021-05-04 09:38:39] simonstewart: We've considered HTTP/2
+[2021-05-04 09:39:19] simonstewart: The Actions API was designed to group actions together and send them in one payload
+[2021-05-04 09:40:04] simonstewart: I've previously discussed separating commands into "read" and "write", and having a custom command executor that batches commands until you get to a "write"
+  + :+1: titusfortner
+[2021-05-04 09:49:09] simonstewart: Alright then, folks. What do we want to happen when we see a w3c payload that's not conformant, but which may have salvable capabilities?
+[2021-05-04 09:49:22] simonstewart: So if (for example) a `firstMatch` contains an unprefixed entry
+[2021-05-04 09:49:42] AutomatedTester: I remember when I discussed this with Jason we had concerns with payload size and then there is the developer experience pain points (e.g. if it fails how do we support the person to fix it)
+[2021-05-04 09:49:43] simonstewart: I think the current behaviour of throwing the entire mess out of the window and letting a user know is probably correct
+[2021-05-04 09:50:13] simonstewart: That's why the `NewSessionPayload` backs itself up to disk if it occupies more than 10% of available RAM
+  + :exploding_head: AutomatedTester
+[2021-05-04 09:50:22] simonstewart: I've been thinking about this stuff for a while
+[2021-05-04 09:51:57] simonstewart: The idea has been that the Grid shouldn't be constrained by the amount of RAM it has available to whatever the bottleneck is (probably the New Session Queue or the Distributor)
+[2021-05-04 09:52:19] simonstewart: With the unified new session queue stuff, we've not quite followed through with that promise, but I'll get it working again
+[2021-05-04 09:54:50] diemol: > I think the current behaviour of throwing the entire mess out of the window and letting a user know is probably correct
+  | I’d be fine with this for now, but I don’t remember what the spec says about it
+[2021-05-04 09:55:10] simonstewart: It says that's legit
+[2021-05-04 12:24:55] simonstewart: Hmmm....
+[2021-05-04 12:25:04] simonstewart: I may need to cause a little carnage
+[2021-05-04 12:33:47] AutomatedTester: Whats the worst that can happen
+[2021-05-04 15:30:33] abhi2810: The Webdriver BiDi api example for Java does not work.
+  | Because FirefoxDriver does not implement `HasLogEvents`.
+  | I am using Selenium 4.0.0 beta 3.
+  | https://www.selenium.dev/documentation/en/webdriver/bidi_apis/ WebDriver Bidi APIs :: Documentation for Selenium
+[2021-05-04 17:20:29] Todd Tarsi: @AutomatedTester - I hope I'm not bothering you too much, but will you still find time to look at the selenium-ide PR today?
+[2021-05-04 17:41:03] simonstewart: @p0deje did I just see ruby bazel stuff start landing on a branch?
+[2021-05-04 17:51:23] p0deje: Yes!
+[2021-05-04 17:51:32] p0deje: Not in trunk, still need to make CI work
+[2021-05-04 17:51:48] simonstewart: I am unbelievably excited
+[2021-05-04 17:51:58] simonstewart: That's the last thing holding us on to the original CrazyFun
+[2021-05-04 17:53:27] p0deje: I have everything working with 2 major issues:
+  | 
+  | 1. Building and releasing RubyGem (still done via CrazyFun). I just need to spend some time to make it work.
+  | 2. I have unit-test target failing on JRuby on CI. Seems like it can’t pick up toolchain correctly https://github.com/SeleniumHQ/selenium/runs/2502884223?check_suite_focus=true
+[2021-05-04 17:54:28] simonstewart: I can try and make some time to help with 2 over the week if you don't get there first
+[2021-05-04 17:55:19] p0deje: That would be great. The problem is that it works locally with same JRuby so I’m not sure if this is something specific to CI
+[2021-05-04 17:56:09] p0deje: By the way, tests only pass with run with `--spawn_strategy=standalone`. Is there any way to default to it for all `//rb` targets?
+[2021-05-04 17:56:12] titusfortner: do people even still use JRuby? :wink:
+[2021-05-04 17:56:21] p0deje: Yes, we had bug reports
+[2021-05-04 17:59:15] simonstewart: It depends on what the tests are actually doing that needs them to be in standalone mode
+[2021-05-04 17:59:28] simonstewart: Normally, it's a bit of a warning sign
+[2021-05-04 17:59:30] p0deje: They ping 8.8.8.8 :slightly_smiling_face:
+[2021-05-04 18:00:18] p0deje: And/or access internet
+[2021-05-04 18:00:24] simonstewart: If they need network access, add a `tags = ["requires-network"]` attribute
+[2021-05-04 18:00:40] simonstewart: The browser-based tests will also likely need a tag of `no-sandbox`
+[2021-05-04 18:00:55] p0deje: Let me try
+[2021-05-04 18:03:03] p0deje: Yep, these 2 do the trick
+  + :tada: titusfortner
+[2021-05-04 18:04:10] simonstewart: Hadanza!
+[2021-05-04 18:04:13] simonstewart: Here to help :slightly_smiling_face:
+[2021-05-04 18:09:17] p0deje: Any idea why JRuby might be failing? The error is weird attempting to symlink to existing file
+  | 
+  | ```Error in symlink: java.io.IOException: Could not create symlink from /home/runner/.cache/bazel/_bazel_runner/cadd1087072ee0f41d9ecc1d7e82e154/external/org_ruby_lang_ruby_toolchain to /home/runner/.cache/bazel/_bazel_runner/cadd1087072ee0f41d9ecc1d7e82e154/external/org_ruby_lang_ruby_toolchain: /home/runner/.cache/bazel/_bazel_runner/cadd1087072ee0f41d9ecc1d7e82e154/external/org_ruby_lang_ruby_toolchain (File exists)```
+[2021-05-04 18:57:35] AutomatedTester: @p0deje I can have a look in a bit
+[2021-05-04 18:57:58] AutomatedTester: @Todd Tarsi are you going to be around in an hour or so?
+[2021-05-04 18:58:12] p0deje: @AutomatedTester I managed to reproduce locally and is about to push workaround
+[2021-05-04 18:58:12] Todd Tarsi: @AutomatedTester - Yessir!
+[2021-05-04 18:58:43] AutomatedTester: Ok, I’ve got a bit of work to do this evening so will be around for a small bit
+  + :+1: Todd Tarsi
+[2021-05-04 19:40:34] simonstewart: This is going to be some epic unpicking
+[2021-05-04 19:42:35] p0deje: Bazel for Ruby is in trunk :tada:
+[2021-05-04 19:44:16] p0deje: As long as we are okay to live with my fork of https://github.com/coinbase/rules_ruby. It’ll take some time to upstream the patches. coinbase/rules_ruby
+[2021-05-04 19:45:15] p0deje: I’ll try to migrate Ruby gem build/publish to Bazel as soon as possible. Once this is done, I’ll remove CrazyFun build files from Ruby.
+[2021-05-04 19:46:57] simonstewart: This is amazing
+[2021-05-04 19:47:00] simonstewart: Lemme try it!
+[2021-05-04 19:47:56] p0deje: Worth mentioning that it uses system Ruby
+[2021-05-04 19:48:02] AutomatedTester: oh very cool @p0deje
+[2021-05-04 19:48:14] p0deje: So it won’t install it unfortunately
+[2021-05-04 19:48:23] AutomatedTester: fwiw... the python rules for a while were using my fork for a while
+[2021-05-04 19:48:23] simonstewart: But this is still amazing :slightly_smiling_face:
+[2021-05-04 19:48:42] simonstewart: Ah! I need to install chrome and firefox and the drivers
+[2021-05-04 19:49:09] p0deje: Yes, I haven’t yet figured out how to wire pin_browser() into this
+[2021-05-04 19:49:20] Luis Correia: hey, about builds :slightly_smiling_face:
+  | is there any remote chance I could use maven to build Selenium?
+  | 
+  | (I know migrations usually go the other way round)
+[2021-05-04 19:49:33] simonstewart: The unit tests all pass :slightly_smiling_face:
+[2021-05-04 19:49:48] simonstewart: @p0deje pin_browsers isn't so bad, but it takes a bit of getting used to
+[2021-05-04 19:50:11] simonstewart: @Luis Correia The build crosses into JS and script generation. Maven will have a very hard time of it
+[2021-05-04 19:50:36] AutomatedTester: and maven sucks at python...
+[2021-05-04 19:51:33] Luis Correia: well, I'm just "interested" in building Selenium Grid and iterating over possible related things
+[2021-05-04 19:51:56] AutomatedTester: @Luis Correia if you install bazel, then all you need is `bazel build grid`
+[2021-05-04 19:52:07] simonstewart: Install `bazelisk` not `bazel` itself
+[2021-05-04 19:52:20] Luis Correia: I know but I haven't got a usable IDE that does bazel
+[2021-05-04 19:52:24] simonstewart: (in the same way that `mvnw` allows you to pin a maven version, `bazelisk` allows you to pin a bazel version
+[2021-05-04 19:52:42] AutomatedTester: @Luis Correia I use the bazel plugin in IDEA
+[2021-05-04 19:52:44] simonstewart: We maintain IntelliJ files, so you can just open the project in that
+[2021-05-04 19:52:54] simonstewart: The Community Edition of IJ is free
+[2021-05-04 19:53:21] Luis Correia: I did try inteliJ, it complained about some weird thig, V90 or something
+[2021-05-04 19:53:33] Luis Correia: won't bother you more, and report back tomorrow
+[2021-05-04 19:53:41] simonstewart: The `v90` stuff are the CDP bindings
+[2021-05-04 19:53:44] AutomatedTester: @Luis Correia happy to help get you going
+[2021-05-04 19:54:03] simonstewart: You need IJ 2020.3 and the Bazel plugin (both free), and things will get easier
+[2021-05-04 19:54:09] AutomatedTester: I think that was a broken build, @titusfortner did a CDP upgrade and I remember it not going according to plan
+[2021-05-04 19:54:33] simonstewart: It's not that: it's that the `v90` packages are all generated by a script mid-way through the build
+[2021-05-04 19:54:41] simonstewart: The classes aren't checked into the tree
+[2021-05-04 19:55:33] Luis Correia: this is what I did:
+  | bazel build java/...
+  | open project in IDEA, build, error spew avbout v90
+  | 
+  | I know I0'm the problem here, meke no mistake :slightly_smiling_face:
+[2021-05-04 19:55:41] simonstewart: (In other news: absolute bedlam in my copy of the tree right now)
+  + :rolling_on_the_floor_laughing: Todd Tarsi
+[2021-05-04 19:55:52] AutomatedTester: @Luis Correia we'll get you building
+[2021-05-04 19:55:56] AutomatedTester: @Todd Tarsi around
+[2021-05-04 19:55:58] AutomatedTester: ?
+[2021-05-04 19:56:03] simonstewart: Was about to say the same thing, @Luis Correia
+[2021-05-04 19:56:40] simonstewart: The Bazel plugin for IJ is notoriously slow at being updated. The previous major release of IJ CE (2020.3) is supported.
+[2021-05-04 19:57:06] Luis Correia: my version is 2021.1.1 (I think, it was installed today)
+[2021-05-04 19:58:40] Todd Tarsi: @AutomatedTester - Yessir, I am here! Sorry, I was looking at something else for a minute.
+[2021-05-04 19:58:52] AutomatedTester: no worries
+[2021-05-04 19:59:16] AutomatedTester: so I don't understand that executeScript or your explanation so far
+[2021-05-04 19:59:24] AutomatedTester: could you help me understand it
+[2021-05-04 20:00:08] Todd Tarsi: @AutomatedTester - Absolutely. So the executeScript is not honestly my choice. Selenium-ide implements all of its control flow logic via executeScript blocks
+[2021-05-04 20:00:43] AutomatedTester: oh I see
+[2021-05-04 20:00:48] AutomatedTester: I didn't know that
+[2021-05-04 20:01:19] Todd Tarsi: @AutomatedTester - Yessir, so all I'm really doing from the side file is adding an if, return true block.
+[2021-05-04 20:05:19] AutomatedTester: @Todd Tarsi merged
+  + :tada: Todd Tarsi
+  + :confetti_ball: Todd Tarsi
+[2021-05-04 20:06:09] Todd Tarsi: @AutomatedTester - WOOOOOOOO! Oh my god, I'm so excited. We have certain tests that repeat like 20 out of 40 steps, and we couldn't collapse those to a reusable test because there were little if blocks. Yes! Yes! Yes!
+    [2021-05-04 20:08:41] Todd Tarsi: @AutomatedTester @diemol - Thank you again for everything! Okay, I'll stop filling the channel with clutter haha.
+[2021-05-04 20:08:06] simonstewart: @Luis Correia the IJ plugin doesn't work on that yet: https://github.com/bazelbuild/intellij/issues/2406 #2406 IntelliJ 2021.1 Support (https://github.com/bazelbuild/intellij/issues/2406)
+[2021-05-04 20:08:27] simonstewart: But the previous release is supported: https://github.com/bazelbuild/intellij/issues/2102 #2102 2020.3 support (https://github.com/bazelbuild/intellij/issues/2102)
+[2021-05-04 20:09:55] diemol: Now we need to figure out how to release the IDE :)
+[2021-05-04 20:10:08] simonstewart: @corevo knows!
+[2021-05-04 20:28:07] Luis Correia: @simonstewart so, I should get IDEA 2020-3 release?
+[2021-05-04 20:28:13] simonstewart: Yes
+[2021-05-04 20:30:38] Luis Correia: good, will do
+[2021-05-04 21:03:24] Luis Correia: hum.. still getting same error
+  | it also complains about me not having Ruby ans Python :slightly_smiling_face:
+[2021-05-04 21:03:36] Luis Correia: (who needs those :)))
+[2021-05-04 21:04:28] Luis Correia: this is from within IDEA:
+  | java: package org.openqa.selenium.devtools.v90.target does not exist
+[2021-05-04 21:46:45] simonstewart: How did you load the project?
+[2021-05-04 21:46:59] simonstewart: Using the "import bazel project" wizard?
+[2021-05-04 21:48:25] Luis Correia: aparently not :slightly_smiling_face:
+[2021-05-04 21:49:47] simonstewart: File -> Import Bazel Project
+[2021-05-04 21:50:28] simonstewart: The first screen (where you set the workspace), set the path to be the directory you cloned the project into (the one with the WORKSPACE file in it)
+[2021-05-04 21:51:10] simonstewart: Second screen, choose "import project view file". The path is `scripts/ij.bazelproject`
+[2021-05-04 21:51:49] simonstewart: In the third screen, comment out `javascript`, `python` and `typescript` as the CE version of IJ doesn't support them
+[2021-05-04 21:52:02] simonstewart: Click "Finish" and let it do its thing.
+[2021-05-04 22:22:19] Luis Correia: I guess it's doing it's thing
+[2021-05-04 22:22:35] Luis Correia: will report back tomorrow

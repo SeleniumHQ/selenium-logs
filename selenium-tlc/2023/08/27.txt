@@ -1,0 +1,52 @@
+[2023-08-27 07:15:21] -> bonigarcia replied in thread started 2023-08-26 22:01:52 (see 2023/08/26.txt)
+[2023-08-27 08:49:45] -> simonstewart replied in thread started 2023-08-26 18:40:43 (see 2023/08/26.txt)
+[2023-08-27 08:50:30] -> simonstewart replied in thread started 2023-08-26 22:01:52 (see 2023/08/26.txt)
+[2023-08-27 12:15:39] titusfortner: So, I can build it with bazel but not with cargo. Except bazel doesn't make the one that supports arm directly. What other differences are there in the binaries for the bazel target.
+[2023-08-27 13:25:25] titusfortner: https://twitter.com/davidfowl/status/1695450917993144342 (https://twitter.com/davidfowl/status/1695450917993144342)
+  | 
+  | This is a good guide for how we should add something to selenium.
+[2023-08-27 16:02:33] titusfortner: Good news/bad news
+  | The problem with building linux selenium manager binary is not the fault of our code.
+[2023-08-27 16:03:00] titusfortner: The problems started happening when Github upgraded from 22.04.2 to 22.04.3 :confused:
+[2023-08-27 16:10:20] MichaelMintz: A GitHub Actions change? Eg. `steps:   - uses: actions/checkout@v3` ?
+[2023-08-27 16:11:56] MichaelMintz: What exactly changed between those versions?
+[2023-08-27 16:16:21] MichaelMintz: If we can't roll back the GitHub version in our build script, can't we just update the script to work with the newer version?
+[2023-08-27 16:17:52] titusfortner: GNU C++ version updates...
+  | Rust & Cargo version bumps
+  | https://github.com/actions/runner-images/commit/b0fc3ecdd4fa2f27b2fb0ebbde707f1771a341ab
+[2023-08-27 16:19:28] MichaelMintz: Hopefully that doesn't delay tomorrow's planned 4.12 release
+[2023-08-27 16:19:52] titusfortner: What's interesting is that I can build with bazel, but not with ~Rust~ Cargo
+[2023-08-27 16:23:10] titusfortner: I can't tell what version of rust bazel is using
+[2023-08-27 16:25:57] titusfortner: ok, looks like we're using rust 1.70.0 with rules 0.23.0
+[2023-08-27 16:26:53] titusfortner: and it looks like Github updated from 1.71.0 to 1.71.1
+  | I wonder if that broke something, and bazel can still build because it is using an older version of rust...
+[2023-08-27 16:45:51] titusfortner: oh well
+[2023-08-27 16:45:57] titusfortner: maybe I'm wrong about all of this
+[2023-08-27 16:46:09] titusfortner: It doesn't want to compile a library that was added for Firefox
+[2023-08-27 16:46:30] titusfortner: I thought I'd removed the library and it still wouldn't compile
+[2023-08-27 16:46:44] titusfortner: This is the part of software development that I hate the most
+[2023-08-27 16:51:43] titusfortner: oh, it's because it's failing for a different reason without it
+[2023-08-27 19:57:34] titusfortner: So... is it time to investigate what Selenium Manager might look like in Go? Having to deal with these cross-compilation issues is... a pain.
+[2023-08-27 20:30:32] bonigarcia: I'm back to my laptop. I managed to build locally Selenium Manager for target `linux-musl` with my laptop. So I can upload it to the commons folder for the release.
+[2023-08-27 20:30:35] titusfortner: So, `sevenz-rust` is used for Firefox downloads, and it isn't compiling.
+  | Turns out we can't just revert that commit because Selenium Manager won't compile with the same error
+  | So something changed in the environment in a way I can't undo
+  | I spent 4 hours playing with how to fix without any success.
+  | 
+  | So a release is on hold until we can get that sorted. Boni probably knows how to fix it, whereas I was just flailing about. :smile:
+[2023-08-27 20:30:59] titusfortner: hah
+[2023-08-27 20:31:25] bonigarcia: there are different alternatives to make it work in GH actions, but now we a working binary
+[2023-08-27 20:31:46] titusfortner: I think we need to figure out how to get it working with Bazel
+[2023-08-27 20:32:22] titusfortner: I think something reproducible is important.
+  | And wow would it be nice to have cross compilation that was easier to work with. :joy:
+[2023-08-27 20:33:10] titusfortner: Curious what the tradeoff is with Go vs Rust with respect to this kind of product.
+[2023-08-27 20:55:18] bonigarcia: it's working now in GH actions as well
+[2023-08-27 20:55:20] bonigarcia: https://github.com/SeleniumHQ/selenium/actions/runs/5993127575/job/16253257743
+[2023-08-27 20:56:47] bonigarcia: this tool made the trick: https://github.com/cross-rs/cross cross-rs/cross
+  + :+1: titusfortner
+[2023-08-27 20:57:16] titusfortner: whew
+[2023-08-27 20:57:23] titusfortner: that makes me much more comfortable. Thank you.
+  + :+1: bonigarcia
+[2023-08-27 21:24:25] bonigarcia: It is fixed in trunk: https://github.com/SeleniumHQ/selenium/actions/runs/5993202222
+  + :fire: titusfortner
+[2023-08-27 23:41:03] dude-x: I’d say that Rust has better Windows compared than Go.

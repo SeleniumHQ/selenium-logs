@@ -1,0 +1,57 @@
+[2022-12-28 19:15:39] p0deje: It’s worth discussing this on the next TLC sync, but I also would like to make few major changes for CI.
+  | 
+  | One of the biggest bottlenecks now is the *Bazel caching strategy on GitHub Actions*. It’s one huge opaque cache for each workflow taking up to 2GB each. Since GitHub allows only 10GB of caches, the caches are evicted all the time, making it impossible for subsequent jobs to reuse the cache. To address this, I’ve started creating setup-bazel (https://github.com/SeleniumHQ/selenium/tree/setup-bazel/.github/actions/setup-bazel) GitHub action that supports more fine-grained caches:
+  | 1. disk cache, separate for each workflow (this should eventually be remote Bazel cache)
+  | 2. repository cache, shared for all workflows
+  | 3. external tools cache, shared for all workflows
+  | Total combined cache for all our workflows does not exceed 10GB so it should speed things up significantly. For example, CI - JavaScript completes in 8 mins with warmed up caches vs 20 mins without caching.
+  | The setup-bazel action also does some extra OS-specific configuration (e.g. for Windows). I would like to extract it into a separate public GitHub action if it works for Selenium.
+  | 
+  | I would also like to *join separate CI workflows into a single workflow* to simplify the codebase. In one workflow, we can easily reuse setup actions and orchestrate the different stages of the build (e.g. run remote Ruby tests only if Grid builds successfully). It would also allow to reuse caches more efficiently so that subsequent builds don’t recompile as much.
+[2022-12-28 19:19:36] p0deje: In addition to that, I would like to make few more changes in the build system.
+  | 
+  | 1. Make binding tests depend on _selenium-manager_ building target, so that rather than relying to prebuilt binaries in https://github.com/SeleniumHQ/selenium/tree/trunk/common/manager, they would compile selenium-manager from the source code latest changes.
+  | 2. Move all CI browser configuration into `pinned_browsers` so that binding tests could rely on browsers managed centrally by Bazel including stable/beta/dev channels.
+[2022-12-28 19:20:29] titusfortner: more efficient CI execution would be wonderful!
+  | Especially if we get re-runs that allow us to actually root out flaky tests.
+  | My main concern is that when there are too many jobs in the same workflow it gets really difficult to see at a glance the status of things.
+[2022-12-28 19:21:37] p0deje: I am definitely going to show how a single CI would look like before pushing
+[2022-12-28 19:22:58] titusfortner: as for Selenium Manager with bazel, until we get it cross compiling we'd have to have different actions for running tests and building packages
+[2022-12-28 19:23:17] titusfortner: I'm sure there's a smart way to do it
+[2022-12-28 19:23:29] titusfortner: but I'm not sure it's easy
+[2022-12-28 19:26:50] p0deje: For Selenium-Manager, we can compile using Bazel, it’s just a matter of running it on the support platform, there should be no problem with this
+[2022-12-28 19:27:14] p0deje: But my main point was that tests should compile selenium-manager, not use the prebuilt one
+[2022-12-28 19:27:25] p0deje: Similar to how they compile atoms, grid, etc.
+[2022-12-28 19:27:30] titusfortner: yeah, I like that better than testing them myself before a release :smile:
+[2022-12-28 19:29:17] titusfortner: but we'd want some kind of tests on Mac/Windows/Linux, and until we cross compile, we'll still need to check in pre-built binaries for a build
+[2022-12-28 19:30:10] p0deje: Yes, we can do that on GHA
+[2022-12-28 19:30:42] p0deje: Wait, why will we need to check-in prebuilt binaries?
+[2022-12-28 19:31:06] p0deje: We have GHA workflow to compile and generate binaries for all these platforms https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/build-selenium-manager.yml build-selenium-manager.yml (https://github.com/SeleniumHQ/selenium/blob/trunk/.github/workflows/build-selenium-manager.yml )
+[2022-12-28 19:31:21] titusfortner: we release from builds using our local computer
+[2022-12-28 19:31:46] titusfortner: we need to bundle all 3 binaries right now, and until we cross compile them, we have to check in all 3
+[2022-12-28 19:32:00] p0deje: Yes, and how do you generate new binaries now?
+[2022-12-28 19:32:13] titusfortner: github actions, then download, then test, then commit. :smile:
+[2022-12-28 19:32:30] titusfortner: we need to check them in for building the packages
+[2022-12-28 19:32:40] titusfortner: we don't need to just for testing on a given platform
+[2022-12-28 19:32:57] titusfortner: but I suspect we'll get the cross compile figured out soon and it won't matter
+[2022-12-28 19:34:30] p0deje: so we still have the action, then download and release
+[2022-12-28 19:34:44] p0deje: ah, I see what you mean, yes
+[2022-12-28 19:34:59] p0deje: ok, just for testing then :slightly_smiling_face:
+[2022-12-28 19:35:27] titusfortner: yeah, we can build it and then use a different copy_file method to move the binary into the location the biding expects to see it
+[2022-12-28 19:35:58] titusfortner: I'm assuming there's a way to do something different testing vs packaging
+[2022-12-28 19:36:02] titusfortner: but might not be trivial
+[2022-12-28 19:36:19] titusfortner: not sure how close we are to the cross compile
+[2022-12-28 19:54:45] p0deje: How do I add https://seleniumhq.slack.com/archives/CBH302726/p1672254939114869 to next TLC meeting agenda? It’s worth discussing this on the next TLC sync, but I also would like to make few major changes for CI.
+  | 
+  | One of the biggest bottlenecks now is the *Bazel caching strategy on GitHub Actions*. It’s one huge opaque cache for each workflow taking up to 2GB each. Since GitHub allows only 10GB of caches, the caches are evicted all the time, making it impossible for subsequent jobs to reuse the cache. To address this, I’ve started creating setup-bazel (https://github.com/SeleniumHQ/selenium/tree/setup-bazel/.github/actions/setup-bazel) GitHub action that supports more fine-grained caches:
+  | 1. disk cache, separate for each workflow (this should eventually be remote Bazel cache)
+  | 2. repository cache, shared for all workflows
+  | 3. external tools cache, shared for all workflows
+  | Total combined cache for all our workflows does not exceed 10GB so it should speed things up significantly. For example, CI - JavaScript completes in 8 mins with warmed up caches vs 20 mins without caching.
+  | The setup-bazel action also does some extra OS-specific configuration (e.g. for Windows). I would like to extract it into a separate public GitHub action if it works for Selenium.
+  | 
+  | I would also like to *join separate CI workflows into a single workflow* to simplify the codebase. In one workflow, we can easily reuse setup actions and orchestrate the different stages of the build (e.g. run remote Ruby tests only if Grid builds successfully). It would also allow to reuse caches more efficiently so that subsequent builds don’t recompile as much.
+[2022-12-28 19:55:19] p0deje: I would like to make sure nobody minds if I introduce some JS action and then extract it from Selenium
+[2022-12-28 20:02:30] titusfortner: Add it to the rolling agenda — https://docs.google.com/document/d/18InWY44S0C_ECkRkRo8GKictu8BEtsahRsFh17tmUR0/edit#
+[2022-12-28 20:02:42] titusfortner: I just updated it in preparation for the next meeting
+[2022-12-28 20:03:10] titusfortner: If there's an issue/PR link to it, otherwise a brief description. :slightly_smiling_face:

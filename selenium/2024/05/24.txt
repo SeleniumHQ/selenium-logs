@@ -1,0 +1,116 @@
+[2024-05-24 10:20:49] Роман Ильючик: Hi, I observe this issue from time to time when I run tests on Windows Server using GitLab CI Runner. Please advise why it can be reproduced and how I can avoid it because GitLab CI hangs in this case and after BUILD FAILURE (expected when some tests fail) it can't do after_script in this job. So I don't understand this "Unable to drain process streams" and its reason. I am not sure but may be quit() doesn't work when a chrome session couldn't start due to "org.openqa.selenium.SessionNotCreatedException: session not created".
+  | 
+  | INFO: Unable to drain process streams. Ignoring but the exception being swallowed follows.
+  | org.apache.commons.exec.ExecuteException: The stop timeout of 2000 ms was exceeded (Exit value: -559038737)
+  | 
+  | at org.apache.commons.exec.PumpStreamHandler.stopThread(PumpStreamHandler.java:295)
+  | at org.apache.commons.exec.PumpStreamHandler.stop(PumpStreamHandler.java:180)
+  | at org.openqa.selenium.os.OsProcess.destroy(OsProcess.java:136)
+  | at org.openqa.selenium.os.CommandLine.destroy(CommandLine.java:153)
+  | at org.openqa.selenium.remote.service.DriverService.stop(DriverService.java:232)
+  | at org.openqa.selenium.remote.service.DriverCommandExecutor.execute(DriverCommandExecutor.java:95)
+  | at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:552)
+  | at org.openqa.selenium.remote.RemoteWebDriver.execute(RemoteWebDriver.java:609)
+  | *at org.openqa.selenium.remote.RemoteWebDriver.quit(RemoteWebDriver.java:452)*
+  | 
+  | I observe these logs as well:
+  | 
+  | *org.openqa.selenium.os.OsProcess destroy*
+  | *SEVERE: Unable to kill process java.lang.ProcessImpl@60cf1885*
+  | 
+  | So I see BUILD FAILURE (it is expected when tests fail) after script "mvn test" and after_script can't be processed due to this issue, so I would like to understand if I can do anything to fix it:
+  | ```.webtest:
+  |   stage: test
+  |   tags:
+  |     - qa-automation
+  |   script:
+  |     - "mvn test \"-Dselenium.browser=CHROME\""
+  |   after_script:
+  |     - "Compress-Archive -Path ./target/allure-results/* -DestinationPath ./target/allure-results.zip"
+  |     - cp './target/allure-results.zip' 'D:\automation\'```
+[2024-05-24 11:50:27] -> aurelien replied in thread started 2024-05-21 14:44:39 (see 2024/05/21.txt)
+[2024-05-24 11:59:38] diemol: This could be a scenario in which the GitLab runner is under heavy load, and Selenium tries to stop the browser driver but does not stop in a timely fashion. Hence the exception.
+    [2024-05-24 12:45:05] Роман Ильючик: But it is strange that in the run logs I see BUILD FAILURE and only after that it hangs due this exception (and due to quit() for the driver?) so the job can't process after_script and then it can't stop, so it waits for the job timeout.
+      | 
+      | What do you mean by "under heavy load", not enough CPU or what? I have 4 CPU and 3 threads to run tests. Can I avoid this issue?
+    [2024-05-24 13:05:27] diemol: Where are the browsers running?
+    [2024-05-24 13:10:48] Роман Ильючик: On AWS Windows Server using GitLab Runner
+    [2024-05-24 13:15:26] diemol: But are they on the same runner where the tests are running?
+    [2024-05-24 13:21:10] Роман Ильючик: All tests run simultaneously in 3 threads on the same VM, i.e. with the same runner
+    [2024-05-24 13:21:53] diemol: OK, so if you have 3 browsers opening, usually each browser uses 1 CPU, plus tests.
+    [2024-05-24 13:22:13] diemol: So there can be moments of heavy load with that setup
+    [2024-05-24 13:25:14] Роман Ильючик: I have 4 CPU
+    [2024-05-24 13:29:20] diemol: 3 threads, 3 browsers, 3 CPUs, plus tests using 1 CPU
+    [2024-05-24 13:29:39] diemol: if something needs more power, there will be overload and that could cause the issue
+    [2024-05-24 13:36:26] Роман Ильючик: So the only option is to increase the amount of CPUs?
+    [2024-05-24 13:37:17] Роман Ильючик: if there's not enough memory, the job will just hang?
+    [2024-05-24 13:37:32] diemol: That is one option. Why don’t you monitor the runner’s CPU and RAM to see what is going on when you get the error?
+    [2024-05-24 13:48:14] Роман Ильючик: I observe it takes 100% of CPU (4) most of the time. But most of the time it doesn't affect. Chrome takes a lot of memory. [file: file]
+    [2024-05-24 13:55:08] Роман Ильючик: So is it expected that the jobs can't be finished even after BUILD FAILURE and hangs at this point?
+    [2024-05-24 13:55:35] diemol: That is not related to Selenium
+    [2024-05-24 13:55:52] diemol: That how you handle the error in your scripts for GitLab
+    [2024-05-24 13:56:30] diemol: I guess you are not rescuing the error and handling it
+    [2024-05-24 14:11:06] Роман Ильючик: But quit() causes this issue as I understand, how can I handle it and not affect CI? What do you mean by "your scripts for GitLab"?
+    [2024-05-24 14:12:16] diemol: `quit()` results in an error because for some reason the OS cannot stop the browser driver process
+    [2024-05-24 14:12:38] diemol: Are you wrapping `quit()` in some sort of `try/catch` ?
+    [2024-05-24 14:12:53] diemol: If not, the error bubbles up and errors your script.
+    [2024-05-24 14:16:44] Роман Ильючик: Without try-catch:
+      | ```public class WebDriverManager {
+      |     private static final WebDriverContext CONTEXT = new WebDriverContext();
+      |     private static final ThreadLocal<WebDriverSession> SESSION = new ThreadLocal();
+      | 
+      |     private WebDriverManager() {
+      |     }
+      | 
+      |     public static WebDriverSession currentSession() {
+      |         return (WebDriverSession)SESSION.get();
+      |     }
+      | 
+      |     public static WebDriverSession newSession() throws IOException {
+      |         String sessionId = RandomStringUtils.randomNumeric(20);
+      |         WebDriverSession sess = new WebDriverSession(CONTEXT.getLoginUrl(), CONTEXT.getWebDriver(sessionId), CONTEXT.getTimeout(), sessionId);
+      |         SESSION.set(sess);
+      |         sess.start();
+      |         return sess;
+      |     }
+      | 
+      |     public static void closeSession() {
+      |         WebDriverSession sess = (WebDriverSession)SESSION.get();
+      |         if (sess != null) {
+      |             sess.getWebDriver().quit();
+      |             SESSION.remove();
+      |         }
+      |     }
+      | }```
+    [2024-05-24 14:17:54] diemol: Yeah, that explains it.
+    [2024-05-24 14:18:16] Роман Ильючик: Could you advise how I can handle it in this case?
+    [2024-05-24 14:18:46] diemol: Check how a try catch works and helps you in this case
+    [2024-05-24 14:22:18] Роман Ильючик: But what should I do in catch block in this case if it can't finish (process quit() in try block) and hangs after that?
+    [2024-05-24 14:25:00] diemol: The session finishes, the issue is the OS not being able to kill the driver. So continue with your normal flow and see if that helps.
+    [2024-05-24 14:25:51] diemol: I also recommend finding alternatives to `ThreadLocal`, because if the `quit()` errors, you end up with a zombie driver in that `ThreadLocal`
+    [2024-05-24 14:27:18] Роман Ильючик: Do you mean this by "continue with your normal flow"?
+      | ```public static void closeSession() {
+      |     WebDriverSession sess = (WebDriverSession) SESSION.get();
+      |     if (sess != null) {
+      |         try {
+      |             sess.getWebDriver().quit();
+      |             SESSION.remove();
+      |         } catch (ExecuteException ignored) {
+      |         }
+      |     }
+      | }```
+    [2024-05-24 14:28:02] diemol: Maybe do the `SESSION.remove()` in a `finally` block
+    [2024-05-24 14:29:55] Роман Ильючик: Do you mean this?
+      | ```public static void closeSession() {
+      |         WebDriverSession sess = (WebDriverSession) SESSION.get();
+      |         if (sess != null) {
+      |             try {
+      |                 sess.getWebDriver().quit();
+      |             } finally {
+      |                 SESSION.remove();
+      |             }
+      |         }
+      |     }```
+    [2024-05-24 14:32:50] Роман Ильючик: So will it allow to leave `ThreadLocal` ?
+    [2024-05-24 14:33:14] diemol: Yes, try and see how it goes
+    [2024-05-24 14:33:18] diemol: I need to leave now, sorry.

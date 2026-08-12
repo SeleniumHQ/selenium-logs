@@ -1,0 +1,50 @@
+[2023-10-11 08:13:28] Nikolay Borisenko: I imported `runfiles.dll` directly into tests projects, and now I am getting error:
+  | ```OneTimeSetUp: System.IO.FileNotFoundException : Cannot find runfiles: $RUNFILES_DIR and $JAVA_RUNFILES are both unset or empty. argv0 was: C:\Projects\selenium\dotnet\test\common\bin\Debug\net7.0\testhost.exe```
+  | Looks like it is assuming that execution context is exactly bazel.
+    [2023-10-11 09:27:54] simonstewart: @Daníel P. Purkhús may have an opinion on the right fix to use here.
+    [2023-10-11 12:47:26] Daníel P. Purkhús: Hmm, I'm not sure how to make this work since the runfiles folder does not exist when using msbuild
+    [2023-10-11 12:58:35] Daníel P. Purkhús: Do we have any prior art from other runfiles libs?
+    [2023-10-11 20:03:51] Nikolay Borisenko: I am sure I understood you correctly. I think the issue is that our approach how to use 3rd party binaries is incorrect.
+    [2023-10-11 20:07:21] Nikolay Borisenko: @simonstewart we should work together. If we need any binary (Test Web Server) as a dependency, then regular .net tool can copy its binaries to project output and use that binary by default (by tests at runtime). If tests are ran under bazel, then you (as bazel system), will be able to override a path where to find Test Web Server binaries.
+    [2023-10-11 20:08:19] Nikolay Borisenko: **
+      | > I am sure I understood you correctly
+      | I am NOT sure
+    [2023-10-12 09:35:16] simonstewart: The way that I’ve done this before is to use the “runfiles” library to search for the bazel location, then provide a fall-back that searches the local path. Generally, I’ve only needed to do this when trying to use two build tools at the same time
+    [2023-10-12 09:35:40] simonstewart: So @Nikolay Borisenko, I’d suggest writing a small utility function that, given a path, will do that search
+    [2023-10-12 09:52:19] Nikolay Borisenko: Is the location of Test Web Server known at build phase in bazel?
+    [2023-10-12 09:53:50] simonstewart: We definitely used to have a support class that did this in java. Let me find it for you
+    [2023-10-12 09:55:40] simonstewart: https://github.com/SeleniumHQ/selenium/blob/trunk/java/test/org/openqa/selenium/build/InProject.java
+    [2023-10-12 09:56:00] simonstewart: I should clean that code up to use the Java runfiles library too, but that should give you an idea of where to go
+    [2023-10-12 10:07:21] Nikolay Borisenko: in my opinion this location should be configurable, as everything else is already configurable.
+      | Why?..
+      | Because of I want to build tests, then copy test binaries to drive X: and run tests from drive X:. Utility will not be able to resolve the location to Web Server.
+      | But! If the location would be configurable, then I will be able to `execute tests from driver X: providing parameter for tests where to find Web Server` .
+    [2023-10-12 10:09:58] Nikolay Borisenko: like this in Java:
+      | ```String srcdir = System.getenv("TEST_SRCDIR");```
+    [2023-10-12 10:13:40] simonstewart: I think taking tests of out the project and just executing them in some random place is something we don’t want to focus on supporting
+    [2023-10-12 10:14:06] simonstewart: It’s such an unusual thing to do, we won’t exercise that code much, and it’s likely to never work nicely
+    [2023-10-12 10:14:58] simonstewart: I think the supported way to run the tests should be:
+      | 
+      | 1. Via `bazel` on the command line
+      | 2. Using either Rider or VS to execute a test, relying on the IDE to delegate to `bazel` for chunks of the build
+    [2023-10-12 10:15:35] simonstewart: In all the time I’ve worked on Selenium, I’ve only once wanted to compile the tests as a binary and shift them elsewhere, and in that one occasion, it was a mistake to do things that way
+    [2023-10-12 10:15:43] simonstewart: YMMV
+    [2023-10-12 10:27:33] Nikolay Borisenko: seems we are talking about the same, but keeping in mind different approaches how to locate Web Server at runtime phase. I think of it should be parametrized, you think of it should magically located with assumption that everybody uses "standard" ways.
+      | I don't mind to use any working approach. Just letting you know, that previously I cloned repo to "selenium-hq" folder and spent SOME time to understand why I couldn't execute tests. Root cause was simple: I cloned repo to "selenium-hq" folder when tests assume "selenium" folder name. Did I do it wrong?..
+    [2023-10-12 10:34:23] simonstewart: That “selenium” name is the name of the Bazel workspace. Doesn’t matter where you’ve cloned the repo to. It’s a directory that exists within the Bazel build
+    [2023-10-12 10:34:46] simonstewart: If you’re not running within Bazel, the root of the repo can be found by finding the `WORKSPACE` file
+    [2023-10-12 10:35:40] simonstewart: Though the Java `InProject` class uses a different file, since it predates Bazel by quite a long way
+    [2023-10-12 10:36:15] simonstewart: When we switch to using `bzlmod`, the `selenium` name that Bazel creates will change to `_main`, but we’ll cross that bridge when we make that change.
+    [2023-10-12 10:36:23] simonstewart: It’s a long way in our future at this point
+[2023-10-11 09:26:53] -> simonstewart replied in thread started 2023-10-10 16:38:44 (see 2023/10/10.txt)
+[2023-10-11 09:27:10] -> simonstewart replied in thread started 2023-10-10 16:38:44 (see 2023/10/10.txt)
+[2023-10-11 15:00:26] Slackbot: Reminder: :wave: Friendly reminder for our next TLC meeting tomorrow at 0700 Pacific / 1000 Eastern / 1500 UK / 1930 India. @jimevans @p0deje @Puja Jagani @AutomatedTester @titusfortner @harsha509 @diemol and everyone else who wants to join!
+  + :raised_hands: Manuel Blanco
+[2023-10-11 20:20:12] Nikolay Borisenko: https://github.com/SeleniumHQ/selenium/issues/12925
+  | 
+  | I would like to keep this one open. Here we are interesting on potential race environmental condition, which prevent user to use Selenium Manager. And, as a final result, we wanna see what exactly was a reason (like non-writable home directory). @diemol are you with me?
+    [2023-10-11 20:23:26] Nikolay Borisenko: this issue is really related to octopus, and selenium. Not clear. If we collect something, I can follow it to octopus dev to get his feedback.
+    [2023-10-16 04:33:05] diemol: There is not much we can do there.
+[2023-10-11 20:23:27] titusfortner: I re-opened and assigned you to it
+[2023-10-11 20:23:50] titusfortner: Close it out when it's no longer applicable
+[2023-10-11 20:30:39] Nikolay Borisenko: assignments.. thank you for your trust )

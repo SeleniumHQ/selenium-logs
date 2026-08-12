@@ -1,0 +1,155 @@
+[2021-09-16 00:49:03] titusfortner: Trying to dig into Augmenter...
+  | This is how I think it is supposed to work:
+  | ```WebDriver augmentedDriver = new Augmenter().augment(driver);
+  | LocalStorage localStorage = ((RemoteWebStorage) augmentedDriver).getLocalStorage()```
+  | but I’m getting a casting error.
+  | Am I doing it wrong? There aren't a lot of tutorials around Augmenter out there.
+[2021-09-16 09:16:55] simonstewart: That’s how it’s meant to work
+[2021-09-16 09:17:06] simonstewart: Does the original driver support `RemoteWebStorage`?
+[2021-09-16 09:18:15] simonstewart: `AddWebStorage` adds the interface. It’ll add `WebStorage` (not `RemoteWebStorage`) iff the capabilities contains `webStorageEnabled`
+[2021-09-16 09:18:51] simonstewart: So the two things to check are:
+  | 1. Do the capabilities indicate the browser supports it
+  | 2. Does the returned class implement `WebStorage`
+[2021-09-16 10:56:59] Puja Jagani: :wave:   Anything in priority I can help with ? I have nothing major in my todo currently. So will be happy to take up anything that needs attention. Meanwhile, going through the Github issues
+[2021-09-16 11:14:19] simonstewart: I think the GH issues are the most important, given that we’re aiming for stability prior to 4.0.0 being released
+  + :+1: Puja Jagani
+[2021-09-16 11:14:42] simonstewart: Thank you for chasing them!
+[2021-09-16 11:17:23] simonstewart: Anyone mind if we shift the Hangout today an hour later? To be at 17:30 BST?
+[2021-09-16 11:17:38] simonstewart: I’ve got a pile of meetings to get through….
+[2021-09-16 12:55:03] titusfortner: @simonstewart I'm creating a `RemoteWebDriver` instance with a `FirefoxOptions` instance
+  | I can't cast `augmentedDriver` to either `RemoteWebStorage` or `WebStorage`
+  | I just tried adding `firefoxOptions.setCapability("webStorageEnabled", true);` and it doesn't make a difference
+  | Do I need to somehow use `AddWebStorage` with `addDriverAugmentation()` ?
+[2021-09-16 12:55:24] simonstewart: What do the returned capabilities look like?
+[2021-09-16 12:55:47] simonstewart: Do the ones returned by the browser in the session contain `webStorageEnabled`?
+[2021-09-16 12:56:12] simonstewart: What you send over the wire is largely irrelevant. What comes back is what’s important
+[2021-09-16 12:57:33] titusfortner: is that capability supposed to be in `moz:firefoxOptions`?
+[2021-09-16 12:58:22] simonstewart: No. It’ll be a top-level capability returned by geckodriver
+[2021-09-16 12:59:27] titusfortner: but how since it isn't w3c compliant capability?
+[2021-09-16 12:59:47] titusfortner: and Sauce isn't even seeing me send it in let alone get it back out, so looking further
+[2021-09-16 13:00:34] simonstewart: The Augmenter looks at the returned capabilities. In `AddWebStorage` the check is here: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/html5/AddWebStorage.java#L33 AddWebStorage.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/html5/AddWebStorage.java )
+[2021-09-16 13:00:46] simonstewart: If that check doesn’t pass, the implementation isn’t mixed in
+[2021-09-16 13:00:48] simonstewart: Simple as that
+[2021-09-16 13:00:50] titusfortner: I think non-w3c compliant capabilities are getting stripped out
+[2021-09-16 13:00:57] titusfortner: which I think they're supposed to?
+[2021-09-16 13:01:01] simonstewart: I’m just firing up a grid here to check
+[2021-09-16 13:01:09] simonstewart: Nothing gets stripped from the return value
+[2021-09-16 13:02:22] simonstewart: We don’t do stripping when we create the payload: https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java#L481-L491 RemoteWebDriverBuilder.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/RemoteWebDriverBuilder.java )
+[2021-09-16 13:03:15] titusfortner: Right, it looks like Sauce strips it out before sending capabilities to the session because it isn't w3c compliant
+[2021-09-16 13:03:31] titusfortner: which I think is correct behavior?
+[2021-09-16 13:03:49] titusfortner: err, sends capabilities to the driver
+[2021-09-16 13:03:54] simonstewart: I’d fail the session, but yes, that could be considered correct
+[2021-09-16 13:04:24] simonstewart: In any case, this is the response from a new firefox session:
+    [2021-09-16 13:04:35] simonstewart: ```{
+      |   "value": {
+      |     "sessionId": "977297bd-6a81-cc41-8f4c-ee018c2e13a4",
+      |     "capabilities": {
+      |       "acceptInsecureCerts": false,
+      |       "browserName": "firefox",
+      |       "browserVersion": "92.0",
+      |       "moz:accessibilityChecks": false,
+      |       "moz:buildID": "20210903235534",
+      |       "moz:geckodriverVersion": "0.29.1",
+      |       "moz:headless": false,
+      |       "moz:processID": 37443,
+      |       "moz:profile": "\u002fvar\u002ffolders\u002fsv\u002fj29ld44937n6q1qhf8d50x_40000gn\u002fT\u002frust_mozprofileO3qBgt",
+      |       "moz:shutdownTimeout": 60000,
+      |       "moz:useNonSpecCompliantPointerOrigin": false,
+      |       "moz:webdriverClick": true,
+      |       "pageLoadStrategy": "normal",
+      |       "platformName": "mac",
+      |       "platformVersion": "21.1.0",
+      |       "proxy": {
+      |       },
+      |       "setWindowRect": true,
+      |       "strictFileInteractability": false,
+      |       "timeouts": {
+      |         "implicit": 0,
+      |         "pageLoad": 300000,
+      |         "script": 30000
+      |       },
+      |       "unhandledPromptBehavior": "dismiss and notify"
+      |     }
+      |   }
+      | }```
+[2021-09-16 13:04:59] simonstewart: There’s no `webStorageEnbaled` capability. Therefore no mixin. Therefore no ability to cast to `WebStorage`
+[2021-09-16 13:05:35] simonstewart: Meeting time for the next few hours. Minimal attention here
+  + :+1: titusfortner
+[2021-09-16 14:07:26] diemol: how fun it is when you want to record a demo for your talk and find a bug, ah?
+[2021-09-16 14:09:36] simonstewart: I had that very same problem. And now we’re getting rc2
+[2021-09-16 14:12:04] simonstewart: What was the bug?
+    [2021-09-16 14:21:09] diemol: Live View was not working with the Dynamic Grid and the Grid UI was not showing the proper icons for Android
+    [2021-09-16 14:21:15] diemol: nothing major
+[2021-09-16 14:15:38] titusfortner: Simon, how are you getting the logs in Java for the command payload?
+[2021-09-16 14:19:23] simonstewart: Run it under the debugger, or set the `selenium.debug` system property to `true`
+[2021-09-16 14:19:39] simonstewart: But in this case, I just started a session using `curl`
+[2021-09-16 14:21:39] titusfortner: So, to add weirdness to this, the code works fine with the grid
+[2021-09-16 14:21:45] titusfortner: but not with Sauce
+[2021-09-16 14:22:15] titusfortner: No casting error:
+  | ```FirefoxOptions firefoxOptions = new FirefoxOptions();
+  | RemoteWebDriver driver = new RemoteWebDriver(new URL("http://localhost:4444/wd/hub/"), firefoxOptions);
+  | WebDriver augmentedDriver = new Augmenter().augment(driver);
+  | ((WebStorage) augmentedDriver).getLocalStorage();
+  | driver.quit();```
+[2021-09-16 14:24:11] titusfortner: and I don't see anything webStorage related in the capabilities :confused:
+[2021-09-16 14:26:31] simonstewart: @titusfortner if you’re using the `RemoteWebDriverBuilder` you should be able to get the http traffic dumped using that debug system property
+[2021-09-16 14:28:30] titusfortner: I set a debug point and am just manually looking at capabilities stored on driver instance
+[2021-09-16 14:29:26] titusfortner: the original idea was to be able to show off getting Augmenter for free with RemoteWebDriverBuilder, but first I have to figure out what it is doing in the first place :slightly_smiling_face:
+[2021-09-16 14:29:38] simonstewart: “magic”
+[2021-09-16 14:30:11] simonstewart: You can use the `builder.augmentUsing` to pass in your own `Augmenter`
+[2021-09-16 14:32:29] titusfortner: Well, I finally have an example of Augmenter working. But it doesn't appear to have anything to do with the capability. So I'd like to figure out what Grid and Sauce are doing differently such that I can cast to it if it is grid but not if it is Sauce....
+[2021-09-16 14:32:39] titusfortner: I'll double check the capabilities difference
+[2021-09-16 14:32:47] titusfortner: but I don't see anything webstorage related
+[2021-09-16 14:33:40] titusfortner: and it's an amusing example as well because:
+  | ```org.openqa.selenium.JavascriptException: SecurityError: The operation is insecure```
+[2021-09-16 14:34:05] titusfortner: So it doesn't seem I can actually do anything real with it once I have it, even if I get it to cast. :smile:
+[2021-09-16 14:36:08] titusfortner: oh, because I'm not on a real URL
+[2021-09-16 14:40:02] simonstewart: You can add your own `AugmenterProvider` that does spanners `WebStorage` in no matter what
+[2021-09-16 14:40:23] simonstewart: `Augmenter.addDriverAugmentation`
+[2021-09-16 14:58:50] titusfortner: All the capabilities between the two look essentially the same, the only difference is when I call `getClass()` on the respective augmented Drivers, the Grid one has the ByteBuddy stuff and the Sauce one doesn't.
+  | ```// class org.openqa.selenium.remote.RemoteWebDriver
+  | // class org.openqa.selenium.remote.RemoteWebDriver$ByteBuddy$gxqg4S1m```
+[2021-09-16 14:59:34] titusfortner: I'm guessing something about the augmenter didn't work if the Sauce driver isn't being recognized as anything other than a RemoteWebDriver
+[2021-09-16 15:07:29] titusfortner: Ok, so... The difference in the capabilities is that the Grid has se:cdp which means the augmenter is finding HasDevTools as a matching Augmenter
+  | But then it looks like it will let you cast to any Augmentation Interface from there, regardless of what was found matching...
+[2021-09-16 15:07:52] jimevans: i still hate CDP. that’s it. that’s the message.
+  + :white_check_mark: Todd Tarsi
+[2021-09-16 15:09:17] titusfortner: It seems like there is a lot of code there if the purpose is just a boolean "can be cast" / "can't be cast"
+[2021-09-16 15:27:11] titusfortner: Yes, so this works when I attach a fake augmentation:
+  | ```FirefoxOptions firefoxOptions = new FirefoxOptions();
+  | addSauceOptions(firefoxOptions);
+  | RemoteWebDriver driver = new RemoteWebDriver(new URL("https://ondemand.us-west-1.saucelabs.com/wd/hub"), firefoxOptions);
+  | Augmenter augmenter = new Augmenter().addDriverAugmentation("browserName", HasMagicNumbers.class, (c, exe) -> () -> 42);
+  | ((WebStorage) augmenter.augment(driver)).getLocalStorage();```
+[2021-09-16 15:29:52] simonstewart: That shouldn’t work at all
+[2021-09-16 15:29:53] titusfortner: at that point, seems easier to avoid Augmenter all together and do:
+  | ```FirefoxOptions firefoxOptions = new FirefoxOptions();
+  | addSauceOptions(firefoxOptions);
+  | RemoteWebDriver driver = new RemoteWebDriver(new URL("https://ondemand.us-west-1.saucelabs.com/wd/hub"), firefoxOptions);
+  | 
+  | RemoteExecuteMethod executeMethod = new RemoteExecuteMethod(driver);
+  | RemoteWebStorage webStorage = new RemoteWebStorage(executeMethod);
+  | LocalStorage localStorage = webStorage.getLocalStorage();```
+[2021-09-16 15:30:11] titusfortner: totally works I validated that I can get and set things in local storage with it :slightly_smiling_face:
+[2021-09-16 15:30:23] simonstewart: That should work, yes
+[2021-09-16 15:30:28] simonstewart: But it’s not neat and tidy
+[2021-09-16 15:30:31] titusfortner: I meant the first one works
+[2021-09-16 15:30:44] titusfortner: even though it really doesn't seem it should
+[2021-09-16 15:30:52] simonstewart: Right
+[2021-09-16 15:30:55] simonstewart: Madness
+[2021-09-16 15:31:00] simonstewart: I need to write a test for that
+[2021-09-16 15:31:09] simonstewart: But now, more meetings!
+[2021-09-16 15:31:24] simonstewart: And in an hour, the Selenium Hangout
+[2021-09-16 15:31:31] titusfortner: The yak I'm shaving here is that I'd like to be able to Add a Firefox Extension with a RemoteWebDriver
+[2021-09-16 16:17:45] simonstewart: Quarter of an hour until the Selenium Hangout
+  + :+1: titusfortner
+[2021-09-16 16:19:03] simonstewart: @titusfortner We can pair on writing an augmenterprovider for `HasExtensions` today
+[2021-09-16 16:19:06] simonstewart: It’s pretty easy
+[2021-09-16 16:23:10] titusfortner: that would be great! Would help me get a better handle on Augmenter at least.
+[2021-09-16 16:24:33] titusfortner: ooc, is there a reason this shouldn't have a RemoteWebDriver instance constructor?
+  | https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/html5/RemoteWebStorage.java
+  | I'm not seeing the value to having to create the `RemoteExecuteMethod` instance outside of the class. RemoteWebStorage.java (https://github.com/SeleniumHQ/selenium/blob/trunk/java/src/org/openqa/selenium/remote/html5/RemoteWebStorage.java )
+[2021-09-16 16:30:47] simonstewart: Because it’s not really designed for users to be messing around wiht
+[2021-09-16 16:32:32] simonstewart: Hangout starting: https://meet.google.com/azf-uqns-qpk Meet
+[2021-09-16 17:34:12] MichaelMintz: Good times had by all.
+[2021-09-16 20:37:46] titusfortner: @simonstewart so I'm having difficulty actually using the code you added today... It's failing because `"installExtension"` is not included in the `nameToSpec` map. It looks like FirefoxDriver gets these defined in `DriverCommandExecutor` , I'm not sure where to create definitions for remote session
